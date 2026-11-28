@@ -1,0 +1,452 @@
+/* confetti_ — gamesmath.js
+   The arithmetic of plinko, blackjack and hold'em, in one place for the three pages (plinko.js, blackjack.js,
+   holdem.js), their demo game server (gamesdemo.js) and the check page (games_vectors.html). The same rules the
+   contracts replay at settle (contracts/src/Plinko.sol, Blackjack.sol, Holdem.sol; GAMES_SPEC.md and
+   GAMES_SPEC_ADDENDA.md) and the game server deals by; games_vectors.html holds this file against the kit's own
+   worked games (ops/games/vectors.json) and prints PASS per row.
+
+   - a game's randomness: the server's seed is fixed before the bet (its hash, the commit, is in the signed bet), the
+     player's seed is made in the browser, and draw i of game g is h_i = keccak256(serverSeed ++ playerSeed ++ g ++ uint32 i);
+   - plinko: bounce j goes right when bit j of h_0 is 1; the slot is the number of rights; the nine tables;
+   - blackjack: card i is h_i mod 52 (an endless shoe); the hand replayed from the draws and the player's decisions;
+     the open holds up to four stakes (what a double or a split needs) and what is not used comes back with the result;
+   - hold'em: one deck shuffled forward by the draws (Fisher-Yates); the best five of seven; the dealer's pair of fours;
+     the ante table; the open holds the ante and the call (3 x ante) and a fold gives the call back;
+   - the signed messages (EIP-712), as the contracts hash them;
+   - THE WIRE: one small adapter per game between the socket's frames (GAMES_SPEC_ADDENDA.md H) and what the pages
+     draw. It is the only place the frame fields are named.
+
+   Money is USDC with 6 decimals, as BigInt. Multipliers are whole hundredths (x100: 100 = 1.00x). keccak256 is written
+   out here (no library), so a game can be checked with nothing but this file. */
+(function (root) {
+  'use strict';
+
+  /* ==== keccak256 (Keccak-f[1600] on 32-bit halves, rate 136, the 0x01 pad Ethereum uses) ==== */
+  var RC = new Int32Array([1, 0, 0x8082, 0, 0x808a, 0x80000000, 0x80008000, 0x80000000, 0x808b, 0, 0x80000001, 0, 0x80008081, 0x80000000, 0x8009, 0x80000000,
+    0x8a, 0, 0x88, 0, 0x80008009, 0, 0x8000000a, 0, 0x8000808b, 0, 0x8b, 0x80000000, 0x8089, 0x80000000, 0x8003, 0x80000000, 0x8002, 0x80000000,
+    0x80, 0x80000000, 0x800a, 0, 0x8000000a, 0x80000000, 0x80008081, 0x80000000, 0x8080, 0x80000000, 0x80000001, 0, 0x80008008, 0x80000000]);
+  var ROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+  var PI = []; (function () { for (var x = 0; x < 5; x++) for (var y = 0; y < 5; y++) PI[x + 5 * y] = y + 5 * ((2 * x + 3 * y) % 5); })();
+  var KL = new Int32Array(25), KH = new Int32Array(25), BL = new Int32Array(25), BH = new Int32Array(25), CL = new Int32Array(5), CH = new Int32Array(5);
+  function f1600(L, H) {
+    var r, x, y, i, n, l, h, dl, dh, ol, oh, m;
+    for (r = 0; r < 24; r++) {
+      for (x = 0; x < 5; x++) { CL[x] = L[x] ^ L[x + 5] ^ L[x + 10] ^ L[x + 15] ^ L[x + 20]; CH[x] = H[x] ^ H[x + 5] ^ H[x + 10] ^ H[x + 15] ^ H[x + 20]; }
+      for (x = 0; x < 5; x++) {
+        l = CL[(x + 1) % 5]; h = CH[(x + 1) % 5];
+        dl = CL[(x + 4) % 5] ^ ((l << 1) | (h >>> 31)); dh = CH[(x + 4) % 5] ^ ((h << 1) | (l >>> 31));
+        for (y = 0; y < 25; y += 5) { L[x + y] ^= dl; H[x + y] ^= dh; }
+      }
+      for (i = 0; i < 25; i++) {
+        n = ROT[i]; l = L[i]; h = H[i];
+        if (n === 0) { ol = l; oh = h; }
+        else if (n < 32) { ol = (l << n) | (h >>> (32 - n)); oh = (h << n) | (l >>> (32 - n)); }
+        else { m = n - 32; ol = (h << m) | (l >>> (32 - m)); oh = (l << m) | (h >>> (32 - m)); }
+        BL[PI[i]] = ol; BH[PI[i]] = oh;
+      }
+      for (y = 0; y < 25; y += 5) for (x = 0; x < 5; x++) {
+        L[x + y] = BL[x + y] ^ (~BL[(x + 1) % 5 + y] & BL[(x + 2) % 5 + y]);
+        H[x + y] = BH[x + y] ^ (~BH[(x + 1) % 5 + y] & BH[(x + 2) % 5 + y]);
+      }
+      L[0] ^= RC[2 * r]; H[0] ^= RC[2 * r + 1];
+    }
+  }
+  function keccak256(bytes) {
+    var rate = 136, n = bytes.length, len = (Math.floor(n / rate) + 1) * rate, p = new Uint8Array(len), off, i, o, out = new Uint8Array(32);
+    p.set(bytes); p[n] ^= 0x01; p[len - 1] ^= 0x80;
+    KL.fill(0); KH.fill(0);
+    for (off = 0; off < len; off += rate) {
+      for (i = 0; i < 17; i++) {
+        o = off + i * 8;
+        KL[i] ^= p[o] | (p[o + 1] << 8) | (p[o + 2] << 16) | (p[o + 3] << 24);
+        KH[i] ^= p[o + 4] | (p[o + 5] << 8) | (p[o + 6] << 16) | (p[o + 7] << 24);
+      }
+      f1600(KL, KH);
+    }
+    for (i = 0; i < 4; i++) {
+      out[i * 8] = KL[i] & 255; out[i * 8 + 1] = (KL[i] >>> 8) & 255; out[i * 8 + 2] = (KL[i] >>> 16) & 255; out[i * 8 + 3] = (KL[i] >>> 24) & 255;
+      out[i * 8 + 4] = KH[i] & 255; out[i * 8 + 5] = (KH[i] >>> 8) & 255; out[i * 8 + 6] = (KH[i] >>> 16) & 255; out[i * 8 + 7] = (KH[i] >>> 24) & 255;
+    }
+    return out;
+  }
+
+  /* ---- bytes and hex ---- */
+  function isHex32(s) { return typeof s === 'string' && /^0x[0-9a-fA-F]{64}$/.test(s); }
+  function bytesOf(hex) { var s = String(hex).replace(/^0x/, ''), out = new Uint8Array(s.length / 2), i; for (i = 0; i < out.length; i++) out[i] = parseInt(s.substr(i * 2, 2), 16); return out; }
+  var HX = []; for (var hx = 0; hx < 256; hx++) HX.push((hx < 16 ? '0' : '') + hx.toString(16));
+  function hexOf(b) { var s = '0x', i; for (i = 0; i < b.length; i++) s += HX[b[i]]; return s; }
+  function keccakHex(hex) { return hexOf(keccak256(bytesOf(hex))); }
+  function word(v) { var s = BigInt(v).toString(16); while (s.length < 64) s = '0' + s; return s; }
+  function randomHex32() { var b = new Uint8Array(32); (root.crypto || require('crypto').webcrypto).getRandomValues(b); return hexOf(b); }
+
+  /* ==== fair dealing (GAMES_SPEC 1.3; ADDENDA A) ==== */
+  function commitOf(serverSeed) { return keccakHex(serverSeed); }
+  /* h_i = keccak256(abi.encodePacked(bytes32 serverSeed, bytes32 playerSeed, uint256 gameId, uint32 i)): 100 bytes */
+  function drawHash(serverSeed, playerSeed, gameId, i) {
+    var b = new Uint8Array(100), g = BigInt(gameId), k;
+    b.set(bytesOf(serverSeed), 0); b.set(bytesOf(playerSeed), 32);
+    for (k = 0; k < 32; k++) b[95 - k] = Number((g >> BigInt(8 * k)) & 255n);
+    b[96] = (i >>> 24) & 255; b[97] = (i >>> 16) & 255; b[98] = (i >>> 8) & 255; b[99] = i & 255;
+    return hexOf(keccak256(b));
+  }
+  /* a dealer of draws for one game: draw(i) -> h_i as BigInt, each worked out once */
+  function drawer(serverSeed, playerSeed, gameId) { var memo = {}; return function (i) { return memo[i] || (memo[i] = BigInt(drawHash(serverSeed, playerSeed, gameId, i))); }; }
+
+  /* ==== the signed messages (EIP-712; ADDENDA B) ==== */
+  function utf8(s) { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s) : Uint8Array.from(Buffer.from(s, 'utf8')); }
+  function typeHash(s) { return hexOf(keccak256(utf8(s))).slice(2); }
+  var T_DOMAIN = typeHash('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'), H_VERSION = typeHash('1');
+  var MSG = {
+    plinko: { name: 'ConfettiPlinko', bet: 'Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] },
+    blackjack: { name: 'ConfettiBlackjack', bet: 'Bet(address player,uint256 stake,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'commit', 'playerSeed', 'nonce'],
+      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' },
+    holdem: { name: 'ConfettiHoldem', bet: 'Bet(address player,uint256 ante,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'commit', 'playerSeed', 'nonce'],
+      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' }
+  };
+  Object.keys(MSG).forEach(function (g) { MSG[g].tName = typeHash(MSG[g].name); MSG[g].tBet = typeHash(MSG[g].bet); if (MSG[g].act) MSG[g].tAct = typeHash(MSG[g].act); });
+  function domainSeparator(game, chainId, contract) { return keccakHex('0x' + T_DOMAIN + MSG[game].tName + H_VERSION + word(chainId) + word(contract)); }
+  function digest(dom, structHex) { return keccakHex('0x1901' + dom.slice(2) + keccakHex('0x' + structHex).slice(2)); }
+  function betDigest(game, dom, b) { var m = MSG[game]; return digest(dom, m.tBet + m.betFields.map(function (f) { return word(b[f]); }).join('')); }
+  function actDigest(game, dom, a) { return digest(dom, MSG[game].tAct + word(a.gameId) + word(a.step) + word(a.kind)); }
+  /* the decisions as the contracts number them (ADDENDA B): 0 is never a decision */
+  var KINDS = { blackjack: { hit: 1, stand: 2, double: 3, split: 4 }, holdem: { call: 1, fold: 2 } };
+  function kindName(game, n) { var t = KINDS[game], k; for (k in t) if (t[k] === Number(n)) return k; return ''; }
+
+  /* ==== PLINKO (GAMES_SPEC 2; ADDENDA C) ==== */
+  var ROWS = [8, 12, 16], RISKS = ['low', 'medium', 'high'];
+  /* the nine tables, x100, edge to edge: the contract's constants (ADDENDA C.2), copied here once. The live page reads
+     them again from the server's status frame and plays by those; games_vectors.html holds these to the kit's vectors. */
+  var TABLES = {
+    8: [[523, 256, 134, 79, 55, 79, 134, 256, 523], [1200, 363, 134, 61, 40, 61, 134, 363, 1200], [2800, 492, 113, 37, 20, 37, 113, 492, 2800]],
+    12: [[900, 475, 265, 159, 108, 76, 65, 76, 108, 159, 265, 475, 900], [3000, 1300, 453, 200, 99, 54, 40, 54, 99, 200, 453, 1300, 3000],
+      [16000, 2900, 675, 187, 64, 32, 20, 32, 64, 187, 675, 2900, 16000]],
+    16: [[1500, 822, 476, 288, 187, 128, 96, 78, 70, 78, 96, 128, 187, 288, 476, 822, 1500], [12000, 4400, 1800, 687, 303, 145, 78, 46, 35, 46, 78, 145, 303, 687, 1800, 4400, 12000],
+      [80000, 16700, 3900, 900, 311, 114, 50, 29, 20, 29, 50, 114, 311, 900, 3900, 16700, 80000]]
+  };
+  function plinkoTable(rows, risk) { var t = TABLES[rows]; return t ? t[typeof risk === 'number' ? risk : RISKS.indexOf(risk)] || null : null; }
+  /* the tables the page plays by: the server's (status frame) once they are in, these before */
+  function setTables(t) {
+    if (!t || typeof t !== 'object') return false;
+    var ok = ROWS.every(function (r) { var a = t[r] || t[String(r)]; return Array.isArray(a) && a.length === 3 && a.every(function (x) { return Array.isArray(x) && x.length === r + 1 && x.every(function (v) { return Number(v) > 0; }); }); });
+    if (ok) ROWS.forEach(function (r) { TABLES[r] = (t[r] || t[String(r)]).map(function (x) { return x.map(Number); }); });
+    return ok;
+  }
+  /* the bounces: bit j of h_0 (bit 0 the lowest) for j < rows, 1 = right */
+  function pathOf(bitsNum, rows) { var v = BigInt(bitsNum), out = [], j; for (j = 0; j < rows; j++) out.push(Number((v >> BigInt(j)) & 1n)); return out; }
+  function plinkoBits(h, rows) { return pathOf(BigInt(h) & ((1n << BigInt(rows)) - 1n), rows); }
+  function plinkoPathBits(h, rows) { return Number(BigInt(h) & ((1n << BigInt(rows)) - 1n)); }
+  function plinkoSlot(h, rows) { return plinkoBits(h, rows).reduce(function (a, b) { return a + b; }, 0); }
+  function plinkoPay(stake6, rows, risk, slot) { return BigInt(stake6) * BigInt(plinkoTable(rows, risk)[slot]) / 100n; }
+  function choose(n, k) { var r = 1, i; for (i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; }
+  function slotChance(rows, k) { return choose(rows, k) / Math.pow(2, rows); }
+  /* the expected return of a table under the binomial distribution, as a fraction (0.99 = 99%) */
+  function plinkoReturn(rows, risk) { var t = plinkoTable(rows, risk), s = 0, k; for (k = 0; k <= rows; k++) s += slotChance(rows, k) * t[k] / 100; return s; }
+  /* the largest stake a ball may be on a table (ADDENDA C.3), in USDC units */
+  function plinkoMaxStake6(rows, risk, maxWin6) { var top = BigInt(plinkoTable(rows, risk)[0]); return top <= 100n ? null : BigInt(maxWin6) * 100n / (top - 100n); }
+  function plinkoGame(serverSeed, playerSeed, gameId, rows, risk, stake6) {
+    var h = drawHash(serverSeed, playerSeed, gameId, 0), bits = plinkoBits(h, rows), slot = bits.reduce(function (a, b) { return a + b; }, 0);
+    return { h: h, bits: bits, pathBits: plinkoPathBits(h, rows), path: bits.map(function (b) { return b ? 'R' : 'L'; }).join(''), slot: slot, x100: plinkoTable(rows, risk)[slot], payout: plinkoPay(stake6, rows, risk, slot) };
+  }
+
+  /* ==== CARDS (ADDENDA A): 0..51, rank = card % 13 (0 ace, 1 two ... 12 king), suit = card / 13 (spades, hearts,
+     diamonds, clubs). rankOf gives the poker value 2..14 (14 the ace); suitOf 's' 'h' 'd' 'c'. ==== */
+  var SUITS = ['s', 'h', 'd', 'c'];
+  function rankOf(c) { var r = c % 13; return r === 0 ? 14 : r + 1; }
+  function suitOf(c) { return SUITS[Math.floor(c / 13)]; }
+  function cardFromHash(h) { return Number(BigInt(h) % 52n); }
+  var RANK_CH = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  var RANK_ONE = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'jack', 12: 'queen', 13: 'king', 14: 'ace' };
+  var RANK_MANY = { 2: 'twos', 3: 'threes', 4: 'fours', 5: 'fives', 6: 'sixes', 7: 'sevens', 8: 'eights', 9: 'nines', 10: 'tens', 11: 'jacks', 12: 'queens', 13: 'kings', 14: 'aces' };
+  var SUIT_NAME = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+  function cardName(c) { return RANK_ONE[rankOf(c)] + ' of ' + SUIT_NAME[suitOf(c)]; }
+  function cardShort(c) { return RANK_CH[rankOf(c)] + { s: '♠', h: '♥', d: '♦', c: '♣' }[suitOf(c)]; }
+  /* the vectors' own short names: "As", "10h", "Kd" */
+  function cardCode(c) { return RANK_CH[rankOf(c)] + suitOf(c); }
+
+  /* ==== BLACKJACK (GAMES_SPEC 3; ADDENDA D, F) ==== */
+  function bjValue(c) { var r = rankOf(c); return r === 14 ? 1 : r >= 10 ? 10 : r; }
+  function bjTotal(cards) {
+    var t = 0, aces = 0;
+    cards.forEach(function (c) { var v = bjValue(c); t += v; if (v === 1) aces++; });
+    return aces && t + 10 <= 21 ? { total: t + 10, soft: true } : { total: t, soft: false };
+  }
+  function twentyOneOfTwo(cards) { return cards.length === 2 && bjTotal(cards).total === 21; }
+  /* one game, in order: the demo server deals by it, the page works out from it what a hand totals and may do, and the
+     check replays it. draw(i) gives card i; units: the stakes held at the open (1..4). Every card it takes is an event
+     { i, card, to } (to: 'p0' the first hand, 'p1' the second, 'd' the dealer). */
+  function BJGame(stake6, draw, units) {
+    this.stake = BigInt(stake6); this.draw = draw; this.units = units == null ? 4 : Number(units);
+    this.k = 0; this.step = 0; this.used = 1; this.events = []; this.notes = [];
+    this.hands = [{ cards: [], doubled: false, split: false, done: false }]; this.dealer = []; this.cur = 0; this.phase = 'deal'; this.dealerDone = false; this.nat = false;
+  }
+  BJGame.prototype.take = function (to) {
+    var c = this.draw(this.k), ev = { i: this.k, card: c, to: to };
+    this.k++;
+    if (to === 'd') this.dealer.push(c); else this.hands[to === 'p1' ? 1 : 0].cards.push(c);
+    this.events.push(ev);
+    return ev;
+  };
+  BJGame.prototype.start = function () {
+    this.take('p0'); this.take('d'); this.take('p0');
+    this.nat = twentyOneOfTwo(this.hands[0].cards);
+    this.phase = 'player';
+    if (this.nat) { this.hands[0].done = true; this.cur = -1; this.dealerPlay(); }
+    return this.events.slice();
+  };
+  BJGame.prototype.natural = function () { return this.nat; };
+  BJGame.prototype.playerDone = function () { return this.cur === -1; };
+  BJGame.prototype.hand = function () { return this.hands[this.cur]; };
+  /* what the rules allow the hand in play (rules) and what the stakes held allow too (legal) */
+  BJGame.prototype.rules = function () {
+    if (this.playerDone() || this.phase !== 'player') return { hit: false, stand: false, double: false, split: false };
+    var hd = this.hand(), two = hd.cards.length === 2;
+    return { hit: true, stand: true, double: two, split: two && this.hands.length === 1 && rankOf(hd.cards[0]) === rankOf(hd.cards[1]) };
+  };
+  BJGame.prototype.legal = function () { var r = this.rules(), held = this.used < this.units; r.double = r.double && held; r.split = r.split && held; return r; };
+  BJGame.prototype.checkHand = function (i) { if (bjTotal(this.hands[i].cards).total >= 21) { this.hands[i].done = true; this.advance(); } };
+  /* a hand's turn begins: a split hand gets its second card now (a split ace: that card only) */
+  BJGame.prototype.enter = function (i) {
+    var hd = this.hands[i];
+    if (hd.cards.length === 1) {
+      this.take(i === 1 ? 'p1' : 'p0');
+      if (rankOf(hd.cards[0]) === 14) { hd.done = true; this.advance(); return; }
+    }
+    this.checkHand(i);
+  };
+  BJGame.prototype.advance = function () {
+    if (this.cur === -1) return;
+    var n = this.cur + 1;
+    if (n < this.hands.length) { this.cur = n; this.enter(n); }
+    else { this.cur = -1; this.dealerPlay(); }
+  };
+  /* kind: 'hit' | 'stand' | 'double' | 'split'. Returns the cards it brought (and the dealer's, when it ends the turn).
+     A double or split with no held stake left is played as a stand (ADDENDA D, F). */
+  BJGame.prototype.act = function (kind) {
+    if (this.playerDone()) throw new Error('the player has finished');
+    var n0 = this.events.length, hd = this.hand(), i = this.cur, step = this.step;
+    if (kind === 'hit') { this.step++; this.take(i === 1 ? 'p1' : 'p0'); this.checkHand(i); }
+    else if (kind === 'stand') { this.step++; hd.done = true; this.advance(); }
+    else if (kind === 'double') {
+      if (hd.cards.length !== 2) throw new Error('a double needs a hand of two cards');
+      this.step++;
+      if (this.used >= this.units) { this.notes.push({ step: step, kind: 'double', as: 'stand' }); hd.done = true; this.advance(); }
+      else { this.used++; hd.doubled = true; this.take(i === 1 ? 'p1' : 'p0'); hd.done = true; this.advance(); }
+    } else if (kind === 'split') {
+      if (this.hands.length !== 1 || hd.cards.length !== 2 || rankOf(hd.cards[0]) !== rankOf(hd.cards[1])) throw new Error('a split needs a pair of the same rank');
+      this.step++;
+      if (this.used >= this.units) { this.notes.push({ step: step, kind: 'split', as: 'stand' }); hd.done = true; this.advance(); }
+      else {
+        this.used++;
+        this.hands = [{ cards: [hd.cards[0]], doubled: false, split: true, done: false }, { cards: [hd.cards[1]], doubled: false, split: true, done: false }];
+        this.cur = 0; this.enter(0);
+      }
+    } else throw new Error('no such decision ' + kind);
+    return this.events.slice(n0);
+  };
+  /* the player is gone: every hand still to play stands (a split hand first gets its second card) */
+  BJGame.prototype.standTheRest = function () { var n0 = this.events.length; while (!this.playerDone()) { this.hand().done = true; this.advance(); } return this.events.slice(n0); };
+  /* the dealer: his second card; on to 17 only when the player has no blackjack, he has none, and a hand is not bust */
+  BJGame.prototype.dealerPlay = function () {
+    if (this.dealerDone) return;
+    this.phase = 'dealer';
+    this.take('d'); this.dealerDone = true;
+    if (!(this.nat || twentyOneOfTwo(this.dealer) || this.hands.every(function (hd) { return bjTotal(hd.cards).total > 21; }))) {
+      while (bjTotal(this.dealer).total < 17) this.take('d');
+    }
+    this.phase = 'done';
+  };
+  /* what the game pays back in all (the hands' returns and the held stakes not used), and each hand's end:
+     'blackjack' | 'win' | 'push' | 'lose' | 'bust' | 'dealer blackjack' */
+  BJGame.prototype.settle = function () {
+    var S = this.stake, held = BigInt(this.units) * S, d = bjTotal(this.dealer), dBJ = twentyOneOfTwo(this.dealer), res = [], pay;
+    if (this.nat) {
+      pay = dBJ ? held : held + S * 3n / 2n; res = [dBJ ? 'push' : 'blackjack'];
+    } else if (dBJ) {
+      pay = held - S; res = this.hands.map(function () { return 'dealer blackjack'; });
+    } else {
+      pay = BigInt(this.units - this.used) * S;
+      this.hands.forEach(function (hd) {
+        var t = bjTotal(hd.cards).total, b = S * (hd.doubled ? 2n : 1n);
+        if (t > 21) res.push('bust');
+        else if (d.total > 21 || t > d.total) { res.push('win'); pay += 2n * b; }
+        else if (t === d.total) { res.push('push'); pay += b; }
+        else res.push('lose');
+      });
+    }
+    return { payout: pay, held: held, used: this.used, results: res, dealerBJ: dBJ, dealerTotal: d.total, net: pay - held };
+  };
+  /* the whole game again, from the two seeds and the decisions in order (names or kind numbers): the contract's replay */
+  function bjReplay(serverSeed, playerSeed, gameId, stake6, kinds, units) {
+    var d = drawer(serverSeed, playerSeed, gameId), g = new BJGame(stake6, function (i) { return cardFromHash(d(i)); }, units);
+    g.start();
+    (kinds || []).forEach(function (k) { if (!g.playerDone()) g.act(typeof k === 'number' ? kindName('blackjack', k) : k); });
+    var finished = g.playerDone();
+    g.standTheRest();
+    return { game: g, events: g.events, finished: finished, result: g.settle() };
+  }
+
+  /* ==== HOLD'EM against the house (GAMES_SPEC 4; ADDENDA E, F) ==== */
+  /* the deck's first nine cards: deck[p] <-> deck[p + h_p mod (52 - p)] for p = 0..8 (position p is final after swap p);
+     0, 1 the player's; 2, 3 the dealer's; 4, 5, 6 the flop; 7 the turn; 8 the river */
+  function hmDeck(serverSeed, playerSeed, gameId) {
+    var d = drawer(serverSeed, playerSeed, gameId), deck = [], p, j, t;
+    for (p = 0; p < 52; p++) deck.push(p);
+    for (p = 0; p < 9; p++) { j = p + Number(d(p) % BigInt(52 - p)); t = deck[p]; deck[p] = deck[j]; deck[j] = t; }
+    return deck.slice(0, 9);
+  }
+  var CAT = { HIGH: 0, PAIR: 1, TWO: 2, TRIPS: 3, STRAIGHT: 4, FLUSH: 5, FULL: 6, QUADS: 7, SF: 8, ROYAL: 9 };
+  /* five cards: a score that orders hands (category << 20 | r1 << 16 | ... | r5, the contract's own), and what the hand is */
+  function eval5(cards) {
+    var rs = cards.map(rankOf).sort(function (a, b) { return b - a; }), flush = cards.every(function (c) { return suitOf(c) === suitOf(cards[0]); });
+    var cnt = {}, groups, i, top = 0, straight = false;
+    rs.forEach(function (r) { cnt[r] = (cnt[r] || 0) + 1; });
+    groups = Object.keys(cnt).map(Number).sort(function (a, b) { return cnt[b] - cnt[a] || b - a; });
+    if (groups.length === 5) {
+      if (rs[0] - rs[4] === 4) { straight = true; top = rs[0]; }
+      else if (rs[0] === 14 && rs[1] === 5) { straight = true; top = 5; }            /* the wheel: ace to five */
+    }
+    var cat, keys;
+    if (straight && flush) { cat = top === 14 ? CAT.ROYAL : CAT.SF; keys = [top]; }
+    else if (cnt[groups[0]] === 4) { cat = CAT.QUADS; keys = groups; }
+    else if (cnt[groups[0]] === 3 && cnt[groups[1]] === 2) { cat = CAT.FULL; keys = groups; }
+    else if (flush) { cat = CAT.FLUSH; keys = rs; }
+    else if (straight) { cat = CAT.STRAIGHT; keys = [top]; }
+    else if (cnt[groups[0]] === 3) { cat = CAT.TRIPS; keys = groups; }
+    else if (cnt[groups[0]] === 2 && cnt[groups[1]] === 2) { cat = CAT.TWO; keys = groups; }
+    else if (cnt[groups[0]] === 2) { cat = CAT.PAIR; keys = groups; }
+    else { cat = CAT.HIGH; keys = rs; }
+    var score = Math.min(cat, CAT.SF);      /* a royal flush is the best straight flush: it scores as one */
+    for (i = 0; i < 5; i++) score = score * 16 + (keys[i] || 0);
+    return { cat: cat, score: score, keys: keys };
+  }
+  /* the best five of up to seven cards: { cat, score, keys, five (positions in `cards`), name } */
+  function best(cards) {
+    var n = cards.length, b = null, a, c, d, e, f;
+    if (n < 5) return partial(cards);
+    for (a = 0; a < n; a++) for (c = a + 1; c < n; c++) for (d = c + 1; d < n; d++) for (e = d + 1; e < n; e++) for (f = e + 1; f < n; f++) {
+      var x = eval5([cards[a], cards[c], cards[d], cards[e], cards[f]]);
+      if (!b || x.score > b.score) { b = x; b.five = [a, c, d, e, f]; }
+    }
+    b.name = handName(b);
+    return b;
+  }
+  function partial(cards) {
+    var cnt = {}, g;
+    cards.map(rankOf).forEach(function (r) { cnt[r] = (cnt[r] || 0) + 1; });
+    g = Object.keys(cnt).map(Number).sort(function (a, b) { return cnt[b] - cnt[a] || b - a; });
+    var cat = cnt[g[0]] >= 3 ? CAT.TRIPS : cnt[g[0]] === 2 ? (g[1] && cnt[g[1]] === 2 ? CAT.TWO : CAT.PAIR) : CAT.HIGH;
+    var out = { cat: cat, score: 0, keys: g, five: cards.map(function (x, i) { return i; }) };
+    out.name = handName(out);
+    return out;
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* the hand in plain words: "Pair of kings", "Two pair, aces and fives", "King high", "Full house, kings over fives" */
+  function handName(x) {
+    var k = x.keys;
+    switch (x.cat) {
+      case CAT.ROYAL: return 'Royal flush';
+      case CAT.SF: return 'Straight flush, ' + RANK_ONE[k[0]] + ' high';
+      case CAT.QUADS: return 'Four ' + RANK_MANY[k[0]];
+      case CAT.FULL: return 'Full house, ' + RANK_MANY[k[0]] + ' over ' + RANK_MANY[k[1]];
+      case CAT.FLUSH: return 'Flush, ' + RANK_ONE[k[0]] + ' high';
+      case CAT.STRAIGHT: return 'Straight, ' + RANK_ONE[k[0]] + ' high';
+      case CAT.TRIPS: return 'Three ' + RANK_MANY[k[0]];
+      case CAT.TWO: return 'Two pair, ' + RANK_MANY[k[0]] + ' and ' + RANK_MANY[k[1]];
+      case CAT.PAIR: return 'Pair of ' + RANK_MANY[k[0]];
+      default: return cap(RANK_ONE[k[0]]) + ' high';
+    }
+  }
+  /* the ante table: profit on the ante, to 1 (GAMES_SPEC 4) */
+  var ANTE_TABLE = [[CAT.ROYAL, 100, 'Royal flush'], [CAT.SF, 20, 'Straight flush'], [CAT.QUADS, 10, 'Four of a kind'], [CAT.FULL, 3, 'Full house'], [CAT.FLUSH, 2, 'Flush'], [-1, 1, 'Anything else']];
+  function anteRow(cat) { for (var i = 0; i < ANTE_TABLE.length; i++) if (ANTE_TABLE[i][0] === cat || ANTE_TABLE[i][0] === -1) return i; return ANTE_TABLE.length - 1; }
+  /* the dealer qualifies with a pair of fours or better (any two pair or better) */
+  function qualifies(x) { return x.cat >= CAT.TWO || (x.cat === CAT.PAIR && x.keys[0] >= 4); }
+  /* a game's end from its nine cards; the open held 3 x ante (ADDENDA E, F): payout is all that comes back.
+     outcome: 'fold' | 'noqual' | 'win' | 'tie' | 'lose' */
+  function hmSettle(nine, ante6, called) {
+    var A = BigInt(ante6), board = nine.slice(4, 9), you = best([nine[0], nine[1]].concat(board)), dealer = best([nine[2], nine[3]].concat(board)), held = 3n * A;
+    var q = qualifies(dealer), row = anteRow(you.cat), T = BigInt(ANTE_TABLE[row][1]), out, pay;
+    if (!called) { out = 'fold'; pay = 2n * A; row = -1; }
+    else if (!q) { out = 'noqual'; pay = (3n + T) * A; }
+    else if (you.score > dealer.score) { out = 'win'; pay = (5n + T) * A; }
+    else if (you.score === dealer.score) { out = 'tie'; pay = 3n * A; row = -1; }
+    else { out = 'lose'; pay = 0n; row = -1; }
+    return { outcome: out, payout: pay, held: held, net: pay - held, you: you, dealer: dealer, qual: q, anteRow: row };
+  }
+  function hmReplay(serverSeed, playerSeed, gameId, ante6, kinds) {
+    var nine = hmDeck(serverSeed, playerSeed, gameId), k = kinds && kinds.length ? kinds[0] : null, called = k === 'call' || k === 1;
+    return { nine: nine, finished: !!(kinds && kinds.length), result: hmSettle(nine, ante6, called) };
+  }
+
+  /* ==== THE WIRE (ADDENDA H): one adapter per game between the socket's frames and the pages. The pages and the demo
+     server go through these and never name a field themselves. Amounts cross as decimal strings of USDC units. ==== */
+  function s6(v) { return String(BigInt(v)); }
+  function b6(v) { try { return v == null || v === '' ? null : BigInt(v); } catch (e) { return null; } }
+  function hex32(v) { return isHex32(v) ? v.toLowerCase() : ''; }
+  var COMMON = {
+    hello: function (game, player) { return { t: 'hello', game: game, player: player }; },
+    ping: function (id) { return { t: 'ping', id: id }; },
+    /* server -> page, in the page's own terms (null: another game's, or not understood) */
+    read: function (game, m) {
+      if (!m || typeof m !== 'object' || typeof m.t !== 'string') return null;
+      if (m.game && m.game !== game) return null;
+      switch (m.t) {
+        case 'pong': return { t: 'pong', id: Number(m.id), serverMs: Number(m.serverMs) };
+        case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
+          refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte) };
+        case 'next': return { t: 'next', commit: hex32(m.commit), commits: Array.isArray(m.commits) ? m.commits.map(hex32).filter(Boolean) : null };
+        case 'accepted': return { t: 'accepted', nonce: String(m.nonce) };
+        case 'refused': return { t: 'refused', why: String(m.why || ''), nonce: m.nonce != null ? String(m.nonce) : '', gameId: m.gameId != null ? String(m.gameId) : '', step: m.step != null ? Number(m.step) : null, maxStake: b6(m.maxStake) };
+        case 'opened': return { t: 'opened', gameId: String(m.gameId), nonce: m.nonce != null ? String(m.nonce) : '', stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, tx: m.tx || '' };
+        case 'draw': return { t: 'draw', raw: m };
+        case 'turn': return { t: 'turn', gameId: String(m.gameId), step: Number(m.step) || 0, hand: Number(m.hand) || 0, can: Array.isArray(m.can) ? m.can.map(String) : [], deadline: Number(m.deadlineMs) || 0 };
+        case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m };
+        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '' };
+        case 'refunding': return { t: 'refunding', gameId: String(m.gameId), at: Number(m.refundAtMs) || 0 };
+        case 'refunded': return { t: 'refunded', gameId: String(m.gameId), tx: m.tx || '' };
+        case 'game': return { t: 'game', gameId: String(m.gameId), stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, cards: Array.isArray(m.cards) ? m.cards : [],
+          actions: Array.isArray(m.actions) ? m.actions : [], turn: m.turn || null, result: m.result || null };
+        case 'recent': return { t: 'recent', items: Array.isArray(m.items) ? m.items : [] };
+        case 'error': return { t: 'error', why: String(m.why || '') };
+        default: return null;
+      }
+    }
+  };
+  var WIRE = {
+    plinko: {
+      bet: function (b) { return { t: 'bet', game: 'plinko', player: b.player, stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      /* the whole path in one frame */
+      draw: function (m) { return { gameId: String(m.gameId), rows: Number(m.rows), risk: Number(m.risk), pathBits: m.pathBits != null ? Number(m.pathBits) : null, path: String(m.path || ''), slot: Number(m.slot), x100: Number(m.multX100) }; },
+      mkDraw: function (gameId, rows, risk, r) { return { t: 'draw', game: 'plinko', gameId: String(gameId), i: 0, rows: rows, risk: risk, path: r.path, pathBits: r.pathBits, slot: r.slot, multX100: r.x100 }; }
+    },
+    blackjack: {
+      bet: function (b) { return { t: 'bet', game: 'blackjack', player: b.player, stake: s6(b.stake), commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      act: function (a) { return { t: 'act', game: 'blackjack', player: a.player, gameId: String(a.gameId), step: a.step, kind: KINDS.blackjack[a.kind], sig: a.sig }; },
+      /* one card: draw i, the card, where it goes ('p0' the first hand, 'p1' the second, 'd' the dealer) */
+      draw: function (m) { return { gameId: String(m.gameId), i: Number(m.i), card: Number(m.card), to: m.to === 'dealer' ? 'd' : Number(m.hand) === 1 ? 'p1' : 'p0' }; },
+      mkDraw: function (gameId, ev) { return { t: 'draw', game: 'blackjack', gameId: String(gameId), i: ev.i, card: ev.card, to: ev.to === 'd' ? 'dealer' : 'player', hand: ev.to === 'd' ? null : ev.to === 'p1' ? 1 : 0 }; }
+    },
+    holdem: {
+      bet: function (b) { return { t: 'bet', game: 'holdem', player: b.player, ante: s6(b.ante), commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      act: function (a) { return { t: 'act', game: 'holdem', player: a.player, gameId: String(a.gameId), step: a.step, kind: KINDS.holdem[a.kind], sig: a.sig }; },
+      /* one card: its place in the deal (0, 1 yours; 2, 3 the dealer's; 4-6 the flop; 7 the turn; 8 the river) */
+      draw: function (m) { return { gameId: String(m.gameId), pos: Number(m.i), card: Number(m.card) }; },
+      mkDraw: function (gameId, pos, card) { return { t: 'draw', game: 'holdem', gameId: String(gameId), i: pos, card: card, to: pos < 2 ? 'player' : pos < 4 ? 'dealer' : 'board' }; }
+    }
+  };
+
+  var api = {
+    keccak256: keccak256, keccakHex: keccakHex, bytesOf: bytesOf, hexOf: hexOf, isHex32: isHex32, word: word, randomHex32: randomHex32,
+    commitOf: commitOf, drawHash: drawHash, drawer: drawer,
+    MSG: MSG, KINDS: KINDS, kindName: kindName, domainSeparator: domainSeparator, betDigest: betDigest, actDigest: actDigest,
+    ROWS: ROWS, RISKS: RISKS, TABLES: TABLES, plinkoTable: plinkoTable, setTables: setTables, pathOf: pathOf, plinkoBits: plinkoBits, plinkoPathBits: plinkoPathBits, plinkoSlot: plinkoSlot,
+    plinkoPay: plinkoPay, plinkoReturn: plinkoReturn, plinkoMaxStake6: plinkoMaxStake6, slotChance: slotChance, plinkoGame: plinkoGame,
+    rankOf: rankOf, suitOf: suitOf, cardFromHash: cardFromHash, cardName: cardName, cardShort: cardShort, cardCode: cardCode, RANK_CH: RANK_CH, RANK_ONE: RANK_ONE, RANK_MANY: RANK_MANY, SUIT_NAME: SUIT_NAME,
+    bjValue: bjValue, bjTotal: bjTotal, BJGame: BJGame, bjReplay: bjReplay, twentyOneOfTwo: twentyOneOfTwo,
+    CAT: CAT, hmDeck: hmDeck, eval5: eval5, best: best, handName: handName, ANTE_TABLE: ANTE_TABLE, anteRow: anteRow, qualifies: qualifies, hmSettle: hmSettle, hmReplay: hmReplay,
+    COMMON: COMMON, WIRE: WIRE
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ConfettiGamesMath = api;
+})(typeof window !== 'undefined' ? window : globalThis);

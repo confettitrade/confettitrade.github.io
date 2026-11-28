@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — hold'em</title>
+  <meta name="description" content="Texas hold'em, you against the dealer. One choice a hand: call or fold. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — hold'em">
+  <meta property="og:description" content="You against the dealer. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=flip2">
+  <link rel="stylesheet" href="games.css?v=games1">
+  <link rel="stylesheet" href="holdem.css?v=games1">
+</head>
+<body class="cream-page gm-page hm-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the keys by the thumb. holdem.js deals the cards (cards.js)
+       onto the table and fills in every number. -->
+  <div class="sm-root gm-root hm-root" id="hmRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="hmWho" type="button" hidden><span><i class="sm-dot"></i><span id="hmWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="hmMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="hmMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Hold'em">
+          <p class="sm-fine gm-mode" id="hmMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Hold&rsquo;em</h1>
+            <button type="button" class="gm-fair" id="hmFair">Fair?</button>
+          </div>
+          <p class="sm-fine gm-sub">You against the dealer.</p>
+
+          <!-- the table: the dealer's two at the top, the board of five in the middle, yours at the bottom -->
+          <div class="hm-stage gm-stage" id="hmStage">
+            <span class="gm-seat" id="hmSeatD">Dealer</span>
+            <span class="gm-seat" id="hmSeatP">You</span>
+            <i class="gm-spot" id="hmSpotD" aria-hidden="true"></i>
+            <i class="gm-spot" id="hmSpotB" aria-hidden="true"></i>
+            <i class="gm-spot" id="hmSpotP" aria-hidden="true"></i>
+            <p class="gm-sr" id="hmLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="gm-form hm-form" id="hmForm">
+            <div class="gm-grid is-one">
+              <div class="sm-label gm-l-amt"><label for="hmAmount">Ante</label></div>
+              <div class="sm-amt gm-box gm-b-amt" id="hmAmt"><span aria-hidden="true">$</span><input id="hmAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="5" aria-describedby="hmSay"></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="hmChips" role="group" aria-label="Quick antes"></div>
+            </div>
+            <p class="sm-fine gm-line" id="hmLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="hmWallet">Hands play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last hands">
+          <div class="gm-side-head"><h2 class="sm-label">Your last hands</h2><span class="gm-live" id="hmLiveDot" hidden><i></i><span id="hmLiveWord">Live</span></span></div>
+          <div class="gm-list" id="hmList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a hand is decided</h2>
+            <p class="sm-fine">The deck is shuffled before you put the ante in, and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together shuffle the deck. When the hand ends both numbers are shown, and anyone can shuffle it again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="hmFair2">Check a hand</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="hmGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="hmCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="hmSay" role="status" aria-live="polite"></p>
+        <div class="gm-clock" id="hmClock" hidden><i><b id="hmClockBar"></b></i><span id="hmClockWord"></span></div>
+        <button class="gm-share" id="hmShare" type="button" hidden>Share</button>
+      </div>
+      <div class="gm-keys" id="hmKeys">
+        <button class="sm-btn is-primary gm-go" id="hmGo" type="button">One moment…</button>
+        <button class="sm-btn is-primary gm-go" id="hmGo2" type="button" hidden>Fold</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games1" defer></script>
+  <script src="gamesdemo.js?v=games1" defer></script>
+  <script src="gamesession.js?v=games1" defer></script>
+  <script src="cards.js?v=games1" defer></script>
+  <script src="holdem.js?v=games1" defer></script>
+</body>
+</html>

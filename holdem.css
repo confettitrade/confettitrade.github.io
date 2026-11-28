@@ -1,0 +1,32 @@
+/* ==========================================================================
+   confetti_  —  holdem.css
+   The hold'em page (holdem.html, holdem.js). The shell, the form, the sheets
+   and the cards are games.css's; this file only adds the table: the dealer's
+   two, the board of five, yours, and the names of the hands beside them.
+   Every rule hangs on an .hm- class. No felt: the cards lie on the paper.
+   ========================================================================== */
+
+@media screen {
+  .hm-stage {
+    --h: clamp(300px, 44vh, 480px); --h: clamp(300px, calc(100dvh - 490px), 470px);
+    position: relative; height: var(--h); margin: 4px 0 0;
+    -webkit-user-select: none; user-select: none;
+  }
+  /* the names of the hands, beside them; once the hand is over each is a small key that lifts its five cards */
+  .gm-tag.is-name { font-size: 13px; font-weight: 600; height: 26px; }
+  :is(.sm-root, .sm-sheet) .gm-tag.is-key { --k-lip: 2px; --k-r: 7px; position: absolute; left: 0; top: 0; height: 28px; padding: 0 9px; pointer-events: auto; font-size: 13px; font-weight: 600; z-index: 3; }
+  :is(.sm-root, .sm-sheet) .gm-tag.is-key::after { content: ""; position: absolute; inset: -8px -4px; }
+  :is(.sm-root, .sm-sheet) .gm-tag.is-key.is-ink { --k-face: var(--ink); --k-rim: #0f0d0b; --k-ink: var(--page); }
+  .gm-tag.is-name[disabled] { opacity: 1; cursor: default; }
+
+  @media (max-height: 600px) and (max-width: 640px) {
+    .hm-stage { --h: clamp(260px, 44vh, 470px); --h: clamp(260px, calc(100dvh - 440px), 470px); }
+  }
+}
+
+@media screen and (min-width: 641px) {
+  .hm-stage { --h: clamp(360px, 54vh, 560px); --h: clamp(360px, calc(100dvh - 440px), 560px); margin-top: 8px; }
+}
+@media screen and (min-width: 1280px) {
+  .hm-stage { --h: clamp(440px, 68vh, 720px); --h: clamp(440px, calc(100dvh - 338px), 720px); }
+}

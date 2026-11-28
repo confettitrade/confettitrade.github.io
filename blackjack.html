@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — blackjack</title>
+  <meta name="description" content="Get to 21 before the dealer. Blackjack pays 3 to 2. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — blackjack">
+  <meta property="og:description" content="Get to 21 before the dealer. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=flip2">
+  <link rel="stylesheet" href="games.css?v=games1">
+  <link rel="stylesheet" href="blackjack.css?v=games1">
+</head>
+<body class="cream-page gm-page bj-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the keys by the thumb. blackjack.js deals the cards
+       (cards.js) onto the table and fills in every number. -->
+  <div class="sm-root gm-root bj-root" id="bjRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="bjWho" type="button" hidden><span><i class="sm-dot"></i><span id="bjWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="bjMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="bjMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Blackjack">
+          <p class="sm-fine gm-mode" id="bjMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Blackjack</h1>
+            <button type="button" class="gm-fair" id="bjFair">Fair?</button>
+          </div>
+
+          <!-- the table: the dealer's hand above, yours below, the shoe at the top right; cards.js lays the cards on it -->
+          <div class="bj-stage gm-stage" id="bjStage">
+            <span class="gm-seat" id="bjSeatD">Dealer</span>
+            <span class="gm-seat" id="bjSeatP">You</span>
+            <i class="gm-spot bj-spot" id="bjSpotD" aria-hidden="true"></i>
+            <i class="gm-spot bj-spot" id="bjSpotP" aria-hidden="true"></i>
+            <div class="bj-mid" id="bjMid" aria-hidden="true"></div>
+            <p class="gm-sr" id="bjLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="gm-form bj-form" id="bjForm">
+            <div class="gm-grid is-one">
+              <div class="sm-label gm-l-amt"><label for="bjAmount">Amount</label></div>
+              <div class="sm-amt gm-box gm-b-amt" id="bjAmt"><span aria-hidden="true">$</span><input id="bjAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="10" aria-describedby="bjSay"></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="bjChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="1" aria-pressed="false">$1</button>
+                <button type="button" data-usd="5" aria-pressed="false">$5</button>
+                <button type="button" data-usd="10" aria-pressed="true">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="false">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="150" aria-pressed="false">$150</button>
+                <button type="button" data-usd="200" aria-pressed="false">$200</button>
+              </div>
+            </div>
+            <p class="sm-fine gm-line" id="bjLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="bjWallet">Hands play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last hands">
+          <div class="gm-side-head"><h2 class="sm-label">Your last hands</h2><span class="gm-live" id="bjLiveDot" hidden><i></i><span id="bjLiveWord">Live</span></span></div>
+          <div class="gm-list" id="bjList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a hand is decided</h2>
+            <p class="sm-fine">Every card is fixed before you bet and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together decide every card in a fixed order. When the hand ends both numbers are shown, and anyone can deal it again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="bjFair2">Check a hand</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="bjGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="bjCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="bjSay" role="status" aria-live="polite"></p>
+        <div class="gm-clock" id="bjClock" hidden><i><b id="bjClockBar"></b></i><span id="bjClockWord"></span></div>
+        <button class="gm-share" id="bjShare" type="button" hidden>Share</button>
+      </div>
+      <div class="gm-keys2" id="bjKeys2" hidden>
+        <button class="sm-btn is-ghost" id="bjDouble" type="button">Double</button>
+        <button class="sm-btn is-ghost" id="bjSplit" type="button">Split</button>
+      </div>
+      <div class="gm-keys" id="bjKeys">
+        <button class="sm-btn is-primary gm-go" id="bjGo" type="button">One moment…</button>
+        <button class="sm-btn is-primary gm-go" id="bjGo2" type="button" hidden>Stand</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games1" defer></script>
+  <script src="gamesdemo.js?v=games1" defer></script>
+  <script src="gamesession.js?v=games1" defer></script>
+  <script src="cards.js?v=games1" defer></script>
+  <script src="blackjack.js?v=games1" defer></script>
+</body>
+</html>

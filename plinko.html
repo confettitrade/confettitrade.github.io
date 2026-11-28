@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — plinko</title>
+  <meta name="description" content="Drop a ball through the pegs. The slot it lands in pays its multiplier. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — plinko">
+  <meta property="og:description" content="Drop a ball. Edges pay big. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=flip2">
+  <link rel="stylesheet" href="games.css?v=games1">
+  <link rel="stylesheet" href="plinko.css?v=games1">
+</head>
+<body class="cream-page gm-page pl-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. plinko.js draws the board and the
+       balls on the one canvas and fills in every number. -->
+  <div class="sm-root gm-root pl-root" id="plRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="plWho" type="button" hidden><span><i class="sm-dot"></i><span id="plWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="plMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="plMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Plinko">
+          <p class="sm-fine gm-mode" id="plMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Plinko</h1>
+            <button type="button" class="gm-fair" id="plFair">Fair?</button>
+          </div>
+
+          <!-- the board: the pegs, the slots' tags, the balls, all drawn on this one canvas -->
+          <div class="pl-stage gm-stage" id="plStage">
+            <canvas id="plCanvas" aria-hidden="true"></canvas>
+            <p class="gm-sr" id="plLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="gm-form pl-form" id="plForm">
+            <div class="gm-grid">
+              <div class="sm-label gm-l-amt"><label for="plAmount">Amount</label></div>
+              <div class="sm-label gm-l-two"><label for="plBalls">Balls</label></div>
+              <div class="sm-amt gm-box gm-b-amt" id="plAmt"><span aria-hidden="true">$</span><input id="plAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="5" aria-describedby="plSay"></div>
+              <div class="sm-amt gm-box gm-b-two" id="plBallsBox"><input id="plBalls" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="3" placeholder="1" value="1" aria-describedby="plSay"><span aria-hidden="true">in a row</span></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="plChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="1" aria-pressed="false">$1</button>
+                <button type="button" data-usd="5" aria-pressed="true">$5</button>
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="false">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+              </div>
+              <div class="sm-chips gm-chips gm-c-two" id="plBallChips" role="group" aria-label="How many balls">
+                <button type="button" data-n="1" aria-pressed="true">1</button>
+                <button type="button" data-n="10" aria-pressed="false">10</button>
+                <button type="button" data-n="25" aria-pressed="false">25</button>
+                <button type="button" data-n="50" aria-pressed="false">50</button>
+              </div>
+            </div>
+            <div class="pl-pick">
+              <div class="pl-seg" id="plRows" role="group" aria-labelledby="plRowsL">
+                <div class="sm-label" id="plRowsL">Rows</div>
+                <div class="pl-seg-k"><button type="button" data-rows="8" aria-pressed="false">8</button><button type="button" data-rows="12" aria-pressed="false">12</button><button type="button" data-rows="16" aria-pressed="true">16</button></div>
+              </div>
+              <div class="pl-seg" id="plRisk" role="group" aria-labelledby="plRiskL">
+                <div class="sm-label" id="plRiskL">Risk</div>
+                <div class="pl-seg-k"><button type="button" data-risk="0" aria-pressed="false">Low</button><button type="button" data-risk="1" aria-pressed="true">Medium</button><button type="button" data-risk="2" aria-pressed="false">High</button></div>
+              </div>
+            </div>
+            <p class="sm-fine gm-line" id="plLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="plWallet">Balls play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last balls">
+          <div class="gm-side-head"><h2 class="sm-label">Your last balls</h2><span class="gm-live" id="plLiveDot" hidden><i></i><span id="plLiveWord">Live</span></span></div>
+          <div class="gm-list" id="plList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a ball is decided</h2>
+            <p class="sm-fine">Every ball's path is fixed before you drop it and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together decide each bounce. When the ball lands both numbers are shown, and anyone can do the sum again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="plFair2">Check a ball</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="plGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="plCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="plSay" role="status" aria-live="polite"></p>
+        <button class="gm-share" id="plShare" type="button" hidden>Share</button>
+      </div>
+      <div class="gm-keys">
+        <button class="sm-btn is-primary gm-go" id="plGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games1" defer></script>
+  <script src="gamesdemo.js?v=games1" defer></script>
+  <script src="gamesession.js?v=games1" defer></script>
+  <script src="plinko.js?v=games1" defer></script>
+</body>
+</html>

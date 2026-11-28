@@ -1,0 +1,47 @@
+/* ==========================================================================
+   confetti_  —  blackjack.css
+   The blackjack page (blackjack.html, blackjack.js). The shell, the form, the
+   sheets and the cards themselves are games.css's; this file only adds the
+   table: its height, the middle of it where the rules are printed and the
+   result is said, the doubled card lying across. Every rule hangs on a .bj-
+   class. No felt: the cards lie on the page's own paper.
+   ========================================================================== */
+
+@media screen {
+  /* the table takes the height the rest of the screen leaves; while a hand is dealt, it and the keys have the page */
+  .bj-stage {
+    --h: clamp(300px, 46vh, 480px); --h: clamp(300px, calc(100dvh - 470px), 480px);
+    position: relative; height: var(--h); margin: 2px 0 0;
+    -webkit-user-select: none; user-select: none;
+  }
+  .bj-spot { width: auto; }
+  .gm-seat { z-index: 0; }
+  /* the middle of the table: printed rules while it waits; the result, in the page's own type, when a hand ends */
+  .bj-mid { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; pointer-events: none; z-index: 1; }
+  .bj-mid i { font-style: normal; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; }
+  .bj-mid.is-res b { font-family: var(--font-brand); font-weight: 700; font-size: 30px; line-height: 1.1; letter-spacing: -0.015em; color: var(--ink); white-space: nowrap; animation: bj-res 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  .bj-mid.is-res i { font-size: 13px; letter-spacing: 0.04em; text-transform: none; font-weight: 600; color: var(--ink-muted); }
+  .bj-mid.is-res.is-won b { color: var(--sm-pos-t); }
+  .bj-mid.is-res.is-lost b { color: var(--ink-muted); }
+  @keyframes bj-res { from { opacity: 0; transform: scale(0.88); } }
+  .bj-tbl td, .bj-tbl th { padding: 4px 3px; text-align: center !important; font-size: 13px; }
+  .bj-tbl td:first-child, .bj-tbl th:first-child { text-align: left !important; white-space: nowrap; }
+  .bj-tbl td.bj-S { color: var(--ink-muted); }
+  .bj-tbl td.bj-D { background: var(--sunken); font-weight: 700; }
+  .bj-tbl td.bj-P { background: var(--ink); color: var(--page); font-weight: 700; }
+
+  @media (max-height: 600px) and (max-width: 640px) {
+    .bj-stage { --h: clamp(250px, 44vh, 480px); --h: clamp(250px, calc(100dvh - 430px), 480px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bj-mid.is-res b { animation: none; }
+  }
+}
+
+@media screen and (min-width: 641px) {
+  .bj-stage { --h: clamp(360px, 54vh, 560px); --h: clamp(360px, calc(100dvh - 420px), 560px); margin-top: 6px; }
+  .bj-mid.is-res b { font-size: 36px; }
+}
+@media screen and (min-width: 1280px) {
+  .bj-stage { --h: clamp(440px, 70vh, 720px); --h: clamp(440px, calc(100dvh - 345px), 720px); }
+}

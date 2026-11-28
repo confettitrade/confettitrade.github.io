@@ -1525,3 +1525,24 @@ body.cream-page .pts-bar { display: none; }
 
   .sm-flip-note .sm-flip-coin { flex: none; display: inline-flex; width: 44px; height: 44px; }
   .sm-flip-note b { letter-spacing: 0.04em; }
+
+/* ---- the five games as one group (cf_GAMESS): two to a row, each card a key standing on its picture; Hold'em's
+   board across the last row. The coin flip's and crash's cards say and do what they always did. ---- */
+@media screen {
+  .sm-games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .sm-games > .sm-note { position: relative; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; min-height: 0; margin: 0; padding: 12px 12px 13px; }
+  .sm-games > .sm-note .sm-t { flex: none; width: 100%; }
+  .sm-games > .sm-note b { font-size: 15px; line-height: 1.25; }
+  .sm-games > .sm-note i { margin-top: 3px; font-size: 13.5px; line-height: 1.35; text-wrap: pretty; }
+  .sm-games > .sm-note .sm-chev { position: absolute; top: 8px; right: 10px; }
+  .sm-games > .sm-note.sm-game-wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; }
+  .sm-games > .sm-note.sm-game-wide .sm-t { flex: 1 1 auto; width: auto; }
+  .sm-games > .sm-note.sm-game-wide .sm-chev { position: static; }
+  .sm-flip-note .sm-flip-coin.sm-game-wide { width: 88px; }
+}
+@media screen and (max-width: 359px) {
+  .sm-games { gap: 8px; }
+  .sm-games > .sm-note { padding: 10px 10px 11px; }
+  .sm-games > .sm-note b { font-size: 14px; letter-spacing: 0.02em; }
+  .sm-games > .sm-note i { font-size: 13px; }
+}

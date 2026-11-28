@@ -451,8 +451,7 @@
 
       /* money back for stakers (fetti.js): the same key as on a phone */
       DK.R.fx = fxShow(w, st) ? fxCard() : null; if (DK.R.fx) add(scroll, h('div', 'sm-sec', DK.R.fx.n));
-      add(scroll, h('div', 'sm-sec', flipCard()));
-      add(scroll, h('div', 'sm-sec', crashCard()));
+      add(scroll, h('div', 'sm-sec', gamesCard()));
       /* money still on the earlier version (v5 only): one key to the page that closes it out */
       var o4d = old4Card(); if (o4d) add(scroll, h('div', 'sm-sec', o4d));
 
@@ -1082,8 +1081,7 @@
       add(main, h('div', 'sm-links', [btn('sm-link', 'Add money', () => { openAdd(); }), a.available > 0 ? btn('sm-link', 'Withdraw', withdraw) : null]));
     }
     R.fx = fxShow(w, st) ? fxCard() : null; if (R.fx) add(main, R.fx.n);
-    add(main, flipCard());
-    add(main, crashCard());
+    add(main, gamesCard());
     var o4 = old4Card(); if (o4) add(main, o4);
     if (p) { R.pend = noteCard(); R.pend.n.addEventListener('click', () => { openAdd(); }); add(main, R.pend.n); }
     if (S.res) {
@@ -1190,6 +1188,27 @@
     pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="44" height="44" rx="9" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2.5"/><path d="M9 38.5h30" fill="none" stroke="#1c1a17" stroke-width="1" stroke-dasharray="1.5 2.2"/><path d="M9 36.5C21 35.5 30 30 35.5 14" fill="none" stroke="#1c1a17" stroke-width="3" stroke-linecap="round"/><rect x="31.5" y="7.5" width="10" height="6.5" rx="0.8" transform="rotate(-24 36.5 10.75)" fill="#2e7a4c"/></svg>';
     return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'CRASH'), h('i', null, 'Cash out before it does.')]), h('span', 'sm-chev', '›')], () => { location.href = 'crash.html'; });
   }
+  /* the three games beside the coin flip and crash (cf_GAMESS, 2026-11-28: "i want to add blackjack and texas holdem and
+     plinko to confetti"), each drawn in the page's own ink and paper like the two before it: a few pegs and a ball; two
+     cards of a hand; a board and a hand. Built as flipCard is (its classes too), each card a key to its page. */
+  function plinkoCard() {
+    var pic = h('span', 'sm-flip-coin');
+    pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="44" height="44" rx="9" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2.5"/><g fill="#1c1a17"><circle cx="20" cy="11.5" r="1.75"/><circle cx="28" cy="11.5" r="1.75"/><circle cx="16" cy="18.5" r="1.75"/><circle cx="24" cy="18.5" r="1.75"/><circle cx="32" cy="18.5" r="1.75"/><circle cx="12" cy="25.5" r="1.75"/><circle cx="20" cy="25.5" r="1.75"/><circle cx="28" cy="25.5" r="1.75"/><circle cx="36" cy="25.5" r="1.75"/></g><circle cx="21.4" cy="14.7" r="3.1" fill="#2e7a4c"/><rect x="5" y="32.5" width="6" height="7" rx="1.4" fill="#1c1a17"/><rect x="13.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1.2"/><rect x="21.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1" stroke-dasharray="1.2 1.1"/><rect x="29.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1.2"/><rect x="37" y="32.5" width="6" height="7" rx="1.4" fill="#1c1a17"/></svg>';
+    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'PLINKO'), h('i', null, 'Drop a ball. Edges pay big.')]), h('span', 'sm-chev', '›')], () => { location.href = 'plinko.html'; });
+  }
+  function blackjackCard() {
+    var pic = h('span', 'sm-flip-coin');
+    pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><g transform="rotate(-9 16 27)"><rect x="5.5" y="11" width="21" height="30" rx="3" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2"/><text x="9" y="21.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#1c1a17">A</text><path d="M16 23.2c-.9 1.6-3.8 2.8-3.8 5 0 1.3 1.2 2.2 2.4 1.7-.2.9-.6 1.5-1.2 2h5.2c-.6-.5-1-1.1-1.2-2 1.2.5 2.4-.4 2.4-1.7 0-2.2-2.9-3.4-3.8-5z" fill="#1c1a17"/></g><g transform="rotate(8 32 24)"><rect x="21.5" y="8" width="21" height="30" rx="3" fill="#faf6ed" stroke="#1c1a17" stroke-width="2"/><text x="25" y="18.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#a33d4a">K</text><path d="M32 32.5c-1.2-1.3-3.9-3.1-3.9-5.1 0-1.4 1.1-2.4 2.3-2.4.7 0 1.3.4 1.6 1 .3-.6.9-1 1.6-1 1.2 0 2.3 1 2.3 2.4 0 2-2.7 3.8-3.9 5.1z" fill="#a33d4a"/></g></svg>';
+    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'BLACKJACK'), h('i', null, 'Get to 21 before the dealer.')]), h('span', 'sm-chev', '›')], () => { location.href = 'blackjack.html'; });
+  }
+  function holdemCard() {
+    var pic = h('span', 'sm-flip-coin sm-game-wide');
+    var card = function (x, y, r, pip) { return '<g transform="rotate(' + r + ' ' + (x + 7) + ' ' + (y + 9.5) + ')"><rect x="' + x + '" y="' + y + '" width="14" height="19" rx="2.2" fill="#faf6ed" stroke="#1c1a17" stroke-width="1.6"/><circle cx="' + (x + 7) + '" cy="' + (y + 9.5) + '" r="2.3" fill="' + pip + '"/></g>'; };
+    pic.innerHTML = '<svg viewBox="0 0 96 48" width="88" height="44" aria-hidden="true" focusable="false">' + card(6, 4, 0, '#1c1a17') + card(23, 4, 0, '#a33d4a') + card(40, 4, 0, '#1c1a17') + card(57, 4, 0, '#a33d4a') + card(74, 4, 0, '#1c1a17') + card(34, 26, -7, '#a33d4a') + card(48, 26, 6, '#1c1a17') + '</svg>';
+    return btn('sm-note sm-flip-note sm-game-wide', [pic, h('span', 'sm-t', [h('b', null, 'HOLD\u2019EM'), h('i', null, 'You against the dealer.')]), h('span', 'sm-chev', '›')], () => { location.href = 'holdem.html'; });
+  }
+  /* the five games as one group: two to a row, Hold'em's board across the last (simple.css .sm-games) */
+  function gamesCard() { return h('div', 'sm-games', [flipCard(), crashCard(), plinkoCard(), blackjackCard(), holdemCard()]); }
   function noteCard() {
     var c = { icon: h('span', 'sm-spin'), b: h('b'), i: h('i') };
     c.n = btn('sm-note', [c.icon, h('span', 'sm-t', [c.b, c.i]), h('span', 'sm-chev', '›')]);
@@ -1327,6 +1346,9 @@
     add(list, item('$FETTI', fxMenuHint(w), null, 'confetti.html'));
     add(list, item('Coin flip', 'heads or tails', null, 'flip.html'));
     add(list, item('Crash', 'cash out before it does', null, 'crash.html'));
+    add(list, item('Plinko', 'drop a ball', null, 'plinko.html'));
+    add(list, item('Blackjack', 'get to 21', null, 'blackjack.html'));
+    add(list, item('Hold\u2019em', 'you against the dealer', null, 'holdem.html'));
     var F = fx();
     if (F && w.account && F.drawOn()) add(list, item('Weekly draw', fxDrawHint(w), () => { openDraw(); }));
     if (F && F.tableHref()) add(list, item('FETTI table', 'stake FETTI, win FETTI', null, F.tableHref()));

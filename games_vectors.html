@@ -1,0 +1,9838 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — plinko, blackjack, hold’em: the sums, tested</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=flip2">
+  <style>
+    body.cv-page { margin: 0; background-color: var(--page); background-image: radial-gradient(var(--dot) 1px, transparent 1.3px); background-size: 14px 14px; color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.45; }
+    .cv-wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+    .cv-wrap h1 { margin: 0 0 6px; font-family: var(--font-brand); font-weight: 700; font-size: 28px; letter-spacing: -0.015em; }
+    .cv-wrap p { margin: 0 0 12px; color: var(--ink-muted); max-width: 64ch; }
+    .cv-sum { margin: 16px 0 8px; padding: 12px 14px; border: 2px solid var(--ink); background: var(--raised); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .cv-sum.is-bad { border-color: var(--neg); color: #a33d4a; }
+    .cv-wrap h2 { margin: 22px 0 6px; font-size: 13px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+    .cv-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); font-family: var(--font-mono); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+    .cv-rows li { display: flex; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+    .cv-rows b { flex: none; width: 38px; font-weight: 700; color: #27693f; }
+    .cv-rows li.is-fail b { color: #a33d4a; }
+    .cv-rows li.is-fail { background: rgba(180, 72, 85, 0.12); }
+    .cv-back { display: inline-block; margin: 18px 14px 0 0; color: var(--ink); }
+  </style>
+</head>
+<body class="cream-page cv-page">
+  <div class="cv-wrap">
+    <h1>Plinko, blackjack, hold’em: the sums, tested</h1>
+    <p>The three game pages deal every game again in your browser (gamesmath.js): a ball’s bounces, every card, the shuffle, the best five of seven, the pay, the signed messages. This page holds that same script against the worked games the contracts and the game server are tested with. Every row is done again each time this page loads.</p>
+    <div class="cv-sum" id="gvSum" role="status">Working…</div>
+    <div id="gvOut"></div>
+    <a class="cv-back" href="plinko.html">Plinko</a><a class="cv-back" href="blackjack.html">Blackjack</a><a class="cv-back" href="holdem.html">Hold’em</a>
+  </div>
+  <script type="application/json" id="gvKit">{
+ "$comment": "Worked games of confetti's plinko, blackjack and hold'em, made by ops/games/tools/make-vectors.js from fixed words (node tools/make-vectors.js writes the same file every time). Every number of money is USDC with 6 decimals, as a decimal string. A card is 0..51: rank = card % 13 (0 ace, 1 two, ..., 9 ten, 10 jack, 11 queen, 12 king), suit = card / 13 (0 spades, 1 hearts, 2 diamonds, 3 clubs); names like \"As\", \"10h\". The draw: h_i = keccak256(serverSeed ++ playerSeed ++ uint256(gameId) ++ uint32(i)) (100 bytes). Plinko: bounce j goes right when bit j of h_0 is 1; slot = number of rights; payout = stake * multX100 / 100. Blackjack: card i = h_i % 52; kinds 1 hit, 2 stand, 3 double, 4 split; units = stakes held at the open (1..4). Hold'em: forward Fisher-Yates (deck[p] <-> deck[p + h_p % (52 - p)]), positions 0-1 player, 2-3 dealer, 4-6 flop, 7 turn, 8 river; kinds 1 call, 2 fold. Hand scores: category << 20 | r1 << 16 | r2 << 12 | r3 << 8 | r4 << 4 | r5 (lib/handrank.js). GAMES_SPEC_ADDENDA.md says it all in words.",
+ "version": 1,
+ "made": "2026-11-28",
+ "counts": {
+  "draw": 10,
+  "eip712": 5,
+  "plinko": 36,
+  "blackjack": 43,
+  "holdem": 37,
+  "handrank": 23
+ },
+ "draw": [
+  {
+   "serverSeed": "0x5924b7c7f57dc3ba1581b02bc1f82c3bce189bc7dc2d3112e116b50a96f264a1",
+   "playerSeed": "0x1328cf2e310346fe9a1bf56146345fda5c9293042e9a44e65a319ea216119d96",
+   "gameId": "1",
+   "i": 0,
+   "h": "0x56aec6ec510800ce03abe95caf63938525574cb325512ecb7f4f4549b5249f4f",
+   "card": 27,
+   "cardName": "2d"
+  },
+  {
+   "serverSeed": "0x5924b7c7f57dc3ba1581b02bc1f82c3bce189bc7dc2d3112e116b50a96f264a1",
+   "playerSeed": "0x1328cf2e310346fe9a1bf56146345fda5c9293042e9a44e65a319ea216119d96",
+   "gameId": "1",
+   "i": 1,
+   "h": "0xf5503ac56930fbd7e7472019c043741485a26ce2c498013bc0ccdf21e9c9c72d",
+   "card": 49,
+   "cardName": "Jc"
+  },
+  {
+   "serverSeed": "0x5924b7c7f57dc3ba1581b02bc1f82c3bce189bc7dc2d3112e116b50a96f264a1",
+   "playerSeed": "0x1328cf2e310346fe9a1bf56146345fda5c9293042e9a44e65a319ea216119d96",
+   "gameId": "1",
+   "i": 2,
+   "h": "0x946346b9ee64d59be1ea18803bbd6ad8fbace290c49a6ff7db5a77a712552529",
+   "card": 1,
+   "cardName": "2s"
+  },
+  {
+   "serverSeed": "0x5924b7c7f57dc3ba1581b02bc1f82c3bce189bc7dc2d3112e116b50a96f264a1",
+   "playerSeed": "0x1328cf2e310346fe9a1bf56146345fda5c9293042e9a44e65a319ea216119d96",
+   "gameId": "1",
+   "i": 51,
+   "h": "0x4bebae7a71e9e21b71db45b192f71568a4d5e90fac7b350bad29a9072a82467c",
+   "card": 40,
+   "cardName": "2c"
+  },
+  {
+   "serverSeed": "0x96b9567ab8f66bc9392710e067d1cb85b77fe2243688bdfc4958e5ae70443141",
+   "playerSeed": "0x78f309f2b992dfbbbd687c9ddf05ecacc51f583f84db6447ed2b45666f1c8568",
+   "gameId": "123456789",
+   "i": 0,
+   "h": "0x0d4142e3074581f7768df53badf74c062e6ce10e23b5ee302072e4305b59d1e9",
+   "card": 25,
+   "cardName": "Kh"
+  },
+  {
+   "serverSeed": "0x96b9567ab8f66bc9392710e067d1cb85b77fe2243688bdfc4958e5ae70443141",
+   "playerSeed": "0x78f309f2b992dfbbbd687c9ddf05ecacc51f583f84db6447ed2b45666f1c8568",
+   "gameId": "123456789",
+   "i": 7,
+   "h": "0x21ea41bf4a28b7d9a05dcb4fe1e64246a1f5360d6ea4ec8186290edd5ff60d8a",
+   "card": 22,
+   "cardName": "10h"
+  },
+  {
+   "serverSeed": "0x96b9567ab8f66bc9392710e067d1cb85b77fe2243688bdfc4958e5ae70443141",
+   "playerSeed": "0x78f309f2b992dfbbbd687c9ddf05ecacc51f583f84db6447ed2b45666f1c8568",
+   "gameId": "123456789",
+   "i": 255,
+   "h": "0xb2bcd249a76602d9a817c0f2593fd75878c5d1f13fb723748973974b3e1e42cc",
+   "card": 8,
+   "cardName": "9s"
+  },
+  {
+   "serverSeed": "0x96b9567ab8f66bc9392710e067d1cb85b77fe2243688bdfc4958e5ae70443141",
+   "playerSeed": "0x78f309f2b992dfbbbd687c9ddf05ecacc51f583f84db6447ed2b45666f1c8568",
+   "gameId": "123456789",
+   "i": 65536,
+   "h": "0x981c1f3c61db3302d97b6456c2936c31b3982fd3c27159d69c5404340ee7723c",
+   "card": 12,
+   "cardName": "Ks"
+  },
+  {
+   "serverSeed": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "playerSeed": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "gameId": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+   "i": 0,
+   "h": "0xb64cea8d8b37c29434a97f7b7d8aac4d1599753f69ff34fd6f9de505e8af722b",
+   "card": 19,
+   "cardName": "7h"
+  },
+  {
+   "serverSeed": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "playerSeed": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "gameId": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+   "i": 4294967295,
+   "h": "0x61414b6862467f46d98be9cb8fd1afc79c315885fe9f93d343a4c34e22c784f1",
+   "card": 5,
+   "cardName": "6s"
+  }
+ ],
+ "eip712": {
+  "chainId": 999,
+  "contracts": {
+   "plinko": "0x0000000000000000000000000000000000c0f001",
+   "blackjack": "0x0000000000000000000000000000000000c0f002",
+   "holdem": "0x0000000000000000000000000000000000c0f003"
+  },
+  "sessionKeyAddress": "0xB8513d2442d431412A8f2BDe1da6cf1841fe53a8",
+  "sessionKeyPrivateKeyIsKeccakOf": "confetti games vectors: a session key",
+  "domains": {
+   "plinko": {
+    "name": "ConfettiPlinko",
+    "version": "1",
+    "chainId": 999,
+    "verifyingContract": "0x0000000000000000000000000000000000c0f001",
+    "separator": "0x2eae0f59a924c4d544502beed8e4bc10a08e5b20a87867996f45af065563eddc"
+   },
+   "blackjack": {
+    "name": "ConfettiBlackjack",
+    "version": "1",
+    "chainId": 999,
+    "verifyingContract": "0x0000000000000000000000000000000000c0f002",
+    "separator": "0xb5f155c0b24887529892f9ad288daca9d61fe28ec946e089db9a159946242ae7"
+   },
+   "holdem": {
+    "name": "ConfettiHoldem",
+    "version": "1",
+    "chainId": 999,
+    "verifyingContract": "0x0000000000000000000000000000000000c0f003",
+    "separator": "0x3fa88e99897d59078a6ea1fa3928f451d0852434a930c0d4921f3e546a114dbf"
+   }
+  },
+  "typeStrings": {
+   "plinkoBet": "Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)",
+   "blackjackBet": "Bet(address player,uint256 stake,bytes32 commit,bytes32 playerSeed,uint64 nonce)",
+   "blackjackAction": "Action(uint256 gameId,uint8 step,uint8 kind)",
+   "holdemBet": "Bet(address player,uint256 ante,bytes32 commit,bytes32 playerSeed,uint64 nonce)",
+   "holdemAction": "Action(uint256 gameId,uint8 step,uint8 kind)"
+  },
+  "typeHashes": {
+   "plinkoBet": "0xe8f13f53f649b6d07ee322c2a9375fd0770885b5c732a809b94129a3685483c0",
+   "blackjackBet": "0xd130c3b19bc41be2b0143b08c2d862c50289aaf63c33d9f288b22d316e5f2d23",
+   "blackjackAction": "0xa6b7ee839e936dcd1b6118f8d75d2db5ce196f1075c838082021ae83a6a2eea8",
+   "holdemBet": "0x6dd3eb8f1f134b312f585e07ea55a461400e41e2903bf8da8065702ef38666bc",
+   "holdemAction": "0xa6b7ee839e936dcd1b6118f8d75d2db5ce196f1075c838082021ae83a6a2eea8"
+  },
+  "examples": [
+   {
+    "game": "plinko",
+    "kind": "Bet",
+    "value": {
+     "player": "0x00000000000000000000000000000000000a11ce",
+     "stake": "2500000",
+     "rows": 16,
+     "risk": 2,
+     "commit": "0x912bf43ef8fe93cdac61f81dcfd3e11c83b3aecaa96a70834402d378dad36249",
+     "playerSeed": "0xe0f8808124cc124816cf4ac82842bf04c692b49064c2b11344eb6c54efe96793",
+     "nonce": "17"
+    },
+    "digest": "0x189336df8a469c8558c88af8aa6a3714dce559cb8fabbfc3e69a77f03b01aa14",
+    "sig": "0xba284297a726ef1ae12e19ab189c0f3062066db657b94f154a422b28e2347d1d236f70d6a099fd729afefb6f9e3d1288128c4ea1da404ef3f6cd289863cb3da21b"
+   },
+   {
+    "game": "blackjack",
+    "kind": "Bet",
+    "value": {
+     "player": "0x00000000000000000000000000000000000a11ce",
+     "stake": "10000000",
+     "commit": "0xe9f4d17078005f9a3d33f9a02d5ce28b33bdc9b55c0ae1d277174e5a97cd95f2",
+     "playerSeed": "0x8be893991b8e796518a860c2758ca8c4f4ffc161ba14950cdb2ae4ef62fc9fd2",
+     "nonce": "18"
+    },
+    "digest": "0xbdd74d9712b04be533c77e4798083d556dd47ac2e1b5ecf50bc99ab5aa2c05f3",
+    "sig": "0xd04d1d1a5ffcdc92ad3ca620fd4ac556591e42f50230ff972605c4a280fc538c61b75839c7292de67b7780f361de5c1fb5e8973724ba568352832df58737c04d1b"
+   },
+   {
+    "game": "blackjack",
+    "kind": "Action",
+    "value": {
+     "gameId": "42",
+     "step": 3,
+     "kind": 3
+    },
+    "digest": "0xde7b50d01ac042bbfd2dcf99abc61a74f25ab721f9cf8d5580842d12af3b4953",
+    "sig": "0xc4abf69bde298667d67509b5b948e0cdeee54ac8fb0b94ba2570b610b029917463270d81616fb9c385d98733eff9032bff9f5601efe10539b28bfcb752a211601b"
+   },
+   {
+    "game": "holdem",
+    "kind": "Bet",
+    "value": {
+     "player": "0x00000000000000000000000000000000000a11ce",
+     "ante": "5000000",
+     "commit": "0xa37bc6b03c24e016e1a80f549721292d50058033220c1790fbca390499a9d751",
+     "playerSeed": "0x981aefc4b03e1bd5de370c969d04b6ae39c3eb881e2c10f337521eaba8c12f97",
+     "nonce": "19"
+    },
+    "digest": "0xea8fa06e9dbbbe2a79be6c241fc541fd99724e95e838fdcdfeef09985e074e39",
+    "sig": "0xef278c5e0f58d8f255f2ae0c336d198243ebd4b42887d82da44d00805828cb3e5f89666e16e9e5ff1919d3320aff2af1ecfec2449a6d9d9d37a87b0024b9419a1b"
+   },
+   {
+    "game": "holdem",
+    "kind": "Action",
+    "value": {
+     "gameId": "42",
+     "step": 3,
+     "kind": 1
+    },
+    "digest": "0xfa407d90fa3ac80021168f9db8b6b7c1a242ad9a58bd13745c51447272b3420f",
+    "sig": "0xc9d3659c7fd31afe78366b4b67aa18c98ab5b532c025d5a28107fd34c445f14b1fc2ccf52094ea9d83f4e7160a6b7056074ca344c4aca087b6f9749561f172dc1c"
+   }
+  ]
+ },
+ "plinko": {
+  "tables": {
+   "rows8": [
+    {
+     "risk": 0,
+     "name": "low",
+     "multX100": [
+      523,
+      256,
+      134,
+      79,
+      55,
+      79,
+      134,
+      256,
+      523
+     ],
+     "packedHalf": "0x20b00010000008600004f000037"
+    },
+    {
+     "risk": 1,
+     "name": "medium",
+     "multX100": [
+      1200,
+      363,
+      134,
+      61,
+      40,
+      61,
+      134,
+      363,
+      1200
+     ],
+     "packedHalf": "0x4b000016b00008600003d000028"
+    },
+    {
+     "risk": 2,
+     "name": "high",
+     "multX100": [
+      2800,
+      492,
+      113,
+      37,
+      20,
+      37,
+      113,
+      492,
+      2800
+     ],
+     "packedHalf": "0xaf00001ec000071000025000014"
+    }
+   ],
+   "rows12": [
+    {
+     "risk": 0,
+     "name": "low",
+     "multX100": [
+      900,
+      475,
+      265,
+      159,
+      108,
+      76,
+      65,
+      76,
+      108,
+      159,
+      265,
+      475,
+      900
+     ],
+     "packedHalf": "0x3840001db00010900009f00006c00004c000041"
+    },
+    {
+     "risk": 1,
+     "name": "medium",
+     "multX100": [
+      3000,
+      1300,
+      453,
+      200,
+      99,
+      54,
+      40,
+      54,
+      99,
+      200,
+      453,
+      1300,
+      3000
+     ],
+     "packedHalf": "0xbb80005140001c50000c8000063000036000028"
+    },
+    {
+     "risk": 2,
+     "name": "high",
+     "multX100": [
+      16000,
+      2900,
+      675,
+      187,
+      64,
+      32,
+      20,
+      32,
+      64,
+      187,
+      675,
+      2900,
+      16000
+     ],
+     "packedHalf": "0x3e80000b540002a30000bb000040000020000014"
+    }
+   ],
+   "rows16": [
+    {
+     "risk": 0,
+     "name": "low",
+     "multX100": [
+      1500,
+      822,
+      476,
+      288,
+      187,
+      128,
+      96,
+      78,
+      70,
+      78,
+      96,
+      128,
+      187,
+      288,
+      476,
+      822,
+      1500
+     ],
+     "packedHalf": "0x5dc0003360001dc0001200000bb00008000006000004e000046"
+    },
+    {
+     "risk": 1,
+     "name": "medium",
+     "multX100": [
+      12000,
+      4400,
+      1800,
+      687,
+      303,
+      145,
+      78,
+      46,
+      35,
+      46,
+      78,
+      145,
+      303,
+      687,
+      1800,
+      4400,
+      12000
+     ],
+     "packedHalf": "0x2ee00011300007080002af00012f00009100004e00002e000023"
+    },
+    {
+     "risk": 2,
+     "name": "high",
+     "multX100": [
+      80000,
+      16700,
+      3900,
+      900,
+      311,
+      114,
+      50,
+      29,
+      20,
+      29,
+      50,
+      114,
+      311,
+      900,
+      3900,
+      16700,
+      80000
+     ],
+     "packedHalf": "0x1388000413c000f3c00038400013700007200003200001d000014"
+    }
+   ]
+  },
+  "games": [
+   {
+    "name": "random",
+    "serverSeed": "0x5528a5bdd2220c784c0c3e72d5d0c76046f9fc641881d05c59594a9b0cd0f55a",
+    "commit": "0x6db429567e5b8770b4b41d47f8f6fa0eeb2c7085cbd247dba7f1cade66dd9aed",
+    "playerSeed": "0xfdb905195537e6435cdca90d259e80e4b9a512c0ccfd56e528688435f91e063a",
+    "gameId": "1001",
+    "stake": "2500000",
+    "rows": 8,
+    "risk": 0,
+    "h0": "0xf02457972965fa3ef38940ca4dc913f398731891802f8d8860bef0ee6eaef4d2",
+    "path": "LRLLRLRR",
+    "pathBits": 210,
+    "slot": 4,
+    "multX100": 55,
+    "payout": "1375000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xda3315ed2ef5e6bac5d36371765f384287afdbf969b0eb25e08b446af963c01a",
+    "commit": "0xcd580bd0abea85fc5735dd0fd61a5e526fd1b31113c55cd671624ae90efd45f0",
+    "playerSeed": "0x2b7b6f671498772a812bd2cfb90b410cb0b568005f1f831e9a505429576f96a4",
+    "gameId": "1002",
+    "stake": "1234567",
+    "rows": 8,
+    "risk": 0,
+    "h0": "0x964e0be0090dc51c6fd0feda40fa795bac008720d129ae1b37bac71670035784",
+    "path": "LLRLLLLR",
+    "pathBits": 132,
+    "slot": 2,
+    "multX100": 134,
+    "payout": "1654319"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x564266e7e551d28d134ac0c378d03c530c1a8cf83c7aa1619baa016df983ad40",
+    "commit": "0xccd773ce04d78769c3c9b0530444ee7c14d9c3bc87a2881cb5c989f5905716f0",
+    "playerSeed": "0x330e6bafa5a73daf5ab1c746188267e624a92f2e8ddf3933fe3b84a756b314bf",
+    "gameId": "1003",
+    "stake": "2500000",
+    "rows": 8,
+    "risk": 0,
+    "h0": "0xa7538df716d555fafd391ab4361aad85860e45d3567a82eb81fad1d62a177a74",
+    "path": "LLRLRRRL",
+    "pathBits": 116,
+    "slot": 4,
+    "multX100": 55,
+    "payout": "1375000"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0x3d0b6f775cfc0719c405ba7c2e07ca66e968a95c10a803a996fcf6d8283a83ee",
+    "commit": "0xbc0af50b8446ad97caf8a94ab06ed992820c8d6e0541ff85efaff52f1a105849",
+    "playerSeed": "0x7e55f76b302ce3ba3dd943b279bee5b694157cf6d2bb46a4dfca9842dd1cbba0",
+    "gameId": "5080",
+    "stake": "1000000",
+    "rows": 8,
+    "risk": 0,
+    "h0": "0xc8c7752a6e64375f271d474f577b9d5343318a472ca9b40a66d2e096cbffbf00",
+    "path": "LLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 523,
+    "payout": "5230000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xc3c95c9a1dcda1a8ec9021158185234cd3e38d5ac7ed2f3b14a5949d4cbf0396",
+    "commit": "0x4a43c422b14d45f9e34cde238228f6836dcc02a146cae2ef6973e001c7b64afd",
+    "playerSeed": "0x9de936ae39bea2b37102aa0f23ff115c3610857f86909d63ea69b4e604c19f68",
+    "gameId": "1004",
+    "stake": "1000000",
+    "rows": 8,
+    "risk": 1,
+    "h0": "0x79783c3bc9ebe08a1d048120328924cc54f25613ab6c8381a716df3d97804bba",
+    "path": "LRLRRRLR",
+    "pathBits": 186,
+    "slot": 5,
+    "multX100": 61,
+    "payout": "610000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x9e6873ddff3a16ab9b5a000db434c91ef068424f5d6cf6511015d8a1153910c8",
+    "commit": "0x485c5940d4e1a073a000ef56f753f654e2bdc06191653ffba4179ce8cad0cde5",
+    "playerSeed": "0xa12b085c1624baff6e82c62d6f28c94ebb033366956248abd104b742c8b3cdca",
+    "gameId": "1005",
+    "stake": "10000000",
+    "rows": 8,
+    "risk": 1,
+    "h0": "0xc6070c0fa587e0417901c212a219e70d63f7d45ef2f0057ea33def366eff229c",
+    "path": "LLRRRLLR",
+    "pathBits": 156,
+    "slot": 4,
+    "multX100": 40,
+    "payout": "4000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x9cbc56a22c3f70e5baed725e7e6fc2e138b678f85417d858afa62df9deef64c0",
+    "commit": "0x42eeaee04436dffc529c95ca1420c9b97cf428e314a6702f856b879b4636e3fb",
+    "playerSeed": "0x7d93ea534494cbdc25a42c584ecbe98e1fea8a5e441fd1cd608399d234024342",
+    "gameId": "1006",
+    "stake": "1000000",
+    "rows": 8,
+    "risk": 1,
+    "h0": "0xca29b8005425de1dd9765014c2657d54307bb371534a21e38dfce048a5a4b8aa",
+    "path": "LRLRLRLR",
+    "pathBits": 170,
+    "slot": 4,
+    "multX100": 40,
+    "payout": "400000"
+   },
+   {
+    "name": "edge slot 8",
+    "serverSeed": "0x45ff2e2d85db36465f0dc3f961cfeb7522a9f75dd8516b19b374e9e162dc709a",
+    "commit": "0xdfe24422a5e2d2859c5800b83b51f6948a6b75b60126a038bf8a0c5d28b13c0c",
+    "playerSeed": "0xdd779630c5fc334377231610297f2b8b6ee42b455cac9bdce1240a801c02477f",
+    "gameId": "5081",
+    "stake": "1000000",
+    "rows": 8,
+    "risk": 1,
+    "h0": "0xc71f8330c16de4dbb8da5ad21477d4ff5004e3830668fd6307ede446ab790dff",
+    "path": "RRRRRRRR",
+    "pathBits": 255,
+    "slot": 8,
+    "multX100": 1200,
+    "payout": "12000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x2826dcf8792570cc03061bcd2e4628d2da991dbdf159a223370c568d51b0ae4a",
+    "commit": "0x2c7ca86aad174ef5f842ecdaf8afd9d9b98d335967757e1bcabed402cd9a35bf",
+    "playerSeed": "0x2671d08ca746edfd8272f2d4072c9ffb1b6495becc42beccf9f745e33993f0f1",
+    "gameId": "1007",
+    "stake": "1234567",
+    "rows": 8,
+    "risk": 2,
+    "h0": "0x2c59fce21887eae59a8a24237842284754fde73843bb9733f250f8eca18ba6da",
+    "path": "LRLRRLRR",
+    "pathBits": 218,
+    "slot": 5,
+    "multX100": 37,
+    "payout": "456789"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x5de8979b92fb2ede33d5299f2e4254eecf494b1f7758e353bc7713d54e3acea1",
+    "commit": "0x39d98fd279b6a9c2f61cb2360599f0b24a71343d560d5515b8ded760eb28e3b8",
+    "playerSeed": "0x998fa336d0367d880fed325eeb668ac7ec196b30aab48fb0228084086f3908a4",
+    "gameId": "1008",
+    "stake": "2500000",
+    "rows": 8,
+    "risk": 2,
+    "h0": "0xd58c69983641197db7226c755553347e88bd216d73745c23cbba719552f17329",
+    "path": "RLLRLRLL",
+    "pathBits": 41,
+    "slot": 3,
+    "multX100": 37,
+    "payout": "925000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x0592b30648b0c23f2d354afc70ce68c6c17abca75d5472752bb7469aa95cd080",
+    "commit": "0x55110d49668b70e602ac465d64afa07ffaa7a3c2eb41bf8eb763f7731ab16b59",
+    "playerSeed": "0x7e6c46d770227a9f722c2f0f49695731557ff81fca413418df20dec95aabe977",
+    "gameId": "1009",
+    "stake": "1234567",
+    "rows": 8,
+    "risk": 2,
+    "h0": "0x4d2ddeb4bc08be1ea28d12736d6cfe5daa1f54ae52046a926271b350829b92c2",
+    "path": "LRLLLLRR",
+    "pathBits": 194,
+    "slot": 3,
+    "multX100": 37,
+    "payout": "456789"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0x7cb7c6c2ba44d86191918593abeaf7b92a3af93443bbc851e58a477b44064d7f",
+    "commit": "0xf25a6fd45b39684cf5c12212b843cd599d25a578670ef1807a490f3701d1e315",
+    "playerSeed": "0x31e29114d839e2d9a7054f842bc146a0487896587155cc50d26fe176642f1251",
+    "gameId": "5082",
+    "stake": "1000000",
+    "rows": 8,
+    "risk": 2,
+    "h0": "0x6c1792884365c08e24822f8cab314d3f1fef6e36e83f02066c10496eb957e900",
+    "path": "LLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 2800,
+    "payout": "28000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x2cab8c971bd6e44bf911b159e6458700c58ffd73a0e81adc9f2f88860dd793ac",
+    "commit": "0xf494ec8e1ddef2dc631f72a489e71d2074d0ccd49866c477469b3275a59012db",
+    "playerSeed": "0x914af2deae6caa4e7a063822737980d93bbc9732a8a2a1be45d974b3590df318",
+    "gameId": "1010",
+    "stake": "10000000",
+    "rows": 12,
+    "risk": 0,
+    "h0": "0x53ab3b36d0cfb23133461aaeb9c80ed2cc7cab6f7d71ee4be281a8146086087e",
+    "path": "LRRRRRRLLLLR",
+    "pathBits": 2174,
+    "slot": 7,
+    "multX100": 76,
+    "payout": "7600000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x3af550bf307407c1be6d5516a2a4c77d1e045e0fd60587181f49bb23eeee8c8e",
+    "commit": "0x89818b7e729e5c40e29d7671710d249397b151af4ccf631803806c3e18c1a726",
+    "playerSeed": "0x7ef5dee6d8ac26beeaf1d381bc857cffd232d4043126f87fb029231db067df31",
+    "gameId": "1011",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 0,
+    "h0": "0xd667bff26926341243a4bb88faa8e16e7408591f669c2060e76756a093ec160d",
+    "path": "RLRRLLLLLRRL",
+    "pathBits": 1549,
+    "slot": 5,
+    "multX100": 76,
+    "payout": "760000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x1d92001150484f70f0787eb0d62fc1bc49e069e982d88f0e108350954a35f4c5",
+    "commit": "0xe4aa528b67e5d127771b985aa0ce83342a5388bc4c4c122990364a334c8cf22c",
+    "playerSeed": "0x86f45936c30802e181f2361a95fd2049ed22baf7b554964a15a670bdd5ee7c0e",
+    "gameId": "1012",
+    "stake": "10000000",
+    "rows": 12,
+    "risk": 0,
+    "h0": "0x6fff606b9e36ed65f2caa381aaee4554cc0279659c95ec6d3efb2e1e6772e23b",
+    "path": "RRLRRRLLLRLL",
+    "pathBits": 571,
+    "slot": 6,
+    "multX100": 65,
+    "payout": "6500000"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0x90ff41c935d4229c51bc3887cd58131442f37fb6e82948180595e860ad3fd379",
+    "commit": "0x919e26c759afd0509dea47b58ff1fdaf6255ed297049623fe0488e1e0045900d",
+    "playerSeed": "0xce66ece346b1f0eadbd7419d03589ff994c09af91434fb2e866f4435d7db6286",
+    "gameId": "5120",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 0,
+    "h0": "0x83260619af08a165ffe4de0aee01b5bb7e1c0704b0e8357109b3165071c55000",
+    "path": "LLLLLLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 900,
+    "payout": "9000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xbdecb07f5369ce22579d3b686cb50267ef1bb5c6edd6a8ab42063efc04bd038b",
+    "commit": "0x2ac19386bf7839cfaac576ff33a7c5acc88433f50bdb7a92c43ef341ef2048ed",
+    "playerSeed": "0x2d1839e5f7d8b968b5d042dd3439fdd62a20443019563c33cbab7c2afcfa6e3e",
+    "gameId": "1013",
+    "stake": "2500000",
+    "rows": 12,
+    "risk": 1,
+    "h0": "0x0e57be3da40cb871d7de2cbb5dd1ec23c7d6003317220a93e2fa8dad3c4f2258",
+    "path": "LLLRRLRLLRLL",
+    "pathBits": 600,
+    "slot": 4,
+    "multX100": 99,
+    "payout": "2475000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xce240c0b26e4aaf8adb6a980f68f102421e7c32c92254e549a0df192bc35f1d8",
+    "commit": "0x08df1929c9d6a58f14f6b96ea584aadaa10b6bb032833e32c18d6b5c4ba66df7",
+    "playerSeed": "0xcc404bf1c30b208494f380c7416a4a76e3424bcd5c53fd06f9f357d5726fbd80",
+    "gameId": "1014",
+    "stake": "1234567",
+    "rows": 12,
+    "risk": 1,
+    "h0": "0x9ecc01c0532469be5a2e507d2fea2ffc36b8b5a2248eedb7c17260713f8b5f56",
+    "path": "LRRLRLRLRRRR",
+    "pathBits": 3926,
+    "slot": 8,
+    "multX100": 99,
+    "payout": "1222221"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x3d297e93f4c32c4569a5619968a7b8af6f8fb2c8afda57705afc66d7c69f1973",
+    "commit": "0xea8fad5e41bb0ad04e80b5f61749a9289b263b16084ef0d132e9d73a614af36f",
+    "playerSeed": "0xb443c8896ef4ad4ec53f793b3c6a0e007b2f04e058d1767b53bfb44afb948391",
+    "gameId": "1015",
+    "stake": "2500000",
+    "rows": 12,
+    "risk": 1,
+    "h0": "0x005e251c76ff845513db5185946ceec606692df4f26e6ea68412b54f7ee8eb9a",
+    "path": "LRLRRLLRRRLR",
+    "pathBits": 2970,
+    "slot": 7,
+    "multX100": 54,
+    "payout": "1350000"
+   },
+   {
+    "name": "edge slot 12",
+    "serverSeed": "0x80feb24e960574a37b23c3bd5c6524f21543b36154a452e66f017135c36b12ab",
+    "commit": "0x8e38f377b44fbef307b5e773683a3705a3af7a09287ba690db8293686fac3929",
+    "playerSeed": "0xdff634f007a4c3ca7af9219b2e944c95d7697da7095c64590b574c246f070484",
+    "gameId": "5121",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 1,
+    "h0": "0x2264cfb6547c53e0b324fed165b513fe8acc3c8a6d0fd5a69571ed76e8413fff",
+    "path": "RRRRRRRRRRRR",
+    "pathBits": 4095,
+    "slot": 12,
+    "multX100": 3000,
+    "payout": "30000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x19a62cffc1cda654447f95dd10adbe9e903f6380fe341a6248b50e42b55a480a",
+    "commit": "0x53de19ab2156710172b62cec387989bd570b7277ca91af551837c1bbb0b4685c",
+    "playerSeed": "0x03870c08c01b3df557234150adfdcfbb7de653adc1ffd003c955312b9adecd5c",
+    "gameId": "1016",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 2,
+    "h0": "0xf598b2474cade1ede0232817acd4acd44f311535a51a4e872c7e4c4d0f5c12bb",
+    "path": "RRLRRRLRLRLL",
+    "pathBits": 699,
+    "slot": 7,
+    "multX100": 32,
+    "payout": "320000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x20bb22fee363ed2b7d224adfb738f694deb875f656ba3bbe05ecb66c7c611565",
+    "commit": "0xefe708a23b6fd7ee1c26e67f34e1a362c2c53240dc9d8042256d889d93b82b28",
+    "playerSeed": "0x9615bcd8c75b316a819b7873b7625af6181b3d3500fafa9aca268436690bd1ff",
+    "gameId": "1017",
+    "stake": "10000000",
+    "rows": 12,
+    "risk": 2,
+    "h0": "0xa3f877d08c68b3f46fd3a440fb57cfdae7d86607246a18f17a625c2d54bb8054",
+    "path": "LLRLRLRLLLLL",
+    "pathBits": 84,
+    "slot": 3,
+    "multX100": 187,
+    "payout": "18700000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x6c66043dfa910efff489a1a54dc6446cd2fedd112afebb869847c02e14186073",
+    "commit": "0xc5ed304ed989f1328717ba3c97113945e46660edaf78b7b92e5703cec17d5296",
+    "playerSeed": "0xf70eee0b5b8150b859308cbff53aa0a0c8d416161c2496c4a3f8ccde4840ee0a",
+    "gameId": "1018",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 2,
+    "h0": "0xb985f290ac2efeb2c28002baf44cff7deb9c9fdbda049b34b8ecad15e8f874ea",
+    "path": "LRLRLRRRLLRL",
+    "pathBits": 1258,
+    "slot": 6,
+    "multX100": 20,
+    "payout": "200000"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0x13036e35474189b9bc1d6a5ebf6418220594413a0d6ecddacdbf146fe260580b",
+    "commit": "0x0b4869b3323249543abe7a0b246af283c149d3a68517e92703b860bc37106021",
+    "playerSeed": "0x0e8c2310b71fd8627ba6c66f43afa436eae50eda5f03b4b6cf950400cda838f4",
+    "gameId": "5122",
+    "stake": "1000000",
+    "rows": 12,
+    "risk": 2,
+    "h0": "0x2469c60dcdadddc9b24760cdfd0e9a64ed73f7a997e1f2ac4d1c9aadd1345000",
+    "path": "LLLLLLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 16000,
+    "payout": "160000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x75097e4f1402a65e54f458b327a49e5fbfac1c8b980295b9071982845ebe608d",
+    "commit": "0xae60c2dc8afbe2385b62af9eb6a817195ea0d857b19848346799b89b8987b30c",
+    "playerSeed": "0x17c727c63ed2fd37358833c391732cad24f9793e22b41788c90bfcb3fbd71d6c",
+    "gameId": "1019",
+    "stake": "1234567",
+    "rows": 16,
+    "risk": 0,
+    "h0": "0xa2a66443a947316616261484ead1ae83d1d17cd2c2594177284d3faf71e89753",
+    "path": "RRLLRLRLRRRLRLLR",
+    "pathBits": 38739,
+    "slot": 9,
+    "multX100": 78,
+    "payout": "962962"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xad7f1e05fa837dae6f8aec19cb764a4177af09774a585f5ae3a52ebf8de726a3",
+    "commit": "0xccd0a456b7671867723c0fdef4b36e17e729ee82470d60700864ab20ce8a2492",
+    "playerSeed": "0x430397358780b2662a8a46d76483a1b94c7361653f75f1b76915f2ef9dd00360",
+    "gameId": "1020",
+    "stake": "2500000",
+    "rows": 16,
+    "risk": 0,
+    "h0": "0xa7c5de919295cb87afa05c48b1cd3d7fdda38a4ad2fb00e590751989af8c2c7e",
+    "path": "LRRRRRRLLLRRLRLL",
+    "pathBits": 11390,
+    "slot": 9,
+    "multX100": 78,
+    "payout": "1950000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x79eae6f4ebe1e25d533bbddd8812171250743a3b23ec1193de95b324a2717a36",
+    "commit": "0x951dd770f1de7c67af431aef9223e99572ebed0fe92cce5c45f14bdcc69872e1",
+    "playerSeed": "0x9bc22806d1617a070a05426379149305ebc89b233f3d8484041ef2d31205e7f5",
+    "gameId": "1021",
+    "stake": "1234567",
+    "rows": 16,
+    "risk": 0,
+    "h0": "0x4ae1010b48ed4b450f39b57209b448f7d795ab1fc2bb1987c9a43b78d04d3a2f",
+    "path": "RRRRLRLLLRLRRRLL",
+    "pathBits": 14895,
+    "slot": 9,
+    "multX100": 78,
+    "payout": "962962"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0xc3e55a96371c23000da223062d38b06ec5e4a67a0b255f4701f3798c456729a0",
+    "commit": "0xb289601c013edac60851b6cbb31e09a1489d264f0f10ae3c6dbec7485ba77ddb",
+    "playerSeed": "0xe499ae1e64a9f8f1d0695a696f0163ed6862cc3af882e5e859bacb1b77476c59",
+    "gameId": "5160",
+    "stake": "1000000",
+    "rows": 16,
+    "risk": 0,
+    "h0": "0xe012023842671f0376a695e71b0b6f633f72d02e068ddb1e391f9c0304a10000",
+    "path": "LLLLLLLLLLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 1500,
+    "payout": "15000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x17b6411df575131c0118b65146b9d4c725a93d50d04ddea093639c08cfec7e4d",
+    "commit": "0x73f44ccd64a13d94cbc435b3c3f890ff9a59e474ab1499a9439df287af555f6b",
+    "playerSeed": "0x211f81331e4b02d8415a8c2050be57b02a974f0b7c09fabdda48d0463460a9d6",
+    "gameId": "1022",
+    "stake": "10000000",
+    "rows": 16,
+    "risk": 1,
+    "h0": "0x54b4050eb5c9b35f9d7688cf54fa84d308aac9664a4fc9cfd39841357175f47f",
+    "path": "RRRRRRRLLLRLRRRR",
+    "pathBits": 62591,
+    "slot": 12,
+    "multX100": 303,
+    "payout": "30300000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xab698ab0c66d291f6540f34815227eeae2f3763b41cb60aafba4a4a11308c345",
+    "commit": "0x89302b6599a97b982ee4c6dac785d664d5e84f0fa911dd52020c171174e548e8",
+    "playerSeed": "0x687c0f4ef54d0647f9718c8c6812b0e42869b1bad1fd259d18bd933935330410",
+    "gameId": "1023",
+    "stake": "1000000",
+    "rows": 16,
+    "risk": 1,
+    "h0": "0x98105ce44a0baef4818575f027d891defb91aa3aebe00e9c40a94a63070ad737",
+    "path": "RRRLRRLLRRRLRLRR",
+    "pathBits": 55095,
+    "slot": 11,
+    "multX100": 145,
+    "payout": "1450000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xb99678e80f16320735dcfbcd3003e083b4de73192f5c7a7e2041dd457b503f01",
+    "commit": "0xb61d7bc62383d9b08f9a6d2480ea9b4aeb3b89c0f39015a7d40517868a0395f2",
+    "playerSeed": "0x950d452b826640b1b4475a8d201394bc1ab3b0b7cc33af9f6e62dc4521cc0df0",
+    "gameId": "1024",
+    "stake": "10000000",
+    "rows": 16,
+    "risk": 1,
+    "h0": "0xdea6c1bc079e28b9333e8daea0a75c6286bb26cae44d143548ba8c4cf0c0feb5",
+    "path": "RLRLRRLRLRRRRRRR",
+    "pathBits": 65205,
+    "slot": 12,
+    "multX100": 303,
+    "payout": "30300000"
+   },
+   {
+    "name": "edge slot 16",
+    "serverSeed": "0x1e6fbdd598e0ec5967b55c94d448b63e9128c4e510152ca0d5e51be580a13fbe",
+    "commit": "0xa073ce3bcf663737b01a9ed318c2856e9ed607b0bdeaa56c92cb1ed6bce3eafe",
+    "playerSeed": "0x722fcab57d4c58b1797433611d56204fa4a27ce2b75555110d87144435c13627",
+    "gameId": "5161",
+    "stake": "1000000",
+    "rows": 16,
+    "risk": 1,
+    "h0": "0xbc1f069216258e6be527762dd002a9f3f3fb3f8b43072bc443a2761e14f2ffff",
+    "path": "RRRRRRRRRRRRRRRR",
+    "pathBits": 65535,
+    "slot": 16,
+    "multX100": 12000,
+    "payout": "120000000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x70b1f165cd96ccb0fe0d1996465d79b3b2300ee4ffde77c50dcede194caebeb9",
+    "commit": "0x4ce7049921dae6df7514524f909dbaae643d6a14a0e1b023c1d870477a9d8446",
+    "playerSeed": "0xa4f7197a04f3e53d1a8d2c56d1c54dfae9836383971d7274dd8e8614118a9c0d",
+    "gameId": "1025",
+    "stake": "2500000",
+    "rows": 16,
+    "risk": 2,
+    "h0": "0x1be65ac636206de7bbe421aa6b2fb5bac325866b05fb6ddb5812842a7ca252fa",
+    "path": "LRLRRRRRLRLLRLRL",
+    "pathBits": 21242,
+    "slot": 9,
+    "multX100": 29,
+    "payout": "725000"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0x09991fc0ca3941110335855d49d45a641e9952f8cb2077b953ca6c777a87008a",
+    "commit": "0x38c80ff0d05192749d1646d0c6972d13ccb52f95d42e81117b396a0973015bc9",
+    "playerSeed": "0x7f65f0de9ebfa6d08d8c5b11b15f1017eb8cc76359858778765d91aa29323795",
+    "gameId": "1026",
+    "stake": "1234567",
+    "rows": 16,
+    "risk": 2,
+    "h0": "0xa3cdb8ff0386195d06f03904d18b352f91ce4eb3098db77c29860f82b767d1fc",
+    "path": "LLRRRRRRRLLLRLRR",
+    "pathBits": 53756,
+    "slot": 10,
+    "multX100": 50,
+    "payout": "617283"
+   },
+   {
+    "name": "random",
+    "serverSeed": "0xfce1077b45633f62b6a55e2892b908f960d84c19ba9da2856c84064b27a9c4fd",
+    "commit": "0x583960cb21a13f73aa56cc2a846f08832981db3cb7a9ef078bc2679fa325e06f",
+    "playerSeed": "0xec55245448513de82850b54bcd77e42c92bde88c078853ae669a541d2f11a876",
+    "gameId": "1027",
+    "stake": "2500000",
+    "rows": 16,
+    "risk": 2,
+    "h0": "0x8445876df474f5f646c9140c6ff055e3b5838f80719a9fbc9cbf8bba70ad35fb",
+    "path": "RRLRRRRRRLRLRRLL",
+    "pathBits": 13819,
+    "slot": 11,
+    "multX100": 114,
+    "payout": "2850000"
+   },
+   {
+    "name": "edge slot 0",
+    "serverSeed": "0xe6f93a8f4caefaa979854193790e1d1cece37b5b5318d50c05f6b83636628fd5",
+    "commit": "0x98f1278e312949ef3f9dbed829fd666be2af146c2e2c618d77fda820021eff31",
+    "playerSeed": "0xe25460fd56b57479baf21a682aa6f9fc8d34d1530d7f680aa15618b752dffef8",
+    "gameId": "5162",
+    "stake": "1000000",
+    "rows": 16,
+    "risk": 2,
+    "h0": "0x148ff05185622ee46634db916be3a15e5631aa62726a0cf104b00700613e0000",
+    "path": "LLLLLLLLLLLLLLLL",
+    "pathBits": 0,
+    "slot": 0,
+    "multX100": 80000,
+    "payout": "800000000"
+   }
+  ]
+ },
+ "blackjack": {
+  "games": [
+   {
+    "name": "player blackjack pays 3 to 2",
+    "serverSeed": "0xf691ccb7c56b3c339e1f6f15de29cffa297700499169b8ad3f77b6d9720d4393",
+    "commit": "0x12fbc1383d7f88fdd6aec89e127fbacee30ee78c375f9c289e91a1e5e570f997",
+    "playerSeed": "0x591fda5b1419e0617c12a17345ea4459266fffb18de5e5e1fcfd14fdafa3e3ca",
+    "gameId": "2000",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [],
+    "kinds": [],
+    "cardList": [
+     11,
+     39,
+     0,
+     7
+    ],
+    "totals": [
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 11,
+      "name": "Qs",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 7,
+      "name": "8s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       11,
+       0
+      ],
+      "names": [
+       "Qs",
+       "As"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "blackjack",
+      "returned": "62500000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      39,
+      7
+     ],
+     "names": [
+      "Ac",
+      "8s"
+     ],
+     "total": 19,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": true,
+    "notes": [],
+    "used": 1,
+    "held": "100000000",
+    "payout": "137500000",
+    "outcome": "blackjack"
+   },
+   {
+    "name": "player blackjack against a dealer blackjack: a push",
+    "serverSeed": "0x6008c68a68461b09779cb28b550224a970ddb2b5f47d9f7fe123bbe7b608c2dd",
+    "commit": "0x07009ef517c1562b6f6f16e16a3492014fcfabe8569dcb10e31dbb425234a822",
+    "playerSeed": "0x8a478fd33cadc1bb7faca9b897cc766eb90b57653ed96e068d92265a16b80762",
+    "gameId": "2001",
+    "stake": "25000000",
+    "units": 2,
+    "actions": [],
+    "kinds": [],
+    "cardList": [
+     37,
+     26,
+     39,
+     24
+    ],
+    "totals": [
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 37,
+      "name": "Qd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 26,
+      "name": "Ad",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 39,
+      "name": "Ac",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 24,
+      "name": "Qh",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       37,
+       39
+      ],
+      "names": [
+       "Qd",
+       "Ac"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "push",
+      "returned": "25000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      26,
+      24
+     ],
+     "names": [
+      "Ad",
+      "Qh"
+     ],
+     "total": 21,
+     "natural": true,
+     "bust": false
+    },
+    "playerNatural": true,
+    "notes": [],
+    "used": 1,
+    "held": "50000000",
+    "payout": "50000000",
+    "outcome": "push"
+   },
+   {
+    "name": "dealer blackjack against a plain hand: the first stake only",
+    "serverSeed": "0x91b410e0a095bde5a8612734008db649d4e7e6b0312880703d3f23de3ac0395b",
+    "commit": "0x598e29261d26c7aa5468726e8f08d05e27c865cb5f158294f2cda55e18c359d2",
+    "playerSeed": "0x6d17be08acd19a9a34edc9f1d82b8a888767a23279857b93f7d41bafda64ec64",
+    "gameId": "2002",
+    "stake": "1000001",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     51,
+     10,
+     42,
+     45,
+     39
+    ],
+    "totals": [
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 51,
+      "name": "Kc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 10,
+      "name": "Js",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 42,
+      "name": "4c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 45,
+      "name": "7c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       51,
+       42,
+       45
+      ],
+      "names": [
+       "Kc",
+       "4c",
+       "7c"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "dealer blackjack",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      10,
+      39
+     ],
+     "names": [
+      "Js",
+      "Ac"
+     ],
+     "total": 21,
+     "natural": true,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "4000004",
+    "payout": "3000003",
+    "outcome": "dealer blackjack"
+   },
+   {
+    "name": "dealer blackjack against a double: the double comes back",
+    "serverSeed": "0xa09974385b960ab4c0ca9f992e17a943e350bb51a33fe8b44de470dd58a1be1a",
+    "commit": "0xa816799dd635ad10bbb7b8bbc4e31d005c07998eef7e7c021337357c6aab080a",
+    "playerSeed": "0x25d7d3bc8a93d5d29d306ff642df579f90acb80dd3e6f3163c29f7207322d02d",
+    "gameId": "2003",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 3,
+      "name": "double"
+     }
+    ],
+    "kinds": [
+     3
+    ],
+    "cardList": [
+     16,
+     36,
+     1,
+     5,
+     39
+    ],
+    "totals": [
+     12
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 16,
+      "name": "4h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 36,
+      "name": "Jd",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 1,
+      "name": "2s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 5,
+      "name": "6s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       16,
+       1,
+       5
+      ],
+      "names": [
+       "4h",
+       "2s",
+       "6s"
+      ],
+      "total": 12,
+      "bet": 2,
+      "doubled": true,
+      "split": false,
+      "outcome": "dealer blackjack",
+      "returned": "25000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      36,
+      39
+     ],
+     "names": [
+      "Jd",
+      "Ac"
+     ],
+     "total": 21,
+     "natural": true,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "100000000",
+    "payout": "75000000",
+    "outcome": "dealer blackjack"
+   },
+   {
+    "name": "dealer blackjack against a split: the split stake comes back",
+    "serverSeed": "0xce18d74a81ae1b290cb68e29df0de6ae203e54254d78a5e41214518ff3e2a597",
+    "commit": "0xf07d492f1c897f7e758e931496fe17f764dd568a8f58c40483c050f7cffc66fa",
+    "playerSeed": "0x691001cd229ccb842e7c2a0e1e5e62d6c5bc73706132845c2e5ec835ea11d58b",
+    "gameId": "2004",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 2,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 3,
+      "kind": 2,
+      "name": "stand"
+     },
+     {
+      "step": 4,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 5,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     4,
+     1,
+     1,
+     2,
+     1,
+     1
+    ],
+    "cardList": [
+     17,
+     38,
+     43,
+     3,
+     29,
+     29,
+     23,
+     0,
+     5,
+     39
+    ],
+    "totals": [
+     17,
+     22
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 17,
+      "name": "5h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 38,
+      "name": "Kd",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 43,
+      "name": "5c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 3,
+      "name": "4s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 29,
+      "name": "4d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 29,
+      "name": "4d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 6,
+      "card": 23,
+      "name": "Jh",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 7,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 8,
+      "card": 5,
+      "name": "6s",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 9,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       17,
+       3,
+       29,
+       29
+      ],
+      "names": [
+       "5h",
+       "4s",
+       "4d",
+       "4d"
+      ],
+      "total": 17,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "dealer blackjack",
+      "returned": "0"
+     },
+     {
+      "cards": [
+       43,
+       23,
+       0,
+       5
+      ],
+      "names": [
+       "5c",
+       "Jh",
+       "As",
+       "6s"
+      ],
+      "total": 22,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "dealer blackjack",
+      "returned": "25000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      38,
+      39
+     ],
+     "names": [
+      "Kd",
+      "Ac"
+     ],
+     "total": 21,
+     "natural": true,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "100000000",
+    "payout": "75000000",
+    "outcome": "dealer blackjack"
+   },
+   {
+    "name": "a soft hand hit",
+    "serverSeed": "0x9bccbc2a3a404537a9424e3a91e5c4c9fa7ff2f666be436cd0baeb1ef6261b67",
+    "commit": "0xbac42dcedf0c8a4e386456bffb286413641aa1d232cd021c2e15c75968050d22",
+    "playerSeed": "0xe773b7acfe170eddf707a4c88ca651cb1a8776af5eed96e2278cdf58ca87935c",
+    "gameId": "2005",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     1,
+     2
+    ],
+    "cardList": [
+     18,
+     14,
+     13,
+     24,
+     14,
+     25,
+     22
+    ],
+    "totals": [
+     17
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 18,
+      "name": "6h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 14,
+      "name": "2h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 13,
+      "name": "Ah",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 24,
+      "name": "Qh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 14,
+      "name": "2h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 25,
+      "name": "Kh",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 6,
+      "card": 22,
+      "name": "10h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       18,
+       13,
+       24
+      ],
+      "names": [
+       "6h",
+       "Ah",
+       "Qh"
+      ],
+      "total": 17,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "20000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      14,
+      14,
+      25,
+      22
+     ],
+     "names": [
+      "2h",
+      "2h",
+      "Kh",
+      "10h"
+     ],
+     "total": 24,
+     "natural": false,
+     "bust": true
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "50000000",
+    "outcome": "win"
+   },
+   {
+    "name": "the dealer stands on a soft 17",
+    "serverSeed": "0x6713f0a35077d794d7f5ff2ef121377364819d03495b80a07be422edeee2292c",
+    "commit": "0x871ae8b74ae2fa8e2fbe203b0e4af1a53db2b3bf3ec207a999153f42521480c8",
+    "playerSeed": "0x59ff31cc095b1ed7c0be298b45fba121365ac4e8ebb38a6fc547a66a40f31bb0",
+    "gameId": "2006",
+    "stake": "1000001",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     17,
+     13,
+     30,
+     5
+    ],
+    "totals": [
+     10
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 17,
+      "name": "5h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 13,
+      "name": "Ah",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 30,
+      "name": "5d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 5,
+      "name": "6s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       17,
+       30
+      ],
+      "names": [
+       "5h",
+       "5d"
+      ],
+      "total": 10,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      13,
+      5
+     ],
+     "names": [
+      "Ah",
+      "6s"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "4000004",
+    "payout": "3000003",
+    "outcome": "lose"
+   },
+   {
+    "name": "split aces get one card each",
+    "serverSeed": "0x28dbd520262d5a819f129c33fda5c7d06151980d74e424e64f90bc8eb6cf3d1b",
+    "commit": "0xb95dc98b4c9d3e4a07c36ffb9d2f66cf8ba8b25eec483134988fa7ee6f2bedee",
+    "playerSeed": "0x756b4c8cbca7be6362d7e07e9278b1b0cdcdcb4e2648f31d40ee4225c3fb5c1c",
+    "gameId": "2007",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     }
+    ],
+    "kinds": [
+     4
+    ],
+    "cardList": [
+     13,
+     6,
+     0,
+     48,
+     9,
+     37
+    ],
+    "totals": [
+     21,
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 13,
+      "name": "Ah",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 6,
+      "name": "7s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 9,
+      "name": "10s",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 5,
+      "card": 37,
+      "name": "Qd",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       13,
+       48
+      ],
+      "names": [
+       "Ah",
+       "10c"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "win",
+      "returned": "50000000"
+     },
+     {
+      "cards": [
+       0,
+       9
+      ],
+      "names": [
+       "As",
+       "10s"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "win",
+      "returned": "50000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      6,
+      37
+     ],
+     "names": [
+      "7s",
+      "Qd"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "100000000",
+    "payout": "150000000",
+    "outcome": "win / win"
+   },
+   {
+    "name": "21 after a split is 21, not a blackjack",
+    "serverSeed": "0x87fe82239fd569c33ccda096210c9b1b01fe5c8420be6693d9b8bc73d9f01c1c",
+    "commit": "0xdfd2d53c151b2bf3ba789d9a226c56eff314b2f5797373906217b02e4b3e259a",
+    "playerSeed": "0x7c170a0d45bb1fb24170766ac06d7cd35d5ed0136333904edd28bb80b633c558",
+    "gameId": "2008",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     },
+     {
+      "step": 1,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     4,
+     2
+    ],
+    "cardList": [
+     38,
+     11,
+     25,
+     20,
+     26,
+     6
+    ],
+    "totals": [
+     18,
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 38,
+      "name": "Kd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 11,
+      "name": "Qs",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 25,
+      "name": "Kh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 20,
+      "name": "8h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 26,
+      "name": "Ad",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 5,
+      "card": 6,
+      "name": "7s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       38,
+       20
+      ],
+      "names": [
+       "Kd",
+       "8h"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "win",
+      "returned": "50000000"
+     },
+     {
+      "cards": [
+       25,
+       26
+      ],
+      "names": [
+       "Kh",
+       "Ad"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "win",
+      "returned": "50000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      11,
+      6
+     ],
+     "names": [
+      "Qs",
+      "7s"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "100000000",
+    "payout": "150000000",
+    "outcome": "win / win"
+   },
+   {
+    "name": "a double after a split",
+    "serverSeed": "0x6f75901437c0e9b93c6ed654cd0bc2580e0a6737e0c64a6218f31f9bfc8e2b69",
+    "commit": "0x68d0464087803de3b16eaffc2515262ec5f0b7af94d225fd94d745e30e2a2799",
+    "playerSeed": "0x9d578942749fc3a7e04b791d3ef55d8002dd3d33daa74e1cbe81ea73b11f72c7",
+    "gameId": "2009",
+    "stake": "25000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     },
+     {
+      "step": 1,
+      "kind": 3,
+      "name": "double"
+     },
+     {
+      "step": 2,
+      "kind": 3,
+      "name": "double"
+     }
+    ],
+    "kinds": [
+     4,
+     3,
+     3
+    ],
+    "cardList": [
+     18,
+     23,
+     18,
+     42,
+     39,
+     6,
+     20,
+     16,
+     1,
+     30
+    ],
+    "totals": [
+     21,
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 18,
+      "name": "6h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 23,
+      "name": "Jh",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 18,
+      "name": "6h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 42,
+      "name": "4c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 39,
+      "name": "Ac",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 6,
+      "name": "7s",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 6,
+      "card": 20,
+      "name": "8h",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 7,
+      "card": 16,
+      "name": "4h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 8,
+      "card": 1,
+      "name": "2s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 9,
+      "card": 30,
+      "name": "5d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       18,
+       42,
+       39
+      ],
+      "names": [
+       "6h",
+       "4c",
+       "Ac"
+      ],
+      "total": 21,
+      "bet": 2,
+      "doubled": true,
+      "split": true,
+      "outcome": "push",
+      "returned": "50000000"
+     },
+     {
+      "cards": [
+       18,
+       6,
+       20
+      ],
+      "names": [
+       "6h",
+       "7s",
+       "8h"
+      ],
+      "total": 21,
+      "bet": 2,
+      "doubled": true,
+      "split": true,
+      "outcome": "push",
+      "returned": "50000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      23,
+      16,
+      1,
+      30
+     ],
+     "names": [
+      "Jh",
+      "4h",
+      "2s",
+      "5d"
+     ],
+     "total": 21,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 4,
+    "held": "100000000",
+    "payout": "100000000",
+    "outcome": "push / push"
+   },
+   {
+    "name": "a push",
+    "serverSeed": "0xb645f4ee1c7c5311f2d89d24d3607fe178de8fd1a4ab029dfae76628e0bea24b",
+    "commit": "0x4e72180135e43983a94bdc2a90354e004c8be00e01847689a54cfe8b69cd4aac",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2010",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     1,
+     2
+    ],
+    "cardList": [
+     1,
+     40,
+     25,
+     45,
+     51,
+     19
+    ],
+    "totals": [
+     19
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 1,
+      "name": "2s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 40,
+      "name": "2c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 25,
+      "name": "Kh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 45,
+      "name": "7c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 51,
+      "name": "Kc",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 19,
+      "name": "7h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       1,
+       25,
+       45
+      ],
+      "names": [
+       "2s",
+       "Kh",
+       "7c"
+      ],
+      "total": 19,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "push",
+      "returned": "10000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      40,
+      51,
+      19
+     ],
+     "names": [
+      "2c",
+      "Kc",
+      "7h"
+     ],
+     "total": 19,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "40000000",
+    "outcome": "push"
+   },
+   {
+    "name": "a bust",
+    "serverSeed": "0x683a78523532358f23607a533a46c1e4506ae2c368d3e0b2e1b8263118767c2c",
+    "commit": "0xb91c492fb9c1ab04b29c34973d32e4a59d117aabe1c7bbfeb080b03dec10c762",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2011",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     11,
+     31,
+     17,
+     35,
+     28
+    ],
+    "totals": [
+     25
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 11,
+      "name": "Qs",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 31,
+      "name": "6d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 17,
+      "name": "5h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 35,
+      "name": "10d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 28,
+      "name": "3d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       11,
+       17,
+       35
+      ],
+      "names": [
+       "Qs",
+       "5h",
+       "10d"
+      ],
+      "total": 25,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      31,
+      28
+     ],
+     "names": [
+      "6d",
+      "3d"
+     ],
+     "total": 9,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "30000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "a double that wins",
+    "serverSeed": "0xeec2212849892dc92eb3c0ab699a73f75f106fde6944a911bce2face81438a4a",
+    "commit": "0xe7c592651bd13b7f4d0b69b4a2a76ff3ade3174994e396481806fb8128d8a3a1",
+    "playerSeed": "0x9f864a0041139a6e0cb50a59c24f45422672264f65ea7fbeae3baa58d7354dc5",
+    "gameId": "2012",
+    "stake": "1000001",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 3,
+      "name": "double"
+     }
+    ],
+    "kinds": [
+     3
+    ],
+    "cardList": [
+     41,
+     26,
+     0,
+     32,
+     42,
+     2
+    ],
+    "totals": [
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 41,
+      "name": "3c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 26,
+      "name": "Ad",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 32,
+      "name": "7d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 42,
+      "name": "4c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 2,
+      "name": "3s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       41,
+       0,
+       32
+      ],
+      "names": [
+       "3c",
+       "As",
+       "7d"
+      ],
+      "total": 21,
+      "bet": 2,
+      "doubled": true,
+      "split": false,
+      "outcome": "win",
+      "returned": "4000004"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      26,
+      42,
+      2
+     ],
+     "names": [
+      "Ad",
+      "4c",
+      "3s"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "4000004",
+    "payout": "6000006",
+    "outcome": "win"
+   },
+   {
+    "name": "a double that loses",
+    "serverSeed": "0xc2b8add731f711e5d2119e9fd92326442aa44650068c7c2169d2bf6758216694",
+    "commit": "0x30e7920fefbbe8ed91b2120b355b47aeb5ab43e801ee31ab8bf4490d328e0be8",
+    "playerSeed": "0x699911acf7ceaf360a40775ca5749632d3290dcc0840033886d83109ae818a84",
+    "gameId": "2013",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 3,
+      "name": "double"
+     }
+    ],
+    "kinds": [
+     3
+    ],
+    "cardList": [
+     33,
+     1,
+     45,
+     1,
+     13,
+     43
+    ],
+    "totals": [
+     17
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 33,
+      "name": "8d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 1,
+      "name": "2s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 45,
+      "name": "7c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 1,
+      "name": "2s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 13,
+      "name": "Ah",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 43,
+      "name": "5c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       33,
+       45,
+       1
+      ],
+      "names": [
+       "8d",
+       "7c",
+       "2s"
+      ],
+      "total": 17,
+      "bet": 2,
+      "doubled": true,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      1,
+      13,
+      43
+     ],
+     "names": [
+      "2s",
+      "Ah",
+      "5c"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "40000000",
+    "payout": "20000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "the dealer busts",
+    "serverSeed": "0x523d6e29557aefde50471d818dab5f69a4f2e4e86a73fb0fc3ab48909f9abb20",
+    "commit": "0xce89235f7e9fa239275fd9e41249175bd227316f985495178d69acf81354716f",
+    "playerSeed": "0x699911acf7ceaf360a40775ca5749632d3290dcc0840033886d83109ae818a84",
+    "gameId": "2014",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     45,
+     6,
+     0,
+     8,
+     12
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 45,
+      "name": "7c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 6,
+      "name": "7s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 8,
+      "name": "9s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 12,
+      "name": "Ks",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       45,
+       0
+      ],
+      "names": [
+       "7c",
+       "As"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "20000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      6,
+      8,
+      12
+     ],
+     "names": [
+      "7s",
+      "9s",
+      "Ks"
+     ],
+     "total": 26,
+     "natural": false,
+     "bust": true
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "50000000",
+    "outcome": "win"
+   },
+   {
+    "name": "hits to 21 stand by themselves",
+    "serverSeed": "0x24ef4c75ac50da3cfeff35f32be23bff4e20f3f092c62f3e988985cd656435f1",
+    "commit": "0xaa01f218ded3b355f92ac702af79a3d4685cfb03979ca1ee6fe4cec05169deb0",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2015",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     15,
+     17,
+     51,
+     33,
+     22,
+     40
+    ],
+    "totals": [
+     21
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 15,
+      "name": "3h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 17,
+      "name": "5h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 51,
+      "name": "Kc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 33,
+      "name": "8d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 22,
+      "name": "10h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 40,
+      "name": "2c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       15,
+       51,
+       33
+      ],
+      "names": [
+       "3h",
+       "Kc",
+       "8d"
+      ],
+      "total": 21,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "20000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      17,
+      22,
+      40
+     ],
+     "names": [
+      "5h",
+      "10h",
+      "2c"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "50000000",
+    "outcome": "win"
+   },
+   {
+    "name": "a split: one hand busts, the other wins",
+    "serverSeed": "0xeeaf854679de5d9dfc67a33ae26bcdda2ae05c2936493e45e57e7a15cb10fcd8",
+    "commit": "0x3b32bfd6f3510c962c36ec36f32cc8e392dac1f7b800fc74afb340dafa666f81",
+    "playerSeed": "0x59ef1accce96de519001b15a73b81dc6164598a80653731b14e41aa76ad9e00d",
+    "gameId": "2016",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 2,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 3,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 4,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     4,
+     1,
+     1,
+     1,
+     2
+    ],
+    "cardList": [
+     28,
+     32,
+     41,
+     29,
+     48,
+     40,
+     4,
+     11,
+     19,
+     40,
+     44
+    ],
+    "totals": [
+     24,
+     13
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 28,
+      "name": "3d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 32,
+      "name": "7d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 41,
+      "name": "3c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 29,
+      "name": "4d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 40,
+      "name": "2c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 6,
+      "card": 4,
+      "name": "5s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 7,
+      "card": 11,
+      "name": "Qs",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 8,
+      "card": 19,
+      "name": "7h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 9,
+      "card": 40,
+      "name": "2c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 10,
+      "card": 44,
+      "name": "6c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       28,
+       29,
+       48,
+       40,
+       4
+      ],
+      "names": [
+       "3d",
+       "4d",
+       "10c",
+       "2c",
+       "5s"
+      ],
+      "total": 24,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "bust",
+      "returned": "0"
+     },
+     {
+      "cards": [
+       41,
+       11
+      ],
+      "names": [
+       "3c",
+       "Qs"
+      ],
+      "total": 13,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "win",
+      "returned": "20000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      32,
+      19,
+      40,
+      44
+     ],
+     "names": [
+      "7d",
+      "7h",
+      "2c",
+      "6c"
+     ],
+     "total": 22,
+     "natural": false,
+     "bust": true
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "40000000",
+    "payout": "40000000",
+    "outcome": "bust / win"
+   },
+   {
+    "name": "only the stake held: a double is played as a stand",
+    "serverSeed": "0x7f469b818e3b1c03a0fd16619849257df8f83dad39daec33e311795518a25f98",
+    "commit": "0xb7c3900362c6a9a308dbc64413779bd372adc7a1565738657bb23a361247cefe",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2017",
+    "stake": "10000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 3,
+      "name": "double"
+     }
+    ],
+    "kinds": [
+     3
+    ],
+    "cardList": [
+     17,
+     31,
+     0,
+     35,
+     43
+    ],
+    "totals": [
+     16
+    ],
+    "notHeldSteps": [
+     0
+    ],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 17,
+      "name": "5h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 31,
+      "name": "6d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 35,
+      "name": "10d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 43,
+      "name": "5c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       17,
+       0
+      ],
+      "names": [
+       "5h",
+       "As"
+      ],
+      "total": 16,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      31,
+      35,
+      43
+     ],
+     "names": [
+      "6d",
+      "10d",
+      "5c"
+     ],
+     "total": 21,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [
+     {
+      "step": 0,
+      "kind": 3,
+      "playedAs": 2,
+      "why": "no held stake left for a double"
+     }
+    ],
+    "used": 1,
+    "held": "10000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "only the stake held: a split is played as a stand",
+    "serverSeed": "0x682f7232d1c8a1856e75424c117e478c22dd80a97eea5f107e11d3912aeb2ed5",
+    "commit": "0xbe555a03709c3fcda4b471aa52728f3ab9fa59cb1639ac8ff98e2d4518cf81f1",
+    "playerSeed": "0x699911acf7ceaf360a40775ca5749632d3290dcc0840033886d83109ae818a84",
+    "gameId": "2018",
+    "stake": "10000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     }
+    ],
+    "kinds": [
+     4
+    ],
+    "cardList": [
+     33,
+     10,
+     46,
+     17,
+     15
+    ],
+    "totals": [
+     16
+    ],
+    "notHeldSteps": [
+     0
+    ],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 33,
+      "name": "8d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 10,
+      "name": "Js",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 46,
+      "name": "8c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 17,
+      "name": "5h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 15,
+      "name": "3h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       33,
+       46
+      ],
+      "names": [
+       "8d",
+       "8c"
+      ],
+      "total": 16,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      10,
+      17,
+      15
+     ],
+     "names": [
+      "Js",
+      "5h",
+      "3h"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [
+     {
+      "step": 0,
+      "kind": 4,
+      "playedAs": 2,
+      "why": "no held stake left for a split"
+     }
+    ],
+    "used": 1,
+    "held": "10000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "two stakes held: a split, then the double on the first hand is played as a stand",
+    "serverSeed": "0x5a675a4b7bbcae29af75532921e61d1b74bf420f8a333cc96c825c785f8966ec",
+    "commit": "0xb4c271c68c18f6eeae4972730f0e1a02c00a108d845207b4c60f64a5b2f6c550",
+    "playerSeed": "0x8849e7e4daf560e6f5d32056719a2bee00a78c440f460ca7797c72a71fa9db1b",
+    "gameId": "2019",
+    "stake": "25000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     },
+     {
+      "step": 1,
+      "kind": 3,
+      "name": "double"
+     },
+     {
+      "step": 2,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     4,
+     3,
+     2
+    ],
+    "cardList": [
+     21,
+     33,
+     21,
+     17,
+     3,
+     45,
+     5
+    ],
+    "totals": [
+     14,
+     13
+    ],
+    "notHeldSteps": [
+     1
+    ],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 21,
+      "name": "9h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 33,
+      "name": "8d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 21,
+      "name": "9h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 17,
+      "name": "5h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 3,
+      "name": "4s",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 5,
+      "card": 45,
+      "name": "7c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 6,
+      "card": 5,
+      "name": "6s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       21,
+       17
+      ],
+      "names": [
+       "9h",
+       "5h"
+      ],
+      "total": 14,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "lose",
+      "returned": "0"
+     },
+     {
+      "cards": [
+       21,
+       3
+      ],
+      "names": [
+       "9h",
+       "4s"
+      ],
+      "total": 13,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      33,
+      45,
+      5
+     ],
+     "names": [
+      "8d",
+      "7c",
+      "6s"
+     ],
+     "total": 21,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [
+     {
+      "step": 1,
+      "kind": 3,
+      "playedAs": 2,
+      "why": "no held stake left for a double"
+     }
+    ],
+    "used": 2,
+    "held": "50000000",
+    "payout": "0",
+    "outcome": "lose / lose"
+   },
+   {
+    "name": "abandoned after one hit: the rest stands",
+    "serverSeed": "0x55092ff73e552050ab475dbb3b63afd4856a49c65fe4d5d076a075a77b96f1ee",
+    "commit": "0x5baaa848d68cb7679905a404187319ab13f8ca0338dbe6eb7515ec7e3d61d879",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2020",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     27,
+     7,
+     19,
+     5,
+     9
+    ],
+    "totals": [
+     15
+    ],
+    "notHeldSteps": [],
+    "finished": false,
+    "cards": [
+     {
+      "i": 0,
+      "card": 27,
+      "name": "2d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 7,
+      "name": "8s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 19,
+      "name": "7h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 5,
+      "name": "6s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 9,
+      "name": "10s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       27,
+       19,
+       5
+      ],
+      "names": [
+       "2d",
+       "7h",
+       "6s"
+      ],
+      "total": 15,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      7,
+      9
+     ],
+     "names": [
+      "8s",
+      "10s"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "30000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "abandoned before any decision: the hand stands",
+    "serverSeed": "0xa36ce6d8fbc19fc4f0f9ad791da6983274af8cf225aae3ee190916b6872198ac",
+    "commit": "0xc37b3421306d2fd701c79b3ecb4df6c2c71979e421193c498fcc296ca343213a",
+    "playerSeed": "0x0878a79cef7ebbd621c03a7b33a86d98ab7006f8aec8c4c16b0e9c7212b21456",
+    "gameId": "2021",
+    "stake": "10000000",
+    "units": 4,
+    "actions": [],
+    "kinds": [],
+    "cardList": [
+     38,
+     10,
+     14,
+     35
+    ],
+    "totals": [
+     12
+    ],
+    "notHeldSteps": [],
+    "finished": false,
+    "cards": [
+     {
+      "i": 0,
+      "card": 38,
+      "name": "Kd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 10,
+      "name": "Js",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 14,
+      "name": "2h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 35,
+      "name": "10d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       38,
+       14
+      ],
+      "names": [
+       "Kd",
+       "2h"
+      ],
+      "total": 12,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      10,
+      35
+     ],
+     "names": [
+      "Js",
+      "10d"
+     ],
+     "total": 20,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "40000000",
+    "payout": "30000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "abandoned after a split: the second hand gets its card and stands",
+    "serverSeed": "0x110f6c6afbc1d071511e4009d1c7a61d23c198d9c96079d814266f9992154ac5",
+    "commit": "0x61b6503415e3161fa9399166f0403d58d9b82d7dac4bd9976b1833fa7d82bae5",
+    "playerSeed": "0x69ef0b36dd314d75df0e2597fd8b29d6cef51168baedb8361b067a30d9e0a707",
+    "gameId": "2022",
+    "stake": "1000001",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 4,
+      "name": "split"
+     }
+    ],
+    "kinds": [
+     4
+    ],
+    "cardList": [
+     19,
+     14,
+     45,
+     29,
+     28,
+     23,
+     17
+    ],
+    "totals": [
+     11,
+     10
+    ],
+    "notHeldSteps": [],
+    "finished": false,
+    "cards": [
+     {
+      "i": 0,
+      "card": 19,
+      "name": "7h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 14,
+      "name": "2h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 45,
+      "name": "7c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 29,
+      "name": "4d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 28,
+      "name": "3d",
+      "to": "player",
+      "hand": 1
+     },
+     {
+      "i": 5,
+      "card": 23,
+      "name": "Jh",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 6,
+      "card": 17,
+      "name": "5h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       19,
+       29
+      ],
+      "names": [
+       "7h",
+       "4d"
+      ],
+      "total": 11,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "lose",
+      "returned": "0"
+     },
+     {
+      "cards": [
+       45,
+       28
+      ],
+      "names": [
+       "7c",
+       "3d"
+      ],
+      "total": 10,
+      "bet": 1,
+      "doubled": false,
+      "split": true,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      14,
+      23,
+      17
+     ],
+     "names": [
+      "2h",
+      "Jh",
+      "5h"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 2,
+    "held": "4000004",
+    "payout": "2000002",
+    "outcome": "lose / lose"
+   },
+   {
+    "name": "plain game 1",
+    "serverSeed": "0x49bf978e3f2c8ba9623e5ab3ce65716a9b6b54813091397668b3b88329e13a10",
+    "commit": "0xb744555081a88369505760b95d478b239880a8b0e41ac545d80bf0b2e33e7f7a",
+    "playerSeed": "0xba6c8451ffcb4aa76c9ca1188a42f0586a73aee0febc9d9aa20ac5c8bef5477a",
+    "gameId": "3000",
+    "stake": "1000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1,
+     1
+    ],
+    "cardList": [
+     26,
+     33,
+     43,
+     34,
+     37,
+     31
+    ],
+    "totals": [
+     25
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 26,
+      "name": "Ad",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 33,
+      "name": "8d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 43,
+      "name": "5c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 34,
+      "name": "9d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 37,
+      "name": "Qd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 31,
+      "name": "6d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       26,
+       43,
+       34,
+       37
+      ],
+      "names": [
+       "Ad",
+       "5c",
+       "9d",
+       "Qd"
+      ],
+      "total": 25,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      33,
+      31
+     ],
+     "names": [
+      "8d",
+      "6d"
+     ],
+     "total": 14,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "1000000",
+    "payout": "0",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 2",
+    "serverSeed": "0xfba00edc4965139e05d4fff0ed8adfa0967f994bf17a024e9460af9f28af6c12",
+    "commit": "0xa5507e16b27b950d7ccd313af441d2cfff402586397295341e4ae8a47dc5af4a",
+    "playerSeed": "0xf73aa9661ee65ef03a34a46985b16bfbcb751172ba450ae740291320b17ada8c",
+    "gameId": "3001",
+    "stake": "2000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     48,
+     29,
+     36,
+     44,
+     22
+    ],
+    "totals": [
+     20
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 29,
+      "name": "4d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 36,
+      "name": "Jd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 44,
+      "name": "6c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 22,
+      "name": "10h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       48,
+       36
+      ],
+      "names": [
+       "10c",
+       "Jd"
+      ],
+      "total": 20,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "push",
+      "returned": "2000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      29,
+      44,
+      22
+     ],
+     "names": [
+      "4d",
+      "6c",
+      "10h"
+     ],
+     "total": 20,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "4000000",
+    "payout": "4000000",
+    "outcome": "push"
+   },
+   {
+    "name": "plain game 3",
+    "serverSeed": "0x100316ba9de95672843c6afa635482c9ba3e76c34c57cc4521caccf47e1c2fe8",
+    "commit": "0xc58cf27778252621ee205fb5aa0c7bd5d411c4a1e14edd3d0dc8c203ada6c7d2",
+    "playerSeed": "0x43c25d685cfb4e7c8ed16035b366f34ef9d725423025e74b7aa9aaae5bb79162",
+    "gameId": "3002",
+    "stake": "3000000",
+    "units": 3,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     30,
+     5,
+     49,
+     6,
+     5
+    ],
+    "totals": [
+     22
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 30,
+      "name": "5d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 5,
+      "name": "6s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 49,
+      "name": "Jc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 6,
+      "name": "7s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 5,
+      "name": "6s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       30,
+       49,
+       6
+      ],
+      "names": [
+       "5d",
+       "Jc",
+       "7s"
+      ],
+      "total": 22,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      5,
+      5
+     ],
+     "names": [
+      "6s",
+      "6s"
+     ],
+     "total": 12,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "9000000",
+    "payout": "6000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 4",
+    "serverSeed": "0x404a4c074ea6ce50ccfce6677da89c99b97223f28de9086d46591b65ae32f2c2",
+    "commit": "0x1243bdca41ca1d74108289d5a95f18b20fe70bb0d201729c68d837bc8bfc76b8",
+    "playerSeed": "0x4766e6d8e3e6e0fb0b9bbb7946eb847e7ffd608988c2dffbeaa317106746bdff",
+    "gameId": "3003",
+    "stake": "4000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     13,
+     30,
+     8,
+     16,
+     35
+    ],
+    "totals": [
+     20
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 13,
+      "name": "Ah",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 30,
+      "name": "5d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 8,
+      "name": "9s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 16,
+      "name": "4h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 35,
+      "name": "10d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       13,
+       8
+      ],
+      "names": [
+       "Ah",
+       "9s"
+      ],
+      "total": 20,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "8000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      30,
+      16,
+      35
+     ],
+     "names": [
+      "5d",
+      "4h",
+      "10d"
+     ],
+     "total": 19,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "16000000",
+    "payout": "20000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 5",
+    "serverSeed": "0xa37f549f1ab2cae6ecfd600388a09a2bda75d1c4968aaa7cbf2a361c649fb514",
+    "commit": "0x99dd90261cc2b121ccae9efac5233f2d344e042530fc1a72185f8bd5b7ca9b7d",
+    "playerSeed": "0x7fcbf38331e1b7dd2a1b9113de1aa595626ad86889a56f91e914496d5553860d",
+    "gameId": "3004",
+    "stake": "5000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     5,
+     43,
+     11,
+     48,
+     9
+    ],
+    "totals": [
+     26
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 5,
+      "name": "6s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 43,
+      "name": "5c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 11,
+      "name": "Qs",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 9,
+      "name": "10s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       5,
+       11,
+       48
+      ],
+      "names": [
+       "6s",
+       "Qs",
+       "10c"
+      ],
+      "total": 26,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      43,
+      9
+     ],
+     "names": [
+      "5c",
+      "10s"
+     ],
+     "total": 15,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "5000000",
+    "payout": "0",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 6",
+    "serverSeed": "0xbcb72b9c7455276681be7b285248461b3152e86d0ab99f3714d607df6527f1c6",
+    "commit": "0x28ae67f13e81c65997109516708000737ec75678398afce8f9f829b866bfca2d",
+    "playerSeed": "0xa5608d07a8a34675bf7f68eba1decba8374c4567773311c72af3cf342e7fbf26",
+    "gameId": "3005",
+    "stake": "6000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     49,
+     31,
+     11,
+     39
+    ],
+    "totals": [
+     20
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 49,
+      "name": "Jc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 31,
+      "name": "6d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 11,
+      "name": "Qs",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       49,
+       11
+      ],
+      "names": [
+       "Jc",
+       "Qs"
+      ],
+      "total": 20,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "12000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      31,
+      39
+     ],
+     "names": [
+      "6d",
+      "Ac"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "12000000",
+    "payout": "18000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 7",
+    "serverSeed": "0x20f3102303869c252b9d62d80ad1ccfa4414acb07b72ea233d6d8a23c762cd5b",
+    "commit": "0x8a10e55c93b67c250a659abe1ae77ce2d49fe9037756146366c5eb35b9886ec2",
+    "playerSeed": "0x6f2c0bdbdb81907816a20fac5ec4b00d1b9ef31ff906f9f2b9ffd2298bd9f993",
+    "gameId": "3006",
+    "stake": "7000000",
+    "units": 3,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     31,
+     43,
+     38,
+     46,
+     20
+    ],
+    "totals": [
+     24
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 31,
+      "name": "6d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 43,
+      "name": "5c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 38,
+      "name": "Kd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 46,
+      "name": "8c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 20,
+      "name": "8h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       31,
+       38,
+       46
+      ],
+      "names": [
+       "6d",
+       "Kd",
+       "8c"
+      ],
+      "total": 24,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      43,
+      20
+     ],
+     "names": [
+      "5c",
+      "8h"
+     ],
+     "total": 13,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "21000000",
+    "payout": "14000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 8",
+    "serverSeed": "0x210f07854f3b6e96cc74356af434cb04dc0e926414cf6a29d9b5a10e0c75f437",
+    "commit": "0x4ce2ee25ea95ef533c6234ac13dcf984ad8a2c5d96a505ad5f633744770a9783",
+    "playerSeed": "0x1c2b7a4a3dd3a3a07b59f43c988b49ee37e8e22d475dea88b3d5b308f13dd51c",
+    "gameId": "3007",
+    "stake": "8000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     48,
+     11,
+     19,
+     23
+    ],
+    "totals": [
+     17
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 11,
+      "name": "Qs",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 19,
+      "name": "7h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 23,
+      "name": "Jh",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       48,
+       19
+      ],
+      "names": [
+       "10c",
+       "7h"
+      ],
+      "total": 17,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      11,
+      23
+     ],
+     "names": [
+      "Qs",
+      "Jh"
+     ],
+     "total": 20,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "32000000",
+    "payout": "24000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 9",
+    "serverSeed": "0x83d83e5243aaef76b5830aff8b8d6e3db7cbb4ce492ae090c0e2c83f972b59c7",
+    "commit": "0xc0f75b44ffbffc967ee9ce083bd3b6381622d151a35941df63b8028754037304",
+    "playerSeed": "0x895b9d610631e39296a88737e561f3128062690cb22361609f6b93077c8af419",
+    "gameId": "3008",
+    "stake": "9000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     51,
+     45,
+     20,
+     11
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 51,
+      "name": "Kc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 45,
+      "name": "7c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 20,
+      "name": "8h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 11,
+      "name": "Qs",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       51,
+       20
+      ],
+      "names": [
+       "Kc",
+       "8h"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "18000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      45,
+      11
+     ],
+     "names": [
+      "7c",
+      "Qs"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "9000000",
+    "payout": "18000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 10",
+    "serverSeed": "0x9cc7eccf382decf3c9267a5e46bec13b5df7361ad857a961446bea8b4d8f724d",
+    "commit": "0xadccd402f673176f799a3a0f9ada1bb336ff8a52c659df7ac1a6ff6935363667",
+    "playerSeed": "0x9219396bb26a4dc14c58f66fd2d65e65c019ff613b5262f5cd7576ebcdc7a924",
+    "gameId": "3009",
+    "stake": "10000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     51,
+     25,
+     7,
+     20
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 51,
+      "name": "Kc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 25,
+      "name": "Kh",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 7,
+      "name": "8s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 20,
+      "name": "8h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       51,
+       7
+      ],
+      "names": [
+       "Kc",
+       "8s"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "push",
+      "returned": "10000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      25,
+      20
+     ],
+     "names": [
+      "Kh",
+      "8h"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "20000000",
+    "payout": "20000000",
+    "outcome": "push"
+   },
+   {
+    "name": "plain game 11",
+    "serverSeed": "0x3f3d64d0d02ab0a1c529fcde3a31eae17e366eb4ada32fd589c80b61404da025",
+    "commit": "0xae0297f04e2f5280d6079bd37ec363df1dd649a85ab1c916153b53249abf7119",
+    "playerSeed": "0xe583ecf8d112f4e6efededeab78325336cfac93e9272d34e81cdb4e4179d39e6",
+    "gameId": "3010",
+    "stake": "11000000",
+    "units": 3,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     33,
+     24,
+     37,
+     16,
+     27,
+     8
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 33,
+      "name": "8d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 24,
+      "name": "Qh",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 37,
+      "name": "Qd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 16,
+      "name": "4h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 27,
+      "name": "2d",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 8,
+      "name": "9s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       33,
+       37
+      ],
+      "names": [
+       "8d",
+       "Qd"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "22000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      24,
+      16,
+      27,
+      8
+     ],
+     "names": [
+      "Qh",
+      "4h",
+      "2d",
+      "9s"
+     ],
+     "total": 25,
+     "natural": false,
+     "bust": true
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "33000000",
+    "payout": "44000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 12",
+    "serverSeed": "0x5924c1a4d4e56ae2cb542c5b3e371cfe5d1150c3ed529f1d2feb47d1cfa64f6d",
+    "commit": "0xe6b61c9f1ff3be686c5e3ac55a7a92c4041d6057129e8ca24b10026e0bf992ce",
+    "playerSeed": "0x4baea0f02a74bcec8d0dc9ad30649b0156bf1add1c224ad78dc47f1b4b85254e",
+    "gameId": "3011",
+    "stake": "12000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     35,
+     1,
+     14,
+     23,
+     34
+    ],
+    "totals": [
+     22
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 35,
+      "name": "10d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 1,
+      "name": "2s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 14,
+      "name": "2h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 23,
+      "name": "Jh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 34,
+      "name": "9d",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       35,
+       14,
+       23
+      ],
+      "names": [
+       "10d",
+       "2h",
+       "Jh"
+      ],
+      "total": 22,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      1,
+      34
+     ],
+     "names": [
+      "2s",
+      "9d"
+     ],
+     "total": 11,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "48000000",
+    "payout": "36000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 13",
+    "serverSeed": "0x22d20ac967d8acb22a6e76b17aea1d985df83ed26f436c2f01e62b3a6876e52c",
+    "commit": "0x2bac570088978e20adf93757900b0380cc62e7cbfc1e814cdbf0a6339d71d305",
+    "playerSeed": "0x571ae7b9cafe6af953ef81b8c7a9b7f28cc5b8eae9c232b90b5936d8fcc6a0aa",
+    "gameId": "3012",
+    "stake": "13000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     47,
+     14,
+     7,
+     39,
+     2,
+     0
+    ],
+    "totals": [
+     17
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 47,
+      "name": "9c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 14,
+      "name": "2h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 7,
+      "name": "8s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 39,
+      "name": "Ac",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 2,
+      "name": "3s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 0,
+      "name": "As",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       47,
+       7
+      ],
+      "names": [
+       "9c",
+       "8s"
+      ],
+      "total": 17,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "push",
+      "returned": "13000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      14,
+      39,
+      2,
+      0
+     ],
+     "names": [
+      "2h",
+      "Ac",
+      "3s",
+      "As"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "13000000",
+    "payout": "13000000",
+    "outcome": "push"
+   },
+   {
+    "name": "plain game 14",
+    "serverSeed": "0x79bc35a4a11ef03f0dd6d93af626aa844872ccc6358db45f42a653c0a225f4a7",
+    "commit": "0x2153986a5d4ebe3821f5d72d87e294829db5d4ad1f474370ef0d43d5311b4ae3",
+    "playerSeed": "0xc8aaab321e774b00c85c522c2f629f9037b4390be1d77fe1e8477db6ecf408ba",
+    "gameId": "3013",
+    "stake": "14000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     20,
+     50,
+     34,
+     7
+    ],
+    "totals": [
+     17
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 20,
+      "name": "8h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 50,
+      "name": "Qc",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 34,
+      "name": "9d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 7,
+      "name": "8s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       20,
+       34
+      ],
+      "names": [
+       "8h",
+       "9d"
+      ],
+      "total": 17,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      50,
+      7
+     ],
+     "names": [
+      "Qc",
+      "8s"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "28000000",
+    "payout": "14000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 15",
+    "serverSeed": "0xc894da2120aef0c7582b2697a36b87b1729ed68dcc5e81f8624a4fb9635c89c4",
+    "commit": "0x89c0e7ba91fc11151e0613ba93962278e6e7f2aff205f25dc958c0c0ca83ea63",
+    "playerSeed": "0xe7003a619e197116d0b7b1754885cd4f46bff9a5f9817141db5ee4c3c2e62374",
+    "gameId": "3014",
+    "stake": "15000000",
+    "units": 3,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1,
+     1
+    ],
+    "cardList": [
+     3,
+     42,
+     24,
+     0,
+     19,
+     46
+    ],
+    "totals": [
+     22
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 3,
+      "name": "4s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 42,
+      "name": "4c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 24,
+      "name": "Qh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 19,
+      "name": "7h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 46,
+      "name": "8c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       3,
+       24,
+       0,
+       19
+      ],
+      "names": [
+       "4s",
+       "Qh",
+       "As",
+       "7h"
+      ],
+      "total": 22,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      42,
+      46
+     ],
+     "names": [
+      "4c",
+      "8c"
+     ],
+     "total": 12,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "45000000",
+    "payout": "30000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 16",
+    "serverSeed": "0xc5810f54f2e14b4666e1ea57a5eb72126e3c33467c8877cbde8f0470e9d346a1",
+    "commit": "0xb1a5cbf71b100e78d9fa644c9f52f42d103fcff208dfb23d71d4690777412032",
+    "playerSeed": "0x7ae5f79dd196b05004723676d5f16984c07d83870891ae935494a137de7ba392",
+    "gameId": "3015",
+    "stake": "16000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 2,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 3,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     1,
+     1,
+     1,
+     2
+    ],
+    "cardList": [
+     41,
+     49,
+     0,
+     22,
+     40,
+     40,
+     1,
+     16,
+     16
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 41,
+      "name": "3c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 49,
+      "name": "Jc",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 0,
+      "name": "As",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 22,
+      "name": "10h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 40,
+      "name": "2c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 40,
+      "name": "2c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 6,
+      "card": 1,
+      "name": "2s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 7,
+      "card": 16,
+      "name": "4h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 8,
+      "card": 16,
+      "name": "4h",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       41,
+       0,
+       22,
+       40,
+       40
+      ],
+      "names": [
+       "3c",
+       "As",
+       "10h",
+       "2c",
+       "2c"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "lose",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      49,
+      1,
+      16,
+      16
+     ],
+     "names": [
+      "Jc",
+      "2s",
+      "4h",
+      "4h"
+     ],
+     "total": 20,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "64000000",
+    "payout": "48000000",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 17",
+    "serverSeed": "0x6f281fe75af68d4a753bb5b7c16fecd66c480ec26df6e6b5130ca5fc16aebef2",
+    "commit": "0x192ba275ad2ab6a34ad292bab3bd4af5c6ab0648cc88c9a5d0af4d29748411ec",
+    "playerSeed": "0xdefd26204cef167b4eb1f0098f9892f131f69619acd36b4bb1e3ba5d4038ee55",
+    "gameId": "3016",
+    "stake": "17000000",
+    "units": 1,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     },
+     {
+      "step": 1,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1,
+     1
+    ],
+    "cardList": [
+     25,
+     44,
+     14,
+     15,
+     32,
+     44
+    ],
+    "totals": [
+     22
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 25,
+      "name": "Kh",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 44,
+      "name": "6c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 14,
+      "name": "2h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 15,
+      "name": "3h",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 32,
+      "name": "7d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 5,
+      "card": 44,
+      "name": "6c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       25,
+       14,
+       15,
+       32
+      ],
+      "names": [
+       "Kh",
+       "2h",
+       "3h",
+       "7d"
+      ],
+      "total": 22,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      44,
+      44
+     ],
+     "names": [
+      "6c",
+      "6c"
+     ],
+     "total": 12,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "17000000",
+    "payout": "0",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 18",
+    "serverSeed": "0x25a55cfbc0b96a482fd05245f56fca982ce3bc28c5c0d66a0aa7bd496ccf1fdb",
+    "commit": "0xbdc126675d6c2c968157a4fc1fb4bd1bec1c4b1754131fa0dc1f6e6bfd66459b",
+    "playerSeed": "0x6b018b8e3af202340dbb841faf6e37c3dd413c4f43f22acc0ea6c09da0e469e4",
+    "gameId": "3017",
+    "stake": "18000000",
+    "units": 2,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     49,
+     15,
+     51,
+     0,
+     46,
+     44
+    ],
+    "totals": [
+     20
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 49,
+      "name": "Jc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 15,
+      "name": "3h",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 51,
+      "name": "Kc",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 0,
+      "name": "As",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 4,
+      "card": 46,
+      "name": "8c",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 5,
+      "card": 44,
+      "name": "6c",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       49,
+       51
+      ],
+      "names": [
+       "Jc",
+       "Kc"
+      ],
+      "total": 20,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "36000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      15,
+      0,
+      46,
+      44
+     ],
+     "names": [
+      "3h",
+      "As",
+      "8c",
+      "6c"
+     ],
+     "total": 18,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "36000000",
+    "payout": "54000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 19",
+    "serverSeed": "0x1d931f5dd58c25bc3918abed44d30c789f22e4b197b56781d3454d06163da95b",
+    "commit": "0xce3066e125c8047b364ed44f6cab9415ae8eee98f56d534814e09cae4b873ce8",
+    "playerSeed": "0x20c1cb42dd1aef94c331e52bc769ed6f30cd487744679ca808c72f0fb2c78741",
+    "gameId": "3018",
+    "stake": "19000000",
+    "units": 3,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "hit"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "cardList": [
+     3,
+     6,
+     37,
+     35,
+     5
+    ],
+    "totals": [
+     24
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 3,
+      "name": "4s",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 6,
+      "name": "7s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 37,
+      "name": "Qd",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 35,
+      "name": "10d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 4,
+      "card": 5,
+      "name": "6s",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       3,
+       37,
+       35
+      ],
+      "names": [
+       "4s",
+       "Qd",
+       "10d"
+      ],
+      "total": 24,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "bust",
+      "returned": "0"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      6,
+      5
+     ],
+     "names": [
+      "7s",
+      "6s"
+     ],
+     "total": 13,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "57000000",
+    "payout": "38000000",
+    "outcome": "bust"
+   },
+   {
+    "name": "plain game 20",
+    "serverSeed": "0xfd7453c31ab77db521ced37ef980c28307d34ac1141fca558d4fab83292967c3",
+    "commit": "0xffda8d89dae66b814fb3dfe8502bbc06be4c44fac5610f54bb2ca0269ac07522",
+    "playerSeed": "0xbb65692989466bf46850631908e568608fec1b70fdb02a9a81752cc0427021e3",
+    "gameId": "3019",
+    "stake": "20000000",
+    "units": 4,
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "stand"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "cardList": [
+     33,
+     6,
+     48,
+     25
+    ],
+    "totals": [
+     18
+    ],
+    "notHeldSteps": [],
+    "finished": true,
+    "cards": [
+     {
+      "i": 0,
+      "card": 33,
+      "name": "8d",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 1,
+      "card": 6,
+      "name": "7s",
+      "to": "dealer",
+      "hand": null
+     },
+     {
+      "i": 2,
+      "card": 48,
+      "name": "10c",
+      "to": "player",
+      "hand": 0
+     },
+     {
+      "i": 3,
+      "card": 25,
+      "name": "Kh",
+      "to": "dealer",
+      "hand": null
+     }
+    ],
+    "hands": [
+     {
+      "cards": [
+       33,
+       48
+      ],
+      "names": [
+       "8d",
+       "10c"
+      ],
+      "total": 18,
+      "bet": 1,
+      "doubled": false,
+      "split": false,
+      "outcome": "win",
+      "returned": "40000000"
+     }
+    ],
+    "dealer": {
+     "cards": [
+      6,
+      25
+     ],
+     "names": [
+      "7s",
+      "Kh"
+     ],
+     "total": 17,
+     "natural": false,
+     "bust": false
+    },
+    "playerNatural": false,
+    "notes": [],
+    "used": 1,
+    "held": "80000000",
+    "payout": "100000000",
+    "outcome": "win"
+   }
+  ]
+ },
+ "holdem": {
+  "games": [
+   {
+    "name": "fold: the ante is lost, the call comes back",
+    "serverSeed": "0x93dadc704a7dcc13b56d451f91e05b1e882e29754930615628c2c704fed9a985",
+    "commit": "0x8234d7803f8e00a29dd3d7be027e9001abb1c0d0785fdae9e7c5af312af2c7b7",
+    "playerSeed": "0xc91ba469755dc4a28fb4b0c1a1dc482cc02923c702238918d3fa925070026d09",
+    "gameId": "4000",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     0,
+     35,
+     22,
+     18,
+     32,
+     3,
+     8,
+     2,
+     12
+    ],
+    "names": [
+     "As",
+     "10d",
+     "10h",
+     "6h",
+     "7d",
+     "4s",
+     "9s",
+     "3s",
+     "Ks"
+    ],
+    "player": {
+     "cards": [
+      0,
+      35
+     ],
+     "score": 6216003,
+     "hand": "flush",
+     "ranks": [
+      14,
+      13,
+      9,
+      4,
+      3
+     ]
+    },
+    "dealer": {
+     "cards": [
+      22,
+      18
+     ],
+     "score": 895350,
+     "hand": "high card",
+     "ranks": [
+      13,
+      10,
+      9,
+      7,
+      6
+     ],
+     "qualifies": false
+    },
+    "board": [
+     32,
+     3,
+     8,
+     2,
+     12
+    ],
+    "anteTable": 0,
+    "held": "15000000",
+    "payout": "10000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "call; the dealer does not qualify (high card)",
+    "serverSeed": "0x489cc1592d30764248436a37bc7d946a2ac5c1f8dfba7e8a34f730a69df65b24",
+    "commit": "0x0ec686e63fbe9d78b3fab9fc180a16c6ed92bc9251b8c7e469e494971a023a87",
+    "playerSeed": "0xc91ba469755dc4a28fb4b0c1a1dc482cc02923c702238918d3fa925070026d09",
+    "gameId": "4001",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     19,
+     9,
+     50,
+     0,
+     40,
+     5,
+     2,
+     33,
+     49
+    ],
+    "names": [
+     "7h",
+     "10s",
+     "Qc",
+     "As",
+     "2c",
+     "6s",
+     "3s",
+     "8d",
+     "Jc"
+    ],
+    "player": {
+     "cards": [
+      19,
+      9
+     ],
+     "score": 764022,
+     "hand": "high card",
+     "ranks": [
+      11,
+      10,
+      8,
+      7,
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      50,
+      0
+     ],
+     "score": 969606,
+     "hand": "high card",
+     "ranks": [
+      14,
+      12,
+      11,
+      8,
+      6
+     ],
+     "qualifies": false
+    },
+    "board": [
+     40,
+     5,
+     2,
+     33,
+     49
+    ],
+    "anteTable": 1,
+    "held": "15000000",
+    "payout": "20000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "call; the dealer does not qualify with a pair of threes",
+    "serverSeed": "0xc5eafa581be1ce8c155a2566cd6acddc03f5a2ad0538484e12cb0402d6cde4e1",
+    "commit": "0x9e39179d72b3b5252f66836eb4d0d6503f6161b8c46d12fd68e1ff383a233d26",
+    "playerSeed": "0x25a6ecea01aadf6f1ef32d884ecae36f36eea49b28d301c25324e0262175ae12",
+    "gameId": "4002",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     43,
+     39,
+     0,
+     16,
+     35,
+     15,
+     2,
+     36,
+     44
+    ],
+    "names": [
+     "5c",
+     "Ac",
+     "As",
+     "4h",
+     "10d",
+     "3h",
+     "3s",
+     "Jd",
+     "6c"
+    ],
+    "player": {
+     "cards": [
+      43,
+      39
+     ],
+     "score": 1305504,
+     "hand": "one pair",
+     "ranks": [
+      3,
+      14,
+      11,
+      10
+     ]
+    },
+    "dealer": {
+     "cards": [
+      0,
+      16
+     ],
+     "score": 1305504,
+     "hand": "one pair",
+     "ranks": [
+      3,
+      14,
+      11,
+      10
+     ],
+     "qualifies": false
+    },
+    "board": [
+     35,
+     15,
+     2,
+     36,
+     44
+    ],
+    "anteTable": 1,
+    "held": "3000000",
+    "payout": "4000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "call; the dealer qualifies with exactly a pair of fours, the player wins",
+    "serverSeed": "0x83fb124c82bc728f2b7443f6af28afa4df2031561ed10cdeb899f0596bbd0eda",
+    "commit": "0x698071e95468ef362345822b2814b44aec23bddbaf9179f844242c3e61a022c0",
+    "playerSeed": "0x2bdb3741d6eee297a7eb6f1876216e5ee7b736d69772a7fd65b279f23cb7276d",
+    "gameId": "4003",
+    "ante": "2500001",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     24,
+     7,
+     10,
+     29,
+     16,
+     13,
+     11,
+     17,
+     33
+    ],
+    "names": [
+     "Qh",
+     "8s",
+     "Js",
+     "4d",
+     "4h",
+     "Ah",
+     "Qs",
+     "5h",
+     "8d"
+    ],
+    "player": {
+     "cards": [
+      24,
+      7
+     ],
+     "score": 2919936,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      8,
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      10,
+      29
+     ],
+     "score": 1371312,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      14,
+      12,
+      11
+     ],
+     "qualifies": true
+    },
+    "board": [
+     16,
+     13,
+     11,
+     17,
+     33
+    ],
+    "anteTable": 1,
+    "held": "7500003",
+    "payout": "15000006",
+    "outcome": "win"
+   },
+   {
+    "name": "call; the dealer qualifies and wins",
+    "serverSeed": "0x024edb19fe47d1c2cbaa90e350c0d35cb8933e8fb7dd09d6e956ddb49ac8dc4e",
+    "commit": "0x65dc5a7e14bf96ee9a9bc2096f425ff0078e92df7b05c42bd22bd1b794e6ee32",
+    "playerSeed": "0xe5a9e8ee9bdf0dc62eaa9275290e47ebf452ef6f71cfb2e47cc9fd7363e449c2",
+    "gameId": "4004",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     50,
+     16,
+     24,
+     4,
+     5,
+     17,
+     47,
+     1,
+     10
+    ],
+    "names": [
+     "Qc",
+     "4h",
+     "Qh",
+     "5s",
+     "6s",
+     "5h",
+     "9c",
+     "2s",
+     "Js"
+    ],
+    "player": {
+     "cards": [
+      50,
+      16
+     ],
+     "score": 833893,
+     "hand": "high card",
+     "ranks": [
+      12,
+      11,
+      9,
+      6,
+      5
+     ]
+    },
+    "dealer": {
+     "cards": [
+      24,
+      4
+     ],
+     "score": 1428368,
+     "hand": "one pair",
+     "ranks": [
+      5,
+      12,
+      11,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     5,
+     17,
+     47,
+     1,
+     10
+    ],
+    "anteTable": 0,
+    "held": "3000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "call; the player wins with a straight (ante 1 to 1)",
+    "serverSeed": "0xf471dba2728ac5ec7c37c1137f493894c3b9786df3c036cefe6ff163cf752b08",
+    "commit": "0xcd4168f9eef4f522531ccbd417cf52085839caf705f50567974e9c44066fef02",
+    "playerSeed": "0x61fa89bc1823930f990a7958ebda41e961a88557b4c45e53065e55f76921b179",
+    "gameId": "4005",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     31,
+     22,
+     44,
+     46,
+     8,
+     40,
+     12,
+     19,
+     33
+    ],
+    "names": [
+     "6d",
+     "10h",
+     "6c",
+     "8c",
+     "9s",
+     "2c",
+     "Ks",
+     "7h",
+     "8d"
+    ],
+    "player": {
+     "cards": [
+      31,
+      22
+     ],
+     "score": 4849664,
+     "hand": "straight",
+     "ranks": [
+      10
+     ]
+    },
+    "dealer": {
+     "cards": [
+      44,
+      46
+     ],
+     "score": 1628528,
+     "hand": "one pair",
+     "ranks": [
+      8,
+      13,
+      9,
+      7
+     ],
+     "qualifies": true
+    },
+    "board": [
+     8,
+     40,
+     12,
+     19,
+     33
+    ],
+    "anteTable": 1,
+    "held": "3000000",
+    "payout": "6000000",
+    "outcome": "win"
+   },
+   {
+    "name": "call; the player wins with a flush (ante 2 to 1)",
+    "serverSeed": "0x1cd47e13671ca3bf135d88c8bfb15120b24410718cbd5795fbbcdc79dc35248b",
+    "commit": "0x16948bf26d2d74605544f92ea35a9064848e37c9125a36e675f1f67a30b5cc32",
+    "playerSeed": "0x61fa89bc1823930f990a7958ebda41e961a88557b4c45e53065e55f76921b179",
+    "gameId": "4006",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     37,
+     41,
+     5,
+     6,
+     13,
+     42,
+     49,
+     45,
+     47
+    ],
+    "names": [
+     "Qd",
+     "3c",
+     "6s",
+     "7s",
+     "Ah",
+     "4c",
+     "Jc",
+     "7c",
+     "9c"
+    ],
+    "player": {
+     "cards": [
+      37,
+      41
+     ],
+     "score": 6002499,
+     "hand": "flush",
+     "ranks": [
+      11,
+      9,
+      7,
+      4,
+      3
+     ]
+    },
+    "dealer": {
+     "cards": [
+      5,
+      6
+     ],
+     "score": 1567632,
+     "hand": "one pair",
+     "ranks": [
+      7,
+      14,
+      11,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     13,
+     42,
+     49,
+     45,
+     47
+    ],
+    "anteTable": 2,
+    "held": "3000000",
+    "payout": "7000000",
+    "outcome": "win"
+   },
+   {
+    "name": "call; the player wins with a full house (ante 3 to 1)",
+    "serverSeed": "0xf94c434dc58d80c18411689a7c021c3b7d32563b78e9def230b190f85c4e97b6",
+    "commit": "0x06a73c6f5387e71608594ea1a392c97ec49ef0c610472be8d1030757b6b7aed7",
+    "playerSeed": "0x652e0cefd62fb25e2569d3538db46254e27ddb8b8c02432ae743630b47eac720",
+    "gameId": "4007",
+    "ante": "2500001",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     23,
+     25,
+     19,
+     16,
+     33,
+     51,
+     20,
+     7,
+     12
+    ],
+    "names": [
+     "Jh",
+     "Kh",
+     "7h",
+     "4h",
+     "8d",
+     "Kc",
+     "8h",
+     "8s",
+     "Ks"
+    ],
+    "player": {
+     "cards": [
+      23,
+      25
+     ],
+     "score": 7176192,
+     "hand": "full house",
+     "ranks": [
+      13,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      19,
+      16
+     ],
+     "score": 6868992,
+     "hand": "full house",
+     "ranks": [
+      8,
+      13
+     ],
+     "qualifies": true
+    },
+    "board": [
+     33,
+     51,
+     20,
+     7,
+     12
+    ],
+    "anteTable": 3,
+    "held": "7500003",
+    "payout": "20000008",
+    "outcome": "win"
+   },
+   {
+    "name": "call; four of a kind (ante 10 to 1)",
+    "serverSeed": "0xb56af8a0e3912c8bc1b6ed21a34a6d53429a89e829bfdfcdb9549ed35ceb5d3d",
+    "commit": "0xdd2bb312a7da38cff3f0011bea8d7e81bbc6c4721eeca2f5cfb24295739d2d8e",
+    "playerSeed": "0xde3d10740ecf5fb0094a9906d4f8b0dbd6e356af5c724fd528b49b80db1656eb",
+    "gameId": "4008",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     45,
+     50,
+     47,
+     40,
+     49,
+     6,
+     32,
+     42,
+     19
+    ],
+    "names": [
+     "7c",
+     "Qc",
+     "9c",
+     "2c",
+     "Jc",
+     "7s",
+     "7d",
+     "4c",
+     "7h"
+    ],
+    "player": {
+     "cards": [
+      45,
+      50
+     ],
+     "score": 7847936,
+     "hand": "four of a kind",
+     "ranks": [
+      7,
+      12
+     ]
+    },
+    "dealer": {
+     "cards": [
+      47,
+      40
+     ],
+     "score": 3651840,
+     "hand": "three of a kind",
+     "ranks": [
+      7,
+      11,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     49,
+     6,
+     32,
+     42,
+     19
+    ],
+    "anteTable": 10,
+    "held": "3000000",
+    "payout": "15000000",
+    "outcome": "win"
+   },
+   {
+    "name": "call; a straight flush (ante 20 to 1)",
+    "serverSeed": "0x439bca169de6bff1c4b84e92b4a117a42942d653f97761766efe0d6ecd3a04ca",
+    "commit": "0x8b5d0ee38021f74df4d874310bb5fff63b3fc485d5cf83e067f1f6e3ce9e9014",
+    "playerSeed": "0x56ffc3b31527c8f19412bb778235a8f1b5e3bda4ac44d2b634df89967e66cf51",
+    "gameId": "4009",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     4,
+     5,
+     31,
+     7,
+     2,
+     27,
+     3,
+     6,
+     43
+    ],
+    "names": [
+     "5s",
+     "6s",
+     "6d",
+     "8s",
+     "3s",
+     "2d",
+     "4s",
+     "7s",
+     "5c"
+    ],
+    "player": {
+     "cards": [
+      4,
+      5
+     ],
+     "score": 8847360,
+     "hand": "straight flush",
+     "ranks": [
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      31,
+      7
+     ],
+     "score": 4718592,
+     "hand": "straight",
+     "ranks": [
+      8
+     ],
+     "qualifies": true
+    },
+    "board": [
+     2,
+     27,
+     3,
+     6,
+     43
+    ],
+    "anteTable": 20,
+    "held": "15000000",
+    "payout": "125000000",
+    "outcome": "win"
+   },
+   {
+    "name": "call; a royal flush (ante 100 to 1)",
+    "serverSeed": "0x5849ba7103ff4998a6e77c2c585ea315f922cc51c7dd06f8771f9328adfcae04",
+    "commit": "0xe56501a2840f60426b179b7cb5b92d1af6e81124abf81a4f8fbd1f0adf612d62",
+    "playerSeed": "0x9d937fcea18c4933ed29500fa3ec7d651ba045b73cfa38766d7929ad9c8a1dbc",
+    "gameId": "4010",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     39,
+     49,
+     21,
+     19,
+     50,
+     51,
+     29,
+     48,
+     38
+    ],
+    "names": [
+     "Ac",
+     "Jc",
+     "9h",
+     "7h",
+     "Qc",
+     "Kc",
+     "4d",
+     "10c",
+     "Kd"
+    ],
+    "player": {
+     "cards": [
+      39,
+      49
+     ],
+     "score": 9306112,
+     "hand": "royal flush",
+     "ranks": [
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      21,
+      19
+     ],
+     "score": 1952400,
+     "hand": "one pair",
+     "ranks": [
+      13,
+      12,
+      10,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     50,
+     51,
+     29,
+     48,
+     38
+    ],
+    "anteTable": 100,
+    "held": "15000000",
+    "payout": "525000000",
+    "outcome": "win"
+   },
+   {
+    "name": "call; a tie: both play the board",
+    "serverSeed": "0xe13acdc8f80ae67df29e7c2da2b8c003073a5498b730d410a478e34a15faf32e",
+    "commit": "0x8a131c5c77130c11409b750a2a98137934e7105ec6a1090057f8cc80c56b26c6",
+    "playerSeed": "0xe82fa1aaabdd99f3437261ac00e2144874aee498415090035b256b57f998f2c0",
+    "gameId": "4011",
+    "ante": "2500001",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 4,
+    "finished": true,
+    "deck": [
+     30,
+     9,
+     5,
+     23,
+     26,
+     46,
+     50,
+     11,
+     33
+    ],
+    "names": [
+     "5d",
+     "10s",
+     "6s",
+     "Jh",
+     "Ad",
+     "8c",
+     "Qc",
+     "Qs",
+     "8d"
+    ],
+    "player": {
+     "cards": [
+      30,
+      9
+     ],
+     "score": 2919936,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      8,
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      5,
+      23
+     ],
+     "score": 2919936,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      8,
+      14
+     ],
+     "qualifies": true
+    },
+    "board": [
+     26,
+     46,
+     50,
+     11,
+     33
+    ],
+    "anteTable": 0,
+    "held": "7500003",
+    "payout": "7500003",
+    "outcome": "tie"
+   },
+   {
+    "name": "call; a tie with the same hand in other suits",
+    "serverSeed": "0xa76bb3b7674df341dc8a4330f4008395439675faeea5876cdd7677a9170f89bc",
+    "commit": "0x00390617aafda9d739dd469385c0ae382180a2cbd3454ab7348f0724a5a2cd58",
+    "playerSeed": "0x08b8a72a97f185c162c5b1386820ff84e543a21f7176abd564948429317a0c4d",
+    "gameId": "4012",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 4,
+    "finished": true,
+    "deck": [
+     43,
+     46,
+     7,
+     16,
+     38,
+     5,
+     14,
+     6,
+     45
+    ],
+    "names": [
+     "5c",
+     "8c",
+     "8s",
+     "4h",
+     "Kd",
+     "6s",
+     "2h",
+     "7s",
+     "7c"
+    ],
+    "player": {
+     "cards": [
+      43,
+      46
+     ],
+     "score": 1562720,
+     "hand": "one pair",
+     "ranks": [
+      7,
+      13,
+      8,
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      7,
+      16
+     ],
+     "score": 1562720,
+     "hand": "one pair",
+     "ranks": [
+      7,
+      13,
+      8,
+      6
+     ],
+     "qualifies": true
+    },
+    "board": [
+     38,
+     5,
+     14,
+     6,
+     45
+    ],
+    "anteTable": 0,
+    "held": "15000000",
+    "payout": "15000000",
+    "outcome": "tie"
+   },
+   {
+    "name": "call; the kicker decides",
+    "serverSeed": "0x026520e0311902ee571787c47ff617b58e8d19caa628c2a28f9508128e73f2fc",
+    "commit": "0x637edbafab7598f31526faefdeef1ce94985fb3a8fe36731139849f6341d630a",
+    "playerSeed": "0x25097c90b3a90401c622b10a10b34c29a63907a8441516652ba00dfdb4864eda",
+    "gameId": "4013",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     33,
+     22,
+     12,
+     7,
+     26,
+     41,
+     16,
+     21,
+     3
+    ],
+    "names": [
+     "8d",
+     "10h",
+     "Ks",
+     "8s",
+     "Ad",
+     "3c",
+     "4h",
+     "9h",
+     "4s"
+    ],
+    "player": {
+     "cards": [
+      33,
+      22
+     ],
+     "score": 1370768,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      14,
+      10,
+      9
+     ]
+    },
+    "dealer": {
+     "cards": [
+      12,
+      7
+     ],
+     "score": 1371536,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      14,
+      13,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     26,
+     41,
+     16,
+     21,
+     3
+    ],
+    "anteTable": 0,
+    "held": "15000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "call; the player wins with the wheel (A-2-3-4-5)",
+    "serverSeed": "0x6bd69f22cb7d7d44701ee882f26e5cbcf443f3fcc3562a3c97d0980404216ab2",
+    "commit": "0x736f7c6d123b46cff8900436b548cdb6a811fbe56ea101bb148e572a0f2f5ddb",
+    "playerSeed": "0x874f637726373fe02669e7e1fbb429db70d386bf49a2a4eb0c1900e3cdb59967",
+    "gameId": "4014",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     3,
+     4,
+     23,
+     28,
+     25,
+     14,
+     39,
+     2,
+     50
+    ],
+    "names": [
+     "4s",
+     "5s",
+     "Jh",
+     "3d",
+     "Kh",
+     "2h",
+     "Ac",
+     "3s",
+     "Qc"
+    ],
+    "player": {
+     "cards": [
+      3,
+      4
+     ],
+     "score": 4521984,
+     "hand": "straight",
+     "ranks": [
+      5
+     ]
+    },
+    "dealer": {
+     "cards": [
+      23,
+      28
+     ],
+     "score": 1306048,
+     "hand": "one pair",
+     "ranks": [
+      3,
+      14,
+      13,
+      12
+     ],
+     "qualifies": false
+    },
+    "board": [
+     25,
+     14,
+     39,
+     2,
+     50
+    ],
+    "anteTable": 1,
+    "held": "3000000",
+    "payout": "4000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "call; a straight flush beats a flush",
+    "serverSeed": "0xe65db7572d6714fd39cb7a8a0b3ebfa2259b7c3eec91e11312be38a5cedde57e",
+    "commit": "0xc42e5c867627b8473e2082f8d5a6c032fdb769675b3e56adeb735ccd65943d13",
+    "playerSeed": "0xeed4555e0aae705b2f1f234546af157f2c294ea6af6945702e19b0a4f9189bc1",
+    "gameId": "4015",
+    "ante": "2500001",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     28,
+     27,
+     20,
+     32,
+     21,
+     36,
+     30,
+     29,
+     31
+    ],
+    "names": [
+     "3d",
+     "2d",
+     "8h",
+     "7d",
+     "9h",
+     "Jd",
+     "5d",
+     "4d",
+     "6d"
+    ],
+    "player": {
+     "cards": [
+      28,
+      27
+     ],
+     "score": 8781824,
+     "hand": "straight flush",
+     "ranks": [
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      20,
+      32
+     ],
+     "score": 5994068,
+     "hand": "flush",
+     "ranks": [
+      11,
+      7,
+      6,
+      5,
+      4
+     ],
+     "qualifies": true
+    },
+    "board": [
+     21,
+     36,
+     30,
+     29,
+     31
+    ],
+    "anteTable": 20,
+    "held": "7500003",
+    "payout": "62500025",
+    "outcome": "win"
+   },
+   {
+    "name": "no decision (abandoned): a fold",
+    "serverSeed": "0x6499eff4cbfa8bb7850f057fa7ee370bc26147d886f76ffe9f740c2ce202ecc8",
+    "commit": "0x260851e2999c46531551407900f7c40144067386f80e44c3a719b10ace0da336",
+    "playerSeed": "0xc91ba469755dc4a28fb4b0c1a1dc482cc02923c702238918d3fa925070026d09",
+    "gameId": "4016",
+    "ante": "5000000",
+    "actions": [],
+    "kinds": [],
+    "outcomeCode": 1,
+    "finished": false,
+    "deck": [
+     47,
+     34,
+     51,
+     44,
+     50,
+     16,
+     33,
+     10,
+     8
+    ],
+    "names": [
+     "9c",
+     "9d",
+     "Kc",
+     "6c",
+     "Qc",
+     "4h",
+     "8d",
+     "Js",
+     "9s"
+    ],
+    "player": {
+     "cards": [
+      47,
+      34
+     ],
+     "score": 3787520,
+     "hand": "three of a kind",
+     "ranks": [
+      9,
+      12,
+      11
+     ]
+    },
+    "dealer": {
+     "cards": [
+      51,
+      44
+     ],
+     "score": 904088,
+     "hand": "high card",
+     "ranks": [
+      13,
+      12,
+      11,
+      9,
+      8
+     ],
+     "qualifies": false
+    },
+    "board": [
+     50,
+     16,
+     33,
+     10,
+     8
+    ],
+    "anteTable": 0,
+    "held": "15000000",
+    "payout": "10000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "plain game 1",
+    "serverSeed": "0x0ae10034713f910118f44f1178db95767449ede545f2f7d20acb0d75ba75700b",
+    "commit": "0xa731f86531c36c6eb8b960bf2c6393927e11d90c353a49bd2bd79007d6ba273e",
+    "playerSeed": "0xa20a7094407ff5503b1e73f6da79c15537de627cd309c9694a849b368fd37f15",
+    "gameId": "6000",
+    "ante": "1000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     50,
+     11,
+     5,
+     32,
+     48,
+     8,
+     51,
+     25,
+     12
+    ],
+    "names": [
+     "Qc",
+     "Qs",
+     "6s",
+     "7d",
+     "10c",
+     "9s",
+     "Kc",
+     "Kh",
+     "Ks"
+    ],
+    "player": {
+     "cards": [
+      50,
+      11
+     ],
+     "score": 7192576,
+     "hand": "full house",
+     "ranks": [
+      13,
+      12
+     ]
+    },
+    "dealer": {
+     "cards": [
+      5,
+      32
+     ],
+     "score": 4040960,
+     "hand": "three of a kind",
+     "ranks": [
+      13,
+      10,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     48,
+     8,
+     51,
+     25,
+     12
+    ],
+    "anteTable": 3,
+    "held": "3000000",
+    "payout": "8000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 2",
+    "serverSeed": "0xc007d2e0be87909fa027a1c9a010667487c28fac1caab7f5c11516eb043b3029",
+    "commit": "0x6cb40f410221968e4abd5d78ea06e953bace52cc53e9ea65faaedc4044f74e50",
+    "playerSeed": "0xa2d24a636e9dd3ef4416c63116aebcc5e273344ffbf0e3e573eab884e8c44e5c",
+    "gameId": "6001",
+    "ante": "2000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 4,
+    "finished": true,
+    "deck": [
+     1,
+     15,
+     30,
+     27,
+     5,
+     34,
+     20,
+     7,
+     44
+    ],
+    "names": [
+     "2s",
+     "3h",
+     "5d",
+     "2d",
+     "6s",
+     "9d",
+     "8h",
+     "8s",
+     "6c"
+    ],
+    "player": {
+     "cards": [
+      1,
+      15
+     ],
+     "score": 2648320,
+     "hand": "two pair",
+     "ranks": [
+      8,
+      6,
+      9
+     ]
+    },
+    "dealer": {
+     "cards": [
+      30,
+      27
+     ],
+     "score": 2648320,
+     "hand": "two pair",
+     "ranks": [
+      8,
+      6,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     5,
+     34,
+     20,
+     7,
+     44
+    ],
+    "anteTable": 0,
+    "held": "6000000",
+    "payout": "6000000",
+    "outcome": "tie"
+   },
+   {
+    "name": "plain game 3",
+    "serverSeed": "0xb26618f93c688ee3f06a0faf76b95cea235f742ca716f2c9bb80336373c1fee2",
+    "commit": "0x234b4232e36b0f3cd59cc8127e880b24acd07c7dc517c816a3d3ab15403ad4c0",
+    "playerSeed": "0xdb8950bf50cc4f08cf535b7d8a49247458bcaef629fdd0f7d065c95c271efda0",
+    "gameId": "6002",
+    "ante": "3000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     31,
+     40,
+     19,
+     13,
+     0,
+     21,
+     7,
+     44,
+     4
+    ],
+    "names": [
+     "6d",
+     "2c",
+     "7h",
+     "Ah",
+     "As",
+     "9h",
+     "8s",
+     "6c",
+     "5s"
+    ],
+    "player": {
+     "cards": [
+      31,
+      40
+     ],
+     "score": 1501568,
+     "hand": "one pair",
+     "ranks": [
+      6,
+      14,
+      9,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      19,
+      13
+     ],
+     "score": 4784128,
+     "hand": "straight",
+     "ranks": [
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     0,
+     21,
+     7,
+     44,
+     4
+    ],
+    "anteTable": 0,
+    "held": "9000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 4",
+    "serverSeed": "0xe535a88b0874ae91f435ad8c4a725961f5139e2fc929cf78574b4b38afe5e9f8",
+    "commit": "0x5fb8169932916f619800e126ef8ef2854a38e7e5d178c0272197f481362d9c2c",
+    "playerSeed": "0xb6def04cf6baff5814cc4d160f82d2409308d7d6cd4d5ade7246b6cfc52b49e6",
+    "gameId": "6003",
+    "ante": "4000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     35,
+     30,
+     2,
+     7,
+     34,
+     0,
+     42,
+     24,
+     6
+    ],
+    "names": [
+     "10d",
+     "5d",
+     "3s",
+     "8s",
+     "9d",
+     "As",
+     "4c",
+     "Qh",
+     "7s"
+    ],
+    "player": {
+     "cards": [
+      35,
+      30
+     ],
+     "score": 969367,
+     "hand": "high card",
+     "ranks": [
+      14,
+      12,
+      10,
+      9,
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      2,
+      7
+     ],
+     "score": 969095,
+     "hand": "high card",
+     "ranks": [
+      14,
+      12,
+      9,
+      8,
+      7
+     ],
+     "qualifies": false
+    },
+    "board": [
+     34,
+     0,
+     42,
+     24,
+     6
+    ],
+    "anteTable": 0,
+    "held": "12000000",
+    "payout": "8000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "plain game 5",
+    "serverSeed": "0x2ff94e7f320b92208e3e5c454b7a59878b01c63ee28503bd8bd7dba0c57d4289",
+    "commit": "0xe0a60f8f407f9ab9205974966bf0e57c3bdfa700199920b972e7f9b3f14e4264",
+    "playerSeed": "0xe5554d81c613fa10339685fb49c9c6b3ddeae420a3aa5671c349a51bb9b4ca17",
+    "gameId": "6004",
+    "ante": "5000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     27,
+     45,
+     24,
+     36,
+     16,
+     31,
+     40,
+     37,
+     50
+    ],
+    "names": [
+     "2d",
+     "7c",
+     "Qh",
+     "Jd",
+     "4h",
+     "6d",
+     "2c",
+     "Qd",
+     "Qc"
+    ],
+    "player": {
+     "cards": [
+      27,
+      45
+     ],
+     "score": 2893568,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      2,
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      24,
+      36
+     ],
+     "score": 3978752,
+     "hand": "three of a kind",
+     "ranks": [
+      12,
+      11,
+      6
+     ],
+     "qualifies": true
+    },
+    "board": [
+     16,
+     31,
+     40,
+     37,
+     50
+    ],
+    "anteTable": 0,
+    "held": "15000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 6",
+    "serverSeed": "0xb8cb9505b6ad257ce2733fe747faa4bd092816fccbbf4cd19c38ae3f4a31f0bb",
+    "commit": "0x8f3fb719c78d1a063e183f96f05df9243468eac76818406944f13fc7b90520b0",
+    "playerSeed": "0x2e85d07b85863a6f3fa711452be1ed8739dc4c18a0eec3f8334ffefc5b1314e2",
+    "gameId": "6005",
+    "ante": "6000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     0,
+     9,
+     48,
+     1,
+     42,
+     11,
+     46,
+     39,
+     44
+    ],
+    "names": [
+     "As",
+     "10s",
+     "10c",
+     "2s",
+     "4c",
+     "Qs",
+     "8c",
+     "Ac",
+     "6c"
+    ],
+    "player": {
+     "cards": [
+      0,
+      9
+     ],
+     "score": 2017920,
+     "hand": "one pair",
+     "ranks": [
+      14,
+      12,
+      10,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      48,
+      1
+     ],
+     "score": 6203492,
+     "hand": "flush",
+     "ranks": [
+      14,
+      10,
+      8,
+      6,
+      4
+     ],
+     "qualifies": true
+    },
+    "board": [
+     42,
+     11,
+     46,
+     39,
+     44
+    ],
+    "anteTable": 0,
+    "held": "18000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 7",
+    "serverSeed": "0xbc224db1267d5f9b3a9634e17b187d926be2dbd57b2be78b231cf7e9bfdd4022",
+    "commit": "0xf70d4c08056e9de36e5ccfdcfba7288b12d3e90eaf1355004779af81920c423d",
+    "playerSeed": "0x5a9aea409edfe9049bc707fc5780dba6d67c72a04d99233700d3723ed7f43798",
+    "gameId": "6006",
+    "ante": "7000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     26,
+     27,
+     45,
+     40,
+     48,
+     37,
+     42,
+     16,
+     18
+    ],
+    "names": [
+     "Ad",
+     "2d",
+     "7c",
+     "2c",
+     "10c",
+     "Qd",
+     "4c",
+     "4h",
+     "6h"
+    ],
+    "player": {
+     "cards": [
+      26,
+      27
+     ],
+     "score": 1371296,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      14,
+      12,
+      10
+     ]
+    },
+    "dealer": {
+     "cards": [
+      45,
+      40
+     ],
+     "score": 1362544,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      12,
+      10,
+      7
+     ],
+     "qualifies": true
+    },
+    "board": [
+     48,
+     37,
+     42,
+     16,
+     18
+    ],
+    "anteTable": 1,
+    "held": "21000000",
+    "payout": "42000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 8",
+    "serverSeed": "0xf3577b5f8bb494e8700caee69f65e3946c7a77dcc710e09fe69f1fd8873e380d",
+    "commit": "0xea82391953a1db230cb031f137b92942fbf64ae16f52f0fc2812e42d39c4eb84",
+    "playerSeed": "0x63ac1d6c37ed7b40fca636cbf7b101e8653f10c59dd8dd6d6995c08d3036cc9f",
+    "gameId": "6007",
+    "ante": "8000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     29,
+     28,
+     24,
+     39,
+     42,
+     48,
+     22,
+     0,
+     4
+    ],
+    "names": [
+     "4d",
+     "3d",
+     "Qh",
+     "Ac",
+     "4c",
+     "10c",
+     "10h",
+     "As",
+     "5s"
+    ],
+    "player": {
+     "cards": [
+      29,
+      28
+     ],
+     "score": 2772480,
+     "hand": "two pair",
+     "ranks": [
+      10,
+      4,
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      24,
+      39
+     ],
+     "score": 3058688,
+     "hand": "two pair",
+     "ranks": [
+      14,
+      10,
+      12
+     ],
+     "qualifies": true
+    },
+    "board": [
+     42,
+     48,
+     22,
+     0,
+     4
+    ],
+    "anteTable": 0,
+    "held": "24000000",
+    "payout": "16000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "plain game 9",
+    "serverSeed": "0x2e3e414866650d66c55fe4f161659288ae2f042ddd0a6fd4c23b8776ac0edd4d",
+    "commit": "0x2951ceaf037d4d55a7bc48c262ecf5a42a9fe4a106a1e18ee9d102acc68d3ffe",
+    "playerSeed": "0x0fa5810c8c001fa435658babeba64a6951744d5e5efeb5da282c5d947daa6b85",
+    "gameId": "6008",
+    "ante": "9000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     25,
+     33,
+     23,
+     8,
+     32,
+     26,
+     38,
+     17,
+     7
+    ],
+    "names": [
+     "Kh",
+     "8d",
+     "Jh",
+     "9s",
+     "7d",
+     "Ad",
+     "Kd",
+     "5h",
+     "8s"
+    ],
+    "player": {
+     "cards": [
+      25,
+      33
+     ],
+     "score": 2985472,
+     "hand": "two pair",
+     "ranks": [
+      13,
+      8,
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      23,
+      8
+     ],
+     "score": 973720,
+     "hand": "high card",
+     "ranks": [
+      14,
+      13,
+      11,
+      9,
+      8
+     ],
+     "qualifies": false
+    },
+    "board": [
+     32,
+     26,
+     38,
+     17,
+     7
+    ],
+    "anteTable": 1,
+    "held": "27000000",
+    "payout": "36000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "plain game 10",
+    "serverSeed": "0x74734addea46e815a63229c3cc98da3619f24a6686fc2566a3bdc04eb4f78563",
+    "commit": "0xb5d6397f37c62d7ef417671ba145991a902117bf554984e429bea46ba2d55274",
+    "playerSeed": "0x9ceff4e9dcbe9c69151144d28297f484b2897ee5a2bf495636c88050e7d2281f",
+    "gameId": "6009",
+    "ante": "10000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 4,
+    "finished": true,
+    "deck": [
+     40,
+     38,
+     34,
+     44,
+     30,
+     27,
+     31,
+     42,
+     15
+    ],
+    "names": [
+     "2c",
+     "Kd",
+     "9d",
+     "6c",
+     "5d",
+     "2d",
+     "6d",
+     "4c",
+     "3h"
+    ],
+    "player": {
+     "cards": [
+      40,
+      38
+     ],
+     "score": 4587520,
+     "hand": "straight",
+     "ranks": [
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      34,
+      44
+     ],
+     "score": 4587520,
+     "hand": "straight",
+     "ranks": [
+      6
+     ],
+     "qualifies": true
+    },
+    "board": [
+     30,
+     27,
+     31,
+     42,
+     15
+    ],
+    "anteTable": 0,
+    "held": "30000000",
+    "payout": "30000000",
+    "outcome": "tie"
+   },
+   {
+    "name": "plain game 11",
+    "serverSeed": "0xdcb39e6e7557320b5e8c9c88689e84b63f18bb71443c99d7577db26b81f0d0d7",
+    "commit": "0x5bfed620de7101803be4cfd472fd8fb928d4a134109692a843d7b36fa16ccf1a",
+    "playerSeed": "0x5e468116b359f4772e87b76260ff6f3ac5c63749c606556261569003afa8fc16",
+    "gameId": "6010",
+    "ante": "11000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     8,
+     33,
+     15,
+     35,
+     44,
+     21,
+     9,
+     5,
+     20
+    ],
+    "names": [
+     "9s",
+     "8d",
+     "3h",
+     "10d",
+     "6c",
+     "9h",
+     "10s",
+     "6s",
+     "8h"
+    ],
+    "player": {
+     "cards": [
+      8,
+      33
+     ],
+     "score": 2722304,
+     "hand": "two pair",
+     "ranks": [
+      9,
+      8,
+      10
+     ]
+    },
+    "dealer": {
+     "cards": [
+      15,
+      35
+     ],
+     "score": 2779392,
+     "hand": "two pair",
+     "ranks": [
+      10,
+      6,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     44,
+     21,
+     9,
+     5,
+     20
+    ],
+    "anteTable": 0,
+    "held": "33000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 12",
+    "serverSeed": "0x8d15837a7befda18fd66aba85a85d3335abd377ce7abff12ecd90e294873219b",
+    "commit": "0xee7ef2bd752392f7053c8825eaf50e2219a20e28b41f2b3a41dc7fdca6b0a70c",
+    "playerSeed": "0x208f4014e439c66a12c172b3b816c284e75cc36714f39f227e09c423a22eebd4",
+    "gameId": "6011",
+    "ante": "12000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     27,
+     12,
+     44,
+     38,
+     21,
+     3,
+     49,
+     25,
+     15
+    ],
+    "names": [
+     "2d",
+     "Ks",
+     "6c",
+     "Kd",
+     "9h",
+     "4s",
+     "Jc",
+     "Kh",
+     "3h"
+    ],
+    "player": {
+     "cards": [
+      27,
+      12
+     ],
+     "score": 1947968,
+     "hand": "one pair",
+     "ranks": [
+      13,
+      11,
+      9,
+      4
+     ]
+    },
+    "dealer": {
+     "cards": [
+      44,
+      38
+     ],
+     "score": 1948000,
+     "hand": "one pair",
+     "ranks": [
+      13,
+      11,
+      9,
+      6
+     ],
+     "qualifies": true
+    },
+    "board": [
+     21,
+     3,
+     49,
+     25,
+     15
+    ],
+    "anteTable": 0,
+    "held": "36000000",
+    "payout": "24000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "plain game 13",
+    "serverSeed": "0x14cd6b9d4d4d8ae545f0d025ca4db270d015be87d7c6c28bd863b5d508918186",
+    "commit": "0x2ed7a224469087811eec799df223552b32b6a6a529c29aec455a2b2600a0f68e",
+    "playerSeed": "0xa424599cb98bcb7e8039b24fc5ac0783899520d50a66969544ce58576f6eb4cc",
+    "gameId": "6012",
+    "ante": "13000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     38,
+     0,
+     47,
+     25,
+     43,
+     18,
+     15,
+     31,
+     45
+    ],
+    "names": [
+     "Kd",
+     "As",
+     "9c",
+     "Kh",
+     "5c",
+     "6h",
+     "3h",
+     "6d",
+     "7c"
+    ],
+    "player": {
+     "cards": [
+      38,
+      0
+     ],
+     "score": 1502576,
+     "hand": "one pair",
+     "ranks": [
+      6,
+      14,
+      13,
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      47,
+      25
+     ],
+     "score": 1497456,
+     "hand": "one pair",
+     "ranks": [
+      6,
+      13,
+      9,
+      7
+     ],
+     "qualifies": true
+    },
+    "board": [
+     43,
+     18,
+     15,
+     31,
+     45
+    ],
+    "anteTable": 1,
+    "held": "39000000",
+    "payout": "78000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 14",
+    "serverSeed": "0x4b5e2dc7868cc9d5ea5acc8182dc2dc3d7278b9963bd8e8ddc04ae09bb69275d",
+    "commit": "0x2b8479f726d8ab2fdbe9e24e971b6f2e269728145408975f32d422571bf12e7b",
+    "playerSeed": "0xe3e07c69af0053728075a0704ffe0176686d0e8604c078e8b3fa11c1a65f9842",
+    "gameId": "6013",
+    "ante": "14000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     15,
+     50,
+     2,
+     1,
+     10,
+     6,
+     20,
+     33,
+     28
+    ],
+    "names": [
+     "3h",
+     "Qc",
+     "3s",
+     "2s",
+     "Js",
+     "7s",
+     "8h",
+     "8d",
+     "3d"
+    ],
+    "player": {
+     "cards": [
+      15,
+      50
+     ],
+     "score": 2636800,
+     "hand": "two pair",
+     "ranks": [
+      8,
+      3,
+      12
+     ]
+    },
+    "dealer": {
+     "cards": [
+      2,
+      1
+     ],
+     "score": 2636544,
+     "hand": "two pair",
+     "ranks": [
+      8,
+      3,
+      11
+     ],
+     "qualifies": true
+    },
+    "board": [
+     10,
+     6,
+     20,
+     33,
+     28
+    ],
+    "anteTable": 1,
+    "held": "42000000",
+    "payout": "84000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 15",
+    "serverSeed": "0x27c8b20ed268c99e742b24a955fb4ed0058e9528b9fd38969e3bee7f7a30952d",
+    "commit": "0xbe463730a0e02390024312a4c62428da95cd50c270fdab56ea565f3742cab52e",
+    "playerSeed": "0xafd03a2e9bdc32888268fde1e2874334a09698ffebcc4dbb36c41dba99a0db76",
+    "gameId": "6014",
+    "ante": "15000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     51,
+     45,
+     0,
+     50,
+     43,
+     15,
+     20,
+     9,
+     32
+    ],
+    "names": [
+     "Kc",
+     "7c",
+     "As",
+     "Qc",
+     "5c",
+     "3h",
+     "8h",
+     "10s",
+     "7d"
+    ],
+    "player": {
+     "cards": [
+      51,
+      45
+     ],
+     "score": 1563264,
+     "hand": "one pair",
+     "ranks": [
+      7,
+      13,
+      10,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      0,
+      50
+     ],
+     "score": 969351,
+     "hand": "high card",
+     "ranks": [
+      14,
+      12,
+      10,
+      8,
+      7
+     ],
+     "qualifies": false
+    },
+    "board": [
+     43,
+     15,
+     20,
+     9,
+     32
+    ],
+    "anteTable": 1,
+    "held": "45000000",
+    "payout": "60000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "plain game 16",
+    "serverSeed": "0x83af2f4041f64ec7e19e14e05660f47c3f7caa0f4d0663d8718330deba8dd615",
+    "commit": "0x69e7c4d3003ff3aab565d9c7ad2b9eebacca0f775d85e190e844f428ead30d1b",
+    "playerSeed": "0x847650de812162fba3fef3c69a9da8c9de4afeb0274738679134ebf516d04826",
+    "gameId": "6015",
+    "ante": "16000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     28,
+     11,
+     19,
+     41,
+     31,
+     25,
+     15,
+     7,
+     18
+    ],
+    "names": [
+     "3d",
+     "Qs",
+     "7h",
+     "3c",
+     "6d",
+     "Kh",
+     "3h",
+     "8s",
+     "6h"
+    ],
+    "player": {
+     "cards": [
+      28,
+      11
+     ],
+     "score": 2505984,
+     "hand": "two pair",
+     "ranks": [
+      6,
+      3,
+      13
+     ]
+    },
+    "dealer": {
+     "cards": [
+      19,
+      41
+     ],
+     "score": 2505984,
+     "hand": "two pair",
+     "ranks": [
+      6,
+      3,
+      13
+     ],
+     "qualifies": true
+    },
+    "board": [
+     31,
+     25,
+     15,
+     7,
+     18
+    ],
+    "anteTable": 0,
+    "held": "48000000",
+    "payout": "32000000",
+    "outcome": "fold"
+   },
+   {
+    "name": "plain game 17",
+    "serverSeed": "0x77bd11e46afad02a74c21c8b9b0c26bfc6f6026d8f26d6aac9f781f33301a2fb",
+    "commit": "0x786e6f0659f1649a5c44078f82c77115acc766dd1e3e750503e7dc87f244792d",
+    "playerSeed": "0x9643283205a80e2025a044d8ec58157203609077190025bdefab578343914659",
+    "gameId": "6016",
+    "ante": "17000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     43,
+     10,
+     45,
+     49,
+     0,
+     7,
+     22,
+     29,
+     28
+    ],
+    "names": [
+     "5c",
+     "Js",
+     "7c",
+     "Jc",
+     "As",
+     "8s",
+     "10h",
+     "4d",
+     "3d"
+    ],
+    "player": {
+     "cards": [
+      43,
+      10
+     ],
+     "score": 965253,
+     "hand": "high card",
+     "ranks": [
+      14,
+      11,
+      10,
+      8,
+      5
+     ]
+    },
+    "dealer": {
+     "cards": [
+      45,
+      49
+     ],
+     "score": 965255,
+     "hand": "high card",
+     "ranks": [
+      14,
+      11,
+      10,
+      8,
+      7
+     ],
+     "qualifies": false
+    },
+    "board": [
+     0,
+     7,
+     22,
+     29,
+     28
+    ],
+    "anteTable": 1,
+    "held": "51000000",
+    "payout": "68000000",
+    "outcome": "dealer does not qualify"
+   },
+   {
+    "name": "plain game 18",
+    "serverSeed": "0x2f5f5d0c86ce07280b34bcfe00f2a79a1d73e7c0bae35bda30e7743907e4c6e8",
+    "commit": "0xc74f255066fa9b802b3c3afd99e6d0caeee4879da841f1391c339c8f60505b3b",
+    "playerSeed": "0xf39f246d106c3dbf87cd371ac1746cd1fdaeb71fa06ca51d5aa059c675890b79",
+    "gameId": "6017",
+    "ante": "18000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     9,
+     30,
+     40,
+     3,
+     24,
+     41,
+     50,
+     48,
+     16
+    ],
+    "names": [
+     "10s",
+     "5d",
+     "2c",
+     "4s",
+     "Qh",
+     "3c",
+     "Qc",
+     "10c",
+     "4h"
+    ],
+    "player": {
+     "cards": [
+      9,
+      30
+     ],
+     "score": 2925824,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      10,
+      5
+     ]
+    },
+    "dealer": {
+     "cards": [
+      40,
+      3
+     ],
+     "score": 2902528,
+     "hand": "two pair",
+     "ranks": [
+      12,
+      4,
+      10
+     ],
+     "qualifies": true
+    },
+    "board": [
+     24,
+     41,
+     50,
+     48,
+     16
+    ],
+    "anteTable": 1,
+    "held": "54000000",
+    "payout": "108000000",
+    "outcome": "win"
+   },
+   {
+    "name": "plain game 19",
+    "serverSeed": "0x0b804e948d9ded6e7330ea06cee5bdacf58b952570f71d107404445e42f79c7e",
+    "commit": "0x99c1e5c36aa52376fe7a29d7ab1201ecaa87cf477f82d9420a0405c008c84c15",
+    "playerSeed": "0x4ef904b29900dad714bbb9cc76059de3a38f1ef1d84eceb89ca43c153788f306",
+    "gameId": "6018",
+    "ante": "19000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     4,
+     18,
+     6,
+     33,
+     32,
+     5,
+     9,
+     8,
+     42
+    ],
+    "names": [
+     "5s",
+     "6h",
+     "7s",
+     "8d",
+     "7d",
+     "6s",
+     "10s",
+     "9s",
+     "4c"
+    ],
+    "player": {
+     "cards": [
+      4,
+      18
+     ],
+     "score": 1485168,
+     "hand": "one pair",
+     "ranks": [
+      6,
+      10,
+      9,
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      6,
+      33
+     ],
+     "score": 4849664,
+     "hand": "straight",
+     "ranks": [
+      10
+     ],
+     "qualifies": true
+    },
+    "board": [
+     32,
+     5,
+     9,
+     8,
+     42
+    ],
+    "anteTable": 0,
+    "held": "57000000",
+    "payout": "0",
+    "outcome": "lose"
+   },
+   {
+    "name": "plain game 20",
+    "serverSeed": "0xc4bce592c03e3fff0ce412cf48cf073f39c4480168ceba1628cbe268fc8e94bf",
+    "commit": "0x6fa2ab5908194ff99597f2347c1ef942cc10db1f95545be24d5cb07e3186b4ad",
+    "playerSeed": "0xee8a00a039b734fdbab672f1bc8ffcdaed4b2cec962964f18507a8d498e5e42e",
+    "gameId": "6019",
+    "ante": "20000000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     35,
+     3,
+     43,
+     24,
+     30,
+     28,
+     15,
+     38,
+     2
+    ],
+    "names": [
+     "10d",
+     "4s",
+     "5c",
+     "Qh",
+     "5d",
+     "3d",
+     "3h",
+     "Kd",
+     "3s"
+    ],
+    "player": {
+     "cards": [
+      35,
+      3
+     ],
+     "score": 3398144,
+     "hand": "three of a kind",
+     "ranks": [
+      3,
+      13,
+      10
+     ]
+    },
+    "dealer": {
+     "cards": [
+      43,
+      24
+     ],
+     "score": 6508544,
+     "hand": "full house",
+     "ranks": [
+      3,
+      5
+     ],
+     "qualifies": true
+    },
+    "board": [
+     30,
+     28,
+     15,
+     38,
+     2
+    ],
+    "anteTable": 0,
+    "held": "60000000",
+    "payout": "40000000",
+    "outcome": "fold"
+   }
+  ]
+ },
+ "handrank": [
+  {
+   "name": "the lowest high card",
+   "cards": [
+    1,
+    15,
+    29,
+    43,
+    6,
+    20,
+    34
+   ],
+   "names": [
+    "2s",
+    "3h",
+    "4d",
+    "5c",
+    "7s",
+    "8h",
+    "9d"
+   ],
+   "score": 624468,
+   "hand": "high card",
+   "ranks": [
+    9,
+    8,
+    7,
+    5,
+    4
+   ]
+  },
+  {
+   "name": "seven high is not a hand: 2-3-4-5-7 with an 8 and a 9 makes nine high",
+   "cards": [
+    1,
+    15,
+    29,
+    43,
+    6,
+    20,
+    34
+   ],
+   "names": [
+    "2s",
+    "3h",
+    "4d",
+    "5c",
+    "7s",
+    "8h",
+    "9d"
+   ],
+   "score": 624468,
+   "hand": "high card",
+   "ranks": [
+    9,
+    8,
+    7,
+    5,
+    4
+   ]
+  },
+  {
+   "name": "the highest high card",
+   "cards": [
+    0,
+    25,
+    37,
+    49,
+    8,
+    19,
+    31
+   ],
+   "names": [
+    "As",
+    "Kh",
+    "Qd",
+    "Jc",
+    "9s",
+    "7h",
+    "6d"
+   ],
+   "score": 974009,
+   "hand": "high card",
+   "ranks": [
+    14,
+    13,
+    12,
+    11,
+    9
+   ]
+  },
+  {
+   "name": "the lowest pair",
+   "cards": [
+    1,
+    14,
+    29,
+    43,
+    6,
+    20,
+    34
+   ],
+   "names": [
+    "2s",
+    "2h",
+    "4d",
+    "5c",
+    "7s",
+    "8h",
+    "9d"
+   ],
+   "score": 1218672,
+   "hand": "one pair",
+   "ranks": [
+    2,
+    9,
+    8,
+    7
+   ]
+  },
+  {
+   "name": "a pair of aces with the best kickers",
+   "cards": [
+    0,
+    13,
+    38,
+    50,
+    10,
+    20,
+    32
+   ],
+   "names": [
+    "As",
+    "Ah",
+    "Kd",
+    "Qc",
+    "Js",
+    "8h",
+    "7d"
+   ],
+   "score": 2022576,
+   "hand": "one pair",
+   "ranks": [
+    14,
+    13,
+    12,
+    11
+   ]
+  },
+  {
+   "name": "two pair: three pairs, the best two count and the third pair's card is the kicker",
+   "cards": [
+    0,
+    13,
+    38,
+    51,
+    8,
+    21,
+    27
+   ],
+   "names": [
+    "As",
+    "Ah",
+    "Kd",
+    "Kc",
+    "9s",
+    "9h",
+    "2d"
+   ],
+   "score": 3070208,
+   "hand": "two pair",
+   "ranks": [
+    14,
+    13,
+    9
+   ]
+  },
+  {
+   "name": "two pair: the kicker beats the third pair",
+   "cards": [
+    0,
+    13,
+    38,
+    51,
+    8,
+    21,
+    37
+   ],
+   "names": [
+    "As",
+    "Ah",
+    "Kd",
+    "Kc",
+    "9s",
+    "9h",
+    "Qd"
+   ],
+   "score": 3070976,
+   "hand": "two pair",
+   "ranks": [
+    14,
+    13,
+    12
+   ]
+  },
+  {
+   "name": "three of a kind",
+   "cards": [
+    6,
+    19,
+    32,
+    51,
+    8,
+    16,
+    27
+   ],
+   "names": [
+    "7s",
+    "7h",
+    "7d",
+    "Kc",
+    "9s",
+    "4h",
+    "2d"
+   ],
+   "score": 3660032,
+   "hand": "three of a kind",
+   "ranks": [
+    7,
+    13,
+    9
+   ]
+  },
+  {
+   "name": "the wheel: A-2-3-4-5 is a five-high straight",
+   "cards": [
+    0,
+    14,
+    28,
+    42,
+    4,
+    21,
+    38
+   ],
+   "names": [
+    "As",
+    "2h",
+    "3d",
+    "4c",
+    "5s",
+    "9h",
+    "Kd"
+   ],
+   "score": 4521984,
+   "hand": "straight",
+   "ranks": [
+    5
+   ]
+  },
+  {
+   "name": "a six-high straight beats the wheel",
+   "cards": [
+    0,
+    14,
+    28,
+    42,
+    4,
+    18,
+    38
+   ],
+   "names": [
+    "As",
+    "2h",
+    "3d",
+    "4c",
+    "5s",
+    "6h",
+    "Kd"
+   ],
+   "score": 4587520,
+   "hand": "straight",
+   "ranks": [
+    6
+   ]
+  },
+  {
+   "name": "broadway: ten to ace",
+   "cards": [
+    0,
+    25,
+    37,
+    49,
+    9,
+    14,
+    28
+   ],
+   "names": [
+    "As",
+    "Kh",
+    "Qd",
+    "Jc",
+    "10s",
+    "2h",
+    "3d"
+   ],
+   "score": 5111808,
+   "hand": "straight",
+   "ranks": [
+    14
+   ]
+  },
+  {
+   "name": "seven in a row: the top five count",
+   "cards": [
+    3,
+    17,
+    31,
+    45,
+    7,
+    21,
+    35
+   ],
+   "names": [
+    "4s",
+    "5h",
+    "6d",
+    "7c",
+    "8s",
+    "9h",
+    "10d"
+   ],
+   "score": 4849664,
+   "hand": "straight",
+   "ranks": [
+    10
+   ]
+  },
+  {
+   "name": "a flush of six cards: the top five count",
+   "cards": [
+    14,
+    17,
+    19,
+    21,
+    23,
+    25,
+    2
+   ],
+   "names": [
+    "2h",
+    "5h",
+    "7h",
+    "9h",
+    "Jh",
+    "Kh",
+    "3s"
+   ],
+   "score": 6142325,
+   "hand": "flush",
+   "ranks": [
+    13,
+    11,
+    9,
+    7,
+    5
+   ]
+  },
+  {
+   "name": "a flush beats a straight",
+   "cards": [
+    17,
+    18,
+    32,
+    20,
+    47,
+    25,
+    14
+   ],
+   "names": [
+    "5h",
+    "6h",
+    "7d",
+    "8h",
+    "9c",
+    "Kh",
+    "2h"
+   ],
+   "score": 6129234,
+   "hand": "flush",
+   "ranks": [
+    13,
+    8,
+    6,
+    5,
+    2
+   ]
+  },
+  {
+   "name": "a full house from two threes",
+   "cards": [
+    12,
+    25,
+    38,
+    47,
+    8,
+    21,
+    27
+   ],
+   "names": [
+    "Ks",
+    "Kh",
+    "Kd",
+    "9c",
+    "9s",
+    "9h",
+    "2d"
+   ],
+   "score": 7180288,
+   "hand": "full house",
+   "ranks": [
+    13,
+    9
+   ]
+  },
+  {
+   "name": "a full house from a three and two pairs: the higher pair counts",
+   "cards": [
+    11,
+    24,
+    37,
+    43,
+    4,
+    20,
+    33
+   ],
+   "names": [
+    "Qs",
+    "Qh",
+    "Qd",
+    "5c",
+    "5s",
+    "8h",
+    "8d"
+   ],
+   "score": 7110656,
+   "hand": "full house",
+   "ranks": [
+    12,
+    8
+   ]
+  },
+  {
+   "name": "four of a kind with three of a kind beside it",
+   "cards": [
+    7,
+    20,
+    33,
+    46,
+    2,
+    15,
+    28
+   ],
+   "names": [
+    "8s",
+    "8h",
+    "8d",
+    "8c",
+    "3s",
+    "3h",
+    "3d"
+   ],
+   "score": 7876608,
+   "hand": "four of a kind",
+   "ranks": [
+    8,
+    3
+   ]
+  },
+  {
+   "name": "four of a kind: the kicker",
+   "cards": [
+    7,
+    20,
+    33,
+    46,
+    0,
+    14,
+    28
+   ],
+   "names": [
+    "8s",
+    "8h",
+    "8d",
+    "8c",
+    "As",
+    "2h",
+    "3d"
+   ],
+   "score": 7921664,
+   "hand": "four of a kind",
+   "ranks": [
+    8,
+    14
+   ]
+  },
+  {
+   "name": "a steel wheel: A-2-3-4-5 of one suit",
+   "cards": [
+    13,
+    14,
+    15,
+    16,
+    17,
+    38,
+    12
+   ],
+   "names": [
+    "Ah",
+    "2h",
+    "3h",
+    "4h",
+    "5h",
+    "Kd",
+    "Ks"
+   ],
+   "score": 8716288,
+   "hand": "straight flush",
+   "ranks": [
+    5
+   ]
+  },
+  {
+   "name": "a straight flush under a flush: 2-6 of hearts with the king of hearts",
+   "cards": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    25,
+    0
+   ],
+   "names": [
+    "2h",
+    "3h",
+    "4h",
+    "5h",
+    "6h",
+    "Kh",
+    "As"
+   ],
+   "score": 8781824,
+   "hand": "straight flush",
+   "ranks": [
+    6
+   ]
+  },
+  {
+   "name": "a straight flush beside a higher straight",
+   "cards": [
+    43,
+    44,
+    45,
+    46,
+    47,
+    35,
+    10
+   ],
+   "names": [
+    "5c",
+    "6c",
+    "7c",
+    "8c",
+    "9c",
+    "10d",
+    "Js"
+   ],
+   "score": 8978432,
+   "hand": "straight flush",
+   "ranks": [
+    9
+   ]
+  },
+  {
+   "name": "a royal flush",
+   "cards": [
+    0,
+    12,
+    11,
+    10,
+    9,
+    14,
+    28
+   ],
+   "names": [
+    "As",
+    "Ks",
+    "Qs",
+    "Js",
+    "10s",
+    "2h",
+    "3d"
+   ],
+   "score": 9306112,
+   "hand": "royal flush",
+   "ranks": [
+    14
+   ]
+  },
+  {
+   "name": "a royal flush with seven of a suit",
+   "cards": [
+    0,
+    12,
+    11,
+    10,
+    9,
+    8,
+    7
+   ],
+   "names": [
+    "As",
+    "Ks",
+    "Qs",
+    "Js",
+    "10s",
+    "9s",
+    "8s"
+   ],
+   "score": 9306112,
+   "hand": "royal flush",
+   "ranks": [
+    14
+   ]
+  }
+ ]
+}
+</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="gamesmath.js?v=games1"></script>
+  <script>
+/* the check of gamesmath.js against the kit's vectors: one row per worked case. Inlined into games_vectors.html by
+   make_vectors_page.js, and run as is by node for a quick look. */
+function gvCheck(G, K, row, section, E) {
+  var BJ_OUT = { blackjack: 'blackjack', push: 'push', win: 'win', lose: 'lose', bust: 'bust', 'dealer blackjack': 'dealer blackjack' };
+  var HM_OUT = { fold: 'fold', noqual: 'dealer does not qualify', win: 'win', tie: 'tie', lose: 'lose' };
+  function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function money(v) { return '$' + (Number(v) / 1e6).toFixed(2); }
+
+  section('The draws (keccak256 of the two seeds, the game and the draw)');
+  K.draw.forEach(function (d) {
+    var h = G.drawHash(d.serverSeed, d.playerSeed, d.gameId, d.i), c = G.cardFromHash(h);
+    row(h === d.h && c === d.card && G.cardCode(c) === d.cardName, 'game ' + d.gameId + ', draw ' + d.i + ': ' + d.cardName + ' (' + d.h.slice(0, 14) + '…)');
+  });
+
+  section('The signed messages (EIP-712)');
+  ['plinko', 'blackjack', 'holdem'].forEach(function (g) {
+    var dm = K.eip712.domains[g];
+    row(G.domainSeparator(g, dm.chainId, dm.verifyingContract) === dm.separator, g + ': the domain (' + dm.name + ', chain ' + dm.chainId + ')');
+    row('0x' + G.MSG[g].tBet === K.eip712.typeHashes[g + 'Bet'] && G.MSG[g].bet === K.eip712.typeStrings[g + 'Bet'], g + ': ' + G.MSG[g].bet);
+    if (G.MSG[g].act) row('0x' + G.MSG[g].tAct === K.eip712.typeHashes[g + 'Action'] && G.MSG[g].act === K.eip712.typeStrings[g + 'Action'], g + ': ' + G.MSG[g].act);
+  });
+  K.eip712.examples.forEach(function (x) {
+    var dm = K.eip712.domains[x.game], sep = G.domainSeparator(x.game, dm.chainId, dm.verifyingContract);
+    var d = x.kind === 'Bet' ? G.betDigest(x.game, sep, x.value) : G.actDigest(x.game, sep, x.value), ok = d === x.digest, signer = '';
+    if (E && E.recoverAddress) { try { signer = E.recoverAddress(d, x.sig); } catch (e) { signer = ''; } }
+    row(ok && (!E || signer.toLowerCase() === K.eip712.sessionKeyAddress.toLowerCase()), x.game + ' ' + x.kind + ': the digest ' + x.digest.slice(0, 14) + '…' + (E ? ', signed by the session key' : ''));
+  });
+
+  section('Plinko: the nine tables');
+  [8, 12, 16].forEach(function (R) {
+    K.plinko.tables['rows' + R].forEach(function (t) {
+      var mine = G.plinkoTable(R, t.risk);
+      row(eq(mine, t.multX100) && Math.abs(G.plinkoReturn(R, t.risk) - 0.99) < 0.000011, R + ' rows, ' + t.name + ': ' + t.multX100.map(function (v) { return v / 100; }).join(' ') + ' (returns ' + (G.plinkoReturn(R, t.risk) * 100).toFixed(4) + '%)');
+    });
+  });
+  section('Plinko: balls');
+  K.plinko.games.forEach(function (g) {
+    var r = G.plinkoGame(g.serverSeed, g.playerSeed, g.gameId, g.rows, g.risk, g.stake);
+    var ok = G.commitOf(g.serverSeed) === g.commit && r.h === g.h0 && r.path === g.path && r.pathBits === g.pathBits && r.slot === g.slot && r.x100 === g.multX100 && String(r.payout) === g.payout;
+    row(ok, 'ball ' + g.gameId + ' (' + g.name + '): ' + g.rows + ' rows, risk ' + g.risk + ', ' + g.path + ' → slot ' + g.slot + ', ' + (g.multX100 / 100) + 'x, pays ' + money(g.payout));
+  });
+
+  section('Blackjack: hands');
+  K.blackjack.games.forEach(function (g) {
+    var r = G.bjReplay(g.serverSeed, g.playerSeed, g.gameId, g.stake, g.kinds, g.units), gm = r.game, res = r.result;
+    var cards = r.events.map(function (e) { return { i: e.i, card: e.card, to: e.to === 'd' ? 'dealer' : 'player', hand: e.to === 'd' ? null : e.to === 'p1' ? 1 : 0 }; });
+    var theirs = g.cards.map(function (c) { return { i: c.i, card: c.card, to: c.to, hand: c.hand }; });
+    var hands = gm.hands.map(function (hd, i) { return { total: G.bjTotal(hd.cards).total, doubled: hd.doubled, outcome: BJ_OUT[res.results[i] || res.results[0]] }; });
+    var theirHands = g.hands.map(function (hd) { return { total: hd.total, doubled: hd.doubled, outcome: hd.outcome }; });
+    var ok = eq(cards, theirs) && String(res.payout) === g.payout && String(res.held) === g.held && res.used === g.used && r.finished === g.finished
+      && eq(gm.notes.map(function (n) { return n.step; }), g.notHeldSteps) && eq(hands, theirHands) && eq(gm.dealer, g.dealer.cards) && G.bjTotal(gm.dealer).total === g.dealer.total;
+    row(ok, 'hand ' + g.gameId + ' (' + g.name + '): ' + g.cards.map(function (c) { return c.name; }).join(' ') + ' → ' + g.outcome + ', pays ' + money(g.payout) + ' of ' + money(g.held) + ' held');
+  });
+
+  section('Hold’em: hands');
+  K.holdem.games.forEach(function (g) {
+    var r = G.hmReplay(g.serverSeed, g.playerSeed, g.gameId, g.ante, g.kinds), s = r.result, mult = s.anteRow >= 0 ? G.ANTE_TABLE[s.anteRow][1] : 0;
+    var ok = eq(r.nine, g.deck) && String(s.payout) === g.payout && String(s.held) === g.held && HM_OUT[s.outcome] === g.outcome && s.you.score === g.player.score && s.dealer.score === g.dealer.score
+      && s.qual === g.dealer.qualifies && mult === g.anteTable && r.finished === g.finished;
+    row(ok, 'hand ' + g.gameId + ' (' + g.name + '): ' + g.names.join(' ') + ' → ' + g.outcome + ', pays ' + money(g.payout));
+  });
+
+  section('The best five of seven');
+  K.handrank.forEach(function (x) {
+    var b = G.best(x.cards);
+    row(b.score === x.score, x.names.join(' ') + ': ' + b.name + ' (' + x.name + ')');
+  });
+}
+(function () {
+  'use strict';
+  var G = window.ConfettiGamesMath, out = document.getElementById('gvOut'), sum = document.getElementById('gvSum'), pass = 0, fail = 0, list = null, K = null;
+  try { K = JSON.parse(document.getElementById('gvKit').textContent); } catch (e) { K = null; }
+  function section(name) { var h = document.createElement('h2'); h.textContent = name; out.appendChild(h); list = document.createElement('ul'); list.className = 'cv-rows'; out.appendChild(list); }
+  function row(ok, text) { var li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = ok ? 'PASS' : 'FAIL'; s.textContent = text; li.appendChild(b); li.appendChild(s); if (!ok) li.className = 'is-fail'; list.appendChild(li); if (ok) pass++; else fail++; }
+  if (!G || !K) { sum.textContent = 'The check could not start: ' + (!G ? 'gamesmath.js did not load.' : 'the vectors could not be read.'); sum.className = 'cv-sum is-bad'; return; }
+  try { gvCheck(G, K, row, section, window.ethers || null); } catch (e) { section('The check stopped'); row(false, String(e && e.message || e)); }
+  sum.textContent = fail ? fail + ' of ' + (pass + fail) + ' rows FAIL' : 'All ' + pass + ' rows PASS' + (window.ethers ? '' : ' (the signatures were not checked: the signing library did not load)');
+  if (fail) sum.className = 'cv-sum is-bad';
+  document.title = (fail ? 'FAIL ' + fail : 'PASS ' + pass) + ' · games vectors';
+})();
+  </script>
+</body>
+</html>
