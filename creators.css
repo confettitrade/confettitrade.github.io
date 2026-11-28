@@ -1,0 +1,92 @@
+/* creators.html: the creators page. Tokens and fonts come from paper.css; everything here is under .kr-. */
+.kr-page {
+  --kr-paper: #f4ecd8; --kr-raise: #fbf6ea; --kr-ink: #2a2520; --kr-soft: #5f564b; --kr-line: #d8cbb0;
+  --kr-rim: #0f0d0b; --kr-go: #2e7a4c; --kr-no: #b44855;
+  margin: 0; background: var(--kr-paper); color: var(--kr-ink);
+  font: 400 17px/1.55 var(--font-ui, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif);
+  -webkit-text-size-adjust: 100%;
+}
+.kr-page *, .kr-page *::before, .kr-page *::after { box-sizing: border-box; }
+.kr-page a { color: inherit; }
+
+.kr-top {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+  background: var(--kr-paper); border-bottom: 1px solid var(--kr-line);
+}
+.kr-logo { font: 700 22px/1 var(--font-brand, var(--font-ui, system-ui)); letter-spacing: -0.01em; text-decoration: none; }
+.kr-logo i { font-style: normal; opacity: 0.55; }
+
+.kr-main { max-width: 720px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+
+.kr-hero { padding: 36px 0 8px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+.kr-eyebrow { margin: 0; font: 600 13px/1 var(--font-ui, system-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--kr-soft); }
+.kr-hero h1 { margin: 0; font: 700 clamp(36px, 9vw, 60px)/1.02 var(--font-brand, var(--font-ui, system-ui)); letter-spacing: -0.025em; text-wrap: balance; }
+.kr-lede { margin: 0; max-width: 58ch; font-size: 19px; color: var(--kr-soft); }
+
+.kr-offer { width: 100%; border: 1.5px solid var(--kr-ink); border-radius: 14px; background: var(--kr-raise); box-shadow: 0 4px 0 var(--kr-ink); }
+.kr-offer-row { display: grid; grid-template-columns: 170px 1fr; gap: 6px 16px; padding: 16px 18px; border-top: 1px solid var(--kr-line); }
+.kr-offer-row:first-child { border-top: 0; }
+.kr-offer-row b { font: 700 19px/1.25 var(--font-brand, var(--font-ui, system-ui)); letter-spacing: -0.01em; }
+.kr-offer-row span { color: var(--kr-soft); min-width: 0; }
+
+.kr-key {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 26px;
+  font: 700 18px/1 var(--font-ui, system-ui); color: var(--kr-raise); background: var(--kr-ink); text-decoration: none;
+  border: 1.5px solid var(--kr-rim); border-radius: 12px; box-shadow: 0 4px 0 var(--kr-rim), 0 6px 10px rgba(42, 37, 32, 0.25);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 60ms ease, box-shadow 60ms ease;
+}
+.kr-key:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--kr-rim); }
+.kr-key:focus-visible { outline: 3px solid var(--kr-go); outline-offset: 3px; }
+.kr-key[disabled] { opacity: 0.55; cursor: default; }
+.kr-key.is-small { min-height: 44px; padding: 0 18px; font-size: 16px; box-shadow: 0 3px 0 var(--kr-rim); }
+.kr-key.is-ghost { color: var(--kr-ink); background: var(--kr-raise); border-color: var(--kr-ink); box-shadow: 0 4px 0 var(--kr-ink); }
+.kr-page a.kr-key { color: var(--kr-raise); }
+.kr-page a.kr-key.is-ghost { color: var(--kr-ink); }
+
+.kr-sec { padding-top: 44px; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 76px; }
+.kr-sec h2 { margin: 0; font: 700 26px/1.15 var(--font-brand, var(--font-ui, system-ui)); letter-spacing: -0.015em; text-wrap: balance; }
+.kr-sec p { margin: 0; max-width: 62ch; }
+.kr-sec ul, .kr-sec ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; max-width: 62ch; }
+
+.kr-rows { border: 1px solid var(--kr-line); border-radius: 12px; background: var(--kr-raise); }
+.kr-row { display: grid; grid-template-columns: 150px 1fr; gap: 4px 16px; padding: 14px 16px; border-top: 1px solid var(--kr-line); }
+.kr-row:first-child { border-top: 0; }
+.kr-row b { font-weight: 700; }
+.kr-row span { min-width: 0; }
+.kr-row.is-no b, .kr-row.is-yes b { font: 700 13px/1.9 var(--font-ui, system-ui); letter-spacing: 0.1em; text-transform: uppercase; }
+.kr-row.is-no b { color: var(--kr-no); }
+.kr-row.is-yes b { color: var(--kr-go); }
+.kr-row.is-no, .kr-row.is-yes { grid-template-columns: 70px 1fr; }
+
+.kr-apply form { display: flex; flex-direction: column; gap: 16px; padding: 20px 18px; border: 1.5px solid var(--kr-ink); border-radius: 14px; background: var(--kr-raise); box-shadow: 0 4px 0 var(--kr-ink); }
+.kr-field { display: flex; flex-direction: column; gap: 6px; }
+.kr-field > span { font-weight: 600; }
+.kr-field > span i { font-style: normal; font-weight: 400; color: var(--kr-soft); }
+.kr-field input, .kr-field textarea {
+  width: 100%; min-height: 52px; padding: 12px 14px; font: 400 17px/1.4 var(--font-ui, system-ui); color: var(--kr-ink);
+  background: var(--kr-paper); border: 1.5px solid var(--kr-soft); border-radius: 10px; -webkit-appearance: none; appearance: none;
+}
+.kr-field textarea { resize: vertical; }
+.kr-field input::placeholder, .kr-field textarea::placeholder { color: #9b9080; }
+.kr-field input:focus, .kr-field textarea:focus { outline: 3px solid var(--kr-go); outline-offset: 1px; border-color: var(--kr-ink); }
+.kr-field.is-bad input { border-color: var(--kr-no); }
+.kr-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.kr-say { margin: 0; min-height: 1.4em; font-weight: 600; }
+.kr-say.is-bad { color: var(--kr-no); }
+.kr-apply form .kr-key { width: 100%; }
+.kr-done { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 22px 18px; border: 1.5px solid var(--kr-ink); border-radius: 14px; background: var(--kr-raise); box-shadow: 0 4px 0 var(--kr-ink); }
+.kr-done[hidden] { display: none; }
+.kr-done h3 { margin: 0; font: 700 28px/1.1 var(--font-brand, var(--font-ui, system-ui)); }
+.kr-done p { margin: 0; }
+
+.kr-foot { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--kr-line); display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 15px; color: var(--kr-soft); }
+.kr-foot a { padding: 8px 0; }
+
+@media (max-width: 560px) {
+  .kr-offer-row, .kr-row { grid-template-columns: 1fr; }
+  .kr-row.is-no, .kr-row.is-yes { grid-template-columns: 62px 1fr; }
+  .kr-hero .kr-key { width: 100%; }
+  .kr-hero { padding-top: 26px; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
