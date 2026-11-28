@@ -63,7 +63,9 @@
     v5SessionRouter: '',
     v5DepositFactory: '',
     v5CodeVaultFactory: '',
-    triggerBook: '0xf4D5eBBeB7f4d2fC47497Df23FB38071C625b8D7'
+    triggerBook: '0xf4D5eBBeB7f4d2fC47497Df23FB38071C625b8D7',
+    coinFlip: '0xF9702C710c7aa1df82f028339d9abd876b1E2555',
+    crash: '0x20e83763CFbea848d62E15dd2895F62221257B0E'
   };
   /* ---- END PINNED CONTRACTS ---- */
   /* HyperSwap V2's FETTI / WHYPE pool for the Confetti page's buy / sell box. External contracts,
@@ -3578,7 +3580,14 @@
       try { var x = window.ethers.parseUnits(s, 6); return x > 0n ? x : null; } catch (e) { return null; }
     }
 
+    /* the Withdraw key is never dead for a wallet that can be helped: with no wallet it connects one, on another
+       network it asks the wallet to switch to HyperEVM, and only then is it Withdraw */
+    function formNeed() { return !o.read() || refused ? '' : !wallet.account ? 'connect' : wallet.chainId !== CHAIN_ID ? 'switch' : ''; }
+
     function withdraw() {
+      var need = formNeed();
+      if (need === 'connect') { connect(); return; }
+      if (need === 'switch') { switchChain().catch(function () { say('Your wallet did not switch. Pick HyperEVM in the wallet, then try again.', true); }); return; }
       var amt = parseUsd(o.key + 'Amount');
       if (amt == null) { say('Enter an amount.', true); return; }
       if (v && v.acct && amt > v.acct.availableRaw) { say('More than available.', true); return; }
@@ -3774,13 +3783,18 @@
     }
 
     function renderForm() {
-      var ok = canSend() && !!(v && v.acct);
-      [o.key + 'Withdraw', o.key + 'Max'].forEach(function (id) { var b = $(id); if (b) b.disabled = busy || !ok; });
+      var ok = canSend() && !!(v && v.acct), need = formNeed();
+      var wb = $(o.key + 'Withdraw'), mb = $(o.key + 'Max');
+      if (mb) mb.disabled = busy || !ok;
+      if (wb) {
+        wb.disabled = busy || (!ok && !need);
+        wb.textContent = need === 'connect' ? 'Connect wallet' : need === 'switch' ? 'Switch to HyperEVM' : 'Withdraw';
+      }
       var hint = $(o.key + 'Hint');
       if (!hint) return;
       var n = note && Date.now() - note.at < NOTE_MS ? note : null;
       hint.classList.toggle('is-err', !!(n && n.err));
-      hint.textContent = n ? n.text : busy ? 'Confirm in your wallet…' : !o.read() ? '' : !wallet.account ? 'Connect a wallet.' : wallet.chainId !== CHAIN_ID ? 'Switch the wallet to HyperEVM (999).' : '';
+      hint.textContent = n ? n.text : busy ? 'Confirm in your wallet…' : !o.read() ? '' : !wallet.account ? 'Connect a wallet.' : wallet.chainId !== CHAIN_ID ? 'Your wallet is on another network. Press Switch to HyperEVM, then withdraw.' : '';
     }
 
     function render() {
