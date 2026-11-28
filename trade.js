@@ -444,7 +444,10 @@
     var src = c.contracts && typeof c.contracts === 'object' ? c.contracts : {};
     Object.keys(src).forEach(function (k) {
       var s = src[k] == null ? '' : String(src[k]);
-      var pin = Object.prototype.hasOwnProperty.call(CONTRACTS, k) ? CONTRACTS[k] : '';
+      /* a name this script has no pin for (a contract added to config.json after this build, for another page) is not
+         this page's business: it is never used here, so it is left out quietly instead of alarming the reader */
+      if (!Object.prototype.hasOwnProperty.call(CONTRACTS, k)) return;
+      var pin = CONTRACTS[k];
       if (s && s.toLowerCase() !== ZERO && s.toLowerCase() !== pin.toLowerCase()) bad.push('contracts.' + k + ' ' + s);
     });
     c.contracts = {};

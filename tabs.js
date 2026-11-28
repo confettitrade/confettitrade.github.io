@@ -335,6 +335,7 @@
     var bad = [];
     var src = c.contracts && typeof c.contracts === 'object' ? c.contracts : {};
     Object.keys(src).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(CONTRACTS, k)) return;   /* a contract of another page, added after this build: not used here */
       var a = addrOrNull(src[k]);
       var s = src[k] == null ? '' : String(src[k]).trim();
       var pin = Object.prototype.hasOwnProperty.call(CONTRACTS, k) ? CONTRACTS[k] : '';
