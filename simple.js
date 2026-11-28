@@ -1334,6 +1334,7 @@
     /* sub-links: smaller docs and contracts */
     var sub = h('div', 'sm-menu-sub');
     add(sub, item('Docs', '', null, 'docs.html'));
+    add(sub, item('Employment Opportunities', '', null, 'creators.html'));
     add(sub, item('Contracts', '', null, 'contracts.html'));
     add(list, sub);
     /* one-tap trading: Simple's own sheet, its state on the line (the demo's is pretend, like its money) */

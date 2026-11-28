@@ -933,6 +933,7 @@
     add(list, item('$FETTI', '', null, 'confetti.html'));
     var sub = h('div', 'sm-menu-sub');
     add(sub, item('Docs', '', null, 'docs.html'));
+    add(sub, item('Employment Opportunities', '', null, 'creators.html'));
     add(sub, item('Contracts', '', null, 'contracts.html'));
     add(list, sub);
     if (S.demo && !S.soon) add(list, item('Play for real', 'leave the demo', null, 'crash.html'));
