@@ -27,14 +27,22 @@
   function cents(n) { return Math.round(n * 100) / 100; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  /* ==== the table: where each card lies ==== */
+  /* ==== the table: where each card lies ====
+     One block, centred in the table's height (games2: no empty band between the hands): the dealer's hand; a band where
+     the result is said; the row where a split's two totals sit; your hand; your stakes. The cards are as big as the table
+     lets them be (a split's two hands side by side set the most), so the block fills it. */
   function split() { return !!(GAME && GAME.split); }
-  function DY() { return 20; }
-  function PY(g) { return g.H - g.h - 48; }
+  /* the band between the hands holds only the result (the rules printed in it while a hand is dealt, as a table has them);
+     the row for a split's two totals opens only when a split happens: the dealer stays where he is, your hands step down */
+  function bands(Hd) { var s = Hd < 330; return { top: 8, band: Hd >= 520 ? 64 : s ? 38 : 46, tags: s ? 28 : 32, stakes: s ? 36 : 42 }; }
+  function Y(g) {
+    var b = bands(g.H), block = b.top + 2 * g.h + b.band + b.tags + b.stakes, y0 = Math.max(0, Math.round((g.H - block) / 2)), d = y0 + b.top, p = d + g.h + b.band + (split() ? b.tags : 0);
+    return { d: d, p: p, mid: d + g.h + b.band / 2, tags: p - b.tags + 1, stakes: p + g.h + 12, band: b.band };
+  }
   function handBox(spot, n, g) {
-    var w = g.w, step = Math.round(w * 0.42), cx, maxW, y;
-    if (spot === 'd') { y = DY(); cx = g.W / 2; maxW = g.W - 2 * Math.round(w * 0.86); }
-    else { y = PY(g); cx = split() ? (spot === 'p0' ? g.W * 0.27 : g.W * 0.73) : g.W / 2; maxW = split() ? g.W * 0.45 : g.W - 24; }
+    var w = g.w, step = Math.round(w * 0.42), cx, maxW, y, yy = Y(g);
+    if (spot === 'd') { y = yy.d; cx = g.W / 2; maxW = g.W - 2 * Math.round(w * 0.86); }
+    else { y = yy.p; cx = split() ? (spot === 'p0' ? g.W * 0.27 : g.W * 0.73) : g.W / 2; maxW = split() ? g.W * 0.45 : g.W - 24; }
     var width = w + Math.max(0, n - 1) * step;
     if (width > maxW && n > 1) { step = (maxW - w) / (n - 1); width = maxW; }
     return { x: cx - width / 2, y: y, w: width, step: step, cx: cx };
@@ -44,7 +52,12 @@
     if (c && c.side) p.x += (g.h - g.w) / 2;          /* a doubled card lies across the hand, its edge where a card's would be */
     return p;
   }
-  function cardSize(Wd, Hd) { return Math.round(Math.max(54, Math.min(86, Wd * 0.2, (Hd - 150) / 2 / 1.4))); }
+  /* a card as big as the table lets it be: by its height (the block above), by its width (a split's two hands side by side,
+     each up to 45% of the table; the dealer's hand clear of the shoe), 124 px at most */
+  function cardSize(Wd, Hd) {
+    var b = bands(Hd), byH = (Hd - b.top - b.band - b.tags - b.stakes) / 2 / 1.4;
+    return Math.round(Math.max(44, Math.min(124, Wd * 0.25, byH)));
+  }
 
   /* ---- the tags on the table: a hand's total beside it, the stakes under yours ---- */
   function tag(key, cls) {
@@ -79,14 +92,19 @@
       var t = tag(key, (word === 'Blackjack' ? 'is-win' : /^Bust/.test(word) ? 'is-bust' : inPlay ? 'is-ink' : ''));
       if (t.textContent !== word) { t.textContent = word; if (anim && !reduced()) t.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 160 }); }
       var tw = t.offsetWidth || 40, x, y;
-      if (sp === 'd') {
-        var shoeL = g.W - Math.round(g.w * 0.74) - 14, shoeB = 2 + Math.round(g.w * 0.74) * 1.4 + 6;
+      /* beside the hand, never in the band between the hands (the result is said there): the right side, else the left;
+         when even the left is a little short, the tag rests on the first card's bare left strip (its corner stays clear) */
+      var side = function (blockR) {
         x = b.x + b.w + 10; y = b.y + g.h / 2 - 13;
-        if (x + tw > shoeL && y < shoeB) x = b.x - tw - 10;          /* never against the shoe: the other side of the hand */
-        if (x < 2 || x + tw > g.W - 2) { x = b.x + b.w / 2 - tw / 2; y = b.y + g.h + 8; }
+        if (x + tw > blockR) { x = b.x - tw - 10; if (x < 2) x = x > -Math.round(b.step * 0.8) ? 2 : null; }
+      };
+      if (sp === 'd') {
+        var shoeL = g.W - Math.round(g.w * 0.74) - 14;
+        side(shoeL);
+        if (x == null) { x = b.x + b.w / 2 - tw / 2; y = Math.max(0, b.y - 30); }      /* (seven cards and more: over the hand) */
       }
-      else if (split()) { x = b.cx - tw / 2; y = b.y - 34; }
-      else { x = b.x + b.w + 10; y = b.y + g.h / 2 - 13; if (x + tw > g.W - 2) { x = b.x + b.w / 2 - tw / 2; y = b.y - 34; } }
+      else if (split()) { x = b.cx - tw / 2; y = Y(g).tags; }
+      else { side(g.W - 2); if (x == null) { x = 2; y = b.y + 6; } }
       moveTag(t, x, y, anim);
     });
     paintStakes(anim);
@@ -102,35 +120,40 @@
       var t = tag(key, 'is-money' + (tags[key] ? '' : ' is-new')), b = handBox(sp, Math.max(1, T.spotCards(sp).length), g);
       t.textContent = usdShort(stakeOf(i));
       var tw = t.offsetWidth || 44;
-      moveTag(t, b.cx - tw / 2, PY(g) + g.h + 12, anim);
+      moveTag(t, b.cx - tw / 2, Y(g).stakes, anim);
     });
   }
-  /* the middle of the table: the rules printed there while it waits, the result once a game ends */
+  /* the band between the hands: the result, said in the page's own type, once a hand ends (the rules are printed in the
+     table's drawing at rest) */
   function paintMid() {
-    var m = el.mid, g = T.geom, y = DY() + g.h + (PY(g) - DY() - g.h) / 2;
-    m.style.transform = 'translateY(' + Math.round(y) + 'px) translateY(-50%)';
+    var m = el.mid, g = T.geom, yy = Y(g), roomy = yy.band >= 56, k;
+    m.style.transform = 'translateY(' + Math.round(yy.mid) + 'px) translateY(-50%)';
     if (GAME && GAME.over && GAME.res) {
       var r = GAME.res;
-      m.className = 'bj-mid is-res ' + (r.net > 0 ? 'is-won' : r.net < 0 ? 'is-lost' : 'is-even');
+      k = 'r:' + r.big + ':' + roomy;
+      if (m._k === k) return;
+      m._k = k; m.className = 'bj-mid is-res ' + (r.net > 0 ? 'is-won' : r.net < 0 ? 'is-lost' : 'is-even') + (roomy ? '' : ' is-tight');
       m.textContent = '';
-      add(m, [h('b', null, r.big), r.small ? h('i', null, r.small) : null]);
-    } else if (!GAME) {
-      m.className = 'bj-mid'; m.textContent = '';
-      add(m, h('i', null, 'Blackjack pays 3 to 2 · the dealer stands on 17'));
-    } else { m.className = 'bj-mid'; m.textContent = ''; }
+      add(m, [h('b', null, r.big), r.small && roomy ? h('i', null, r.small) : null]);      /* (a narrow band: the word alone; the line over the keys says the rest) */
+    } else if (GAME || P.dealing) {
+      if (m._k === 'p') return;
+      m._k = 'p'; m.className = 'bj-mid is-print'; m.textContent = '';
+      add(m, h('i', null, 'Blackjack pays 3 to 2 · dealer stands on 17'));
+    } else if (m._k !== '') { m._k = ''; m.className = 'bj-mid'; m.textContent = ''; }
   }
 
   /* ==== a game ==== */
   function deal() {
     var S = GS.S, stake6 = BigInt(Math.round(P.usd * 1e6)), nonce = GS.nextNonce(), seed = GS.playerSeed(), commit = S.commit;
     if (!commit || P.dealing) return;
-    var bet = { player: GS.me(), stake: stake6, commit: commit, playerSeed: seed, nonce: nonce };
+    var bet = { player: GS.me(), stake: stake6, commit: commit, playerSeed: seed, nonce: nonce }, cv = cover(P.usd);
     bet.sig = GS.sign('bet', bet);
     P.dealing = true; S.commit = null;
+    GS.showTable();
     var go = function () {
       P.dealing = false;
       GAME = { nonce: String(nonce), gameId: '', stake6: stake6, usd: P.usd, commit: commit, playerSeed: seed, phase: 'sent', cards: {}, queue: [], kinds: [], pend: '', turn: null, lastTurn: null, deadline: 0,
-        units: 1, held6: stake6, paid: false, result: null, settled: null, split: false, doubled: [false, false], cur: 0, over: false, landedAt: 0 };
+        units: 1, held6: stake6, paid: false, result: null, settled: null, split: false, doubled: [false, false], cur: 0, over: false, landedAt: 0, cover: cv };
       if (!GS.send(W.bet(bet))) { GAME = null; GS.say('The connection dropped. Nothing was dealt.', false, 5000); paintAll(); return; }
       paintAll(); paintTags(false);
     };
@@ -198,10 +221,11 @@
     try { if (navigator.vibrate && !reduced()) navigator.vibrate(8); } catch (x) { /* no buzz here */ }
     paintAll();
   }
-  /* a double or a split the rules allow but the stakes held at the deal do not (ADDENDA F) */
+  /* a double or a split the rules allow but the stakes held at the deal do not (ADDENDA F): said with what held fewer,
+     the wallet or the table (what each covered when the hand was dealt) */
   function heldWords(kind) {
-    var g = GAME, held = usdShort(cents(from6(g.held6)));
-    return (kind === 'double' ? 'Doubling' : 'Splitting') + ' takes one more ' + usdShort(g.usd) + ' held when the hand was dealt. ' + (g.units <= 1 ? 'This hand holds ' + held + ' only: that is what ' + (GS.isDemoMoney() ? 'your demo wallet' : 'your wallet and this device\'s set-up') + ' covered then.' : 'This hand has used all it holds (' + held + ').');
+    var g = GAME, held = usdShort(cents(from6(g.held6))), byTable = g.cover && g.cover.by === 'table' && g.units <= g.cover.u;
+    return (kind === 'double' ? 'Doubling' : 'Splitting') + ' needs one more ' + usdShort(g.usd) + ', held at the deal. ' + (g.units <= 1 ? 'This hand holds ' + held + ': ' + (byTable ? 'all the table covered then.' : 'all your wallet covered then.') : 'It has used all ' + held + ' it holds.');
   }
   /* the hand is over and every card is on the table: the result, said; the money moves */
   function finish() {
@@ -211,7 +235,7 @@
     g.over = true; g.phase = 'over';
     g.res = words(e, s, net);
     GS.demoMove(pay);
-    if (GS.S.demo && GS.demoRefill(P.usd)) GS.say('Your demo wallet ran dry, so it was filled again: $100.00 of pretend money.', true, 6000);
+    if (GS.S.demo && GS.demoRefill(P.usd)) GS.say(GS.refillWords(), true, 6000);
     if (s && g.result.payout != null && s.payout !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
     P.last = { at: perf(), net: net, pay: pay, bj: s && s.results[0] === 'blackjack', gameId: g.gameId, res: g.res, usd: g.usd };
     record(g, s, pay, held);
@@ -219,6 +243,8 @@
     live(g.res.say);
     paintAll();
     setTimeout(function () { if (GAME === g) paintAll(); }, SAID_MS + 40);
+    clearTimeout(P.collectT);
+    P.collectT = setTimeout(function () { if (GAME === g && TF.mode === 'away') collect(); }, HOLD_MS);
   }
   /* the result in plain words: the big word in the middle of the table, the line over the key */
   function words(e, s, net) {
@@ -240,7 +266,8 @@
       small = d > 21 ? 'the dealer busts' : 'dealer ' + d;
     } else say = net > 0 ? 'You win ' + usd(net) + '.' : net < 0 ? usd(-net) + ' stays with the dealer.' : 'Even: your stakes are back.';
     if (GAME.result && GAME.result.abandoned) say = 'The clock ran out, so the rest stood for you. ' + say;
-    return { big: big, small: small, say: say, net: net, key: res[0] === 'blackjack' ? 'Blackjack: +' + usd(net) : net > 0 ? 'You win ' + usd(net) : net < 0 ? 'Not this time' : 'Push: your ' + risk + ' is back' };
+    var line = res[0] === 'blackjack' ? 'Blackjack: you won ' + usd(net) + '.' : net > 0 ? 'You won ' + usd(net) + '.' : net < 0 ? 'The dealer took ' + usd(-net) + '.' : 'Push: your ' + risk + ' came back.';
+    return { big: big, small: small, say: say, line: line, net: net, key: res[0] === 'blackjack' ? 'Blackjack: +' + usd(net) : net > 0 ? 'You win ' + usd(net) : net < 0 ? 'Not this time' : 'Push: your ' + risk + ' is back' };
   }
   /* the stakes go where the result sends them: to the player (down) with the win beside them, or to the dealer (up) */
   function slideMoney(g, s) {
@@ -253,8 +280,8 @@
         var won = r === 'blackjack' ? g.stake6 * 3n / 2n : g.stake6 * (g.doubled[i] ? 2n : 1n);
         var win = h('div', 'gm-tag is-money is-win', '+' + usdShort(cents(from6(won)))), b = handBox(sp, T.spotCards(sp).length, geo);
         el.stage.appendChild(win); money.push(win);
-        var ww = win.offsetWidth, sw = st.offsetWidth, y = PY(geo) + geo.h + 12, xs = b.cx - (sw + ww + 6) / 2;
-        win.animate([{ transform: 'translate(' + Math.round(geo.W / 2 - ww / 2) + 'px,' + (DY() + geo.h * 0.6) + 'px)', opacity: 0 }, { transform: 'translate(' + Math.round(xs + sw + 6) + 'px,' + y + 'px)', opacity: 1 }],
+        var ww = win.offsetWidth, sw = st.offsetWidth, y = Y(geo).stakes, xs = b.cx - (sw + ww + 6) / 2;
+        win.animate([{ transform: 'translate(' + Math.round(geo.W / 2 - ww / 2) + 'px,' + Math.round(Y(geo).d + geo.h * 0.6) + 'px)', opacity: 0 }, { transform: 'translate(' + Math.round(xs + sw + 6) + 'px,' + y + 'px)', opacity: 1 }],
           { duration: 420, delay: 120, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', fill: 'forwards' });
         st.animate([{ transform: x0 }, { transform: 'translate(' + Math.round(xs) + 'px,' + y + 'px)' }], { duration: 300, delay: 120, easing: 'ease-out', fill: 'forwards' });
         setTimeout(function () {
@@ -263,7 +290,7 @@
       } else if (toYou) {
         st.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 46px' }], { duration: 480, delay: 700, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' });
       } else {
-        st.animate([{ opacity: 1, translate: '0 0' }, { opacity: 1, translate: '0 -40px', offset: 0.5 }, { opacity: 0, translate: '0 ' + Math.round(-(PY(geo) - DY())) + 'px' }], { duration: 760, delay: 500, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' });
+        st.animate([{ opacity: 1, translate: '0 0' }, { opacity: 1, translate: '0 -40px', offset: 0.5 }, { opacity: 0, translate: '0 ' + Math.round(-(Y(geo).p - Y(geo).d)) + 'px' }], { duration: 760, delay: 500, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' });
       }
     });
   }
@@ -338,8 +365,11 @@
   /* the game server's reasons (GAMES_SPEC_ADDENDA.md H), in the page's words */
   function refusedWords(why) {
     var w = String(why || '').toLowerCase();
+    var L = limits(1);
     if (w === 'stake under the minimum') return 'That is under the least a hand may be. Nothing was taken.';
-    if (w === 'stake over the maximum') return 'That is over the most a hand may be right now. Nothing was taken.';
+    if (w === 'stake over the maximum') return (L && L.why === 'bet' ? limitWords(L) : 'That is over the most a hand may be right now.') + ' Nothing was taken.';
+    if (w === 'stake over the largest win') return (L ? limitWords(L) : 'That hand could win more than one hand may.') + ' Nothing was taken.';
+    if (w === 'the house cannot cover this game now: try a smaller stake') return (L && L.why !== 'bet' ? limitWords(L) : 'The house cannot cover that hand right now: try a smaller amount.') + ' Nothing was taken.';
     if (w.indexOf('unknown commit') === 0 || w === 'commit already used') return 'That deal crossed another message on its way. Nothing was taken: press again.';
     if (w === 'you already have a game open') return 'A hand of yours is still open. It finishes by itself; press again in a moment.';
     if (w === 'wrong step' || w === 'not allowed now' || w === 'no such game' || w === 'not your turn') return 'That decision could not be taken just now. Press again.';
@@ -349,12 +379,54 @@
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that hand. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
     if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
-    if (w === 'the house cannot cover this game now: try a smaller stake') return 'The house cannot cover that hand right now: try a smaller amount. Nothing was taken.';
     return 'The game server did not take that. Nothing left your wallet.';
   }
 
-  /* ==== what may be dealt ==== */
+  /* ==== what may be dealt, and why not ==== */
+  /* the most a hand may be right now with u stakes held (1: the hand alone; 4: a split and two doubles covered), and what
+     sets it: the server's largest that fits now (gamesmath.js readFit), else the sum from maxBet and maxWin. null: the
+     table's cover of u stakes is not known (a server that sends the hand's limit alone) */
+  function limits(u) {
+    var S = GS.S, f = S.fit, fit6 = null;
+    var maxBet6 = S.maxBet != null ? BigInt(Math.round(S.maxBet * 1e6)) : null, maxWin6 = S.maxWin != null ? BigInt(Math.round(S.maxWin * 1e6)) : null;
+    if (f && f.units && f.units[u - 1] != null) fit6 = f.units[u - 1];
+    else if (f && f.one != null && u === 1) fit6 = f.one;
+    else if (!f || u === 1) fit6 = G.fitFor('blackjack', maxBet6, maxWin6, null, 0, 0, u);
+    if (fit6 == null) return null;
+    var win6 = maxWin6 != null ? G.profitBound6('blackjack', maxWin6, 0, 0, u) : null;
+    return { most: U.floorCents(from6(fit6)), why: G.limitWhy(fit6, BigInt(Math.round(S.minBet * 1e6)), maxBet6, win6) };
+  }
+  /* (short: they are said over the key, where two lines is the most) */
+  function limitWords(L) {
+    var S = GS.S;
+    /* (two lines over the key at most, on a 390 phone too) */
+    if (L.why === 'none') return 'Right now the house cannot cover even a ' + usdShort(S.minBet) + ' hand.';
+    if (L.why === 'bet') return 'A hand may be ' + usd(L.most) + ' at most.';
+    if (L.why === 'win') return 'A hand may be ' + usd(L.most) + ' at most: one hand may win ' + usdShort(S.maxWin) + '.';
+    return 'Right now the house covers a hand of ' + usd(L.most) + ' at most.';
+  }
+  /* how many stakes a hand of s would hold (the contract's own count at the open: what the wallet covers up to four,
+     fewer while the table cannot cover them), and which of the two stops it */
+  function cover(s) {
+    var w = s > 0 ? Math.min(4, Math.floor((GS.room() + 1e-9) / s)) : 0, t = 4, u, L;
+    for (u = 4; u >= 1; u--) { L = limits(u); if (!L || L.most + 1e-9 >= s) { t = u; break; } if (u === 1) t = 0; }
+    return { u: Math.max(0, Math.min(w, t)), by: w < 4 && w <= t ? 'wallet' : t < 4 ? 'table' : '' };
+  }
+  var COVERS = ['', 'the hand, not a double or a split', 'a double or a split, not both', 'a split and one double'];
   function problem() { return GS.problem(P.usd, 0); }
+  function limitProblem(amount) {
+    var L = limits(1);
+    if (!L) return null;
+    if (L.why === 'none') return { key: 'The table is full now', why: limitWords(L), table: true };
+    if (amount > L.most + 1e-9) return { key: 'The most is ' + usd(L.most), why: limitWords(L), field: true };
+    return null;
+  }
+  function chipWhy(v) {
+    var L = limits(1), left = GS.S.bal;
+    if (L && (L.why === 'none' || v > L.most + 1e-9)) return limitWords(L);
+    if (left != null && v > left + 1e-9) return (GS.isDemoMoney() ? 'Your demo wallet holds ' : (GS.S.walletName || 'Your wallet') + ' holds ') + usd(left) + ': not enough for a ' + usdShort(v) + ' hand.';
+    return '';
+  }
 
   /* ==== painting ==== */
   function keyState() {
@@ -374,7 +446,7 @@
     if (S.netDown) return { label: 'Reconnecting…', busy: true };
     if ((pr = problem())) return { label: pr.key, dis: true, why: pr.why && (!pr.field || P.touched) ? pr.why : '' };
     if (!S.commit) return { label: 'One moment…', busy: true };
-    return { label: (g && g.over ? 'Deal again ' : 'Deal ') + usdShort(P.usd), act: 'deal' };
+    return { label: ((g && g.over) || P.last ? 'Deal again ' : 'Deal ') + usdShort(P.usd), act: 'deal' };
   }
   function paintKey() {
     var k = keyState(), b = el.go, b2 = el.go2, g = GAME;
@@ -405,15 +477,16 @@
     }
   }
   function paintSay() {
-    var S = GS.S, s = S.say, g = GAME, text = '', cls = '', share = false, clock = false;
+    var S = GS.S, s = S.say, g = GAME, text = '', cls = '', share = false, clock = false, cv;
     if (s) { text = s.text; cls = s.ok ? 'is-ok' : 'is-bad'; }
     else if (g && g.over && g.res) { text = g.res.say; cls = g.res.net > 0 ? 'is-won' : 'is-ok'; share = !!(P.last && P.last.bj); }
     else if (g && g.phase === 'player' && g.deadline && g.deadline - GS.serverNow() < CLOCK_SHOW) clock = true;
     else if (g && (g.dealerTurn || g.phase === 'done')) { text = 'The dealer draws to 17.'; cls = 'is-ok'; }
     else if (g && g.phase === 'player' && split()) { text = 'Playing hand ' + (g.cur + 1) + ' of 2.'; cls = 'is-ok'; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
+    else if (!g && P.last && P.last.res) { text = P.last.res.line; cls = P.last.net > 0 ? 'is-won' : 'is-ok'; share = !!P.last.bj; }      /* (the cards collected: the result in one line until the next deal) */
     else if ((text = GS.setupWords())) cls = 'is-ok';
-    else if (!g && !GS.gate() && !problem() && GS.room() + 1e-9 < 2 * P.usd && GS.room() + 1e-9 >= P.usd) { text = 'You can play this hand but not double or split it: that takes ' + usdShort(2 * P.usd) + ' in all.'; cls = 'is-ok'; }
+    else if (!g && !GS.gate() && !problem() && (cv = cover(P.usd)).u === 1) { text = cv.by === 'table' ? 'Right now the table covers this hand, not a double or a split of it.' : 'You can play this hand but not double or split it: that takes ' + usdShort(2 * P.usd) + ' in all.'; cls = 'is-ok'; }
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     show(el.clock, clock); show(el.say, !clock);
     if (clock) paintClock();
@@ -432,15 +505,35 @@
     P.clockShown = near;
   }
   function paintForm() {
-    var S = GS.S, playing = !!(GAME && !GAME.over), pr = problem();
+    var S = GS.S, playing = !!(GAME && !GAME.over), pr = problem(), L = limits(1);
     el.root.classList.toggle('is-playing', playing);
-    Array.prototype.forEach.call(el.chips.children, function (b) { var v = Number(b.getAttribute('data-usd')); b.setAttribute('aria-pressed', Math.abs(v - P.usd) < 0.005 ? 'true' : 'false'); b.disabled = playing || (S.maxBet != null && v > S.maxBet + 1e-9) || (S.bal != null && v > S.bal + 1e-9); });
+    U.paintChips(el.chips, P.usd, playing, chipWhy);
+    var most = L && L.why !== 'none' ? L.most : null;
+    if (most != null && S.bal != null && S.bal < most) most = U.floorCents(Math.max(0, S.bal));
+    U.paintMost(el.most, most != null && most >= S.minBet ? most : null, playing);
     el.amount.disabled = playing;
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));      /* (not while a game is in play: the box is shut then) */
+    /* before the deal: what a hand of this amount may need in all, and what of it the wallet and the table cover now */
+    var lt = el.line.textContent, wl = el.wallet.textContent.length;
     el.line.textContent = '';
-    var a = P.usd > 0 ? P.usd : 10;
-    add(el.line, ['A hand holds up to ', h('b', null, usdShort(4 * a)), ' while it is dealt, for a double or a split; what it does not use comes back with the result.']);
+    var a = P.usd > 0 ? P.usd : 10, c = cover(a);
+    add(el.line, ['A ', h('b', null, usdShort(a)), ' hand can need ', h('b', null, usdShort(4 * a)), ' if you split and double']);
+    var roomy = L && L.why === 'room' && !pr;
+    /* (two lines on a 390 phone: the house's own most, when it sets the most, takes the place of the hold's words) */
+    if (c.u >= 4 || !c.by || pr) { add(el.line, roomy ? ['. Right now the house covers ', h('b', null, usd(L.most)), ' a hand at most.'] : '; what it does not use comes back with the result.'); roomy = false; }
+    else if (c.by === 'wallet') add(el.line, ['. ', GS.isDemoMoney() ? 'Your demo wallet' : 'Your wallet', ' covers ', h('b', null, COVERS[Math.max(1, c.u)]), '.']);
+    else { add(el.line, ['. Right now the table covers ', h('b', null, COVERS[Math.max(1, c.u)]), roomy ? ', and takes ' : '.']); if (roomy) { add(el.line, [h('b', null, usd(L.most)), ' a hand at most.']); roomy = false; } }
+    /* the most a hand may be, when the house's room sets it (the most itself is on the key beside the label) */
+    if (roomy) add(el.line, [' Right now the house covers ', h('b', null, usd(L.most)), ' a hand at most.']);
+    else if (L && L.why === 'none') add(el.line, [' Right now the house cannot cover even a ', h('b', null, usdShort(S.minBet)), ' hand.']);
     GS.walletLine(el.wallet, '', GAME && GAME.paid && !GAME.over ? from6(GAME.held6) : 0);
+    if (el.line.textContent !== lt || Math.abs(el.wallet.textContent.length - wl) > 6) placeLines();      /* (a line more or less: placed again) */
+  }
+  /* the lines under the keys: each wholly over the bar or wholly under it (gamesession.js placeLines), where the form
+     will be once the table has eased to its height */
+  function placeLines() {
+    var h = parseFloat(el.stage.style.height);
+    U.placeLines([el.line, el.wallet], { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')], shift: h > 0 ? h - el.stage.getBoundingClientRect().height : 0 });
   }
   function paintList() {
     var f = el.list;
@@ -458,7 +551,14 @@
     });
   }
   function live(s) { txt(el.live, s); }
-  function paintAll() { if (!GS.S.booted) { paintKey(); return; } GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay(); paintMid(); placeSpots(); GS.gameLink(el.gameLink); more(); }
+  function paintAll() {
+    if (!GS.S.booted) { paintKey(); return; }
+    GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay();
+    /* the table's size follows a hand coming onto it and leaving it (and the shut amount's lines while it is dealt) */
+    var st = tableUp() + ':' + !!(P.dealing || (GAME && !GAME.over));
+    if (st !== P.upSt) { P.upSt = st; fitTable(); } else { paintMid(); placeRest(); }
+    GS.gameLink(el.gameLink); more();
+  }
   function more() { var m = el.main; el.root.classList.toggle('is-more', m.scrollHeight - m.clientHeight - m.scrollTop > 6); }
 
   /* ==== Fair?: the hand dealt again here, from the two seeds and your decisions ==== */
@@ -574,12 +674,20 @@
   }
 
   function wire() {
-    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); paintAll(); });
+    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); GS.say(''); paintAll(); });
     el.amount.addEventListener('blur', function () { P.touched = true; paintAll(); });
     el.amount.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); el.amount.blur(); } });
     el.amount.addEventListener('focus', function () { setTimeout(function () { try { el.amount.select(); } catch (e) { /* fine */ } }, 0); });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
-    Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { if (GAME && !GAME.over) return; P.touched = true; setAmount(b.getAttribute('data-usd')); paintAll(); }); });
+    /* a quick amount that fits is taken; one that does not says why, and the amount stays as it was */
+    Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { if (GAME && !GAME.over) return; if (b._why) { GS.say(b._why, true, 8000); paintSay(); return; } P.touched = true; setAmount(b.getAttribute('data-usd')); GS.say(''); paintAll(); }); });
+    el.most.addEventListener('click', function () {
+      if ((GAME && !GAME.over) || !(el.most._most > 0)) return;
+      var L = limits(1);
+      P.touched = true; setAmount(String(el.most._most));
+      GS.say(L && L.why !== 'none' && el.most._most + 1e-9 >= L.most ? limitWords(L) : '', true, 8000);      /* (the most, and why it is the most) */
+      paintAll();
+    });
     el.go.addEventListener('click', function () { press(1); });
     el.go2.addEventListener('click', function () { press(2); });
     el.dbl.addEventListener('click', function () { act('double'); });
@@ -592,32 +700,80 @@
     if (window.ResizeObserver) new ResizeObserver(fitTable).observe(el.stage);
     setInterval(tick, 250);
   }
-  function fitTable() { if (!T) return; T.fit(); paintTags(false); paintMid(); placeSpots(); }
-  /* the empty table: two faint spots where the hands go, and the seats' names */
-  function placeSpots() {
-    var g = T.geom, empty = !T.cards.length;
-    [[el.spotD, place('d', 0, 2, g), place('d', 1, 2, g)], [el.spotP, place('p0', 0, 2, g), place('p0', 1, 2, g)]].forEach(function (s) {
-      s[0].style.transform = 'translate(' + Math.round(s[1].x) + 'px,' + Math.round(s[1].y) + 'px)'; s[0].style.width = Math.round(s[2].x - s[1].x + g.w) + 'px';
-      s[0].hidden = !empty;
-    });
-    el.seatD.style.transform = 'translate(2px, 0)';
-    el.seatP.style.transform = 'translate(2px,' + Math.round(PY(g) + g.h + 18) + 'px)';
+  /* ==== the table's size (games2): cards.js fitPhone decides, for this screen, whether the amount stays under the table
+     or is put away while a hand is on it; on a wide screen the stage keeps its own size ==== */
+  var TF = { mode: 'desk' }, HOLD_MS = 4500, FORMK = 0;
+  /* a hand is on the table: from the deal until its cards are collected (the next deal, or on a short phone a few
+     seconds after the result, when the amount comes back) */
+  function tableUp() { return !!(P.dealing || GAME); }
+  /* the amount's height to the foot of its keys, measured while it shows */
+  function formK() {
+    /* (with its own margin, not the one that puts it under the bar on a short screen) */
+    if (el.form.offsetParent !== null) { var f = el.form.getBoundingClientRect(), k = el.chips.getBoundingClientRect(), mt = el.form.style.marginTop ? (P.mt0 || 8) : (P.mt0 = parseFloat(getComputedStyle(el.form).marginTop) || 0); if (k.height) FORMK = Math.ceil(k.bottom - f.top + mt + 4); }
+    return FORMK || 200;
+  }
+  function minTable(w) { var hh = Math.round(w * 1.4), b = bands(400); return b.top + 2 * hh + b.band + b.tags + b.stakes; }
+  /* the amount put away while a hand is on the table; once the cards are collected the table eases to its height at rest
+     first, and the amount comes back whole in its place (never sliding up from under the bar) */
+  function awayFor(away) {
+    var on = el.root.classList.contains('is-away');
+    if (away || !on || U.reduced()) { clearTimeout(P.backT); P.backT = 0; el.root.classList.toggle('is-away', away); return; }
+    if (!P.backT) P.backT = setTimeout(function () { P.backT = 0; el.root.classList.remove('is-away'); fitTable(); }, 240);
+  }
+  function fitTable() {
+    if (!T) return;
+    var W = el.stage.clientWidth || T.geom.W, up = tableUp(), H;
+    /* (one line of room kept under the table: a quiet Double's reason can take two lines over the keys) */
+    TF = CARDS.fitPhone({ stage: el.stage, main: el.main, root: el.root, cta: el.cta, sayRow: el.say.parentNode, keys2: el.keys2, keys2H: 46, formK: formK(), minKeep: minTable(60), minRest: 100, sayExtra: 22 });
+    if (TF.mode === 'desk') { if (el.stage.style.height) el.stage.style.height = ''; H = el.stage.clientHeight; }
+    else { H = up ? TF.playH : TF.restH; if (el.stage.style.height !== H + 'px') el.stage.style.height = H + 'px'; }
+    awayFor(TF.mode === 'away' && up);
+    el.root.classList.toggle('is-dealt', TF.mode !== 'desk' && !!(P.dealing || (GAME && !GAME.over)));
+    /* (a screen too short for both at rest: the amount begins wholly under the bar, never its label at the bar's edge) */
+    var fm = TF.under && !up ? (TF.underBy + 8) + 'px' : '';
+    if (el.form.style.marginTop !== fm) el.form.style.marginTop = fm;
+    T.fit(W, H);
+    paintTags(false); paintMid(); placeRest(); placeLines();
+  }
+  /* the table at rest (nothing dealt): the shoe, a hand face down fanned in the middle, the rules as a table prints them;
+     while a hand is dealt, the seats' names */
+  function placeRest() {
+    var g = T.geom, empty = !T.cards.length && !GAME && !P.dealing, yy = Y(g);
+    var seats = !empty || g.H >= 300;      /* (the seats' names frame the table at rest too, where it is tall enough) */
+    show(el.rest, empty); show(el.seatD, seats); show(el.seatP, seats);
+    if (empty) {
+      /* (a very short table at rest: the fanned hand alone, as big as it fits; the rules are printed again during a hand) */
+      var short = g.H < 130, w = Math.round(Math.max(30, Math.min(88, g.W * 0.19, (g.H - (short ? 18 : 64)) / 1.4 / 1.12)));
+      el.rest.classList.toggle('is-short', short);
+      if (w !== P.fanW) { CARDS.fan(el.fan, 5, w); P.fanW = w; }
+    }
+    el.seatD.style.transform = 'translate(2px,' + Math.max(0, yy.d - 2) + 'px)';
+    el.seatP.style.transform = 'translate(2px,' + Math.round(yy.p + g.h - 16) + 'px)';
+  }
+  /* on a short phone, the hand over and looked at: the dealer collects the cards, as he would, and the amount comes back */
+  function collect() {
+    var g = GAME;
+    if (!g || !g.over || P.dealing) return;
+    clearTable();
+    T.sweep().then(function () { if (!GAME) paintAll(); });
+    paintAll();
   }
   function boot() {
-    ['root:bjRoot', 'main:bjMain', 'stage:bjStage', 'mid:bjMid', 'live:bjLive', 'amt:bjAmt', 'amount:bjAmount', 'chips:bjChips', 'line:bjLine', 'wallet:bjWallet', 'list:bjList', 'liveDot:bjLiveDot', 'liveWord:bjLiveWord',
+    ['root:bjRoot', 'main:bjMain', 'stage:bjStage', 'mid:bjMid', 'live:bjLive', 'amt:bjAmt', 'amount:bjAmount', 'most:bjMost', 'chips:bjChips', 'line:bjLine', 'wallet:bjWallet', 'list:bjList', 'liveDot:bjLiveDot', 'liveWord:bjLiveWord',
       'gameLink:bjGameLink', 'fair:bjFair', 'fair2:bjFair2', 'say:bjSay', 'share:bjShare', 'keys:bjKeys', 'go:bjGo', 'go2:bjGo2', 'keys2:bjKeys2', 'dbl:bjDouble', 'spl:bjSplit', 'clock:bjClock', 'clockBar:bjClockBar',
-      'clockWord:bjClockWord', 'spotD:bjSpotD', 'spotP:bjSpotP', 'seatD:bjSeatD', 'seatP:bjSeatP']
+      'clockWord:bjClockWord', 'seatD:bjSeatD', 'seatP:bjSeatP', 'rest:bjRest', 'fan:bjFan', 'form:bjForm', 'cta:bjCta']
       .forEach(function (p) { var kv = p.split(':'); el[kv[0]] = document.getElementById(kv[1]); });
     var a = lsGet(LS.amt);
     setAmount(a && Number(a) > 0 ? a : '10');
     GS = GSM.create({
       game: 'blackjack', prefix: 'bj', name: 'Blackjack', page: 'blackjack.html', unit: 'hand', units: 'hands', choice: 'decision',
-      amount: function () { return P.usd; }, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
+      amount: function () { return P.usd; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
       onAccount: function () { history = []; paintList(); },
       needWords: function (amount, need, holds) { return holds + '.'; },
       heldWords: 'A hand holds up to four times its stake while it is dealt, for a double or a split; what it does not use comes back with the result.'
     });
     T = new CARDS.Table(el.stage, place, { size: cardSize });
+    T.shoeY = function (g) { return Y(g).d; };          /* (the shoe level with the dealer's cards) */
     loadChart();
     wire();
     fitTable();

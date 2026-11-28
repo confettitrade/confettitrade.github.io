@@ -85,15 +85,18 @@
     stage.appendChild(T.shoe); stage.appendChild(T.layer);
     T.fit();
   }
-  Table.prototype.fit = function () {
-    var r = this.stage.getBoundingClientRect(), g = this.geom;
-    g.W = r.width; g.H = r.height;
+  /* the table's size: given (the page's: its drawing may be shown scaled as a whole, games2), or its stage's own. The shoe
+     lies at the top right, level with the dealer's cards (T.shoeY, the page's), its top card where every deal starts. */
+  Table.prototype.fit = function (Wd, Hd) {
+    var g = this.geom;
+    if (Wd == null) { var r = this.stage.getBoundingClientRect(); Wd = r.width; Hd = r.height; }
+    g.W = Wd; g.H = Hd;
     var w = this.sizeOf ? this.sizeOf(g.W, g.H) : Math.round(Math.max(54, Math.min(84, g.W * 0.19)));
     g.w = w; g.h = Math.round(w * 1.4);
     this.stage.style.setProperty('--cd-w', w + 'px'); this.stage.style.setProperty('--cd-h', g.h + 'px');
-    var sw = Math.round(w * 0.74);
-    this.shoe.style.width = sw + 'px'; this.shoe.style.height = Math.round(sw * 1.4) + 'px';
-    this.shoeAt = { x: g.W - sw - 4 - (w - sw) / 2, y: 2 - (g.h - sw * 1.4) / 2 };
+    var sw = Math.round(w * 0.74), sy = this.shoeY ? this.shoeY(g) : 2;
+    this.shoe.style.width = sw + 'px'; this.shoe.style.height = Math.round(sw * 1.4) + 'px'; this.shoe.style.top = Math.round(sy) + 'px';
+    this.shoeAt = { x: g.W - sw - 4 - (w - sw) / 2, y: sy - (g.h - sw * 1.4) / 2 };
     this.layout(false);
   };
   /* where a card of the hand should be now */
@@ -198,5 +201,50 @@
   Table.prototype.raise = function (list) { this.cards.forEach(function (c) { c.lift.classList.toggle('is-up', !!list && list.indexOf(c) >= 0); }); };
   Table.prototype.spotCards = function (spot) { return this.cards.filter(function (c) { return c.spot === spot && !c.gone; }); };
 
-  window.ConfettiCards = { faceSvg: faceSvg, backSvg: backSvg, Table: Table, SUIT: SUIT, pip: pip };
+  /* ---- the table at rest (games2): the game's own drawing while nothing is dealt, never an empty dashed box ----
+     a hand face down, fanned as a hand is held (blackjack): n backs of width w turning about a point under them */
+  function fan(box, n, w) {
+    box.textContent = '';
+    var h = Math.round(w * 1.4), spread = 9, mid = (n - 1) / 2, i;
+    for (i = 0; i < n; i++) {
+      var c = document.createElement('div'), a = (i - mid) * spread;
+      c.className = 'cd-fan-c';
+      c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.marginLeft = (-w / 2) + 'px';
+      c.style.transform = 'translateX(' + ((i - mid) * w * 0.2).toFixed(1) + 'px) rotate(' + a.toFixed(1) + 'deg)';
+      c.innerHTML = backSvg();
+      box.appendChild(c);
+    }
+    box.style.width = Math.round(w * (1 + (n - 1) * 0.2) + h * 0.45) + 'px'; box.style.height = Math.round(h * 1.08) + 'px';
+  }
+  /* ---- a card table on a phone (games2): the dealer's hand, yours and the keys by the thumb always whole above the
+     fold, and the amount's keys whole or away, never half under the bar ----
+     'keep' (a tall phone): the amount stays under the table (shut while a hand is dealt) and the table takes the height
+       left between them with the second key row showing; nothing changes size from hand to hand.
+     'away' (a short phone): both do not fit, so while a hand is on the table the table takes the whole screen above the
+       keys and the amount is away; when the hand is over and the cards are collected, the amount comes back whole under
+       a smaller table (or, on the very smallest screens, just under the table: one scroll down).
+     'desk' (1280 px and up): the stage's own size (the amount and the keys stand beside the table there).
+     o: { stage, main, root, cta, sayRow, keys2 (or null) and its height keys2H, formK (the amount: its label, box and keys,
+     measured while it shows), minKeep (the table's height at a good card size), minRest, sayExtra (room kept under the
+     table for the line over the keys to grow into when a result is said), away (always away while a hand is on the
+     table) } -> { mode, playH, restH } */
+  function fitPhone(o) {
+    if (window.innerWidth >= 1280) return { mode: 'desk' };      /* (under 1280 px the amount sits under the table: a phone's sum, a tablet's too) */
+    var sc = o.stage.closest('.gm-table'), sr = o.stage.getBoundingClientRect(), top = sr.top + o.main.scrollTop + (sc ? sc.scrollTop : 0), bottom = o.root.getBoundingClientRect().bottom;
+    var cs = getComputedStyle(o.cta), gap = parseFloat(cs.rowGap) || 6, minSay = parseFloat(getComputedStyle(o.sayRow).minHeight) || 0;
+    var ctaRest = o.cta.offsetHeight - Math.max(0, o.sayRow.offsetHeight - minSay) - (o.keys2 && !o.keys2.hidden ? o.keys2.offsetHeight + gap : 0);
+    var ctaPlay = ctaRest + (o.keys2 ? o.keys2H + gap : 0);
+    /* (at rest one line of room is kept too: a limit's reason over the key can take two lines, and then covers no key) */
+    var availPlay = Math.floor(bottom - ctaPlay - top - 6 - (o.sayExtra || 0)), availRest = Math.floor(bottom - ctaRest - top - 6 - 22);
+    if (!o.away && availPlay - o.formK >= o.minKeep) return { mode: 'keep', playH: availPlay - o.formK, restH: availPlay - o.formK };
+    var restH = availRest - o.formK;
+    if (restH >= o.minRest) return { mode: 'away', playH: availPlay, restH: restH };
+    /* (too short a screen for the amount and a table at rest both: the table keeps it, and the amount begins wholly under
+       the bar, a short scroll away; underBy is how far the bar's top is below the table then) */
+    return { mode: 'away', playH: availPlay, restH: availPlay, under: true, underBy: Math.max(0, Math.round(bottom - ctaRest - top - availPlay)) };
+  }
+  /* a card's place shown by a faint back (hold'em's board waiting for its five) */
+  function ghost() { var g = document.createElement('div'); g.className = 'cd-ghost'; g.innerHTML = backSvg(); g.setAttribute('aria-hidden', 'true'); return g; }
+
+  window.ConfettiCards = { faceSvg: faceSvg, backSvg: backSvg, Table: Table, SUIT: SUIT, pip: pip, fan: fan, ghost: ghost, fitPhone: fitPhone };
 })();

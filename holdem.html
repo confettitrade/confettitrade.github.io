@@ -18,8 +18,8 @@
   <meta property="og:description" content="You against the dealer. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=flip2">
-  <link rel="stylesheet" href="games.css?v=games1">
-  <link rel="stylesheet" href="holdem.css?v=games1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="holdem.css?v=games2">
 </head>
 <body class="cream-page gm-page hm-page">
 
@@ -45,21 +45,28 @@
           </div>
           <p class="sm-fine gm-sub">You against the dealer.</p>
 
-          <!-- the table: the dealer's two at the top, the board of five in the middle, yours at the bottom -->
+          <!-- the table: the dealer's two at the top, the board of five in the middle, yours at the bottom. At rest (nothing
+               dealt): the board's five places as faint backs, and the rules as a table prints them -->
           <div class="hm-stage gm-stage" id="hmStage">
             <span class="gm-seat" id="hmSeatD">Dealer</span>
             <span class="gm-seat" id="hmSeatP">You</span>
-            <i class="gm-spot" id="hmSpotD" aria-hidden="true"></i>
-            <i class="gm-spot" id="hmSpotB" aria-hidden="true"></i>
-            <i class="gm-spot" id="hmSpotP" aria-hidden="true"></i>
+            <div class="hm-rest" id="hmRest" aria-hidden="true"><i>The dealer needs a pair of fours&nbsp;· a royal flush pays 100 to 1</i></div>
             <p class="gm-sr" id="hmLive" role="status" aria-live="polite"></p>
           </div>
 
           <div class="gm-form hm-form" id="hmForm">
             <div class="gm-grid is-one">
-              <div class="sm-label gm-l-amt"><label for="hmAmount">Ante</label></div>
+              <div class="sm-label gm-l-amt is-amt"><label for="hmAmount">Ante</label><button type="button" class="gm-most" id="hmMost" hidden></button></div>
               <div class="sm-amt gm-box gm-b-amt" id="hmAmt"><span aria-hidden="true">$</span><input id="hmAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="5" aria-describedby="hmSay"></div>
-              <div class="sm-chips gm-chips gm-c-amt" id="hmChips" role="group" aria-label="Quick antes"></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="hmChips" role="group" aria-label="Quick antes">
+                <button type="button" data-usd="1" aria-pressed="false">$1</button>
+                <button type="button" data-usd="5" aria-pressed="true">$5</button>
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="false">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="250" aria-pressed="false">$250</button>
+              </div>
             </div>
             <p class="sm-fine gm-line" id="hmLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="hmWallet">Hands play from your wallet's USDC.</p>
@@ -95,10 +102,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
-  <script src="gamesmath.js?v=games1" defer></script>
-  <script src="gamesdemo.js?v=games1" defer></script>
-  <script src="gamesession.js?v=games1" defer></script>
-  <script src="cards.js?v=games1" defer></script>
-  <script src="holdem.js?v=games1" defer></script>
+  <script src="gamesmath.js?v=games2" defer></script>
+  <script src="gamesdemo.js?v=games2" defer></script>
+  <script src="gamesession.js?v=games2" defer></script>
+  <script src="cards.js?v=games2" defer></script>
+  <script src="holdem.js?v=games2" defer></script>
 </body>
 </html>

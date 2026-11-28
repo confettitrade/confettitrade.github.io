@@ -10,7 +10,7 @@
   /* the stage: one canvas. It takes the height the rest of the screen leaves (everything else above the fold has a set
      height, summed in the calc), so the amount and its keys stay above the key on a tall phone */
   .pl-stage {
-    --h: clamp(250px, 38vh, 420px); --h: clamp(250px, calc(100dvh - 556px), 440px);
+    --h: clamp(250px, 38vh, 420px); --h: clamp(250px, calc(100dvh - 516px), 440px);      /* (plinko.js sizes it on a phone: the board, then the form whole) */
     position: relative; height: var(--h); margin: 0 -6px;
     -webkit-user-select: none; user-select: none;
   }
@@ -24,10 +24,13 @@
   .pl-seg-k { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 5px; }
   :is(.sm-root, .sm-sheet) .pl-seg-k button { --k-lip: 2px; --k-r: 9px; height: 44px; padding: 0 2px; font-size: 15px; font-weight: 600; white-space: nowrap; }
   .pl-seg-k button[disabled]:not([aria-pressed="true"]) { opacity: 0.45; }
+  /* a win of 10x or more is said large over the key (one line: the row's room never grows) */
+  .gm-say.is-won.is-big { font-size: 21px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
 
   @media (max-width: 374px) {
     :is(.sm-root, .sm-sheet) .pl-seg-k button { font-size: 13.5px; }
     .pl-pick { gap: 8px 8px; }
+    .gm-say.is-won.is-big { font-size: 17px; }
   }
   @media (max-height: 700px) and (max-width: 640px) {
     .pl-stage { --h: clamp(220px, 36vh, 420px); --h: clamp(220px, calc(100dvh - 448px), 420px); }
@@ -38,5 +41,6 @@
   .pl-stage { --h: clamp(330px, 52vh, 560px); --h: clamp(330px, calc(100dvh - 430px), 580px); margin: 4px 0 0; }
 }
 @media screen and (min-width: 1280px) {
-  .pl-stage { --h: clamp(440px, 74vh, 760px); --h: clamp(440px, calc(100dvh - 282px), 780px); margin-top: 2px; }
+  /* (no bar at the foot here: the keys are under the amount, beside the board) */
+  .pl-stage { --h: clamp(440px, 76vh, 780px); --h: clamp(440px, calc(100dvh - 200px), 780px); margin-top: 2px; }
 }

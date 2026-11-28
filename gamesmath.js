@@ -124,12 +124,14 @@
       [80000, 16700, 3900, 900, 311, 114, 50, 29, 20, 29, 50, 114, 311, 900, 3900, 16700, 80000]]
   };
   function plinkoTable(rows, risk) { var t = TABLES[rows]; return t ? t[typeof risk === 'number' ? risk : RISKS.indexOf(risk)] || null : null; }
-  /* the tables the page plays by: the server's (status frame) once they are in, these before */
+  /* the tables the page plays by: the server's (status frame) once they are in, these before. True when they changed. */
   function setTables(t) {
     if (!t || typeof t !== 'object') return false;
     var ok = ROWS.every(function (r) { var a = t[r] || t[String(r)]; return Array.isArray(a) && a.length === 3 && a.every(function (x) { return Array.isArray(x) && x.length === r + 1 && x.every(function (v) { return Number(v) > 0; }); }); });
-    if (ok) ROWS.forEach(function (r) { TABLES[r] = (t[r] || t[String(r)]).map(function (x) { return x.map(Number); }); });
-    return ok;
+    if (!ok) return false;
+    var was = JSON.stringify(TABLES);
+    ROWS.forEach(function (r) { TABLES[r] = (t[r] || t[String(r)]).map(function (x) { return x.map(Number); }); });
+    return JSON.stringify(TABLES) !== was;
   }
   /* the bounces: bit j of h_0 (bit 0 the lowest) for j < rows, 1 = right */
   function pathOf(bitsNum, rows) { var v = BigInt(bitsNum), out = [], j; for (j = 0; j < rows; j++) out.push(Number((v >> BigInt(j)) & 1n)); return out; }
@@ -141,8 +143,9 @@
   function slotChance(rows, k) { return choose(rows, k) / Math.pow(2, rows); }
   /* the expected return of a table under the binomial distribution, as a fraction (0.99 = 99%) */
   function plinkoReturn(rows, risk) { var t = plinkoTable(rows, risk), s = 0, k; for (k = 0; k <= rows; k++) s += slotChance(rows, k) * t[k] / 100; return s; }
-  /* the largest stake a ball may be on a table (ADDENDA C.3), in USDC units */
-  function plinkoMaxStake6(rows, risk, maxWin6) { var top = BigInt(plinkoTable(rows, risk)[0]); return top <= 100n ? null : BigInt(maxWin6) * 100n / (top - 100n); }
+  /* the largest stake a ball may be on a table by its largest win alone (ADDENDA C.3, exact since its 12:00 line: the
+     profit is rounded down as it is paid), in USDC units */
+  function plinkoMaxStake6(rows, risk, maxWin6) { var top = BigInt(plinkoTable(rows, risk)[0]); return top <= 100n ? null : (BigInt(maxWin6) * 100n + 99n) / (top - 100n); }
   function plinkoGame(serverSeed, playerSeed, gameId, rows, risk, stake6) {
     var h = drawHash(serverSeed, playerSeed, gameId, 0), bits = plinkoBits(h, rows), slot = bits.reduce(function (a, b) { return a + b; }, 0);
     return { h: h, bits: bits, pathBits: plinkoPathBits(h, rows), path: bits.map(function (b) { return b ? 'R' : 'L'; }).join(''), slot: slot, x100: plinkoTable(rows, risk)[slot], payout: plinkoPay(stake6, rows, risk, slot) };
@@ -378,11 +381,68 @@
     return { nine: nine, finished: !!(kinds && kinds.length), result: hmSettle(nine, ante6, called) };
   }
 
+  /* ==== THE LIMITS: the largest stake a game may have, and what sets it. The contracts' own rules: a game sets aside
+     its largest possible profit when it opens (GameBase._fits: all open games together at most maxOpenPayoutBps of the
+     bankroll); a plinko ball's is stake x (its table's edge - 1) (Plinko.maxStake); a blackjack hand's is 1.5 stakes alone
+     or one stake for each stake it holds (Blackjack.reserveOf); a hold'em hand's is 102 antes (a royal flush that beats a
+     qualifying dealer). The same shape bounds a stake by maxWin (the most one game may win) and by the house's room. ==== */
+  function profitBound6(game, cap6, rows, risk, units) {
+    if (cap6 == null) return null;
+    var w = BigInt(cap6);
+    if (w < 0n) w = 0n;
+    if (game === 'plinko') return plinkoMaxStake6(rows, risk, w);
+    if (game === 'blackjack') return !units || units <= 1 ? (w * 2n + 1n) / 3n : w / BigInt(units);      /* (a lone hand's 1.5 stakes rounded down) */
+    if (game === 'holdem') return w / 102n;
+    return null;
+  }
+  /* the largest stake that fits: the smallest of maxBet, maxWin's bound and the room's bound (each may be unknown) */
+  function fitFor(game, maxBet6, maxWin6, room6, rows, risk, units) {
+    var out = maxBet6 != null ? BigInt(maxBet6) : null;
+    [profitBound6(game, maxWin6, rows, risk, units), profitBound6(game, room6, rows, risk, units)].forEach(function (b) { if (b != null && (out == null || b < out)) out = b; });
+    return out;
+  }
+  /* what sets a limit: 'bet' (maxBet), 'win' (the most one game may win), 'room' (what the house can cover right now),
+     'none' (not even the least stake fits now) */
+  function limitWhy(fit6, min6, maxBet6, win6) {
+    if (fit6 == null) return '';
+    fit6 = BigInt(fit6);
+    if (min6 != null && fit6 < BigInt(min6)) return 'none';
+    if (maxBet6 != null && fit6 >= BigInt(maxBet6)) return 'bet';
+    if (win6 != null && fit6 >= BigInt(win6)) return 'win';
+    return 'room';
+  }
+
   /* ==== THE WIRE (ADDENDA H): one adapter per game between the socket's frames and the pages. The pages and the demo
      server go through these and never name a field themselves. Amounts cross as decimal strings of USDC units. ==== */
   function s6(v) { return String(BigInt(v)); }
   function b6(v) { try { return v == null || v === '' ? null : BigInt(v); } catch (e) { return null; } }
   function hex32(v) { return isHex32(v) ? v.toLowerCase() : ''; }
+  /* the largest stake that fits RIGHT NOW (maxBet, maxWin, and the house's room: what all open games may set aside, less
+     what they have): the status frame's fields since the kit's 12:00 line (ADDENDA H), the only place they are read:
+       plinko     "maxStakes": {"8": ["<low>", "<medium>", "<high>"], "12": [...], "16": [...]}   per table
+       blackjack  "maxStake": the largest hand that opens now; "maxStakeFull": the largest with its split and both doubles
+                  held (a hand of 2 or 3 held stakes lies between: worked out here from the room that sets maxStakeFull)
+       holdem     "maxAnte": the largest ante
+     -> fitNow: { tables: {8: [b, b, b], ...} } | { units: [1 held, 2, 3, 4] } | { one: b }, or null when there is none */
+  function readFit(game, m) {
+    if (game === 'plinko' && m.maxStakes && typeof m.maxStakes === 'object') {
+      var t = {}, ok = false;
+      ROWS.forEach(function (r) { var a = m.maxStakes[r] || m.maxStakes[String(r)]; if (Array.isArray(a) && a.length === 3) { t[r] = a.map(b6); ok = true; } });
+      return ok ? { tables: t } : null;
+    }
+    if (game === 'blackjack' && m.maxStake != null) {
+      var one = b6(m.maxStake), full = b6(m.maxStakeFull), mb = b6(m.maxBet), mw = b6(m.maxWin), u = [one, null, null, full];
+      if (one == null) return null;
+      if (full != null) {
+        /* the full hand set by the house's room (under maxBet and a quarter of maxWin): the room is four times it */
+        var room = mb != null && mw != null && full < mb && full * 4n < mw ? full * 4n : null;
+        u[1] = fitFor('blackjack', mb, mw, room, 0, 0, 2); u[2] = fitFor('blackjack', mb, mw, room, 0, 0, 3);
+      }
+      return { units: u };
+    }
+    if (game === 'holdem' && m.maxAnte != null) { var a6 = b6(m.maxAnte); return a6 == null ? null : { one: a6 }; }
+    return null;
+  }
   var COMMON = {
     hello: function (game, player) { return { t: 'hello', game: game, player: player }; },
     ping: function (id) { return { t: 'ping', id: id }; },
@@ -394,7 +454,7 @@
         case 'pong': return { t: 'pong', id: Number(m.id), serverMs: Number(m.serverMs) };
         case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
           refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
-          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte) };
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m) };
         case 'next': return { t: 'next', commit: hex32(m.commit), commits: Array.isArray(m.commits) ? m.commits.map(hex32).filter(Boolean) : null };
         case 'accepted': return { t: 'accepted', nonce: String(m.nonce) };
         case 'refused': return { t: 'refused', why: String(m.why || ''), nonce: m.nonce != null ? String(m.nonce) : '', gameId: m.gameId != null ? String(m.gameId) : '', step: m.step != null ? Number(m.step) : null, maxStake: b6(m.maxStake) };
@@ -445,6 +505,7 @@
     rankOf: rankOf, suitOf: suitOf, cardFromHash: cardFromHash, cardName: cardName, cardShort: cardShort, cardCode: cardCode, RANK_CH: RANK_CH, RANK_ONE: RANK_ONE, RANK_MANY: RANK_MANY, SUIT_NAME: SUIT_NAME,
     bjValue: bjValue, bjTotal: bjTotal, BJGame: BJGame, bjReplay: bjReplay, twentyOneOfTwo: twentyOneOfTwo,
     CAT: CAT, hmDeck: hmDeck, eval5: eval5, best: best, handName: handName, ANTE_TABLE: ANTE_TABLE, anteRow: anteRow, qualifies: qualifies, hmSettle: hmSettle, hmReplay: hmReplay,
+    profitBound6: profitBound6, fitFor: fitFor, limitWhy: limitWhy, readFit: readFit,
     COMMON: COMMON, WIRE: WIRE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

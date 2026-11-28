@@ -18,8 +18,11 @@
 
   var E = window.ethers, GW = window.ConfettiGameWallet || null, G = window.ConfettiGamesMath;
   var DEMO_ME = '0xDE00000000000000000000000000000000000001';
+  /* the demo's pretend wallet: enough to try the biggest stakes (a $500 blackjack hand holds up to $2,000 while it is
+     dealt); ?demo=1&wallet=700 starts it smaller, ?demo=1&bank=5000 makes the demo house small (gamesdemo.js) */
+  var DEMO_WALLET = 5000;
   var DEMO_GAME = { plinko: '0xDE000000000000000000000000000000000000A1', blackjack: '0xDE000000000000000000000000000000000000B2', holdem: '0xDE000000000000000000000000000000000000C3' };
-  var BUDGETS = [200, 1000, 5000, 25000], SESSION_DAYS = 30;
+  var BUDGETS = [1000, 5000, 25000, 100000], SESSION_DAYS = 30;      /* (a $500 hand holds up to $2,000 while it is dealt: ADDENDA F asks for 4x the largest stake) */
   /* the contract, as a page calls and reads it (STAND-IN until GAMES_SPEC_ADDENDA.md; GAMES_SPEC 1.1, 1.2) */
   var ABI = [
     'function minBet() view returns (uint256)', 'function maxBet() view returns (uint256)', 'function maxWinPerGame() view returns (uint256)', 'function paused() view returns (bool)',
@@ -61,6 +64,50 @@
   function short(a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : ''; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function cents(n) { return Math.round(n * 100) / 100; }
+  /* a limit in dollars, never rounded up past itself ($6.2578 is $6.25: a key that says $6.26 would be refused) */
+  function floorCents(n) { return Math.floor(n * 100 + 1e-7) / 100; }
+  /* the quick amounts: each key either fits now, or is quiet and says why when pressed (it never just goes dead).
+     why(v): '' when v fits, else the words. The press itself is the page's (amountKey below). */
+  function paintChips(box, usdNow, busy, why) {
+    Array.prototype.forEach.call(box.children, function (b) {
+      var v = Number(b.getAttribute('data-usd')), w = busy ? '' : why(v) || '';
+      b.setAttribute('aria-pressed', Math.abs(v - usdNow) < 0.005 && !w ? 'true' : 'false');
+      b.disabled = !!busy;
+      b._why = w;
+      b.classList.toggle('is-over', !!w);
+      if (w) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    });
+  }
+  /* "Most right now $42.01", beside the amount's label (the flip's key): the largest amount that fits, filled in on a press */
+  function paintMost(key, most, busy) {
+    if (!key) return;
+    if (most == null || !(most > 0)) { show(key, false); return; }
+    key.textContent = '';
+    add(key, [h('span', 'gm-most-w', 'Most right now '), h('span', 'gm-most-s', 'Most '), usdShort(most)]);
+    key.setAttribute('aria-label', 'The most it may be right now: ' + usdShort(most) + '. Fill it in');
+    key.disabled = !!busy; key._most = most;
+    show(key, true);
+  }
+  /* the lines under a form's keys (what the table pays and why the most is the most; the wallet) are each wholly in
+     sight over the bar or wholly under it, never cut by its edge: at rest the sight ends at the bar's top less the
+     second line a reason over the key can take. One under the bar is a short scroll away (and the most key says the
+     same when pressed). o: cta, say, scrollers (what scrolls the page), shift (what the form will still move by, while
+     a table's height eases to its new size). Under 1280 px only: beside the table there is no bar to meet. */
+  function placeLines(nodes, o) {
+    var i, r, lift = o.shift || 0;
+    for (i = 0; i < nodes.length; i++) if (nodes[i].style.marginTop) nodes[i].style.removeProperty('margin-top');
+    if (window.innerWidth >= 1280) return;
+    var sayr = o.say.parentNode, minH = parseFloat(getComputedStyle(sayr).minHeight) || 0;
+    var barTop = o.cta.getBoundingClientRect().bottom - (o.cta.offsetHeight - Math.max(0, sayr.offsetHeight - minH));
+    (o.scrollers || []).forEach(function (s) { if (s) lift += s.scrollTop; });
+    for (i = 0; i < nodes.length; i++) {
+      if (nodes[i].offsetParent === null) continue;
+      r = nodes[i].getBoundingClientRect();
+      if (r.bottom + lift <= barTop - 22) continue;
+      if (r.top + lift < barTop) nodes[i].style.setProperty('margin-top', Math.ceil(parseFloat(getComputedStyle(nodes[i]).marginTop) + barTop - (r.top + lift) + 8) + 'px', 'important');      /* (over games.css's own !important margin) */
+      break;
+    }
+  }
 
   function create(o) {
     var game = o.game, P = o.prefix;
@@ -71,7 +118,7 @@
       account: null, eth: null, walletName: '', chainOk: true, bal: null, allowance: 0, hype: null, readErr: false,
       sess: null, key: null, fresh: { allow: null, sess: null, gone: null },
       minBet: 1, maxBet: null, maxWin: null, paused: false, notice: '', refundDelay: 600,
-      commit: null, commits: [], status: null, busy: '', say: null
+      commit: null, commits: [], status: null, fit: null, busy: '', say: null, demoFill: DEMO_WALLET
     };
     var NET = null;
 
@@ -129,7 +176,7 @@
         if (m.minBet > 0n) S.minBet = from6(m.minBet);
         if (m.maxBet > 0n) S.maxBet = from6(m.maxBet);
         if (m.maxWin > 0n) S.maxWin = from6(m.maxWin);
-        S.paused = m.paused; S.notice = m.notice; S.status = m; S.ready = true;
+        S.paused = m.paused; S.notice = m.notice; S.status = m; S.fit = m.fitNow || null; S.ready = true;
         if (m.refundDelayS > 0) S.refundDelay = m.refundDelayS;
       }
       o.onFrame(m, raw);
@@ -184,6 +231,9 @@
       if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment. A game already dealt still finishes.' };
       if (!(amount > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
       if (amount < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a game may be is ' + usd(S.minBet) + '.', field: true };
+      /* the game's own limit right now (a plinko table's, a hand's), in the page's words: the same words a quiet key says */
+      var lim = o.limit ? o.limit(amount) : null;
+      if (lim) return lim;
       if (S.maxBet != null && amount > S.maxBet + 1e-9) return { key: 'The most is ' + usdShort(S.maxBet), why: 'The most a game may be right now is ' + usd(S.maxBet) + '.', field: true };
       if (S.bal != null && amount > S.bal + 1e-9) return { key: 'Not enough USDC', why: holds() + '.', field: true, funds: true };
       if (need && S.bal != null && need > S.bal + 1e-9) return { key: 'Not enough USDC', why: o.needWords ? o.needWords(amount, need, holds()) : holds() + '.', field: true, funds: true };
@@ -211,8 +261,9 @@
     /* the demo's wallet is filled again when it cannot pay for what the player has chosen (need) any more */
     function demoRefill(need) {
       if (!(S.demo && !S.walk) || S.bal == null || S.bal >= Math.max(S.minBet, need || 0)) return false;
-      S.bal = 100; return true;
+      S.bal = S.demoFill; return true;
     }
+    function refillWords() { return 'Your demo wallet ran dry, so it was filled again: ' + usd(S.demoFill) + ' of pretend money.'; }
 
     /* ==== sheets ==== */
     function sheet(name) { if (!GW) throw new Error('gamewallet.js did not load'); return GW.sheet(name, 'gs-sheet'); }
@@ -255,7 +306,7 @@
     }
 
     /* ---- Set up to play: allow USDC, then let this device's key play. Two wallet presses, each said before it. ---- */
-    var SET = { sh: null, budget: 1000, busy: '', err: '', R: null };
+    var SET = { sh: null, budget: 5000, busy: '', err: '', R: null };
     function step(box) { var s = { n: h('div', 'sm-st'), m: h('span', 'sm-m', '✓'), b: h('b'), i: h('i') }; add(s.n, [s.m, h('span', null, [s.b, s.i])]); box.appendChild(s.n); return s; }
     function setStep(s, state, b, i) { s.n.className = 'sm-st is-' + state; txt(s.b, b); txt(s.i, i); }
     function openSetup() {
@@ -388,7 +439,7 @@
     };
     /* the demo's first-time walk: the same sheets and words, a pretend contract. Nothing is sent, nothing is asked of a wallet. */
     var PRETEND = {
-      read: function () { if (S.bal == null) S.bal = 100; S.hype = 1e16; return Promise.resolve(); },
+      read: function () { if (S.bal == null) S.bal = S.demoFill; S.hype = 1e16; return Promise.resolve(); },
       readGame: function () { return Promise.resolve(); },
       approve: function (cap6, onSent) { return wait(700).then(onSent).then(function () { return wait(900); }).then(function () { S.allowance = cap6; }); },
       setSession: function (cap6, onSent) { return wait(700).then(onSent).then(function () { return wait(900); }).then(function () { S.key = { address: DEMO_ME, signingKey: null }; S.sess = { key: DEMO_ME, expiry: Date.now() / 1000 + SESSION_DAYS * 86400, left6: cap6 }; }); },
@@ -420,7 +471,7 @@
       eth.on('chainChanged', function (hex) { if (eth !== S.eth) return; S.chainOk = parseInt(hex, 16) === Number(S.cfg.chainId || 999); o.onChange(); });
     }
     function setAccount(eth, account) {
-      S.eth = eth; S.account = E ? E.getAddress(account) : String(account); S.walletName = GW.nameOf(eth); S.bal = S.walk ? 100 : null; S.allowance = 0; S.hype = null; S.sess = null;
+      S.eth = eth; S.account = E ? E.getAddress(account) : String(account); S.walletName = GW.nameOf(eth); S.bal = S.walk ? S.demoFill : null; S.allowance = 0; S.hype = null; S.sess = null;
       S.fresh = { allow: null, sess: null, gone: null };
       subscribe(eth);
       if (!S.walk) loadKey();
@@ -515,9 +566,11 @@
       S.walk = !!(S.demo && GW && q && q.get('first') === '1');
       if (GW) GW.init(cfg);
       if (S.demo) {
-        S.bal = 100; S.maxBet = 100; S.maxWin = 1000; S.minBet = 1;
+        var qw = q ? Number(q.get('wallet')) : 0, qb = q ? Number(q.get('bank')) : 0;
+        S.demoFill = qw >= 1 && qw <= 1e7 ? Math.floor(qw * 100) / 100 : DEMO_WALLET;
+        S.bal = S.walk ? 100 : S.demoFill; S.maxBet = game === 'holdem' ? 250 : 500; S.maxWin = 5000; S.minBet = 1;
         if (S.walk) CHAIN = PRETEND;
-        NET = window.ConfettiGamesDemo.connect(game, frame, { me: DEMO_ME, wallet: function () { return S.bal == null ? 0 : S.bal; } });
+        NET = window.ConfettiGamesDemo.connect(game, frame, { me: DEMO_ME, bank: qb >= 100 && qb <= 1e9 ? qb : 0, wallet: function () { return S.bal == null ? 0 : S.bal; } });
         NET.send(G.COMMON.hello(game, DEMO_ME));
         pings();
       } else {
@@ -529,8 +582,27 @@
       S.booted = true;
       o.onStart();
     }
+    /* a game starts while the page is scrolled down to the amount (a small phone): the game comes back into view */
+    function showTable() {
+      var m = el.main, t = m && m.querySelector('.gm-table'), sc = t && t.scrollTop > 0 ? t : m && m.scrollTop > 0 ? m : null;
+      if (!sc) return;
+      try { sc.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); } catch (e) { sc.scrollTop = 0; }
+    }
+    /* on a big screen the keys and the line over them sit under the amount, beside the table, so the table, the amount
+       and the press are one look (games2); anywhere else at the foot of the screen, under the thumb */
+    var WIDE = null;
+    function placeKeys() {
+      var cta = el.cta, form = el.form, beside = !!(WIDE && WIDE.matches);
+      if (!cta || !form) return;
+      if (beside && cta.parentNode !== form) form.appendChild(cta);
+      else if (!beside && cta.parentNode !== el.root) el.root.appendChild(cta);
+      el.root.classList.toggle('is-beside', beside);
+    }
     function boot() {
-      ['root:Root', 'main:Main', 'who:Who', 'whoAddr:WhoAddr', 'menu:Menu', 'mode:Mode'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(P + kv[1]); });
+      ['root:Root', 'main:Main', 'who:Who', 'whoAddr:WhoAddr', 'menu:Menu', 'mode:Mode', 'cta:Cta', 'form:Form'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(P + kv[1]); });
+      try { WIDE = window.matchMedia('(min-width: 1280px)'); } catch (e) { WIDE = null; }
+      placeKeys();
+      if (WIDE) { var onWide = function () { placeKeys(); if (o.onResize) o.onResize(); }; if (WIDE.addEventListener) WIDE.addEventListener('change', onWide); else if (WIDE.addListener) WIDE.addListener(onWide); }
       el.menu.addEventListener('click', openMenu);
       el.who.addEventListener('click', openMenu);
       if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
@@ -540,9 +612,9 @@
 
     var GS = {
       S: S, el: el, me: me, nextNonce: nextNonce, sign: sign, send: send, gate: gate, problem: problem, room: room, holds: holds, sessionOk: sessionOk,
-      walletLine: walletLine, demoMove: demoMove, demoRefill: demoRefill, spent: spent, readWallet: readWallet, readSoon: readSoon, takeBack: takeBack,
+      walletLine: walletLine, demoMove: demoMove, demoRefill: demoRefill, refillWords: refillWords, spent: spent, readWallet: readWallet, readSoon: readSoon, takeBack: takeBack,
       connect: connect, press: press, openSetup: openSetup, openMenu: openMenu, sheet: sheet, say: say, setupWords: setupWords, serverNow: serverNow,
-      paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, playerSeed: function () { return G.randomHex32(); },
+      paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, showTable: showTable, playerSeed: function () { return G.randomHex32(); },
       isLive: function () { return !S.demo; }, isDemoMoney: function () { return S.demo && !S.walk; }
     };
     return GS;
@@ -550,6 +622,7 @@
 
   window.ConfettiGameSession = {
     create: create, GAMES: GAMES,
-    util: { $: $, add: add, h: h, btn: btn, txt: txt, show: show, lsGet: lsGet, lsSet: lsSet, reduced: reduced, isAddr: isAddr, usd: usd, usdShort: usdShort, from6: from6, to6: to6, short: short, wait: wait, cents: cents, perf: perf }
+    util: { $: $, add: add, h: h, btn: btn, txt: txt, show: show, lsGet: lsGet, lsSet: lsSet, reduced: reduced, isAddr: isAddr, usd: usd, usdShort: usdShort, from6: from6, to6: to6, short: short, wait: wait, cents: cents, perf: perf,
+      floorCents: floorCents, paintChips: paintChips, paintMost: paintMost, placeLines: placeLines }
   };
 })();

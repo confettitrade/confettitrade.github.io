@@ -86,6 +86,7 @@
   .gm-l-two, .gm-b-two, .gm-c-two { grid-column: 4 / span 2; }
   .gm-grid.is-one :is(.gm-l-amt, .gm-b-amt, .gm-c-amt) { grid-column: 1 / -1; }
   .gm-grid .sm-label { white-space: nowrap; letter-spacing: 0.04em; }
+  .gm-grid > .sm-label { display: flex; align-items: center; min-height: 28px; }
   .gm-form .sm-amt.gm-box { margin: 5px 0 0; padding: 4px 12px; min-height: 50px; font-size: 30px; align-items: center; }
   /* (by id, as crash.css does: the site's 16 px rule for every input on a phone would otherwise shrink the figure) */
   :is(#plAmount, #plBalls, #bjAmount, #hmAmount) { min-height: 40px; height: 40px; font-family: inherit !important; font-size: inherit !important; font-weight: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 0; }
@@ -98,6 +99,25 @@
   .gm-grid.is-one .gm-c-amt { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .gm-c-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gm-form .gm-chips button { height: 44px; padding: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+  /* the bigger stakes ($1 to $500): eight keys four to a row (plinko's beside its count of balls: six columns, the amount
+     four of them); hold'em's seven, the last one wide. A key over what fits now is quiet (as a disabled one looks) but
+     still answers a press with why (games2) */
+  .gm-grid.is-wide { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .gm-grid.is-wide :is(.gm-l-amt, .gm-b-amt, .gm-c-amt) { grid-column: 1 / span 4; }
+  .gm-grid.is-wide :is(.gm-l-two, .gm-b-two, .gm-c-two) { grid-column: 5 / span 2; }
+  .gm-grid.is-wide .gm-c-amt { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gm-grid.is-wide .gm-b-two > span { display: none; }      /* (the count's box is narrower beside eight amounts: its label says what it counts) */
+  .gm-grid.is-one .gm-c-amt > button:nth-child(7):last-child { grid-column: span 2; }
+  .gm-form .gm-chips button.is-over { opacity: 0.45; }
+  .gm-form .gm-chips button.is-over:active { filter: none; }
+  /* the most that fits now, beside the amount's label: the flip's own small key, which fills it in */
+  .gm-form .sm-label.is-amt { align-items: center; min-height: 28px; gap: 8px; }
+  :is(.sm-root, .sm-sheet) .gm-most { --k-lip: 2px; --k-r: 8px; position: relative; flex: none; height: 26px; padding: 0 9px; font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gm-most::after { content: ""; position: absolute; inset: -9px -6px; }
+  .gm-most[disabled] { opacity: 0.45; }
+  .gm-most .gm-most-s { display: none; }
+  .gm-grid.is-wide .gm-most .gm-most-w { display: none; }
+  .gm-grid.is-wide .gm-most .gm-most-s { display: inline; }
   .gm-line { margin: 10px 0 0 !important; min-height: 20px; font-variant-numeric: tabular-nums; text-wrap: balance; }
   .gm-line b { color: var(--ink); font-weight: 600; }
   :is(.sm-root, .sm-sheet) .gm-inkey { --k-lip: 2px; --k-r: 7px; position: relative; display: inline-flex; align-items: center; height: 26px; padding: 0 8px; margin-left: 2px; font-size: 13px; font-weight: 600; color: var(--ink); vertical-align: 1px; white-space: nowrap; }
@@ -105,8 +125,10 @@
   .gm-wallet { margin: 10px 0 0 !important; text-wrap: balance; }
   .gm-wallet b { color: var(--ink); font-weight: 600; white-space: nowrap; }
   .gm-wallet .gs-why { color: var(--sm-neg-t); }
-  /* a game on the table: the form steps back (it changes nothing in this game), the stage and the keys have the page */
-  .gm-root.is-playing .gm-form { opacity: 0.5; }
+  /* a game on the table: the form steps back (it changes nothing in this game), the stage and the keys have the page
+     (on a big screen the keys sit inside the form's column: they never step back) */
+  .gm-form > * { transition: opacity 160ms ease-out; }
+  .gm-root.is-playing .gm-form > :not(.gm-cta) { opacity: 0.5; }
 
   /* ---- the player's own last games, and how a game is decided (under the fold; the left column on a wide screen) -- */
   .gm-side { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--rule); }
@@ -218,10 +240,31 @@
   .gm-tag.is-money { height: 28px; padding: 0 9px; font-size: 15px; }
   .gm-tag.is-new { animation: gm-tag-in 200ms ease-out; }
   @keyframes gm-tag-in { from { opacity: 0; transform: var(--tag-at) scale(0.85); } }
-  .gm-spot { position: absolute; left: 0; top: 0; width: var(--cd-w, 64px); height: var(--cd-h, 90px); border-radius: calc(var(--cd-w, 64px) * 0.08); border: 1.5px dashed rgba(42, 37, 32, 0.16); pointer-events: none; }
   .gm-seat { position: absolute; left: 0; top: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; pointer-events: none; }
+  /* the table at rest (games2): the game's own drawing in the middle, never an empty dashed box. Blackjack: a hand face
+     down, fanned as it is held; under it the rules as a table prints them */
+  .gm-rest { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 0 8px; pointer-events: none; text-align: center; }
+  .gm-rest > i { max-width: 34em; font-style: normal; font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); text-wrap: balance; }
+  .gm-rest.is-short > i { display: none; }
+  .cd-fan { position: relative; flex: none; }
+  .cd-fan-c { position: absolute; left: 50%; bottom: 0; transform-origin: 50% 118%; border-radius: 7%; overflow: hidden; box-shadow: 0 1.5px 0 #0f0d0b, 0 6px 12px -5px rgba(42, 37, 32, 0.45); }
+  /* a place waiting for its card: a faint back (hold'em's board at rest, its turn and river still to come) */
+  .cd-ghost { position: absolute; left: 0; top: 0; width: var(--cd-w, 64px); height: var(--cd-h, 90px); border-radius: calc(var(--cd-w, 64px) * 0.08); overflow: hidden; opacity: 0.16; pointer-events: none; }
+  .cd-ghost .cd-svg { filter: saturate(0.4); }
+  /* a short phone while a hand is on the table: the amount is away (it comes back whole when the cards are collected);
+     a tall one: the amount stays, shut, and its two lines wait under the bar unseen */
+  .gm-root.is-away .gm-form { display: none; }
+  .gm-root.is-away .gm-table { padding-bottom: 64px; }      /* (the list of last games starts under the bar, not at its edge) */
+  .gm-root.is-dealt .gm-form :is(.gm-line, .gm-wallet) { visibility: hidden; }
 
   @media (max-width: 374px) {
+    /* plinko on the narrowest phones: the amount three columns of five, its keys three to a row and the last two wide */
+    .gm-grid.is-wide { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .gm-grid.is-wide :is(.gm-l-amt, .gm-b-amt, .gm-c-amt) { grid-column: 1 / span 3; }
+    .gm-grid.is-wide :is(.gm-l-two, .gm-b-two, .gm-c-two) { grid-column: 4 / span 2; }
+    .gm-grid.is-wide .gm-c-amt { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .gm-grid.is-wide .gm-c-amt > button { grid-column: span 2; }
+    .gm-grid.is-wide .gm-c-amt > button:nth-child(n+7) { grid-column: span 3; }
     .gm-grid { column-gap: 6px; }
     .gm-grid .sm-label { font-size: 11.5px; letter-spacing: 0.02em; }
     .gm-form .sm-amt.gm-box { font-size: 26px; padding: 4px 10px; }
@@ -238,7 +281,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .gm-row.is-new, .gm-tag.is-new { animation: none; }
-    .gm-cta, .gm-form, .cd-lift, .gm-tag { transition: none; }
+    .gm-cta, .gm-form, .cd-lift, .gm-tag, .gm-root .gm-stage { transition: none; }
   }
 }
 
@@ -272,11 +315,15 @@
   .gm-side { flex-basis: 460px; width: 460px; padding-left: 24px; padding-right: 24px; }
   .gm-cta { left: max(460px, calc((100vw - 1600px) / 2 + 460px)); }
   .gm-keys, .gm-sayrow, .gm-keys2 { max-width: 640px; }
-  /* a big screen: the game takes the middle at full height and the amount stands beside it, so nothing waits under the
-     fold; the keys stay under the game */
-  .gm-table { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 36px; align-content: start; padding: 22px 40px 150px; }
+  /* a big screen: the game takes the middle at full height and the amount stands beside it, the keys right under the
+     amount (gamesession.js moves them there), so the table, the amount and the press are one look (games2) */
+  .gm-table { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 40px; align-content: start; padding: 22px 40px 40px; }
   .gm-table > * { grid-column: 1 / -1; max-width: none; margin-left: 0; margin-right: 0; }
   .gm-table > .gm-stage { grid-column: 1; }
   .gm-table > .gm-form { grid-column: 2; align-self: start; margin-top: 6px; }
   .gm-table > .gm-mode { margin: 0 0 8px !important; text-align: left; }
+  .gm-root .gm-form > .gm-cta { position: static; inset: auto; padding: 20px 0 0; background: none; box-shadow: none; }
+  .gm-form > .gm-cta :is(.gm-keys, .gm-sayrow, .gm-keys2) { max-width: none; }
+  .gm-form > .gm-cta .gm-sayrow { justify-content: flex-start; min-height: 24px; }
+  .gm-form > .gm-cta .gm-say { text-align: left; }
 }

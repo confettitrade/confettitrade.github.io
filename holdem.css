@@ -18,6 +18,11 @@
   :is(.sm-root, .sm-sheet) .gm-tag.is-key::after { content: ""; position: absolute; inset: -8px -4px; }
   :is(.sm-root, .sm-sheet) .gm-tag.is-key.is-ink { --k-face: var(--ink); --k-rim: #0f0d0b; --k-ink: var(--page); }
   .gm-tag.is-name[disabled] { opacity: 1; cursor: default; }
+  /* the table at rest: under the board's five faint backs, the rules as a table prints them (holdem.js places it) */
+  .hm-rest { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; text-align: center; }
+  .hm-rest > i { max-width: 30em; font-style: normal; font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); text-wrap: balance; }
+  /* on a phone the table's height is holdem.js's (cards.js fitPhone): it eases between a hand and the table at rest */
+  .hm-stage { transition: height 220ms cubic-bezier(0.3, 0.7, 0.3, 1); }
 
   @media (max-height: 600px) and (max-width: 640px) {
     .hm-stage { --h: clamp(260px, 44vh, 470px); --h: clamp(260px, calc(100dvh - 440px), 470px); }
@@ -28,5 +33,6 @@
   .hm-stage { --h: clamp(360px, 54vh, 560px); --h: clamp(360px, calc(100dvh - 440px), 560px); margin-top: 8px; }
 }
 @media screen and (min-width: 1280px) {
-  .hm-stage { --h: clamp(440px, 68vh, 720px); --h: clamp(440px, calc(100dvh - 338px), 720px); }
+  /* (no bar at the foot here: the keys are under the ante, beside the table) */
+  .hm-stage { --h: clamp(440px, 73vh, 740px); --h: clamp(440px, calc(100dvh - 226px), 740px); }
 }

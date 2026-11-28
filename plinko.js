@@ -33,7 +33,7 @@
 
   /* ==== the board: geometry, sprites, the frame ==== */
   var B = { cv: null, c: null, W: 0, H: 0, dpr: 1, R: 16, dx: 20, dy: 17, cx: 0, top: 0, pegR: 2.6, ballR: 6, tagY: 0, tagH: 20, tagW: 18, col: null, font: 'sans-serif', fontB: 'sans-serif',
-    peg: null, pegOff: 0, tags: [], tagsHit: [], ballS: {}, raf: 0, last: 0, hits: {}, anim: [], labels: [], fade: 0 };
+    peg: null, pegOff: 0, tags: [], tagsHit: [], tagsBig: {}, ballS: {}, raf: 0, last: 0, hits: {}, anim: [], labels: [], bigs: [], flashes: [], fade: 0, two: false, tagY2: 0, type: null };
   function tokens() {
     var cs = getComputedStyle(el.root);
     function v(n, d) { var s = cs.getPropertyValue(n).trim(); return s || d; }
@@ -41,7 +41,36 @@
       pos: v('--pos', '#2e7a4c'), posT: v('--sm-pos-t', '#27693f'), negT: v('--sm-neg-t', '#a33d4a'), page: v('--page', '#f4ecd8'), raised: v('--raised', '#faf6ed'), sunken: v('--sunken', '#e8dec8'), rim: '#8a7f66' };
     B.font = v('--font-ui', 'sans-serif'); B.fontB = v('--font-brand', 'sans-serif');
   }
+  /* on a phone the board takes the height the screen leaves above the amount, its keys, and the rows and risk (all of
+     them whole above the key); when that would leave the board too small to read its tags, it takes the whole screen
+     above the key and the form starts just under it: never half under the bar */
+  var MIN_BOARD = 290;
+  function sizeStage() {
+    var st = el.stage, main = el.main;
+    if (window.innerWidth >= 1280) { if (st.style.height) st.style.height = ''; if (el.form.style.marginTop) el.form.style.marginTop = ''; return; }      /* (beside the board there) */
+    var f = document.activeElement;
+    if (f && f.tagName === 'INPUT' && el.form.contains(f)) return;                     /* (the keyboard is up: the board stays as it is) */
+    var sr = st.getBoundingClientRect(), pk = el.pick.getBoundingClientRect(), sayr = el.say.parentNode, minH = parseFloat(getComputedStyle(sayr).minHeight) || 0;
+    var ctaBase = el.cta.offsetHeight - Math.max(0, sayr.offsetHeight - minH);        /* (the bar with its line at one line: a long line never resizes the board) */
+    var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight, rootTop = el.root.getBoundingClientRect().top;
+    /* (one line of room kept over the bar: a limit's reason over the key can take two lines, and then covers nothing) */
+    var sc = st.closest('.gm-table'), avail = rootTop + (el.root.offsetHeight || vh) - ctaBase - 22 - (sr.top + main.scrollTop + (sc ? sc.scrollTop : 0)) - 4, fm = parseFloat(el.form.style.marginTop) || 8, below = pk.bottom - sr.bottom - (fm - 8);
+    var keep = avail - below - 6 >= MIN_BOARD, want = keep ? avail - below - 6 : avail;
+    want = Math.round(Math.max(220, Math.min(560, want)));
+    if (Math.abs(st.offsetHeight - want) > 1) st.style.height = want + 'px';
+    /* the board has the screen: the form begins wholly under the bar (the line's spare room stays paper, never its edge) */
+    var m2 = keep ? '' : '34px';
+    if (el.form.style.marginTop !== m2) el.form.style.marginTop = m2;
+    placeLines();
+  }
+  /* the lines under the keys: each wholly over the bar or wholly under it (gamesession.js placeLines) */
+  function placeLines() {
+    var a = [el.line, el.wallet];
+    if (el.form.style.marginTop) { a.forEach(function (n) { if (n.style.marginTop) n.style.removeProperty('margin-top'); }); return; }      /* (the form wholly under the bar already) */
+    U.placeLines(a, { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')] });
+  }
   function fit() {
+    sizeStage();
     var r = el.stage.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
     if (!r.width || !r.height) return;
     B.W = r.width; B.H = r.height; B.dpr = dpr;
@@ -50,22 +79,43 @@
     layout();
     kick();
   }
-  /* where every peg, slot and tag is for this many rows, at this size */
+  /* where every peg, slot and tag is for this many rows, at this size. The tags say what each slot pays at a size a phone
+     reads (the smallest figure drawn 13 px or more, its digits 11 px tall or more): one row of tags when every one fits
+     under its own slot at 15 px or more; else two staggered rows, the even slots (the two edges and the middle among them)
+     in the upper one nearest the board, the odd ones under them, each tag two slots wide, every lower one joined to its
+     slot by a fine leader. The board then takes the height that is left. */
   function layout() {
-    var R = B.R = P.rows, Wd = B.W, Hd = B.H;
-    var dxW = (Wd - 8) / (R + 1.3), dxH = (Hd - 8) / ((R + 1.45) * 0.86 + 0.95);
-    var dx = Math.max(10, Math.min(dxW, dxH, 46)), dy = dx * 0.86;
-    B.dx = dx; B.dy = dy; B.cx = Wd / 2;
+    var R = B.R = P.rows, Wd = B.W, Hd = B.H, t = G.plinkoTable(R, P.risk);
+    var dxW = Math.min(46, (Wd - 8) / (R + 1.3)), dx = dxW, k, T = null, two = false, th = 20;
+    function pick(d) {
+      T = typeFor(t, singleW(d)); two = !T || T.fs < 15;
+      if (two) T = typeFor(t, 2 * d - 6) || { font: '600 13px "Soehne Schmal", ' + B.font, x: false, fs: 13 };
+      th = Math.round(Math.max(20, Math.min(30, T.fs * 1.55)));
+      return two ? 2 * th + 6 : th + 3;
+    }
+    for (k = 0; k < 3; k++) {
+      var block = pick(dx), dxH = (Hd - 10 - block) / ((R + 1.45) * 0.86), nd = Math.max(10, Math.min(dxW, dxH));
+      if (Math.abs(nd - dx) < 0.2) { dx = nd; break; }
+      dx = nd;
+    }
+    pick(dx);
+    var dy = dx * 0.86;
+    B.dx = dx; B.dy = dy; B.cx = Wd / 2; B.two = two; B.type = T;
     B.pegR = Math.max(2.1, Math.min(3.7, dx * 0.12)); B.ballR = Math.max(4.6, Math.min(10, dx * 0.28));
-    B.tagH = Math.round(Math.max(17, Math.min(30, dx * 0.92))); B.tagW = Math.max(12, dx - (dx > 26 ? 4 : 2.5));
-    var used = (R + 1.45) * dy + B.tagH + 4;
+    B.tagH = th; B.tagW = two ? 2 * dx - 6 : singleW(dx);
+    var used = (R + 1.45) * dy + (two ? 2 * th + 6 : th + 3);
     B.top = Math.round(Math.max(4, (Hd - used) * 0.35) + 1.25 * dy);
     B.tagY = Math.round(rowY(R - 1) + dy * 1.2);
+    B.tagY2 = B.tagY + th + 4;
     sprites();
   }
+  function singleW(d) { return d - (d > 26 ? 4 : 2.5); }
   function rowY(j) { return B.top + j * B.dy; }
   function pegX(j, i) { return B.cx + (i - (j + 2) / 2) * B.dx; }
   function slotX(k) { return B.cx + (k - B.R / 2) * B.dx; }
+  /* where slot k's tag lies: under its slot; in two rows, the odd slots' a row lower */
+  function tagTop(k) { return B.two && k % 2 ? B.tagY2 : B.tagY; }
+  function tagLeft(k) { return Math.max(1, Math.min(B.W - B.tagW - 1, slotX(k) - B.tagW / 2)); }
   /* a canvas of its own for a small picture, drawn once at the screen's density */
   function sprite(w, hh, draw) {
     var cv = document.createElement('canvas'), d = B.dpr;
@@ -75,15 +125,25 @@
     return cv;
   }
   function rr(c, x, y, w, hh, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  /* a tag's shade: quiet in the middle, ink at the edges */
+  /* a tag's shade: its paper quiet in the middle and ink at the edges; its figure always in full ink (the middle, where
+     most balls land, reads as plainly as the edge) */
   function tagLook(k) {
     var d = Math.abs(k - B.R / 2) / (B.R / 2);
     if (d > 0.86) return { face: B.col.ink, rim: '#0f0d0b', ink: B.col.page };
     if (d > 0.62) return { face: '#3a332c', rim: '#0f0d0b', ink: '#f1e8d2' };
     if (d > 0.38) return { face: B.col.raised, rim: B.col.ink, ink: B.col.ink };
     if (d > 0.16) return { face: B.col.raised, rim: B.col.rim, ink: B.col.ink };
-    return { face: B.col.page, rim: B.col.ruleS, ink: B.col.faint };
+    return { face: B.col.page, rim: B.col.rim, ink: B.col.ink };
   }
+  /* a tag drawn at w x hh (the board's own, or a grown one for a big landing) */
+  function drawTag(c, w, hh, label, lk, font) {
+    var lip = Math.max(2, hh * 0.08), r = Math.min(7, hh * 0.28);
+    c.fillStyle = lk.rim; rr(c, 0.5, 0.5 + lip, w - 1, hh - 1, r); c.fill();
+    c.fillStyle = lk.face; c.strokeStyle = lk.rim; c.lineWidth = 1; rr(c, 0.5, 0.5, w - 1, hh - 1, r); c.fill(); c.stroke();
+    c.font = font; c.fillStyle = lk.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, w / 2, hh / 2 + 0.5);
+  }
+  function tagLabel(k) { var t = G.plinkoTable(B.R, P.risk)[k]; return B.type.x ? xs(t) : xs(t).replace(/x$/, ''); }
+  function hitLook(k) { return G.plinkoTable(B.R, P.risk)[k] >= 100 ? { face: B.col.pos, rim: '#1c4a2e', ink: '#fff' } : { face: B.col.ink, rim: '#0f0d0b', ink: B.col.page }; }
   function sprites() {
     var pr = B.pegR, pad = Math.ceil(pr + 5);
     B.pegOff = pad;
@@ -92,50 +152,60 @@
       c.beginPath(); c.arc(pad, pad, pr, 0, 6.2832); c.fillStyle = B.col.ink; c.fill(); c.restore();
       c.beginPath(); c.arc(pad - pr * 0.32, pad - pr * 0.36, pr * 0.34, 0, 6.2832); c.fillStyle = 'rgba(255, 255, 255, 0.22)'; c.fill();
     });
-    var t = G.plinkoTable(B.R, P.risk), k;
-    B.tags = []; B.tagsHit = [];
-    var tw = B.tagW, th = B.tagH, lip = 2, T = typeFor(t, tw, th);
+    var k, tw = B.tagW, th = B.tagH, lipH = Math.max(2, th * 0.08) + 1;
+    B.tags = []; B.tagsHit = []; B.tagsBig = {}; B.lipH = lipH;
     for (k = 0; k <= B.R; k++) {
       (function (k) {
-        var label = T.x ? xs(t[k]) : xs(t[k]).replace(/x$/, ''), look = tagLook(k);
-        function draw(c, lk) {
-          c.fillStyle = lk.rim; rr(c, 0.5, 0.5 + lip, tw - 1, th - 1, Math.min(6, th * 0.28)); c.fill();
-          c.fillStyle = lk.face; c.strokeStyle = lk.rim; c.lineWidth = 1; rr(c, 0.5, 0.5, tw - 1, th - 1, Math.min(6, th * 0.28)); c.fill(); c.stroke();
-          c.font = T.font; c.fillStyle = lk.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, tw / 2, th / 2 + 0.5);
-        }
-        B.tags.push(sprite(tw, th + lip + 1, function (c) { draw(c, look); }));
-        B.tagsHit.push(sprite(tw, th + lip + 1, function (c) { draw(c, t[k] >= 100 ? { face: B.col.pos, rim: '#1c4a2e', ink: '#fff' } : { face: B.col.ink, rim: '#0f0d0b', ink: B.col.page }); }));
+        var label = tagLabel(k), look = tagLook(k);
+        B.tags.push(sprite(tw, th + lipH, function (c) { drawTag(c, tw, th, label, look, B.type.font); }));
+        B.tagsHit.push(sprite(tw, th + lipH, function (c) { drawTag(c, tw, th, label, hitLook(k), B.type.font); }));
       })(k);
     }
+    /* a peg lit green (a big landing's path, flashed down the board) */
+    var hp = Math.ceil(pr * 1.3 + 9);
+    B.pegHot = sprite(hp * 2, hp * 2, function (c) {
+      c.save(); c.shadowColor = 'rgba(46, 122, 76, 0.6)'; c.shadowBlur = pr * 2.4 + 3; c.shadowOffsetY = pr * 0.3;
+      c.beginPath(); c.arc(hp, hp, pr * 1.25, 0, 6.2832); c.fillStyle = B.col.pos; c.fill(); c.restore();
+      c.beginPath(); c.arc(hp - pr * 0.34, hp - pr * 0.38, pr * 0.38, 0, 6.2832); c.fillStyle = 'rgba(255, 255, 255, 0.4)'; c.fill();
+    });
     B.ballS = {};
-    /* the board at rest: the chute the balls come from, every peg, every tag */
+    /* the board at rest: the chute the balls come from, every peg, every tag (and in two rows, the leaders) */
     var po = B.pegOff;
     B.still = sprite(B.W, B.H, function (c) {
       var cy0 = rowY(0) - B.dy * 1.25, cw = B.ballR + 3.5, j, i, k2;
       c.strokeStyle = B.col.ink; c.lineWidth = 1.6; c.lineCap = 'round';
       c.beginPath(); c.moveTo(B.cx - cw, cy0 - B.dy * 0.55); c.lineTo(B.cx - cw, cy0 + B.ballR * 0.4); c.moveTo(B.cx + cw, cy0 - B.dy * 0.55); c.lineTo(B.cx + cw, cy0 + B.ballR * 0.4); c.stroke();
       for (j = 0; j < B.R; j++) for (i = 0; i < j + 3; i++) c.drawImage(B.peg, pegX(j, i) - po, rowY(j) - po, B.peg._w, B.peg._h);
-      for (k2 = 0; k2 <= B.R; k2++) c.drawImage(B.tags[k2], slotX(k2) - B.tagW / 2, B.tagY, B.tags[k2]._w, B.tags[k2]._h);
+      if (B.two) {
+        c.strokeStyle = B.col.ruleS; c.lineWidth = 1; c.lineCap = 'butt';
+        c.beginPath();
+        for (k2 = 1; k2 <= B.R; k2 += 2) { var lx = Math.round(slotX(k2)) + 0.5; c.moveTo(lx, B.tagY - 2); c.lineTo(lx, B.tagY2); }
+        c.stroke();
+      }
+      for (k2 = 0; k2 <= B.R; k2++) c.drawImage(B.tags[k2], tagLeft(k2), tagTop(k2), B.tags[k2]._w, B.tags[k2]._h);
     });
   }
-  /* one type for every tag of a board, so they read as one row: the site's Söhne, with its x, when every multiplier
-     fits at a readable size; else the same without the x; else Söhne's narrow cut (a board of sixteen rows on a phone) */
-  function typeFor(t, tw, th) {
-    var c = B.c, labels = t.map(xs), room = tw - 4;
+  /* a grown tag for a big landing (made when it is needed, at the size it is shown, so it stays sharp) */
+  function bigTag(k, s) {
+    var key = k + ':' + s.toFixed(2);
+    if (B.tagsBig[key]) return B.tagsBig[key];
+    var w = Math.round(B.tagW * s), hh = Math.round(B.tagH * s), fs = B.type.fs * s, font = B.type.font.replace(/[\d.]+px/, fs.toFixed(1) + 'px');
+    return (B.tagsBig[key] = sprite(w, hh + Math.max(2, hh * 0.08) + 1, function (c) { drawTag(c, w, hh, tagLabel(k), hitLook(k), font); }));
+  }
+  /* one type for every tag of a board, so they read as one set: the largest size (18 px at most, 13 at least) at which
+     every multiplier fits its tag with room either side; the site's Söhne when it is within two sizes of the best, with
+     its x when that fits too; else Söhne's narrow cut (a board of sixteen rows on a phone). null: nothing fits at 13. */
+  function typeFor(t, tw) {
+    var c = B.c, labels = t.map(xs), room = tw - 6, narrow = '"Soehne Schmal", ' + B.font, best = null;
     function fits(face, wt, x) {
-      var fs = Math.min(14, th * 0.6);
-      for (; fs >= 10; fs -= 0.5) {
+      for (var fs = 18; fs >= 13; fs -= 0.5) {
         c.font = wt + ' ' + fs + 'px ' + face;
-        if (labels.every(function (s) { return c.measureText(x ? s : s.replace(/x$/, '')).width <= room; })) return { font: wt + ' ' + fs + 'px ' + face, x: x, fs: fs };
+        if (labels.every(function (s) { return c.measureText(x ? s : s.replace(/x$/, '')).width <= room; })) return { font: wt + ' ' + fs + 'px ' + face, x: x, fs: fs, score: fs + (face === B.font ? 2 : 0) + (x ? 0.5 : 0) };
       }
       return null;
     }
-    /* the first that reads at 12 px or more; else the largest of them (a narrow cut a size up reads better than the wide
-       one at its smallest) */
-    var narrow = '"Soehne Schmal", ' + B.font;
-    var all = [fits(B.font, '700', true), fits(B.font, '700', false), fits(narrow, '600', true), fits(narrow, '600', false)].filter(Boolean), best = null;
-    all.forEach(function (o) { if (!best || (best.fs < 12 && o.fs > best.fs + 0.75)) best = o; });
-    return best || { font: '600 9px ' + narrow, x: false };
+    [fits(B.font, '700', true), fits(B.font, '700', false), fits(narrow, '600', true), fits(narrow, '600', false)].forEach(function (o) { if (o && (!best || o.score > best.score)) best = o; });
+    return best;
   }
   /* what a landing paid, set once as a small picture (its words, a paper edge round them) and only moved after */
   function labelSprite(L) {
@@ -247,17 +317,46 @@
       c.beginPath(); c.arc(slotX(s0), B.tagY - 6 - (n - 1) * 5.2, Math.max(1.6, Math.min(2.6, B.dx * 0.1)), 0, 6.2832);
       c.fillStyle = age === 0 ? col.ink : age < 4 ? col.muted : col.ruleS; c.fill();
     }
-    /* a tag a ball just landed in lifts and stamps */
+    /* a big landing's path: the pegs the ball took flash green, one row after another, down to its slot */
+    if (B.flashes.length) {
+      var hot = B.pegHot, ho = hot._w / 2;
+      B.flashes = B.flashes.filter(function (fl) {
+        var fe = now - fl.t0, live = false;
+        fl.pegs.forEach(function (pg, n) {
+          var a2 = fe - n * fl.step;
+          if (a2 < 0) { live = true; return; }
+          if (a2 > 460) return;
+          live = true;
+          c.globalAlpha = fade * (a2 < 50 ? a2 / 50 : 1 - (a2 - 50) / 410);
+          c.drawImage(hot, pegX(pg[0], pg[1]) - ho, rowY(pg[0]) - ho, hot._w, hot._h);
+        });
+        return live;
+      });
+      c.globalAlpha = fade;
+      busy = true;
+    }
+    /* a tag a ball just landed in: under 1x a small nod; a win lifts and stamps green; from 10x it grows, green, stays up a
+       moment and settles (the bigger the win, the bigger it grows) */
     for (k = 0; k <= R; k++) {
       var an = B.anim[k];
       if (!an) continue;
-      var e = now - an.t0, dy = 0, sp = B.tags[k];
-      if (e < 110) dy = -5 * Math.sin(e / 110 * Math.PI / 2);
-      else if (e < 190) dy = -5 + 7 * ((e - 110) / 80) * ((e - 110) / 80);
-      else if (e < 420) dy = 2 * (1 - (e - 190) / 230);
-      if (e < 900) { sp = e > 110 && e < 760 ? B.tagsHit[k] : sp; busy = true; } else B.anim[k] = null;
-      c.clearRect(slotX(k) - B.tagW / 2, B.tagY, sp._w, sp._h);
-      c.drawImage(sp, slotX(k) - B.tagW / 2, B.tagY + dy, sp._w, sp._h);
+      var e = now - an.t0, dy = 0, sp = B.tags[k], tx = tagLeft(k), ty = tagTop(k), end = an.tier === 'big' ? 2300 : an.tier === 'win' ? 900 : 260;
+      if (e >= end) { B.anim[k] = null; continue; }
+      busy = true;
+      c.clearRect(tx, ty, sp._w, sp._h);
+      if (an.tier === 'nod') { c.drawImage(sp, tx, ty + 2.2 * Math.sin(Math.min(1, e / 240) * Math.PI), sp._w, sp._h); continue; }
+      if (an.tier === 'win') {
+        if (e < 110) dy = -5 * Math.sin(e / 110 * Math.PI / 2);
+        else if (e < 190) dy = -5 + 7 * ((e - 110) / 80) * ((e - 110) / 80);
+        else if (e < 420) dy = 2 * (1 - (e - 190) / 230);
+        if (e > 110 && e < 760) sp = B.tagsHit[k];
+        c.drawImage(sp, tx, ty + dy, sp._w, sp._h);
+        continue;
+      }
+      var S = an.scale, s = e < 150 ? 1 + (S - 1) * backOut(e / 150) : e < 1900 ? S : S - (S - 1) * smooth((e - 1900) / 400);
+      if (s <= 1.004) { c.drawImage(B.tagsHit[k], tx, ty, sp._w, sp._h); continue; }
+      var big = bigTag(k, S), gw = B.tagW * s, gh = big._h * s / S, gx = Math.max(1, Math.min(Wd - gw - 1, slotX(k) - gw / 2)), gy = ty + sp._h - gh - 3 * Math.min(1, s - 1) / (S - 1 || 1);
+      c.drawImage(big, gx, gy, gw, gh);
     }
     /* the balls */
     var wk = 0;
@@ -297,8 +396,74 @@
       c.drawImage(sp, lx - sp._w / 2, yy - sp._base, sp._w, sp._h);
       busy = true;
     });
+    /* a big win's line, large: the multiplier and what it won rise from the slot to the board's empty upper corner on its
+       side, stay while the paper falls, then go */
+    B.bigs = B.bigs.filter(function (L) { return now - L.t0 < 3100; });
+    B.bigs.forEach(function (L) {
+      var e = now - L.t0, sp = L.sp, pd = sp._pad, p = Math.min(1, e / 520), q = smooth(p), s = 0.55 + 0.45 * backOut(p);
+      var side = slotX(L.k) < B.cx - B.dx ? -1 : slotX(L.k) > B.cx + B.dx ? 1 : 0, half = sp._w / 2 - pd + 4;
+      var xT = side < 0 ? half : side > 0 ? Wd - half : B.cx, yT = sp._h / 2 - pd + 4;
+      var x0 = Math.max(half * 0.55, Math.min(Wd - half * 0.55, slotX(L.k))), y0 = B.tagY - 4;
+      var lx = x0 + (xT - x0) * q, ly = y0 + (yT - y0) * q, hw = (sp._w / 2 - pd) * s, hh2 = (sp._h / 2 - pd) * s;
+      lx = Math.max(hw + 2, Math.min(Wd - hw - 2, lx)); ly = Math.max(hh2 + 2, ly);                   /* (the card whole on the board as it pops) */
+      c.globalAlpha = fade * (e < 90 ? e / 90 : e > 2700 ? Math.max(0, 1 - (e - 2700) / 400) : 1);
+      c.drawImage(sp, lx - sp._w * s / 2, ly - sp._h * s / 2, sp._w * s, sp._h * s);
+      busy = true;
+    });
     c.globalAlpha = 1;
     return busy;
+  }
+  function smooth(p) { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); }
+  function backOut(p) { var s = 1.70158; p = Math.max(0, Math.min(1, p)) - 1; return p * p * ((s + 1) * p + s) + 1; }
+  /* how big a landing is, 0 (10x) to 1 (800x, the biggest thing on the site): the paper, the grown tag and the line scale with it */
+  function bigLevel(x100) { return Math.max(0, Math.min(1, Math.log(x100 / 1000) / Math.log(80))); }
+  /* a big win's line, on a paper card of its own (the site's tag: a raised face, an ink rim and lip, a soft shadow): the
+     multiplier in the site's broad type, what it won under it in green. Sized to the board, bigger the bigger the win. */
+  function bigLabelSprite(x100, won) {
+    var lv = bigLevel(x100), k = Math.max(0.78, Math.min(1.25, B.dx / 18)), fx = Math.round((30 + 22 * lv) * k), fw = Math.round((15 + 5 * lv) * k);
+    var fontX = '700 ' + fx + 'px ' + B.fontB, fontW = '700 ' + fw + 'px ' + B.fontB, c0 = B.c, tX = xs(x100), wX, wW;
+    c0.save(); c0.font = fontX; wX = c0.measureText(tX).width; c0.font = fontW; wW = c0.measureText(won).width; c0.restore();
+    var cw = Math.ceil(Math.max(wX, wW) + 2 * Math.round(fx * 0.36)), ch = Math.ceil(fx * 0.92 + fw * 1.25 + fx * 0.5), lip = 4, pad = 14;
+    var sp = sprite(cw + 2 * pad, ch + lip + 2 * pad, function (c) {
+      c.save(); c.shadowColor = 'rgba(42, 37, 32, 0.28)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
+      c.fillStyle = B.col.ink; rr(c, pad, pad + lip, cw, ch, 12); c.fill(); c.restore();
+      c.fillStyle = '#fdfaf3'; c.strokeStyle = B.col.ink; c.lineWidth = 1.5; rr(c, pad + 0.75, pad + 0.75, cw - 1.5, ch - 1.5, 12); c.fill(); c.stroke();
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      c.font = fontX; c.fillStyle = B.col.ink; c.fillText(tX, pad + cw / 2, pad + fx * 0.25 + fx * 0.8);
+      c.font = fontW; c.fillStyle = B.col.posT; c.fillText(won, pad + cw / 2, pad + fx * 0.25 + fx * 0.8 + fw * 1.25);
+    });
+    sp._pad = pad;
+    return sp;
+  }
+  /* paper for a big landing: the flip's own burst (its inks, its pieces, its fall), thrown up from the slot over the page;
+     the bigger the win, the more paper and the higher it flies */
+  function burst(x, y, lv) {
+    if (reduced()) return;
+    var cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1), Wv = window.innerWidth, Hv = window.innerHeight;
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';
+    cv.setAttribute('aria-hidden', 'true');
+    cv.width = Math.round(Wv * dpr); cv.height = Math.round(Hv * dpr);
+    document.body.appendChild(cv);
+    var ctx = cv.getContext('2d'), t0 = performance.now(), bits = [], n = Math.round(42 + 110 * lv), life = 1.5 + 0.8 * lv, i;
+    var inks = ['#2a2520', '#2e7a4c', '#b44855', '#8a7f66', '#9a6400', '#2e7a4c'];
+    for (i = 0; i < n; i++) {
+      var a = -Math.PI / 2 + (Math.random() - 0.5) * (2.5 + 0.5 * lv), v = (220 + Math.random() * 380) * (1 + 0.5 * lv);
+      bits.push({ x: x + (Math.random() - 0.5) * 24, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 6, hh: 3 + Math.random() * 4, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 14, c: inks[i % inks.length] });
+    }
+    ctx.scale(dpr, dpr);
+    (function frame(now) {
+      var t = (now - t0) / 1000;
+      ctx.clearRect(0, 0, Wv, Hv);
+      if (t > life) { cv.remove(); return; }
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - (life - 0.6)) / 0.6);
+      bits.forEach(function (b) {
+        var bx = b.x + b.vx * t * (1 - 0.25 * Math.min(t, 1.8)), by = b.y + b.vy * t + 520 * t * t;
+        if (by > Hv + 20) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(bx, by); ctx.rotate(b.r + b.vr * t); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.hh / 2, b.w, b.hh);
+      });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      requestAnimationFrame(frame);
+    })(t0);
   }
 
   /* ==== a ball ==== */
@@ -345,21 +510,30 @@
     kick(); paintKey(); paintSay();
     autoNext();
   }
-  /* the ball is in its slot: the tag stamps, the money moves, the line says it */
+  /* the ball is in its slot: the moment scales with what it won (under 1x a nod; a win, a lift and a stamp; from 10x the
+     tag grows, the path's pegs flash down the board, the flip's paper flies and the win is said large), the money moves,
+     the line says it */
   function landed(b, now) {
     b.landed = true;
-    B.anim[b.slot] = { t0: now };
-    var pay = from6(b.payout6), win = b.x100 >= 100, profit = U.cents(pay - b.usd);
-    if (win && profit > 0) B.labels.push({ x: slotX(b.slot), t0: now, text: '+' + usdShort(profit), win: true, big: b.x100 >= 1000 });      /* a win rises from its tag; the rest the tag says */
+    var x = b.x100, tier = x < 100 ? 'nod' : x < 1000 ? 'win' : 'big', lv = tier === 'big' ? bigLevel(x) : 0;
+    var pay = from6(b.payout6), profit = U.cents(pay - b.usd);
+    B.anim[b.slot] = { t0: now, tier: tier, scale: 1.4 + 0.45 * lv };
+    if (tier === 'win' && profit > 0) B.labels.push({ x: slotX(b.slot), t0: now, text: '+' + usdShort(profit), win: true });      /* a win rises from its tag; the rest the tag says */
+    if (tier === 'big') {
+      B.bigs.push({ k: b.slot, t0: now, sp: bigLabelSprite(x, '+' + usd(profit)) });
+      B.flashes.push({ t0: now, pegs: b.segs.filter(function (s) { return s.peg; }).map(function (s) { return s.peg; }), step: Math.max(24, 560 / b.rows) });
+      var r = B.cv.getBoundingClientRect();
+      burst(r.left + slotX(b.slot), r.top + B.tagY, lv);
+    }
     landedNow(b);
-    if (navigator.vibrate && b.x100 >= 1000 && !reduced()) { try { navigator.vibrate(14); } catch (e) { /* no buzz here */ } }
+    if (navigator.vibrate && tier === 'big' && !reduced()) { try { navigator.vibrate(lv > 0.6 ? [16, 60, 22] : 14); } catch (e) { /* no buzz here */ } }
   }
   function landedNow(b) {
     b.landed = true;
     var L = landings[b.rows] || (landings[b.rows] = []);
     L.push(b.slot); if (L.length > KEEP) L.shift();
     GS.demoMove(from6(b.payout6));
-    if (GS.S.demo && GS.demoRefill(P.usd) && !auto) GS.say('Your demo wallet ran dry, so it was filled again: $100.00 of pretend money.', true, 6000);
+    if (GS.S.demo && GS.demoRefill(P.usd) && !auto) GS.say(GS.refillWords(), true, 6000);
     record(b);
     P.last = b; P.sayAt = perf();
     if (auto) { auto.landed++; auto.paid += from6(b.payout6); }
@@ -386,21 +560,24 @@
     b.state = 'gone';
     if (!b.paid) P.inflight = Math.max(0, U.cents(P.inflight - b.usd)); else GS.demoMove(b.usd);
     if (!GS.S.demo) GS.readSoon();
-    var w = refusedWords(m.why, m.maxStake);
-    if (auto) stopAuto(w); else GS.say(w, false, 9000);
+    var w = refusedWords(m.why, m.maxStake), why = String(m.why || '').toLowerCase(), L = limits(P.rows, P.risk);
+    /* the count stops on it and says why in its own short words (the house's room moved: the table takes less now) */
+    if (auto) stopAuto(L && (why === 'stake over the largest win' || why.indexOf('the house cannot cover') === 0) ? stopWords(L) : w);
+    else GS.say(w, false, 9000);
     paintAll();
   }
   /* the game server's reasons (GAMES_SPEC_ADDENDA.md H), in the page's words. Nothing was taken in any of them. */
   function refusedWords(why, most) {
     var w = String(why || '').toLowerCase();
     if (w === 'stake under the minimum') return 'That is under the least a ball may be. Nothing was taken.';
-    if (w === 'stake over the maximum') return 'That is over the most a ball may be right now. Nothing was taken.';
-    if (w === 'stake over the largest win') return 'On this table a ball may be ' + (most != null ? usd(from6(most)) : 'smaller') + ' at most. Nothing was taken.';
+    var L = limits(P.rows, P.risk);
+    if (w === 'stake over the maximum') return (L && L.why === 'bet' ? limitWords(L) : 'That is over the most a ball may be right now.') + ' Nothing was taken.';
+    if (w === 'stake over the largest win') return (most != null ? 'The most this table takes is ' + usd(U.floorCents(from6(most))) + ': its edge pays ' + (L ? L.x : 'more') + ', and one ball may win ' + usdShort(GS.S.maxWin) + ' at most.' : 'On this table a ball must be smaller.') + ' Nothing was taken.';
+    if (w === 'the house cannot cover this game now: try a smaller stake') return (L && L.why !== 'bet' ? limitWords(L) : 'The house cannot cover that ball right now: try a smaller amount.') + ' Nothing was taken.';
     if (w === 'no such table') return 'That table is not one the game has. Nothing was taken.';
     if (w.indexOf('unknown commit') === 0 || w === 'commit already used') return 'That ball crossed another on its way. Nothing was taken: press again.';
     if (w === 'too many balls at once') return 'Too many balls at once. Wait for these to land. Nothing was taken.';
     if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
-    if (w === 'the house cannot cover this game now: try a smaller stake') return 'The house cannot cover that ball right now: try a smaller amount. Nothing was taken.';
     if (w === 'no session key' || w === 'session expired' || w === 'signature does not match your session key') return 'This device\'s set-up has ended. Set up to play again. Nothing was taken.';
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that ball. Nothing was taken.';
@@ -419,7 +596,7 @@
     if (!auto || auto.stopped) return;
     if (auto.dropped >= auto.total) return;
     var pr = problem();
-    if (pr) { stopAuto(pr.funds ? 'your wallet would not cover the next ' + usdShort(P.usd) + '.' : pr.why || pr.key); return; }
+    if (pr) { var L = limits(P.rows, P.risk); stopAuto(pr.funds ? 'your wallet would not cover the next ' + usdShort(P.usd) + '.' : L && pr.why === limitWords(L) ? stopWords(L) : pr.why || pr.key); return; }
     if (!freeCommit() || waitingN() >= 3) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, 120); return; }      /* the next commit brings the next ball */
     var wait = GAP_MS - (perf() - lastDrop);
     if (wait > 0) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, wait); return; }
@@ -434,24 +611,55 @@
   function autoDone() { return auto && (auto.stopped || auto.dropped >= auto.total) && !balls.some(function (b) { return b.state === 'wait' || (b.state === 'fall' && !b.landed); }); }
 
   /* ==== what may be dropped, and why not ==== */
-  /* the most a ball may be on this table: the edge's multiplier times the stake may win maxWin at most */
-  function tableMost() {
-    var S = GS.S, ms = S.status && S.status.maxStakes, top = G.plinkoTable(P.rows, P.risk)[0], m;
-    if (ms && ms[P.rows] && ms[P.rows][P.risk] != null) return from6(ms[P.rows][P.risk]);      /* the server's own, per table (ADDENDA C.3) */
-    if (S.maxWin == null || top <= 100) return S.maxBet;
-    m = from6(G.plinkoMaxStake6(P.rows, P.risk, Math.round(S.maxWin * 1e6)));
-    return S.maxBet == null ? m : Math.min(S.maxBet, m);
+  /* the most a ball may be on this table right now, and what sets it: the server's largest stake that fits now
+     (gamesmath.js readFit), else its per-table largest (ADDENDA C.3), else the sum from maxBet and maxWin. The reason:
+     'bet' the most any ball may be; 'win' the edge times the stake may win maxWin at most; 'room' what the house can
+     cover right now; 'none' not even the least ball fits now. */
+  function limits(rows, risk) {
+    var S = GS.S, st = S.status, f = S.fit && S.fit.tables, top = G.plinkoTable(rows, risk)[0], fit6 = null;
+    var maxBet6 = S.maxBet != null ? BigInt(Math.round(S.maxBet * 1e6)) : null, maxWin6 = S.maxWin != null ? BigInt(Math.round(S.maxWin * 1e6)) : null;
+    if (f && f[rows] && f[rows][risk] != null) fit6 = f[rows][risk];
+    else if (st && st.maxStakes && st.maxStakes[rows] && st.maxStakes[rows][risk] != null) { try { fit6 = BigInt(st.maxStakes[rows][risk]); } catch (e) { fit6 = null; } }
+    if (fit6 == null) fit6 = G.fitFor('plinko', maxBet6, maxWin6, null, rows, risk);
+    if (fit6 == null) return null;
+    var win6 = maxWin6 != null ? G.profitBound6('plinko', maxWin6, rows, risk) : null;
+    return { most: U.floorCents(from6(fit6)), why: G.limitWhy(fit6, BigInt(Math.round(S.minBet * 1e6)), maxBet6, win6), top: top, x: xs(top) };
   }
+  /* the words for a limit, the same wherever it is said (a quiet key pressed, a typed amount, a refusal) */
+  /* (short: they are said over the key, where two lines is the most; the line under the form says the rest) */
+  function limitWords(L) {
+    if (L.why === 'none') return 'This table takes no ball now: its edge pays ' + L.x + '.';      /* (the line under the form says the rest) */
+    if (L.why === 'bet') return 'A ball may be ' + usd(L.most) + ' at most.';
+    return 'The most this table takes right now is ' + usd(L.most) + ': its edge pays ' + L.x + '.';
+  }
+  /* (a count stopped by the table's limit says it short: two lines over the key with its "in" and "back") */
+  function stopWords(L) { return L.why === 'none' ? 'the table takes no ball now.' : 'the most is now ' + usd(L.most) + '.'; }
+  function tableMost() { var L = limits(P.rows, P.risk); return L ? L.most : null; }
+  /* what the wallet can still put in: its USDC, less the balls on their way */
+  function walletLeft() { var S = GS.S; return S.bal == null ? null : U.cents(S.bal - P.inflight); }
   function waitingN() { return balls.filter(function (b) { return b.state === 'wait'; }).length; }
   function problem() {
     var S = GS.S, pr;
     if (P.inflight > 0 && S.bal != null) { var keep = S.bal; S.bal = U.cents(S.bal - P.inflight); pr = GS.problem(P.usd, 0); S.bal = keep; }      /* balls on their way count already */
     else pr = GS.problem(P.usd, 0);
     if (pr) return pr;
-    var most = tableMost(), top = G.plinkoTable(P.rows, P.risk)[0];
-    if (most != null && P.usd > most + 1e-9 && most < (S.maxBet || Infinity)) return { key: 'The most is ' + usdShort(most), why: 'On this table a ball may be ' + usd(most) + ' at most: the edge pays ' + xs(top) + ', and one game may win ' + usdShort(S.maxWin) + '.', field: true };
     if (!(S.demo && !S.walk) && S.account && GS.room() + 1e-9 < P.usd && S.bal != null && S.bal >= P.usd) return { key: 'Set up to play', why: 'This device\'s set-up does not cover ' + usdShort(P.usd) + ' more. One sheet sets it up again.', act: 'setup' };
     return null;
+  }
+  /* the table's limit, as gamesession.js problem() asks it (before the wallet): the key's words and the reason */
+  function limitProblem(amount) {
+    var L = limits(P.rows, P.risk);
+    if (!L) return null;
+    if (L.why === 'none') return { key: 'Not on this table now', why: limitWords(L), table: true };
+    if (amount > L.most + 1e-9) return { key: 'The most is ' + usd(L.most), why: limitWords(L), field: true };
+    return null;
+  }
+  /* a quick amount that does not fit now, in words (said when its quiet key is pressed); '' when it fits */
+  function chipWhy(v) {
+    var L = limits(P.rows, P.risk), left = walletLeft();
+    if (L && (L.why === 'none' || v > L.most + 1e-9)) return limitWords(L);
+    if (left != null && v > left + 1e-9) return (GS.isDemoMoney() ? 'Your demo wallet holds ' : (GS.S.walletName || 'Your wallet') + ' holds ') + usd(Math.max(0, left)) + ': not enough for a ' + usdShort(v) + ' ball.';
+    return '';
   }
 
   /* ==== painting ==== */
@@ -483,7 +691,7 @@
     else if (L && perf() - P.sayAt < 120000) {
       var pay = from6(L.payout6), profit = U.cents(pay - L.usd);
       text = L.x100 >= 100 ? xs(L.x100) + ': you win ' + usd(profit) + '.' : xs(L.x100) + ': ' + usd(pay) + ' back.';
-      cls = L.x100 >= 100 && profit > 0 ? 'is-won' : 'is-ok';
+      cls = L.x100 >= 100 && profit > 0 ? 'is-won' + (L.x100 >= 1000 ? ' is-big' : '') : 'is-ok';      /* (from 10x the win line is large) */
       share = L.x100 >= 1000;
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
@@ -493,19 +701,35 @@
     show(el.share, share && !!window.ConfettiShare);
   }
   function paintForm() {
-    var S = GS.S, playing = !!auto && !autoDone(), air = balls.length > 0, pr = problem(), most = tableMost();
+    var S = GS.S, playing = !!auto && !autoDone(), air = balls.length > 0, pr = problem(), L = limits(P.rows, P.risk), left = walletLeft();
     el.root.classList.toggle('is-playing', playing);
-    Array.prototype.forEach.call(el.chips.children, function (b) { var v = Number(b.getAttribute('data-usd')); b.setAttribute('aria-pressed', Math.abs(v - P.usd) < 0.005 ? 'true' : 'false'); b.disabled = playing || (most != null && v > most + 1e-9) || (S.bal != null && v > S.bal + 1e-9); });
+    /* the eight quick amounts: those over what fits now are quiet, and say why when pressed */
+    U.paintChips(el.chips, P.usd, playing, chipWhy);
+    /* the most that fits now, beside the label: the table's, or the wallet's when that is less */
+    var most = L && L.why !== 'none' ? L.most : null;
+    if (most != null && left != null && left < most) most = U.floorCents(Math.max(0, left));
+    U.paintMost(el.most, most != null && most >= S.minBet ? most : null, playing);
     Array.prototype.forEach.call(el.ballChips.children, function (b) { var v = Number(b.getAttribute('data-n')); b.setAttribute('aria-pressed', v === P.balls ? 'true' : 'false'); b.disabled = playing; });
     Array.prototype.forEach.call(el.rowsKeys.querySelectorAll('button'), function (b) { var v = Number(b.getAttribute('data-rows')); b.setAttribute('aria-pressed', v === P.rows ? 'true' : 'false'); b.disabled = air || playing; });
     Array.prototype.forEach.call(el.riskKeys.querySelectorAll('button'), function (b) { var v = Number(b.getAttribute('data-risk')); b.setAttribute('aria-pressed', v === P.risk ? 'true' : 'false'); b.disabled = air || playing; });
     el.amount.disabled = playing; el.ballsIn.disabled = playing;
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));      /* (not while a game is in play: the box is shut then) */
-    /* one line from the live table: where most balls land, and what the edge pays */
-    var t = G.plinkoTable(P.rows, P.risk), mid = t[P.rows / 2], top = t[0];
-    el.line.textContent = '';
-    add(el.line, ['Most balls land near ', h('b', null, xs(mid)), '. The edges pay ', h('b', null, xs(top)), '.']);
+    /* one line from the live table: where most balls land, what the edge pays, and what that does to the most a ball
+       may be right now (the number itself is on the key beside the label) */
+    var t = G.plinkoTable(P.rows, P.risk), mid = t[P.rows / 2], top = t[0], lk = [P.rows, P.risk, L ? L.why + L.most : '', S.maxWin, S.minBet].join('|');
+    if (lk !== P.lineKey) {      /* (built again only when it changes; then placed whole over the bar or whole under it) */
+      P.lineKey = lk;
+      el.line.textContent = '';
+      add(el.line, ['Most balls land near ', h('b', null, xs(mid)), '. The edges pay ', h('b', null, xs(top))]);
+      if (!L || L.why === 'bet') add(el.line, '.');
+      else if (L.why === 'win') add(el.line, [', and one ball may win ', h('b', null, usdShort(S.maxWin)), ' at most.']);
+      else if (L.why === 'room') add(el.line, [': right now the house can cover that on ', h('b', null, usd(L.most)), ' a ball at most.']);
+      else add(el.line, [': more than the house can cover on even ', h('b', null, usdShort(S.minBet)), ' right now.']);
+      placeLines();
+    }
+    var wk = el.wallet.textContent.length;
     GS.walletLine(el.wallet, pr && pr.funds && P.touched ? 'Not enough for a ' + usdShort(P.usd) + ' ball.' : '');
+    if (Math.abs(el.wallet.textContent.length - wk) > 6) placeLines();      /* (a line more or less there: placed again) */
   }
   function paintList() {
     var f = el.list;
@@ -607,7 +831,7 @@
     var changed = rows !== P.rows || risk !== P.risk;
     P.rows = rows; P.risk = risk;
     lsSet(LS.rows, String(rows)); lsSet(LS.risk, String(risk));
-    if (changed) { layout(); B.anim = []; B.labels = []; B.fade = reduced() ? 0 : perf(); kick(); }
+    if (changed) { layout(); B.anim = []; B.labels = []; B.bigs = []; B.flashes = []; B.fade = reduced() ? 0 : perf(); kick(); GS.say(''); }      /* (a word about the last table goes with it) */
     paintAll();
   }
   function press() {
@@ -621,6 +845,7 @@
     if (!freeCommit() || S.netDown) return;
     GS.say(''); P.last = null;
     if (P.balls > 1) startAuto(); else { auto = null; drop(); }
+    GS.showTable();
     paintAll();
   }
   function shareWin() {
@@ -641,7 +866,7 @@
   }
 
   function wire() {
-    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); paintAll(); });
+    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); GS.say(''); paintAll(); });
     el.ballsIn.addEventListener('input', function () { setBalls(el.ballsIn.value, true); paintAll(); });
     [el.amount, el.ballsIn].forEach(function (f) {
       f.addEventListener('blur', function () { P.touched = true; if (f === el.ballsIn && !P.ballsText) setBalls('1'); paintAll(); });
@@ -650,7 +875,15 @@
     });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
     el.ballsBox.addEventListener('click', function (ev) { if (ev.target !== el.ballsIn) el.ballsIn.focus(); });
-    Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { P.touched = true; setAmount(b.getAttribute('data-usd')); paintAll(); }); });
+    /* a quick amount that fits is taken; one that does not says why, and the amount stays as it was */
+    Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { if (b._why) { GS.say(b._why, true, 8000); paintSay(); return; } P.touched = true; setAmount(b.getAttribute('data-usd')); GS.say(''); paintAll(); }); });
+    el.most.addEventListener('click', function () {
+      if (!(el.most._most > 0)) return;
+      var L = limits(P.rows, P.risk);
+      P.touched = true; setAmount(String(el.most._most));
+      GS.say(L && L.why !== 'none' && el.most._most + 1e-9 >= L.most ? limitWords(L) : '', true, 8000);      /* (the most, and why it is the most) */
+      paintAll();
+    });
     Array.prototype.forEach.call(el.ballChips.children, function (b) { b.addEventListener('click', function () { setBalls(b.getAttribute('data-n')); paintAll(); }); });
     Array.prototype.forEach.call(el.rowsKeys.querySelectorAll('button'), function (b) { b.addEventListener('click', function () { setBoard(Number(b.getAttribute('data-rows')), P.risk); }); });
     Array.prototype.forEach.call(el.riskKeys.querySelectorAll('button'), function (b) { b.addEventListener('click', function () { setBoard(P.rows, Number(b.getAttribute('data-risk'))); }); });
@@ -663,10 +896,11 @@
     if (window.ResizeObserver) new ResizeObserver(fit).observe(el.stage);
   }
   function boot() {
-    ['root:plRoot', 'main:plMain', 'stage:plStage', 'cv:plCanvas', 'live:plLive', 'amt:plAmt', 'amount:plAmount', 'ballsBox:plBallsBox', 'ballsIn:plBalls', 'chips:plChips', 'ballChips:plBallChips',
+    ['root:plRoot', 'main:plMain', 'stage:plStage', 'cv:plCanvas', 'live:plLive', 'form:plForm', 'cta:plCta', 'amt:plAmt', 'amount:plAmount', 'most:plMost', 'ballsBox:plBallsBox', 'ballsIn:plBalls', 'chips:plChips', 'ballChips:plBallChips',
       'rowsKeys:plRows', 'riskKeys:plRisk', 'line:plLine', 'wallet:plWallet', 'list:plList', 'liveDot:plLiveDot', 'liveWord:plLiveWord', 'gameLink:plGameLink', 'fair:plFair', 'fair2:plFair2',
       'say:plSay', 'share:plShare', 'go:plGo']
       .forEach(function (p) { var kv = p.split(':'); el[kv[0]] = document.getElementById(kv[1]); });
+    el.pick = el.form.querySelector('.pl-pick');
     var a = lsGet(LS.amt), r = Number(lsGet(LS.rows)), k = lsGet(LS.risk), n = lsGet(LS.balls);
     if (a && Number(a) > 0) setAmount(a); else setAmount('5');
     if (G.ROWS.indexOf(r) >= 0) P.rows = r;
@@ -674,7 +908,7 @@
     setBalls(n && Number(n) >= 1 ? n : '1');
     GS = GSM.create({
       game: 'plinko', prefix: 'pl', name: 'Plinko', page: 'plinko.html', unit: 'ball', units: 'balls', choice: 'drop',
-      amount: function () { return P.usd; }, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fit,
+      amount: function () { return P.usd; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); fit(); }, openFair: function () { openFair(''); }, onResize: fit,
       onAccount: function () { history = []; paintList(); }
     });
     B.cv = el.cv; B.c = el.cv.getContext('2d');
@@ -682,8 +916,8 @@
     wire();
     paintAll(); paintList();
     try {
-      document.fonts.ready.then(function () { tokens(); layout(); kick(); });
-      document.fonts.load('600 12px "Soehne Schmal"').then(function () { layout(); kick(); });      /* (a canvas does not ask for a face by itself) */
+      document.fonts.ready.then(function () { tokens(); fit(); });
+      document.fonts.load('600 12px "Soehne Schmal"').then(function () { fit(); });      /* (a canvas does not ask for a face by itself) */
     } catch (e) { /* the fallback face draws */ }
     GS.boot();
   }

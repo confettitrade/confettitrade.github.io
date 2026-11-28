@@ -18,8 +18,8 @@
   <meta property="og:description" content="Get to 21 before the dealer. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=flip2">
-  <link rel="stylesheet" href="games.css?v=games1">
-  <link rel="stylesheet" href="blackjack.css?v=games1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="blackjack.css?v=games2">
 </head>
 <body class="cream-page gm-page bj-page">
 
@@ -44,19 +44,19 @@
             <button type="button" class="gm-fair" id="bjFair">Fair?</button>
           </div>
 
-          <!-- the table: the dealer's hand above, yours below, the shoe at the top right; cards.js lays the cards on it -->
+          <!-- the table: the dealer's hand above, yours below, the shoe at the top right; cards.js lays the cards on it. At
+               rest (nothing dealt): a hand face down, fanned, and the rules as a table prints them -->
           <div class="bj-stage gm-stage" id="bjStage">
             <span class="gm-seat" id="bjSeatD">Dealer</span>
             <span class="gm-seat" id="bjSeatP">You</span>
-            <i class="gm-spot bj-spot" id="bjSpotD" aria-hidden="true"></i>
-            <i class="gm-spot bj-spot" id="bjSpotP" aria-hidden="true"></i>
+            <div class="gm-rest bj-rest" id="bjRest" aria-hidden="true"><div class="cd-fan" id="bjFan"></div><i>Blackjack pays 3 to 2&nbsp;· the dealer stands on 17</i></div>
             <div class="bj-mid" id="bjMid" aria-hidden="true"></div>
             <p class="gm-sr" id="bjLive" role="status" aria-live="polite"></p>
           </div>
 
           <div class="gm-form bj-form" id="bjForm">
             <div class="gm-grid is-one">
-              <div class="sm-label gm-l-amt"><label for="bjAmount">Amount</label></div>
+              <div class="sm-label gm-l-amt is-amt"><label for="bjAmount">Amount</label><button type="button" class="gm-most" id="bjMost" hidden></button></div>
               <div class="sm-amt gm-box gm-b-amt" id="bjAmt"><span aria-hidden="true">$</span><input id="bjAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="10" aria-describedby="bjSay"></div>
               <div class="sm-chips gm-chips gm-c-amt" id="bjChips" role="group" aria-label="Quick amounts">
                 <button type="button" data-usd="1" aria-pressed="false">$1</button>
@@ -65,8 +65,8 @@
                 <button type="button" data-usd="25" aria-pressed="false">$25</button>
                 <button type="button" data-usd="50" aria-pressed="false">$50</button>
                 <button type="button" data-usd="100" aria-pressed="false">$100</button>
-                <button type="button" data-usd="150" aria-pressed="false">$150</button>
-                <button type="button" data-usd="200" aria-pressed="false">$200</button>
+                <button type="button" data-usd="250" aria-pressed="false">$250</button>
+                <button type="button" data-usd="500" aria-pressed="false">$500</button>
               </div>
             </div>
             <p class="sm-fine gm-line" id="bjLine">&nbsp;</p>
@@ -107,10 +107,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
-  <script src="gamesmath.js?v=games1" defer></script>
-  <script src="gamesdemo.js?v=games1" defer></script>
-  <script src="gamesession.js?v=games1" defer></script>
-  <script src="cards.js?v=games1" defer></script>
-  <script src="blackjack.js?v=games1" defer></script>
+  <script src="gamesmath.js?v=games2" defer></script>
+  <script src="gamesdemo.js?v=games2" defer></script>
+  <script src="gamesession.js?v=games2" defer></script>
+  <script src="cards.js?v=games2" defer></script>
+  <script src="blackjack.js?v=games2" defer></script>
 </body>
 </html>

@@ -33,17 +33,20 @@
     return a + n.charAt(0).toLowerCase() + n.slice(1);
   }
 
-  /* ==== the table ==== */
-  /* three rows of cards with a band between each: the dealer's hand is named in the upper band, yours in the lower */
+  /* ==== the table ====
+     three rows of cards, a band between each (the dealer's hand is named in the upper band, yours in the lower), as one
+     block centred in the table's height (games2: no empty bands); the cards as big as the board's five across allow */
+  function gapOf(Hd) { return Hd < 330 ? 44 : 50; }
+  /* (spare height: a third of it widens the two bands, up to 76 px, the rest sits evenly above and below the block) */
   function rows(g) {
-    var hh = g.h, gap = Math.max(36, Math.round((g.H - 3 * hh - 8) / 2));
-    return { d: 4, b: 4 + hh + gap, p: 4 + 2 * (hh + gap), gap: gap };
+    var hh = g.h, min = gapOf(g.H), free = Math.max(0, g.H - 3 * hh - 2 * min - 8), gap = Math.min(76, min + Math.round(free / 3)), block = 3 * hh + 2 * gap, y0 = Math.max(4, Math.round((g.H - block) / 2));
+    return { d: y0, b: y0 + hh + gap, p: y0 + 2 * (hh + gap), gap: gap };
   }
   function place(spot, i, n, g) {
     var y = rows(g), gap = spot === 'b' ? Math.round(g.w * 0.09) : Math.round(g.w * 0.14), cnt = spot === 'b' ? 5 : 2, wd = cnt * g.w + (cnt - 1) * gap, x0 = g.W / 2 - wd / 2;
     return { x: x0 + i * (g.w + gap), y: spot === 'd' ? y.d : spot === 'b' ? y.b : y.p };
   }
-  function cardSize(Wd, Hd) { return Math.round(Math.max(44, Math.min(78, (Wd - 8 - 4 * Math.round(Wd * 0.018)) / 5.36, (Hd - 80) / 3 / 1.4))); }
+  function cardSize(Wd, Hd) { return Math.round(Math.max(44, Math.min(96, (Wd - 8 - 4 * Math.round(Wd * 0.018)) / 5.36, (Hd - 8 - 2 * gapOf(Hd)) / 3 / 1.4))); }
 
   function tag(key, cls) {
     var t = tags[key];
@@ -94,6 +97,7 @@
     var bet = { player: GS.me(), ante: ante6, commit: commit, playerSeed: seed, nonce: nonce };
     bet.sig = GS.sign('bet', bet);
     P.dealing = true; S.commit = null;
+    GS.showTable();
     var go = function () {
       P.dealing = false;
       GAME = { nonce: String(nonce), gameId: '', ante6: ante6, usd: P.usd, commit: commit, playerSeed: seed, phase: 'sent', cards: {}, landed: {}, queue: [], seq: [], anim: false, deadline: 0, settled: null, result: null,
@@ -173,7 +177,7 @@
     var net = cents(pay - from6(g.held6));
     g.res = say(r, pay, net);
     GS.demoMove(pay);
-    if (GS.S.demo && GS.demoRefill(3 * P.usd)) GS.say('Your demo wallet ran dry, so it was filled again: $100.00 of pretend money.', true, 6000);
+    if (GS.S.demo && GS.demoRefill(3 * P.usd)) GS.say(GS.refillWords(), true, 6000);
     if (!GS.S.demo) GS.readSoon();
     if (r && g.result.payout != null && r.payout !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
     P.last = { at: perf(), net: net, pay: pay, usd: g.usd, gameId: g.gameId, res: g.res, row: r ? r.anteRow : -1, cat: r ? r.you.cat : -1 };
@@ -183,6 +187,8 @@
     live(g.res.say);
     paintTags(); paintAll();
     setTimeout(function () { if (GAME === g) paintAll(); }, SAID_MS + 40);
+    clearTimeout(P.collectT);
+    P.collectT = setTimeout(function () { if (GAME === g && TF.mode === 'away') collect(); }, HOLD_MS);
   }
   /* the five cards that make a hand lift, the rest step back; first the dealer's for a breath when it is the winner's turn */
   function showFive(who, first) {
@@ -199,15 +205,20 @@
     T.mark(list);
   }
   function say(r, pay, net) {
-    var g = GAME, ante = usdShort(g.usd), out;
-    if (!r) return { say: (g.result && g.result.abandoned ? 'The clock ran out, so the hand was folded for you: ' : 'You folded: ') + 'the ' + ante + ' ante stays with the dealer, your ' + usdShort(2 * g.usd) + ' call comes back.', key: 'Folded', net: net, small: 'folded' };
-    var mult = G.ANTE_TABLE[Math.max(0, r.anteRow)][1], anteWins = 'your ante wins' + (mult > 1 ? ' ' + MULT_WORD[mult] : '');
-    if (r.outcome === 'noqual') out = 'Dealer needs a pair of fours or better. He has ' + lower(r.dealer) + ': ' + anteWins + ', your call comes back.';
-    else if (r.outcome === 'win') out = (r.you.name === r.dealer.name ? 'You both have ' + lower(r.you) + ', and your ' + kick(r.you, r.dealer, true) + ': ' : 'Your ' + lower(r.you).replace(/^a /, '') + beat(r.you) + 'his ' + lower(r.dealer).replace(/^a /, '') + ': ') + anteWins + ' and your call wins 1 to 1.';
-    else if (r.outcome === 'tie') out = 'You both have ' + lower(r.you) + ': your ante and your call come back.';
-    else out = (r.you.name === r.dealer.name ? 'You both have ' + lower(r.you) + ', and his ' + kick(r.dealer, r.you, false) : 'His ' + lower(r.dealer).replace(/^a /, '') + beat(r.dealer) + 'your ' + lower(r.you).replace(/^a /, '')) + ': the ante and the call stay with the dealer.';
-    return { say: out, key: net > 0 ? 'You win ' + usd(net) : net < 0 ? 'Not this time' : 'Push: your ' + usdShort(3 * g.usd) + ' is back', net: net, small: r.outcome === 'noqual' ? 'dealer did not qualify' : r.you.name };
+    var g = GAME, ante = usdShort(g.usd), out, short, line = net > 0 ? 'You won ' + usd(net) + '.' : net < 0 ? 'The dealer took ' + usd(-net) + '.' : 'Push: your ' + usdShort(3 * g.usd) + ' came back.';
+    if (!r) return { say: (g.result && g.result.abandoned ? 'The clock ran out, so the hand was folded for you: ' : 'You folded: ') + 'the ' + ante + ' ante stays with the dealer, your ' + usdShort(2 * g.usd) + ' call comes back.',
+      short: 'Folded: the ' + ante + ' ante stays, the call comes back.', line: 'You folded: the ' + ante + ' ante stayed.', key: 'Folded', net: net, small: 'folded' };
+    var mult = G.ANTE_TABLE[Math.max(0, r.anteRow)][1], anteWins = 'your ante wins' + (mult > 1 ? ' ' + MULT_WORD[mult] : ''), you = cat(r.you), his = cat(r.dealer);
+    if (r.outcome === 'noqual') { out = 'Dealer needs a pair of fours or better. He has ' + lower(r.dealer) + ': ' + anteWins + ', your call comes back.'; short = 'He has no pair of fours: ' + anteWins + ', your call comes back.'; }
+    else if (r.outcome === 'win') { out = (r.you.name === r.dealer.name ? 'You both have ' + lower(r.you) + ', and your ' + kick(r.you, r.dealer, true) + ': ' : 'Your ' + lower(r.you).replace(/^a /, '') + beat(r.you) + 'his ' + lower(r.dealer).replace(/^a /, '') + ': ') + anteWins + ' and your call wins 1 to 1.'; short = (you === his ? 'Your ' + you + ' is the better: ' : 'Your ' + you + beat({ name: you }) + 'his ' + his + ': ') + 'ante ' + (mult > 1 ? MULT_WORD[mult] : '1 to 1') + ', call 1 to 1.'; }
+    else if (r.outcome === 'tie') { out = 'You both have ' + lower(r.you) + ': your ante and your call come back.'; short = 'You both have ' + lower(r.you) + ': both come back.'; }
+    else { out = (r.you.name === r.dealer.name ? 'You both have ' + lower(r.you) + ', and his ' + kick(r.dealer, r.you, false) : 'His ' + lower(r.dealer).replace(/^a /, '') + beat(r.dealer) + 'your ' + lower(r.you).replace(/^a /, '')) + ': the ante and the call stay with the dealer.'; short = (you === his ? 'His ' + his + ' is the better' : 'His ' + his + beat({ name: his }) + 'your ' + you) + ': both stay with him.'; }
+    return { say: out, short: short, line: line, key: net > 0 ? 'You win ' + usd(net) : net < 0 ? 'Not this time' : 'Push: your ' + usdShort(3 * g.usd) + ' is back', net: net, small: r.outcome === 'noqual' ? 'dealer did not qualify' : r.you.name };
   }
+  /* a hand's kind in a word or two (the part of its name before the kickers): "flush", "two pair", "three sevens" */
+  function cat(x) { var n = x.name.split(',')[0]; return n.charAt(0).toLowerCase() + n.slice(1); }
+  /* the narrowest phones say a result in its short form while the cards are on the table */
+  function narrow() { return window.innerWidth < 375; }
   /* three aces beat, a flush beats */
   function beat(x) { return /^(three|four) /i.test(x.name) ? ' beat ' : ' beats '; }
   /* the same hand on both sides: the first card that differs decides ("his king beats your queen") */
@@ -300,8 +311,10 @@
   function refusedWords(why, most) {
     var w = String(why || '').toLowerCase();
     if (w === 'stake under the minimum') return 'That is under the least an ante may be. Nothing was taken.';
-    if (w === 'stake over the maximum') return 'That is over the most an ante may be right now. Nothing was taken.';
-    if (w === 'stake over the largest win') return 'An ante may be ' + (most != null ? usd(from6(most)) : 'smaller') + ' at most: a royal flush that beats the dealer pays 102 antes. Nothing was taken.';
+    var L = limits();
+    if (w === 'stake over the maximum') return (L && L.why === 'bet' ? limitWords(L) : 'That is over the most an ante may be right now.') + ' Nothing was taken.';
+    if (w === 'stake over the largest win') return 'The most an ante may be is ' + (most != null ? usd(U.floorCents(from6(most))) : 'smaller') + ': a royal flush that beats the dealer pays 102 antes, and one hand may win ' + usdShort(GS.S.maxWin) + ' at most. Nothing was taken.';
+    if (w === 'the house cannot cover this game now: try a smaller stake') return (L && L.why !== 'bet' ? limitWords(L) : 'The house cannot cover that hand right now: try a smaller ante.') + ' Nothing was taken.';
     if (w.indexOf('unknown commit') === 0 || w === 'commit already used') return 'That deal crossed another message on its way. Nothing was taken: press again.';
     if (w === 'you already have a game open') return 'A hand of yours is still open. It finishes by itself; press again in a moment.';
     if (w === 'wrong step' || w === 'not allowed now' || w === 'no such game' || w === 'not your turn') return 'That could not be taken just now. Press again.';
@@ -310,17 +323,45 @@
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for the ante and the call. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
-    if (w === 'the house cannot cover this game now: try a smaller stake') return 'The house cannot cover that hand right now: try a smaller ante. Nothing was taken.';
     if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
     return 'The game server did not take that. Nothing left your wallet.';
   }
 
   /* ==== what may be dealt: a hand needs the ante and a call of twice it in the wallet ==== */
-  function problem() {
-    var pr = GS.problem(P.usd, 3 * P.usd), st = GS.S.status, most = st && st.maxAnte != null ? from6(st.maxAnte) : null;
-    if (pr) return pr;
-    if (most != null && P.usd > most + 1e-9) return { key: 'The most is ' + usd(most), why: 'An ante may be ' + usd(most) + ' at most: a royal flush that beats the dealer pays 102 antes, and one game may win ' + usdShort(GS.S.maxWin) + '.', field: true };
+  function problem() { return GS.problem(P.usd, 3 * P.usd); }
+  /* the most an ante may be right now, and what sets it: the server's largest that fits now (gamesmath.js readFit), else
+     its largest ante (ADDENDA E), else the sum from maxBet and maxWin. A hand sets aside 102 antes: a royal flush that
+     beats a qualifying dealer. */
+  function limits() {
+    var S = GS.S, st = S.status, f = S.fit, fit6 = null;
+    var maxBet6 = S.maxBet != null ? BigInt(Math.round(S.maxBet * 1e6)) : null, maxWin6 = S.maxWin != null ? BigInt(Math.round(S.maxWin * 1e6)) : null;
+    if (f && f.one != null) fit6 = f.one;
+    else if (st && st.maxAnte != null) fit6 = st.maxAnte;
+    else fit6 = G.fitFor('holdem', maxBet6, maxWin6, null);
+    if (fit6 == null) return null;
+    var win6 = maxWin6 != null ? G.profitBound6('holdem', maxWin6) : null;
+    return { most: U.floorCents(from6(fit6)), why: G.limitWhy(fit6, BigInt(Math.round(S.minBet * 1e6)), maxBet6, win6) };
+  }
+  /* (short: they are said over the key, where two lines is the most; the line under the form says the rest) */
+  function limitWords(L) {
+    /* (two lines over the key at most, on a 390 phone too: the key beside the label already says "right now") */
+    if (L.why === 'none') return 'Right now the house cannot cover a royal flush on even a ' + usdShort(GS.S.minBet) + ' ante.';
+    if (L.why === 'bet') return 'An ante may be ' + usd(L.most) + ' at most.';
+    return 'An ante may be ' + usd(L.most) + ' at most: a royal flush can win 102 antes.';
+  }
+  function limitProblem(amount) {
+    var L = limits();
+    if (!L) return null;
+    if (L.why === 'none') return { key: 'The table is full now', why: limitWords(L), table: true };
+    if (amount > L.most + 1e-9) return { key: 'The most is ' + usd(L.most), why: limitWords(L), field: true };
     return null;
+  }
+  /* a quick ante that does not fit now, in words; '' when it fits (a hand needs three antes in the wallet) */
+  function chipWhy(v) {
+    var L = limits(), left = GS.S.bal;
+    if (L && (L.why === 'none' || v > L.most + 1e-9)) return limitWords(L);
+    if (left != null && 3 * v > left + 1e-9) return 'A ' + usdShort(v) + ' ante needs ' + usdShort(3 * v) + ' in your wallet, the ante and a ' + usdShort(2 * v) + ' call: ' + (GS.isDemoMoney() ? 'your demo wallet holds ' : 'it holds ') + usd(left) + '.';
+    return '';
   }
 
   /* ==== painting ==== */
@@ -341,7 +382,7 @@
     if (S.netDown) return { label: 'Reconnecting…', busy: true };
     if ((pr = problem())) return { label: pr.key, dis: true, why: pr.why && (!pr.field || P.touched) ? pr.why : '' };
     if (!S.commit) return { label: 'One moment…', busy: true };
-    return { label: (g && g.over ? 'Deal again ' : 'Deal ') + usdShort(P.usd), act: 'deal' };
+    return { label: ((g && g.over) || P.last ? 'Deal again ' : 'Deal ') + usdShort(P.usd), act: 'deal' };
   }
   function paintKey() {
     var k = keyState(), b = el.go, b2 = el.go2, g = GAME;
@@ -363,11 +404,12 @@
   function paintSay() {
     var S = GS.S, s = S.say, g = GAME, text = '', cls = '', share = false, clock = false;
     if (s) { text = s.text; cls = s.ok ? 'is-ok' : 'is-bad'; }
-    else if (g && g.over && g.res) { text = g.res.say; cls = g.res.net > 0 ? 'is-won' : 'is-ok'; share = !!(P.last && P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }
+    else if (g && g.over && g.res) { text = narrow() ? g.res.short : g.res.say; cls = g.res.net > 0 ? 'is-won' : 'is-ok'; share = !narrow() && !!(P.last && P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }
     else if (g && g.phase === 'choice' && g.deadline && g.deadline - GS.serverNow() < CLOCK_SHOW) clock = true;
     else if (g && (g.phase === 'choice' || (g.phase === 'acting' && g.pend))) { var you = G.best(myCards().concat(boardCards())); text = 'You have ' + lower(you) + '.'; cls = 'is-ok'; }
     else if (g && g.called) { text = 'The turn, the river, then the dealer\'s cards.'; cls = 'is-ok'; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
+    else if (!g && P.last && P.last.res) { text = P.last.res.line; cls = P.last.net > 0 ? 'is-won' : 'is-ok'; share = !!(P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }      /* (the cards collected: the result in one line until the next deal) */
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     show(el.clock, clock); show(el.say, !clock);
@@ -387,26 +429,33 @@
     if (near || P.clockShown) paintSay();
     P.clockShown = near;
   }
-  /* the quick antes: the round ones under the largest ante (the game's own limit, ADDENDA E), and that largest one */
-  function chips() {
-    var st = GS.S.status, most = st && st.maxAnte != null ? Math.floor(from6(st.maxAnte) * 100) / 100 : 200, list = [1, 2, 5, 10, 25, 50, 100, 200].filter(function (v) { return v <= most + 1e-9; }).slice(0, 7), sig;
-    if (most < 200 && list.indexOf(most) < 0) list.push(most);
-    sig = list.join(',');
-    if (sig === P.chipSig) return;
-    P.chipSig = sig; el.chips.textContent = '';
-    list.forEach(function (v, i) { var b = btn(null, usdShort(v)); b.setAttribute('data-usd', String(v)); b.setAttribute('aria-pressed', 'false'); if (i === list.length - 1 && most < 200) b.setAttribute('aria-label', 'The most an ante may be: ' + usd(v)); el.chips.appendChild(b); });
-  }
   function paintForm() {
-    var S = GS.S, playing = !!(GAME && !GAME.over), pr = problem();
+    var S = GS.S, playing = !!(GAME && !GAME.over), pr = problem(), L = limits();
     el.root.classList.toggle('is-playing', playing);
-    chips();
-    Array.prototype.forEach.call(el.chips.children, function (b) { var v = Number(b.getAttribute('data-usd')); b.setAttribute('aria-pressed', Math.abs(v - P.usd) < 0.005 ? 'true' : 'false'); b.disabled = playing || (S.maxBet != null && v > S.maxBet + 1e-9) || (S.bal != null && 3 * v > S.bal + 1e-9); });
+    /* the seven quick antes: those over what fits now are quiet, and say why when pressed */
+    U.paintChips(el.chips, P.usd, playing, chipWhy);
+    var most = L && L.why !== 'none' ? L.most : null;
+    if (most != null && S.bal != null && 3 * most > S.bal) most = U.floorCents(Math.max(0, S.bal / 3));
+    U.paintMost(el.most, most != null && most >= S.minBet ? most : null, playing);
     el.amount.disabled = playing;
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));      /* (not while a game is in play: the box is shut then) */
+    var lt = el.line.textContent, wl = el.wallet.textContent.length;
     el.line.textContent = '';
     var a = P.usd > 0 ? P.usd : 10;
-    add(el.line, ['The call is ', h('b', null, usdShort(2 * a)), ': a hand needs ', h('b', null, usdShort(3 * a)), ' in all. ', P.tableKey]);
+    add(el.line, ['The call is ', h('b', null, usdShort(2 * a)), ': a hand needs ', h('b', null, usdShort(3 * a)), ' in all. ']);
+    /* why the most is what it is, when it is under the game's own largest ante */
+    if (L && L.why === 'win') add(el.line, ['An ante takes ', h('b', null, usd(L.most)), ' at most: a royal flush can win 102 antes, and one hand may win ', h('b', null, usdShort(S.maxWin)), '. ']);
+    else if (L && L.why === 'room') add(el.line, ['Right now an ante takes ', h('b', null, usd(L.most)), ' at most: a royal flush can win 102 antes, and the house covers no more. ']);
+    else if (L && L.why === 'none') add(el.line, ['Right now the table takes no hand: a royal flush can win 102 antes, more than the house can cover on even ', h('b', null, usdShort(S.minBet)), '. ']);
+    add(el.line, P.tableKey);
     GS.walletLine(el.wallet, pr && pr.funds && P.touched ? 'A ' + usdShort(P.usd) + ' ante needs ' + usdShort(3 * P.usd) + '.' : '', GAME && GAME.paid && !GAME.over ? from6(GAME.held6) : 0);
+    if (el.line.textContent !== lt || Math.abs(el.wallet.textContent.length - wl) > 6) placeLines();      /* (a line more or less: placed again) */
+  }
+  /* the lines under the keys: each wholly over the bar or wholly under it (gamesession.js placeLines), where the form
+     will be once the table has eased to its height */
+  function placeLines() {
+    var h = parseFloat(el.stage.style.height);
+    U.placeLines([el.line, el.wallet], { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')], shift: h > 0 ? h - el.stage.getBoundingClientRect().height : 0 });
   }
   function paintList() {
     var f = el.list;
@@ -423,7 +472,14 @@
     });
   }
   function live(s) { txt(el.live, s); }
-  function paintAll() { if (!GS.S.booted) { paintKey(); return; } GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay(); placeSpots(); GS.gameLink(el.gameLink); more(); }
+  function paintAll() {
+    if (!GS.S.booted) { paintKey(); return; }
+    GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay();
+    /* the table's size follows a hand coming onto it and leaving it (and the shut ante's lines while it is dealt) */
+    var st = tableUp() + ':' + !!(P.dealing || (GAME && !GAME.over));
+    if (st !== P.upSt) { P.upSt = st; fitTable(); } else placeRest();
+    GS.gameLink(el.gameLink); more();
+  }
   function more() { var m = el.main; el.root.classList.toggle('is-more', m.scrollHeight - m.clientHeight - m.scrollTop > 6); }
 
   /* ==== What a win pays: the ante table, the row that just paid marked ==== */
@@ -516,33 +572,69 @@
     window.ConfettiShare.open({ sym: 'HOLDEM', side: 'long', sideWord: row[2].split(' ')[0].toUpperCase(), lev: Math.round(L.pay / L.usd * 100) / 100, margin: L.usd, pnl: L.net, account: GS.S.demo ? '' : GS.S.account,
       lines: ['Hold’em', 'You against the dealer', 'Fully onchain on hyperliquid'] }, { key: 'holdem:' + L.gameId + ':' + L.usd, title: 'Share your hand' });
   }
-  /* the empty table: faint spots where the cards go */
-  function placeSpots() {
+  /* the table at rest (games2): the board's five places as faint backs (the deck's own, waiting), the rules as a table
+     prints them under the board, the shoe; while a hand is dealt, the turn's and the river's places stay faint backs
+     until their cards land, and the seats are named */
+  function placeRest() {
     if (!T) return;
-    var g = T.geom, empty = !T.cards.length;
-    [['d', el.spotD, 2], ['b', el.spotB, 5], ['p', el.spotP, 2]].forEach(function (s) {
-      var a = place(s[0], 0, s[2], g), z = place(s[0], s[2] - 1, s[2], g);
-      s[1].style.transform = 'translate(' + Math.round(a.x) + 'px,' + Math.round(a.y) + 'px)'; s[1].style.width = Math.round(z.x - a.x + g.w) + 'px';
-      s[1].hidden = !empty;
+    var g = T.geom, empty = !T.cards.length && !GAME && !P.dealing, y = rows(g);
+    if (!P.ghosts) { P.ghosts = [0, 1, 2, 3, 4].map(function () { var gh = CARDS.ghost(); el.stage.insertBefore(gh, el.stage.firstChild); return gh; }); }
+    /* (at rest the rules go under the board where the table has the room; on a shorter table the board and its rules are
+       one block in the table's middle, the seats' rows being empty then; on one too short for both, the board alone) */
+    var rh = el.rest.hidden ? (P.restRh || 40) : (P.restRh = el.rest.offsetHeight || P.restRh || 40), by = y.b, rules = false;
+    if (empty) {
+      if (y.b + g.h + 14 + rh <= g.H - 4) rules = true;
+      else if (g.H - g.h - 14 - rh >= 8) { by = Math.round((g.H - g.h - 14 - rh) / 2); rules = true; }
+    }
+    P.ghosts.forEach(function (gh, k) {
+      var pos = 4 + k, on = empty || (k >= 3 && !!GAME && !GAME.folded && !GAME.over && T.spotCards('b').length >= 3 && !(GAME.cards[pos] != null && GAME.landed[GAME.cards[pos]]));
+      gh.hidden = !on;
+      if (on) { var at = place('b', k, 5, g); gh.style.transform = 'translate(' + Math.round(at.x) + 'px,' + Math.round(empty ? by : at.y) + 'px)'; }
     });
-    /* the board's turn and river still to come: their places stay drawn until the cards land in them */
-    if (!P.tspots) { P.tspots = [0, 1].map(function () { var i = h('i', 'gm-spot'); i.setAttribute('aria-hidden', 'true'); el.stage.insertBefore(i, el.stage.firstChild); return i; }); }
-    [7, 8].forEach(function (pos, k) {
-      var sp = P.tspots[k], wait = !!GAME && !GAME.folded && !GAME.over && T.spotCards('b').length >= 3 && !(GAME.cards[pos] != null && GAME.landed[GAME.cards[pos]]);
-      sp.hidden = !wait;
-      if (wait) { var at = place('b', 3 + k, 5, g); sp.style.transform = 'translate(' + Math.round(at.x) + 'px,' + Math.round(at.y) + 'px)'; sp.style.width = g.w + 'px'; }
-    });
-    var y = rows(g);
+    var seats = !empty || g.H >= 300;      /* (the seats' names frame the table at rest too, where it is tall enough) */
+    show(el.rest, rules); show(el.seatD, seats); show(el.seatP, seats);
+    if (rules) el.rest.style.transform = 'translateY(' + Math.round(by + g.h + 14) + 'px)';
     el.seatD.style.transform = 'translate(2px,' + Math.max(0, y.d - 2) + 'px)';
     el.seatP.style.transform = 'translate(2px,' + Math.round(y.p + g.h - 14) + 'px)';
   }
+  /* ==== the table's size (games2): cards.js fitPhone, as on blackjack ==== */
+  var TF = { mode: 'desk' }, HOLD_MS = 5200, FORMK = 0;
+  function tableUp() { return !!(P.dealing || GAME); }
+  function formK() {
+    /* (with its own margin, not the one that puts it under the bar on a short screen) */
+    if (el.form.offsetParent !== null) { var f = el.form.getBoundingClientRect(), k = el.chips.getBoundingClientRect(), mt = el.form.style.marginTop ? (P.mt0 || 8) : (P.mt0 = parseFloat(getComputedStyle(el.form).marginTop) || 0); if (k.height) FORMK = Math.ceil(k.bottom - f.top + mt + 4); }
+    return FORMK || 200;
+  }
+  function minTable(w) { var hh = Math.round(w * 1.4); return 3 * hh + 2 * gapOf(400) + 8; }
+  /* the amount put away while a hand is on the table; once the cards are collected the table eases to its height at rest
+     first, and the amount comes back whole in its place (never sliding up from under the bar) */
+  function awayFor(away) {
+    var on = el.root.classList.contains('is-away');
+    if (away || !on || U.reduced()) { clearTimeout(P.backT); P.backT = 0; el.root.classList.toggle('is-away', away); return; }
+    if (!P.backT) P.backT = setTimeout(function () { P.backT = 0; el.root.classList.remove('is-away'); fitTable(); }, 240);
+  }
+  function collect() {
+    var g = GAME;
+    if (!g || !g.over || P.dealing) return;
+    clear();
+    T.sweep().then(function () { if (!GAME) paintAll(); });
+    paintAll();
+  }
   function wire() {
-    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); paintAll(); });
+    el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); GS.say(''); paintAll(); });
     el.amount.addEventListener('blur', function () { P.touched = true; paintAll(); });
     el.amount.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); el.amount.blur(); } });
     el.amount.addEventListener('focus', function () { setTimeout(function () { try { el.amount.select(); } catch (e) { /* fine */ } }, 0); });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
-    el.chips.addEventListener('click', function (ev) { var b = ev.target.closest('button[data-usd]'); if (!b || b.disabled || (GAME && !GAME.over)) return; P.touched = true; setAmount(b.getAttribute('data-usd')); paintAll(); });
+    /* a quick ante that fits is taken; one that does not says why, and the ante stays as it was */
+    el.chips.addEventListener('click', function (ev) { var b = ev.target.closest('button[data-usd]'); if (!b || b.disabled || (GAME && !GAME.over)) return; if (b._why) { GS.say(b._why, true, 8000); paintSay(); return; } P.touched = true; setAmount(b.getAttribute('data-usd')); GS.say(''); paintAll(); });
+    el.most.addEventListener('click', function () {
+      if ((GAME && !GAME.over) || !(el.most._most > 0)) return;
+      var L = limits();
+      P.touched = true; setAmount(String(el.most._most));
+      GS.say(L && L.why !== 'none' && el.most._most + 1e-9 >= L.most ? limitWords(L) : '', true, 8000);      /* (the most, and why it is the most) */
+      paintAll();
+    });
     el.go.addEventListener('click', function () { press(1); });
     el.go2.addEventListener('click', function () { press(2); });
     el.stage.addEventListener('click', function (ev) {
@@ -557,23 +649,39 @@
     if (window.ResizeObserver) new ResizeObserver(fitTable).observe(el.stage);
     setInterval(tick, 250);
   }
-  function fitTable() { if (!T) return; T.fit(); paintTags(); placeSpots(); }
+  function fitTable() {
+    if (!T) return;
+    var W = el.stage.clientWidth || T.geom.W, up = tableUp(), H;
+    /* (a hand on the table always has the screen on a phone: its showdown's plain lines need the room under it) */
+    TF = CARDS.fitPhone({ stage: el.stage, main: el.main, root: el.root, cta: el.cta, sayRow: el.say.parentNode, keys2: null, keys2H: 0, formK: formK(), minKeep: minTable(60), minRest: 120,
+      away: true, sayExtra: narrow() ? 22 : 46 });
+    if (TF.mode === 'desk') { if (el.stage.style.height) el.stage.style.height = ''; H = el.stage.clientHeight; }
+    else { H = up ? TF.playH : TF.restH; if (el.stage.style.height !== H + 'px') el.stage.style.height = H + 'px'; }
+    awayFor(TF.mode === 'away' && up);
+    el.root.classList.toggle('is-dealt', TF.mode !== 'desk' && !!(P.dealing || (GAME && !GAME.over)));
+    /* (a screen too short for both at rest: the amount begins wholly under the bar, never its label at the bar's edge) */
+    var fm = TF.under && !up ? (TF.underBy + 8) + 'px' : '';
+    if (el.form.style.marginTop !== fm) el.form.style.marginTop = fm;
+    T.fit(W, H);
+    paintTags(); placeRest(); placeLines();
+  }
   function boot() {
-    ['root:hmRoot', 'main:hmMain', 'stage:hmStage', 'live:hmLive', 'amt:hmAmt', 'amount:hmAmount', 'chips:hmChips', 'line:hmLine', 'wallet:hmWallet', 'list:hmList', 'liveDot:hmLiveDot', 'liveWord:hmLiveWord',
+    ['root:hmRoot', 'main:hmMain', 'stage:hmStage', 'live:hmLive', 'amt:hmAmt', 'amount:hmAmount', 'most:hmMost', 'chips:hmChips', 'line:hmLine', 'wallet:hmWallet', 'list:hmList', 'liveDot:hmLiveDot', 'liveWord:hmLiveWord',
       'gameLink:hmGameLink', 'fair:hmFair', 'fair2:hmFair2', 'say:hmSay', 'share:hmShare', 'keys:hmKeys', 'go:hmGo', 'go2:hmGo2', 'clock:hmClock', 'clockBar:hmClockBar', 'clockWord:hmClockWord',
-      'spotD:hmSpotD', 'spotB:hmSpotB', 'spotP:hmSpotP', 'seatD:hmSeatD', 'seatP:hmSeatP']
+      'seatD:hmSeatD', 'seatP:hmSeatP', 'rest:hmRest', 'form:hmForm', 'cta:hmCta']
       .forEach(function (p) { var kv = p.split(':'); el[kv[0]] = document.getElementById(kv[1]); });
     P.tableKey = btn('gm-inkey', 'What a win pays', function () { openPays(); });
     var a = lsGet(LS.amt);
     setAmount(a && Number(a) > 0 ? a : '5');
     GS = GSM.create({
       game: 'holdem', prefix: 'hm', name: 'Hold’em', page: 'holdem.html', unit: 'hand', units: 'hands', choice: 'call',
-      amount: function () { return P.usd * 3; }, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
+      amount: function () { return P.usd * 3; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
       onAccount: function () { history = []; paintList(); },
       needWords: function (amount, need, holds) { return 'A hand needs ' + usdShort(need) + ' in your wallet: the ' + usdShort(amount) + ' ante and a ' + usdShort(2 * amount) + ' call. ' + holds + '.'; },
       heldWords: 'A hand holds its ante and its call (three antes) while it is dealt; a fold gives the call back.'
     });
     T = new CARDS.Table(el.stage, place, { size: cardSize });
+    T.shoeY = function (g) { return rows(g).d; };          /* (the shoe level with the dealer's cards) */
     wire();
     fitTable();
     paintAll(); paintList();
