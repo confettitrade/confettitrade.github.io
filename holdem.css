@@ -24,6 +24,38 @@
   /* on a phone the table's height is holdem.js's (cards.js fitPhone): it eases between a hand and the table at rest */
   .hm-stage { transition: height 220ms cubic-bezier(0.3, 0.7, 0.3, 1); }
 
+  /* ---- games3: the table's limit -------------------------------------------------------------------------------- */
+  /* under the ante, at an ante where a win can be bigger than the limit: a printed rule beside the money, in ink */
+  .gm-line.hm-cap { margin-top: 8px; padding: 6px 0 6px 10px; border-left: 2px solid var(--ink); color: var(--ink); text-wrap: pretty; }
+  .gm-line.hm-cap b { font-weight: 700; }
+  .gm-line.hm-cap + .gm-line { margin-top: 6px; }
+  /* the result of a hand the limit cut: the line in ink (a win, told whole), and its one key beside it */
+  .gm-say.is-owed { color: var(--ink); font-weight: 600; }
+  /* on a phone the limit is said over the key, in ink, as the rule it is */
+  .gm-say.is-cap { color: var(--ink); }
+  .gm-say.is-cap b { font-weight: 700; }
+  :is(.sm-root, .sm-sheet) .gm-share.hm-owe { white-space: nowrap; }
+  /* on the narrowest phones the key's two words go on two lines, so the line beside it keeps what to do */
+  @media (max-width: 340px) { :is(.sm-root, .sm-sheet) .gm-share.hm-owe { white-space: normal; max-width: 84px; height: auto; min-height: 28px; padding: 4px 8px; line-height: 1.15; text-align: center; } }
+  /* "What a win pays": the most each row wins at this ante; a row over the limit marked */
+  .gm-tbl.hm-pays td.n b { display: block; font-weight: 700; }
+  .gm-tbl.hm-pays tr.is-over td { background: var(--sunken); }
+  .gm-tbl.hm-pays tr.is-over td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+  .hm-over { display: block; font-style: normal; font-size: 11px; line-height: 1.2; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
+  .hm-paysnote { margin-top: 10px !important; padding: 8px 10px; border-left: 2px solid var(--ink); background: var(--page); color: var(--ink) !important; }
+  /* the sheet of what is owed: the message as it will be sent, the keys under it */
+  .gm-fairrow > code.hm-msgtext { font-family: var(--font-ui); font-size: 15px; line-height: 1.45; white-space: normal; word-break: normal; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+  .hm-addrrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 10px !important; }
+  .hm-addrrow i { font-style: normal; color: var(--ink-muted); }
+  :is(.sm-root, .sm-sheet) .hm-x { display: flex; align-items: center; justify-content: center; margin-top: 8px; text-decoration: none; }
+  /* "Your last hands": a hand the limit cut keeps its mark */
+  .gm-row-r i.hm-owed { color: var(--ink); font-weight: 600; }
+  .gm-row.is-owed { box-shadow: inset 3px 0 0 var(--ink); }
+  /* Fair?: the contract's own record of a cut hand */
+  .gm-fairrow i.hm-chain { display: block; margin-top: 4px; font-style: normal; font-size: 14px; line-height: 1.4; color: var(--ink-muted); }
+  .gm-fairrow i.hm-chain.is-yes, .gm-fairrow i.is-yes.hm-chain { color: var(--sm-pos-t); font-weight: 600; }
+  .hm-oweline { margin-top: 8px; }
+
   @media (max-height: 600px) and (max-width: 640px) {
     .hm-stage { --h: clamp(260px, 44vh, 470px); --h: clamp(260px, calc(100dvh - 440px), 470px); }
   }

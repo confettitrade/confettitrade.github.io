@@ -101,6 +101,10 @@
     blackjack: { name: 'ConfettiBlackjack', bet: 'Bet(address player,uint256 stake,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'commit', 'playerSeed', 'nonce'],
       act: 'Action(uint256 gameId,uint8 step,uint8 kind)' },
     holdem: { name: 'ConfettiHoldem', bet: 'Bet(address player,uint256 ante,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'commit', 'playerSeed', 'nonce'],
+      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' },
+    /* the second hold'em contract (HoldemCapped: the table limit): the same domain name at its own address; its bet
+       carries payCap, the table's limit the page showed the player (games3) */
+    holdem2: { name: 'ConfettiHoldem', bet: 'Bet(address player,uint256 ante,uint256 payCap,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'payCap', 'commit', 'playerSeed', 'nonce'],
       act: 'Action(uint256 gameId,uint8 step,uint8 kind)' }
   };
   Object.keys(MSG).forEach(function (g) { MSG[g].tName = typeHash(MSG[g].name); MSG[g].tBet = typeHash(MSG[g].bet); if (MSG[g].act) MSG[g].tAct = typeHash(MSG[g].act); });
@@ -381,6 +385,34 @@
     return { nine: nine, finished: !!(kinds && kinds.length), result: hmSettle(nine, ante6, called) };
   }
 
+  /* ==== THE TABLE LIMIT (the second hold'em contract, HoldemCapped.sol; games3) ====
+     The table pays at most payCap of PROFIT on one hand (the limit the hand opened with). The rules' payout is the one
+     above; only what is above the three antes held is cut to the limit, and the rest is owed by confetti, by hand. A
+     fold, a tie, a loss and every win within the limit are untouched. */
+  function hmCap(rulePayout6, ante6, payCap6) {
+    var held = 3n * BigInt(ante6), rp = BigInt(rulePayout6);
+    if (payCap6 == null) return { payout: rp, rulePayout: rp, shortfall: 0n, ruleProfit: rp > held ? rp - held : 0n, paidProfit: rp > held ? rp - held : 0n, cut: false };
+    var cap = BigInt(payCap6), cut = rp > held && rp - held > cap, pay = cut ? held + cap : rp;
+    return { payout: pay, rulePayout: rp, shortfall: rp - pay, ruleProfit: rp > held ? rp - held : 0n, paidProfit: pay > held ? pay - held : 0n, cut: cut };
+  }
+  /* the profit each row of the ante table wins at an ante, beating a dealer who qualifies (row + 2: the call's 1 to 1
+     too) and when he does not qualify (the row alone) */
+  function hmRowWins(ante6) {
+    var A = BigInt(ante6);
+    return ANTE_TABLE.map(function (r, i) { var t = BigInt(r[1]); return { row: i, name: r[2], mult: r[1], beat: (t + 2n) * A, noQual: t * A }; });
+  }
+  /* the rows of the ante table a limit cuts at this ante (their biggest win over it), best first */
+  function hmRowsOver(ante6, payCap6) {
+    if (payCap6 == null) return [];
+    var cap = BigInt(payCap6);
+    return hmRowWins(ante6).filter(function (r) { return r.beat > cap; });
+  }
+  /* where a limit starts to cut each row: the largest ante paid in full, beating a qualifying dealer and not */
+  function hmCapRows(payCap6) {
+    var cap = BigInt(payCap6);
+    return ANTE_TABLE.map(function (r) { var t = BigInt(r[1]); return { name: r[2], mult: r[1], beat: cap / (t + 2n), noQual: cap / t }; });
+  }
+
   /* ==== THE LIMITS: the largest stake a game may have, and what sets it. The contracts' own rules: a game sets aside
      its largest possible profit when it opens (GameBase._fits: all open games together at most maxOpenPayoutBps of the
      bankroll); a plinko ball's is stake x (its table's edge - 1) (Plinko.maxStake); a blackjack hand's is 1.5 stakes alone
@@ -416,6 +448,12 @@
      server go through these and never name a field themselves. Amounts cross as decimal strings of USDC units. ==== */
   function s6(v) { return String(BigInt(v)); }
   function b6(v) { try { return v == null || v === '' ? null : BigInt(v); } catch (e) { return null; } }
+  /* a hand the table's limit cut: what the rules' profit was, what the table paid, what is owed by hand (or null) */
+  function readCut(c) {
+    if (!c || typeof c !== 'object') return null;
+    var o = { ruleProfit: b6(c.ruleProfit), paidProfit: b6(c.paidProfit), shortfall: b6(c.shortfall) };
+    return o.shortfall != null && o.shortfall > 0n ? o : null;
+  }
   function hex32(v) { return isHex32(v) ? v.toLowerCase() : ''; }
   /* the largest stake that fits RIGHT NOW (maxBet, maxWin, and the house's room: what all open games may set aside, less
      what they have): the status frame's fields since the kit's 12:00 line (ADDENDA H), the only place they are read:
@@ -452,21 +490,24 @@
       if (m.game && m.game !== game) return null;
       switch (m.t) {
         case 'pong': return { t: 'pong', id: Number(m.id), serverMs: Number(m.serverMs) };
+        /* (games3: the second hold'em contract's table limit, read here only: "tablePayCap" in the status, the hand's own
+            "payCap" in opened, result, settled and game, and in result and settled of a hand the limit cut, "capped":
+            {ruleProfit, paidProfit, shortfall}; with none of them a frame reads exactly as before) */
         case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
           refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
-          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m) };
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap) };
         case 'next': return { t: 'next', commit: hex32(m.commit), commits: Array.isArray(m.commits) ? m.commits.map(hex32).filter(Boolean) : null };
         case 'accepted': return { t: 'accepted', nonce: String(m.nonce) };
-        case 'refused': return { t: 'refused', why: String(m.why || ''), nonce: m.nonce != null ? String(m.nonce) : '', gameId: m.gameId != null ? String(m.gameId) : '', step: m.step != null ? Number(m.step) : null, maxStake: b6(m.maxStake) };
-        case 'opened': return { t: 'opened', gameId: String(m.gameId), nonce: m.nonce != null ? String(m.nonce) : '', stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, tx: m.tx || '' };
+        case 'refused': return { t: 'refused', why: String(m.why || ''), nonce: m.nonce != null ? String(m.nonce) : '', gameId: m.gameId != null ? String(m.gameId) : '', step: m.step != null ? Number(m.step) : null, maxStake: b6(m.maxStake), tablePayCap: b6(m.tablePayCap) };
+        case 'opened': return { t: 'opened', gameId: String(m.gameId), nonce: m.nonce != null ? String(m.nonce) : '', stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, tx: m.tx || '', payCap: b6(m.payCap) };
         case 'draw': return { t: 'draw', raw: m };
         case 'turn': return { t: 'turn', gameId: String(m.gameId), step: Number(m.step) || 0, hand: Number(m.hand) || 0, can: Array.isArray(m.can) ? m.can.map(String) : [], deadline: Number(m.deadlineMs) || 0 };
-        case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m };
-        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '' };
+        case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m, payCap: b6(m.payCap), rulePayout: b6(m.rulePayout), capped: readCut(m.capped) };
+        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '', payCap: b6(m.payCap), capped: readCut(m.capped) };
         case 'refunding': return { t: 'refunding', gameId: String(m.gameId), at: Number(m.refundAtMs) || 0 };
         case 'refunded': return { t: 'refunded', gameId: String(m.gameId), tx: m.tx || '' };
         case 'game': return { t: 'game', gameId: String(m.gameId), stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, cards: Array.isArray(m.cards) ? m.cards : [],
-          actions: Array.isArray(m.actions) ? m.actions : [], turn: m.turn || null, result: m.result || null };
+          actions: Array.isArray(m.actions) ? m.actions : [], turn: m.turn || null, result: m.result || null, payCap: b6(m.payCap) };
         case 'recent': return { t: 'recent', items: Array.isArray(m.items) ? m.items : [] };
         case 'error': return { t: 'error', why: String(m.why || '') };
         default: return null;
@@ -488,7 +529,8 @@
       mkDraw: function (gameId, ev) { return { t: 'draw', game: 'blackjack', gameId: String(gameId), i: ev.i, card: ev.card, to: ev.to === 'd' ? 'dealer' : 'player', hand: ev.to === 'd' ? null : ev.to === 'p1' ? 1 : 0 }; }
     },
     holdem: {
-      bet: function (b) { return { t: 'bet', game: 'holdem', player: b.player, ante: s6(b.ante), commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      /* (games3: on the capped table the bet carries the limit the player was shown, signed with it) */
+      bet: function (b) { var f = { t: 'bet', game: 'holdem', player: b.player, ante: s6(b.ante), commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; if (b.payCap != null) f.payCap = s6(b.payCap); return f; },
       act: function (a) { return { t: 'act', game: 'holdem', player: a.player, gameId: String(a.gameId), step: a.step, kind: KINDS.holdem[a.kind], sig: a.sig }; },
       /* one card: its place in the deal (0, 1 yours; 2, 3 the dealer's; 4-6 the flop; 7 the turn; 8 the river) */
       draw: function (m) { return { gameId: String(m.gameId), pos: Number(m.i), card: Number(m.card) }; },
@@ -505,6 +547,7 @@
     rankOf: rankOf, suitOf: suitOf, cardFromHash: cardFromHash, cardName: cardName, cardShort: cardShort, cardCode: cardCode, RANK_CH: RANK_CH, RANK_ONE: RANK_ONE, RANK_MANY: RANK_MANY, SUIT_NAME: SUIT_NAME,
     bjValue: bjValue, bjTotal: bjTotal, BJGame: BJGame, bjReplay: bjReplay, twentyOneOfTwo: twentyOneOfTwo,
     CAT: CAT, hmDeck: hmDeck, eval5: eval5, best: best, handName: handName, ANTE_TABLE: ANTE_TABLE, anteRow: anteRow, qualifies: qualifies, hmSettle: hmSettle, hmReplay: hmReplay,
+    hmCap: hmCap, hmRowWins: hmRowWins, hmRowsOver: hmRowsOver, hmCapRows: hmCapRows,
     profitBound6: profitBound6, fitFor: fitFor, limitWhy: limitWhy, readFit: readFit,
     COMMON: COMMON, WIRE: WIRE
   };

@@ -44,7 +44,9 @@
   "plinko": 36,
   "blackjack": 43,
   "holdem": 37,
-  "handrank": 23
+  "handrank": 23,
+  "holdem2": 14,
+  "holdem2Cases": 60
  },
  "draw": [
   {
@@ -9747,11 +9749,1893 @@
     14
    ]
   }
- ]
+ ],
+ "holdem2": {
+  "$comment": "Hold'em with a table limit (contracts/src/games/HoldemCapped.sol): the same deal and rules as holdem above; the contract pays the held stakes that come back plus the profit cut to payCap, the hand's limit. rulePayout: what the rules give (the first contract's payout); payout: what is paid; shortfall = rulePayout - payout (owed by the house by hand, HandCapped). profitAntes: the hand's profit in antes by the rules. Each game is played at every one of its cases (ante, payCap).",
+  "eip712": {
+   "$comment": "The second hold'em contract (HoldemCapped): the domain is \"ConfettiHoldem\" version 1 at its own address; the Bet carries payCap (the table limit the player was shown); the Action is the first contract's. The same throwaway session key as eip712 above.",
+   "domain": {
+    "name": "ConfettiHoldem",
+    "version": "1",
+    "chainId": 999,
+    "verifyingContract": "0x0000000000000000000000000000000000c0f004",
+    "separator": "0x5ac272e9f54a250b809e0f656075261bc4c737379100330b451c46fe99a5ede3"
+   },
+   "sessionKeyAddress": "0xB8513d2442d431412A8f2BDe1da6cf1841fe53a8",
+   "typeStrings": {
+    "Bet": "Bet(address player,uint256 ante,uint256 payCap,bytes32 commit,bytes32 playerSeed,uint64 nonce)",
+    "Action": "Action(uint256 gameId,uint8 step,uint8 kind)"
+   },
+   "typeHashes": {
+    "Bet": "0x40c2b84524cc871bd03b106159a890bd912c5ce3bd537f4fd476dfc3106f4cbf",
+    "Action": "0xa6b7ee839e936dcd1b6118f8d75d2db5ce196f1075c838082021ae83a6a2eea8"
+   },
+   "examples": [
+    {
+     "kind": "Bet",
+     "value": {
+      "player": "0x00000000000000000000000000000000000a11ce",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "commit": "0xf28d160f0cdbf851999cd50092f431600ed4153c4bd3db420bb808264dec7705",
+      "playerSeed": "0x9000b04045ed49378b7da3f4337458a3cef594b723e0d25359c73b592e4b01b4",
+      "nonce": "20"
+     },
+     "digest": "0x0c89c09387dad84d1c7d0ed74032f8a0908e9f9859b941cad66c4de5199b3e42",
+     "sig": "0x65ffcb80c9633519a55de505007c38293255d8d1d1f91b4c360fd15f7559872f74b5201c34102ad49ede27618b960e0a762c88cabb92ea47592c14fc926df0a31c"
+    },
+    {
+     "kind": "Action",
+     "value": {
+      "gameId": "7000",
+      "step": 0,
+      "kind": 1
+     },
+     "digest": "0xa1abb76660eeb023e78631ed2761f37ce265f67e983b6b66c2271f26dbf62b0b",
+     "sig": "0xbe5cfa5f5d0adcf06a46aa24855bcdb6266d5753dd92a4b4876c797a545c8e8a15818e5f86d7d728488337189aa346232a6359234bbca8b8b992c4f74781e1751c"
+    }
+   ]
+  },
+  "games": [
+   {
+    "name": "a royal flush beats a qualifying dealer",
+    "serverSeed": "0x27b1114c455290028b63de212f5dff80ddb8391871b0a2622cf1792634152697",
+    "commit": "0x687bd8e0b2c4ab87ac9bf3adb022b26cc8b953820dbec699fb2c4b4d1b9f0dde",
+    "playerSeed": "0xd2053f58f0ce9f6430e9886b3fc1dd3b4c24508dd6f12ab37d776ce619465fd6",
+    "gameId": "7000",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     35,
+     36,
+     31,
+     2,
+     12,
+     26,
+     38,
+     37,
+     27
+    ],
+    "names": [
+     "10d",
+     "Jd",
+     "6d",
+     "3s",
+     "Ks",
+     "Ad",
+     "Kd",
+     "Qd",
+     "2d"
+    ],
+    "player": {
+     "cards": [
+      35,
+      36
+     ],
+     "score": 9306112,
+     "hand": "royal flush",
+     "ranks": [
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      31,
+      2
+     ],
+     "score": 6216802,
+     "hand": "flush",
+     "ranks": [
+      14,
+      13,
+      12,
+      6,
+      2
+     ],
+     "qualifies": true
+    },
+    "board": [
+     12,
+     26,
+     38,
+     37,
+     27
+    ],
+    "anteTable": 100,
+    "outcome": "win",
+    "profitAntes": 102,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "9803920",
+      "payCap": "1000000000",
+      "held": "29411760",
+      "rulePayout": "1029411600",
+      "payout": "1029411600",
+      "shortfall": "0",
+      "ruleProfit": "999999840",
+      "paidProfit": "999999840",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (102 antes of profit, at most the limit)",
+      "ante": "9803921",
+      "payCap": "1000000000",
+      "held": "29411763",
+      "rulePayout": "1029411705",
+      "payout": "1029411705",
+      "shortfall": "0",
+      "ruleProfit": "999999942",
+      "paidProfit": "999999942",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "9803922",
+      "payCap": "1000000000",
+      "held": "29411766",
+      "rulePayout": "1029411810",
+      "payout": "1029411766",
+      "shortfall": "44",
+      "ruleProfit": "1000000044",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "26250000000",
+      "payout": "1750000000",
+      "shortfall": "24500000000",
+      "ruleProfit": "25500000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "105000000",
+      "payout": "4000000",
+      "shortfall": "101000000",
+      "ruleProfit": "102000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "26250000000",
+      "payout": "26250000000",
+      "shortfall": "0",
+      "ruleProfit": "25500000000",
+      "paidProfit": "25500000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a royal flush, the dealer does not qualify",
+    "serverSeed": "0x7baa82585766a8a871d75bfd1bb805943fa89118b6b77af333eec599f97c4108",
+    "commit": "0x6fc794b7afb510c09db2b994678d4a0e8c6b47d1b004aeca71ad959d3456a72f",
+    "playerSeed": "0x1c96cc626bf86f67639b5da0b07636b6c12eaf54ec0535ee6d1fccdc15e35f62",
+    "gameId": "7001",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     0,
+     12,
+     28,
+     5,
+     9,
+     33,
+     11,
+     25,
+     10
+    ],
+    "names": [
+     "As",
+     "Ks",
+     "3d",
+     "6s",
+     "10s",
+     "8d",
+     "Qs",
+     "Kh",
+     "Js"
+    ],
+    "player": {
+     "cards": [
+      0,
+      12
+     ],
+     "score": 9306112,
+     "hand": "royal flush",
+     "ranks": [
+      14
+     ]
+    },
+    "dealer": {
+     "cards": [
+      28,
+      5
+     ],
+     "score": 904104,
+     "hand": "high card",
+     "ranks": [
+      13,
+      12,
+      11,
+      10,
+      8
+     ],
+     "qualifies": false
+    },
+    "board": [
+     9,
+     33,
+     11,
+     25,
+     10
+    ],
+    "anteTable": 100,
+    "outcome": "dealer does not qualify",
+    "profitAntes": 100,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "9999999",
+      "payCap": "1000000000",
+      "held": "29999997",
+      "rulePayout": "1029999897",
+      "payout": "1029999897",
+      "shortfall": "0",
+      "ruleProfit": "999999900",
+      "paidProfit": "999999900",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (100 antes of profit, at most the limit)",
+      "ante": "10000000",
+      "payCap": "1000000000",
+      "held": "30000000",
+      "rulePayout": "1030000000",
+      "payout": "1030000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "10000001",
+      "payCap": "1000000000",
+      "held": "30000003",
+      "rulePayout": "1030000103",
+      "payout": "1030000003",
+      "shortfall": "100",
+      "ruleProfit": "1000000100",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "25750000000",
+      "payout": "1750000000",
+      "shortfall": "24000000000",
+      "ruleProfit": "25000000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "103000000",
+      "payout": "4000000",
+      "shortfall": "99000000",
+      "ruleProfit": "100000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "25750000000",
+      "payout": "25750000000",
+      "shortfall": "0",
+      "ruleProfit": "25000000000",
+      "paidProfit": "25000000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a straight flush beats a qualifying dealer",
+    "serverSeed": "0xaeb9248e58a7a853130326e485bb57e49b161a812885dedc02d0cdfd98f49d23",
+    "commit": "0xbdca5611d2f436c81da773a983d37b635c477af8ced4771828f2e05895e80ef6",
+    "playerSeed": "0x959070ec93063e7f1424410078a315d78d10a6e5fbe0e57642bd10081fed09c9",
+    "gameId": "7002",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     37,
+     33,
+     4,
+     42,
+     32,
+     31,
+     30,
+     39,
+     29
+    ],
+    "names": [
+     "Qd",
+     "8d",
+     "5s",
+     "4c",
+     "7d",
+     "6d",
+     "5d",
+     "Ac",
+     "4d"
+    ],
+    "player": {
+     "cards": [
+      37,
+      33
+     ],
+     "score": 8912896,
+     "hand": "straight flush",
+     "ranks": [
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      4,
+      42
+     ],
+     "score": 2444800,
+     "hand": "two pair",
+     "ranks": [
+      5,
+      4,
+      14
+     ],
+     "qualifies": true
+    },
+    "board": [
+     32,
+     31,
+     30,
+     39,
+     29
+    ],
+    "anteTable": 20,
+    "outcome": "win",
+    "profitAntes": 22,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "45454544",
+      "payCap": "1000000000",
+      "held": "136363632",
+      "rulePayout": "1136363600",
+      "payout": "1136363600",
+      "shortfall": "0",
+      "ruleProfit": "999999968",
+      "paidProfit": "999999968",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (22 antes of profit, at most the limit)",
+      "ante": "45454545",
+      "payCap": "1000000000",
+      "held": "136363635",
+      "rulePayout": "1136363625",
+      "payout": "1136363625",
+      "shortfall": "0",
+      "ruleProfit": "999999990",
+      "paidProfit": "999999990",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "45454546",
+      "payCap": "1000000000",
+      "held": "136363638",
+      "rulePayout": "1136363650",
+      "payout": "1136363638",
+      "shortfall": "12",
+      "ruleProfit": "1000000012",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "6250000000",
+      "payout": "1750000000",
+      "shortfall": "4500000000",
+      "ruleProfit": "5500000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "25000000",
+      "payout": "4000000",
+      "shortfall": "21000000",
+      "ruleProfit": "22000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "6250000000",
+      "payout": "6250000000",
+      "shortfall": "0",
+      "ruleProfit": "5500000000",
+      "paidProfit": "5500000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a straight flush, the dealer does not qualify",
+    "serverSeed": "0x181f499a38ad33b49dd76292f26d151aeed9bc1e272dff6954dd2fc744ff7018",
+    "commit": "0x501720198022d6a2629567414629d334eac31e86aa656ca09295030081b2ce6a",
+    "playerSeed": "0xb111b9584bb1a540e28ce3c5d81b12af44b02eb532fbb6174d300290ca36f2e3",
+    "gameId": "7003",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     3,
+     1,
+     32,
+     29,
+     0,
+     21,
+     20,
+     4,
+     2
+    ],
+    "names": [
+     "4s",
+     "2s",
+     "7d",
+     "4d",
+     "As",
+     "9h",
+     "8h",
+     "5s",
+     "3s"
+    ],
+    "player": {
+     "cards": [
+      3,
+      1
+     ],
+     "score": 8716288,
+     "hand": "straight flush",
+     "ranks": [
+      5
+     ]
+    },
+    "dealer": {
+     "cards": [
+      32,
+      29
+     ],
+     "score": 956533,
+     "hand": "high card",
+     "ranks": [
+      14,
+      9,
+      8,
+      7,
+      5
+     ],
+     "qualifies": false
+    },
+    "board": [
+     0,
+     21,
+     20,
+     4,
+     2
+    ],
+    "anteTable": 20,
+    "outcome": "dealer does not qualify",
+    "profitAntes": 20,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "49999999",
+      "payCap": "1000000000",
+      "held": "149999997",
+      "rulePayout": "1149999977",
+      "payout": "1149999977",
+      "shortfall": "0",
+      "ruleProfit": "999999980",
+      "paidProfit": "999999980",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (20 antes of profit, at most the limit)",
+      "ante": "50000000",
+      "payCap": "1000000000",
+      "held": "150000000",
+      "rulePayout": "1150000000",
+      "payout": "1150000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "50000001",
+      "payCap": "1000000000",
+      "held": "150000003",
+      "rulePayout": "1150000023",
+      "payout": "1150000003",
+      "shortfall": "20",
+      "ruleProfit": "1000000020",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "5750000000",
+      "payout": "1750000000",
+      "shortfall": "4000000000",
+      "ruleProfit": "5000000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "23000000",
+      "payout": "4000000",
+      "shortfall": "19000000",
+      "ruleProfit": "20000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "5750000000",
+      "payout": "5750000000",
+      "shortfall": "0",
+      "ruleProfit": "5000000000",
+      "paidProfit": "5000000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "four of a kind beats a qualifying dealer",
+    "serverSeed": "0xf47cd66d084d253a40aeda244bb217a53218886b001225b4374b2a2fb2801623",
+    "commit": "0xfe6f45ce9a8c0d237bafcbc0ec53fec6749507d09308ef6fe2c9f178fef7fe15",
+    "playerSeed": "0xf7d8aa7855355adabefb3b02bbf8f8528721d26d10640bf07ec911171ffa1200",
+    "gameId": "7004",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     3,
+     29,
+     6,
+     40,
+     42,
+     46,
+     37,
+     16,
+     51
+    ],
+    "names": [
+     "4s",
+     "4d",
+     "7s",
+     "2c",
+     "4c",
+     "8c",
+     "Qd",
+     "4h",
+     "Kc"
+    ],
+    "player": {
+     "cards": [
+      3,
+      29
+     ],
+     "score": 7655424,
+     "hand": "four of a kind",
+     "ranks": [
+      4,
+      13
+     ]
+    },
+    "dealer": {
+     "cards": [
+      6,
+      40
+     ],
+     "score": 1367168,
+     "hand": "one pair",
+     "ranks": [
+      4,
+      13,
+      12,
+      8
+     ],
+     "qualifies": true
+    },
+    "board": [
+     42,
+     46,
+     37,
+     16,
+     51
+    ],
+    "anteTable": 10,
+    "outcome": "win",
+    "profitAntes": 12,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "83333332",
+      "payCap": "1000000000",
+      "held": "249999996",
+      "rulePayout": "1249999980",
+      "payout": "1249999980",
+      "shortfall": "0",
+      "ruleProfit": "999999984",
+      "paidProfit": "999999984",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (12 antes of profit, at most the limit)",
+      "ante": "83333333",
+      "payCap": "1000000000",
+      "held": "249999999",
+      "rulePayout": "1249999995",
+      "payout": "1249999995",
+      "shortfall": "0",
+      "ruleProfit": "999999996",
+      "paidProfit": "999999996",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "83333334",
+      "payCap": "1000000000",
+      "held": "250000002",
+      "rulePayout": "1250000010",
+      "payout": "1250000002",
+      "shortfall": "8",
+      "ruleProfit": "1000000008",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "3750000000",
+      "payout": "1750000000",
+      "shortfall": "2000000000",
+      "ruleProfit": "3000000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "15000000",
+      "payout": "4000000",
+      "shortfall": "11000000",
+      "ruleProfit": "12000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "3750000000",
+      "payout": "3750000000",
+      "shortfall": "0",
+      "ruleProfit": "3000000000",
+      "paidProfit": "3000000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "four of a kind, the dealer does not qualify",
+    "serverSeed": "0xee606101d8c97d64ce6afec3415b0e5b9ca17d9c79c64e6e9ec919329bd92c96",
+    "commit": "0x02e5f029dce0aacc4b3668152e2962209ac5b61c117a6f48983670e762d55531",
+    "playerSeed": "0x9a9d6c061fb07d28e5f793e89358120bc6ad54a76c3c9a4581ded0bf11592c9e",
+    "gameId": "7005",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     1,
+     27,
+     38,
+     24,
+     28,
+     19,
+     42,
+     14,
+     40
+    ],
+    "names": [
+     "2s",
+     "2d",
+     "Kd",
+     "Qh",
+     "3d",
+     "7h",
+     "4c",
+     "2h",
+     "2c"
+    ],
+    "player": {
+     "cards": [
+      1,
+      27
+     ],
+     "score": 7499776,
+     "hand": "four of a kind",
+     "ranks": [
+      2,
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      38,
+      24
+     ],
+     "score": 1236080,
+     "hand": "one pair",
+     "ranks": [
+      2,
+      13,
+      12,
+      7
+     ],
+     "qualifies": false
+    },
+    "board": [
+     28,
+     19,
+     42,
+     14,
+     40
+    ],
+    "anteTable": 10,
+    "outcome": "dealer does not qualify",
+    "profitAntes": 10,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "99999999",
+      "payCap": "1000000000",
+      "held": "299999997",
+      "rulePayout": "1299999987",
+      "payout": "1299999987",
+      "shortfall": "0",
+      "ruleProfit": "999999990",
+      "paidProfit": "999999990",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (10 antes of profit, at most the limit)",
+      "ante": "100000000",
+      "payCap": "1000000000",
+      "held": "300000000",
+      "rulePayout": "1300000000",
+      "payout": "1300000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "100000001",
+      "payCap": "1000000000",
+      "held": "300000003",
+      "rulePayout": "1300000013",
+      "payout": "1300000003",
+      "shortfall": "10",
+      "ruleProfit": "1000000010",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "3250000000",
+      "payout": "1750000000",
+      "shortfall": "1500000000",
+      "ruleProfit": "2500000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "13000000",
+      "payout": "4000000",
+      "shortfall": "9000000",
+      "ruleProfit": "10000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "3250000000",
+      "payout": "3250000000",
+      "shortfall": "0",
+      "ruleProfit": "2500000000",
+      "paidProfit": "2500000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a full house beats a qualifying dealer",
+    "serverSeed": "0x8ee7a9d9400ab8177fb84d3cd4b376907dc19846c39557d747cb5b42fbaf47f3",
+    "commit": "0xfef7f228bc68083bef286ec610d19d5f48709556c5409a156ea5fea269da77cd",
+    "playerSeed": "0xd8d0c794ceb2594c4a60187fe918e2df39ea63bd5402f3fee907f79c7804e5bd",
+    "gameId": "7006",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     23,
+     7,
+     14,
+     48,
+     33,
+     2,
+     46,
+     5,
+     44
+    ],
+    "names": [
+     "Jh",
+     "8s",
+     "2h",
+     "10c",
+     "8d",
+     "3s",
+     "8c",
+     "6s",
+     "6c"
+    ],
+    "player": {
+     "cards": [
+      23,
+      7
+     ],
+     "score": 6840320,
+     "hand": "full house",
+     "ranks": [
+      8,
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      14,
+      48
+     ],
+     "score": 2648576,
+     "hand": "two pair",
+     "ranks": [
+      8,
+      6,
+      10
+     ],
+     "qualifies": true
+    },
+    "board": [
+     33,
+     2,
+     46,
+     5,
+     44
+    ],
+    "anteTable": 3,
+    "outcome": "win",
+    "profitAntes": 5,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "199999999",
+      "payCap": "1000000000",
+      "held": "599999997",
+      "rulePayout": "1599999992",
+      "payout": "1599999992",
+      "shortfall": "0",
+      "ruleProfit": "999999995",
+      "paidProfit": "999999995",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (5 antes of profit, at most the limit)",
+      "ante": "200000000",
+      "payCap": "1000000000",
+      "held": "600000000",
+      "rulePayout": "1600000000",
+      "payout": "1600000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     },
+     {
+      "why": "one micro-dollar more: the limit cuts it",
+      "ante": "200000001",
+      "payCap": "1000000000",
+      "held": "600000003",
+      "rulePayout": "1600000008",
+      "payout": "1600000003",
+      "shortfall": "5",
+      "ruleProfit": "1000000005",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "2000000000",
+      "payout": "1750000000",
+      "shortfall": "250000000",
+      "ruleProfit": "1250000000",
+      "paidProfit": "1000000000",
+      "capped": true
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "8000000",
+      "payout": "4000000",
+      "shortfall": "4000000",
+      "ruleProfit": "5000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "2000000000",
+      "payout": "2000000000",
+      "shortfall": "0",
+      "ruleProfit": "1250000000",
+      "paidProfit": "1250000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a full house, the dealer does not qualify",
+    "serverSeed": "0x7afcbc573bbd70b79a43209f4926377c62ee3f04af33b5fca8eab919c2f3ef00",
+    "commit": "0xbe36ad08597dd97bc622c60230379b2af01f2c92090f9b106415e4295eb78f75",
+    "playerSeed": "0xf23448241afeac9eb9397be2d08ff32b81b423febb60fe18b4e50d1c6970e197",
+    "gameId": "7007",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 2,
+    "finished": true,
+    "deck": [
+     38,
+     25,
+     0,
+     14,
+     11,
+     12,
+     2,
+     28,
+     36
+    ],
+    "names": [
+     "Kd",
+     "Kh",
+     "As",
+     "2h",
+     "Qs",
+     "Ks",
+     "3s",
+     "3d",
+     "Jd"
+    ],
+    "player": {
+     "cards": [
+      38,
+      25
+     ],
+     "score": 7155712,
+     "hand": "full house",
+     "ranks": [
+      13,
+      3
+     ]
+    },
+    "dealer": {
+     "cards": [
+      0,
+      14
+     ],
+     "score": 1306048,
+     "hand": "one pair",
+     "ranks": [
+      3,
+      14,
+      13,
+      12
+     ],
+     "qualifies": false
+    },
+    "board": [
+     11,
+     12,
+     2,
+     28,
+     36
+    ],
+    "anteTable": 3,
+    "outcome": "dealer does not qualify",
+    "profitAntes": 3,
+    "cases": [
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "1500000000",
+      "payout": "1500000000",
+      "shortfall": "0",
+      "ruleProfit": "750000000",
+      "paidProfit": "750000000",
+      "capped": false
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "6000000",
+      "payout": "4000000",
+      "shortfall": "2000000",
+      "ruleProfit": "3000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "1500000000",
+      "payout": "1500000000",
+      "shortfall": "0",
+      "ruleProfit": "750000000",
+      "paidProfit": "750000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a flush beats a qualifying dealer",
+    "serverSeed": "0x994ecf2efb327675aae3ea7501be5ce6d3e3367bf0f93ace3b184a49a8f2c7ee",
+    "commit": "0x847a8b91925f0738ddcf77d91fd1315c7416c7ea2bef5bc090260724d9a49b54",
+    "playerSeed": "0x2a972f85f371915c2992ec4e23a041a6b2e3133cd937a7a651b3367ebb2f88a1",
+    "gameId": "7008",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     18,
+     19,
+     33,
+     28,
+     17,
+     3,
+     27,
+     16,
+     13
+    ],
+    "names": [
+     "6h",
+     "7h",
+     "8d",
+     "3d",
+     "5h",
+     "4s",
+     "2d",
+     "4h",
+     "Ah"
+    ],
+    "player": {
+     "cards": [
+      18,
+      19
+     ],
+     "score": 6190676,
+     "hand": "flush",
+     "ranks": [
+      14,
+      7,
+      6,
+      5,
+      4
+     ]
+    },
+    "dealer": {
+     "cards": [
+      33,
+      28
+     ],
+     "score": 4521984,
+     "hand": "straight",
+     "ranks": [
+      5
+     ],
+     "qualifies": true
+    },
+    "board": [
+     17,
+     3,
+     27,
+     16,
+     13
+    ],
+    "anteTable": 2,
+    "outcome": "win",
+    "profitAntes": 4,
+    "cases": [
+     {
+      "why": "just under where the limit starts to cut it",
+      "ante": "249999999",
+      "payCap": "1000000000",
+      "held": "749999997",
+      "rulePayout": "1749999993",
+      "payout": "1749999993",
+      "shortfall": "0",
+      "ruleProfit": "999999996",
+      "paidProfit": "999999996",
+      "capped": false
+     },
+     {
+      "why": "the largest ante paid in full (4 antes of profit, at most the limit)",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "1750000000",
+      "payout": "1750000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "7000000",
+      "payout": "4000000",
+      "shortfall": "3000000",
+      "ruleProfit": "4000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "1750000000",
+      "payout": "1750000000",
+      "shortfall": "0",
+      "ruleProfit": "1000000000",
+      "paidProfit": "1000000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a straight beats a qualifying dealer",
+    "serverSeed": "0xb04601a5b54c20f2575e1e5f97084dbda47324b59eb680ebaa453e1c1d881597",
+    "commit": "0x85b396365a78986007456a98597e98fc359a12e542de8a34f1e44c7c2f1faf16",
+    "playerSeed": "0x3cfa440f7c74e8cbe9c8f5d7e769bf7ddabf5107a8225e261a7f9f02f61bf3ba",
+    "gameId": "7009",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 3,
+    "finished": true,
+    "deck": [
+     21,
+     36,
+     50,
+     11,
+     18,
+     16,
+     35,
+     19,
+     7
+    ],
+    "names": [
+     "9h",
+     "Jd",
+     "Qc",
+     "Qs",
+     "6h",
+     "4h",
+     "10d",
+     "7h",
+     "8s"
+    ],
+    "player": {
+     "cards": [
+      21,
+      36
+     ],
+     "score": 4915200,
+     "hand": "straight",
+     "ranks": [
+      11
+     ]
+    },
+    "dealer": {
+     "cards": [
+      50,
+      11
+     ],
+     "score": 1878128,
+     "hand": "one pair",
+     "ranks": [
+      12,
+      10,
+      8,
+      7
+     ],
+     "qualifies": true
+    },
+    "board": [
+     18,
+     16,
+     35,
+     19,
+     7
+    ],
+    "anteTable": 1,
+    "outcome": "win",
+    "profitAntes": 3,
+    "cases": [
+     {
+      "why": "the most ante, 250, at the limit 1,000",
+      "ante": "250000000",
+      "payCap": "1000000000",
+      "held": "750000000",
+      "rulePayout": "1500000000",
+      "payout": "1500000000",
+      "shortfall": "0",
+      "ruleProfit": "750000000",
+      "paidProfit": "750000000",
+      "capped": false
+     },
+     {
+      "why": "the smallest limit (1 USDC) at a 1 USDC ante",
+      "ante": "1000000",
+      "payCap": "1000000",
+      "held": "3000000",
+      "rulePayout": "6000000",
+      "payout": "4000000",
+      "shortfall": "2000000",
+      "ruleProfit": "3000000",
+      "paidProfit": "1000000",
+      "capped": true
+     },
+     {
+      "why": "the largest limit (50,000) at the most ante",
+      "ante": "250000000",
+      "payCap": "50000000000",
+      "held": "750000000",
+      "rulePayout": "1500000000",
+      "payout": "1500000000",
+      "shortfall": "0",
+      "ruleProfit": "750000000",
+      "paidProfit": "750000000",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a fold (the limit never touches it)",
+    "serverSeed": "0x85b5f8d8ebd439d503093e633b4cf43ea681128aed75f60c7a42593992de8eca",
+    "commit": "0x1468723d2e1f5c3810e2fad51c014ada9674a23f80374eb9514942e8ba409890",
+    "playerSeed": "0xa12d8b960d325de2071efef657cec732b81ad1f2d5ae77ac0285e900d43aef22",
+    "gameId": "7010",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 2,
+      "name": "fold"
+     }
+    ],
+    "kinds": [
+     2
+    ],
+    "outcomeCode": 1,
+    "finished": true,
+    "deck": [
+     13,
+     49,
+     26,
+     31,
+     17,
+     34,
+     20,
+     15,
+     12
+    ],
+    "names": [
+     "Ah",
+     "Jc",
+     "Ad",
+     "6d",
+     "5h",
+     "9d",
+     "8h",
+     "3h",
+     "Ks"
+    ],
+    "player": {
+     "cards": [
+      13,
+      49
+     ],
+     "score": 973720,
+     "hand": "high card",
+     "ranks": [
+      14,
+      13,
+      11,
+      9,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      26,
+      31
+     ],
+     "score": 973190,
+     "hand": "high card",
+     "ranks": [
+      14,
+      13,
+      9,
+      8,
+      6
+     ],
+     "qualifies": false
+    },
+    "board": [
+     17,
+     34,
+     20,
+     15,
+     12
+    ],
+    "anteTable": 0,
+    "outcome": "fold",
+    "profitAntes": 0,
+    "cases": [
+     {
+      "why": "the most ante at the smallest limit: the limit never touches it",
+      "ante": "250000000",
+      "payCap": "1000000",
+      "held": "750000000",
+      "rulePayout": "500000000",
+      "payout": "500000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     },
+     {
+      "why": "a 1 USDC ante at the limit 1,000",
+      "ante": "1000000",
+      "payCap": "1000000000",
+      "held": "3000000",
+      "rulePayout": "2000000",
+      "payout": "2000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "a tie (the limit never touches it)",
+    "serverSeed": "0xbfaa761218286e679c3db30e15a16b72fb485296f112a3d5f7b62518672e1e88",
+    "commit": "0xb9b4f5395c0dde752ce76931992b5dc130898254be3c63c523dc06431881343e",
+    "playerSeed": "0xc07dd27738d77dbccfe703688e3009740df3879674938a7ff2b5d53da2f48ecc",
+    "gameId": "7011",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 4,
+    "finished": true,
+    "deck": [
+     9,
+     29,
+     27,
+     16,
+     31,
+     51,
+     32,
+     15,
+     17
+    ],
+    "names": [
+     "10s",
+     "4d",
+     "2d",
+     "4h",
+     "6d",
+     "Kc",
+     "7d",
+     "3h",
+     "5h"
+    ],
+    "player": {
+     "cards": [
+      9,
+      29
+     ],
+     "score": 4653056,
+     "hand": "straight",
+     "ranks": [
+      7
+     ]
+    },
+    "dealer": {
+     "cards": [
+      27,
+      16
+     ],
+     "score": 4653056,
+     "hand": "straight",
+     "ranks": [
+      7
+     ],
+     "qualifies": true
+    },
+    "board": [
+     31,
+     51,
+     32,
+     15,
+     17
+    ],
+    "anteTable": 0,
+    "outcome": "tie",
+    "profitAntes": 0,
+    "cases": [
+     {
+      "why": "the most ante at the smallest limit: the limit never touches it",
+      "ante": "250000000",
+      "payCap": "1000000",
+      "held": "750000000",
+      "rulePayout": "750000000",
+      "payout": "750000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     },
+     {
+      "why": "a 1 USDC ante at the limit 1,000",
+      "ante": "1000000",
+      "payCap": "1000000000",
+      "held": "3000000",
+      "rulePayout": "3000000",
+      "payout": "3000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "the dealer wins (the limit never touches it)",
+    "serverSeed": "0x3e4249853f84377a50b4c1d0d83ca69a9028abfcdbdafd031d7001b4a47dbb4f",
+    "commit": "0x48795929e42f58ac9a693b51e9db8d67861b8c050fe2aa3710715f3034cfb78b",
+    "playerSeed": "0xa12d8b960d325de2071efef657cec732b81ad1f2d5ae77ac0285e900d43aef22",
+    "gameId": "7012",
+    "actions": [
+     {
+      "step": 0,
+      "kind": 1,
+      "name": "call"
+     }
+    ],
+    "kinds": [
+     1
+    ],
+    "outcomeCode": 5,
+    "finished": true,
+    "deck": [
+     8,
+     18,
+     45,
+     26,
+     28,
+     51,
+     38,
+     7,
+     36
+    ],
+    "names": [
+     "9s",
+     "6h",
+     "7c",
+     "Ad",
+     "3d",
+     "Kc",
+     "Kd",
+     "8s",
+     "Jd"
+    ],
+    "player": {
+     "cards": [
+      8,
+      18
+     ],
+     "score": 1948032,
+     "hand": "one pair",
+     "ranks": [
+      13,
+      11,
+      9,
+      8
+     ]
+    },
+    "dealer": {
+     "cards": [
+      45,
+      26
+     ],
+     "score": 1960832,
+     "hand": "one pair",
+     "ranks": [
+      13,
+      14,
+      11,
+      8
+     ],
+     "qualifies": true
+    },
+    "board": [
+     28,
+     51,
+     38,
+     7,
+     36
+    ],
+    "anteTable": 0,
+    "outcome": "lose",
+    "profitAntes": 0,
+    "cases": [
+     {
+      "why": "the most ante at the smallest limit: the limit never touches it",
+      "ante": "250000000",
+      "payCap": "1000000",
+      "held": "750000000",
+      "rulePayout": "0",
+      "payout": "0",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     },
+     {
+      "why": "a 1 USDC ante at the limit 1,000",
+      "ante": "1000000",
+      "payCap": "1000000000",
+      "held": "3000000",
+      "rulePayout": "0",
+      "payout": "0",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     }
+    ]
+   },
+   {
+    "name": "no decision, a fold (the limit never touches it)",
+    "serverSeed": "0x83ad2dfea11dec573a8fb64b0f6e5bb04d4aa0cb4d749589a3963ff7a5104526",
+    "commit": "0xf9cf497794dcf81457900b0172a9eb509826feb486552674a18a72759004bad4",
+    "playerSeed": "0xa12d8b960d325de2071efef657cec732b81ad1f2d5ae77ac0285e900d43aef22",
+    "gameId": "7013",
+    "actions": [],
+    "kinds": [],
+    "outcomeCode": 1,
+    "finished": false,
+    "deck": [
+     15,
+     31,
+     33,
+     44,
+     29,
+     12,
+     20,
+     39,
+     21
+    ],
+    "names": [
+     "3h",
+     "6d",
+     "8d",
+     "6c",
+     "4d",
+     "Ks",
+     "8h",
+     "Ac",
+     "9h"
+    ],
+    "player": {
+     "cards": [
+      15,
+      31
+     ],
+     "score": 973190,
+     "hand": "high card",
+     "ranks": [
+      14,
+      13,
+      9,
+      8,
+      6
+     ]
+    },
+    "dealer": {
+     "cards": [
+      33,
+      44
+     ],
+     "score": 1633680,
+     "hand": "one pair",
+     "ranks": [
+      8,
+      14,
+      13,
+      9
+     ],
+     "qualifies": true
+    },
+    "board": [
+     29,
+     12,
+     20,
+     39,
+     21
+    ],
+    "anteTable": 0,
+    "outcome": "fold",
+    "profitAntes": 0,
+    "cases": [
+     {
+      "why": "the most ante at the smallest limit: the limit never touches it",
+      "ante": "250000000",
+      "payCap": "1000000",
+      "held": "750000000",
+      "rulePayout": "500000000",
+      "payout": "500000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     },
+     {
+      "why": "a 1 USDC ante at the limit 1,000",
+      "ante": "1000000",
+      "payCap": "1000000000",
+      "held": "3000000",
+      "rulePayout": "2000000",
+      "payout": "2000000",
+      "shortfall": "0",
+      "ruleProfit": "0",
+      "paidProfit": "0",
+      "capped": false
+     }
+    ]
+   }
+  ]
+ }
 }
 </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="gamesmath.js?v=games2"></script>
+  <script src="gamesmath.js?v=games3"></script>
   <script>
 /* the check of gamesmath.js against the kit's vectors: one row per worked case. Inlined into games_vectors.html by
    make_vectors_page.js, and run as is by node for a quick look. */
@@ -9814,6 +11698,32 @@ function gvCheck(G, K, row, section, E) {
       && s.qual === g.dealer.qualifies && mult === g.anteTable && r.finished === g.finished;
     row(ok, 'hand ' + g.gameId + ' (' + g.name + '): ' + g.names.join(' ') + ' → ' + g.outcome + ', pays ' + money(g.payout));
   });
+
+  if (K.holdem2) {
+    var C2 = K.holdem2.eip712, D2 = C2.domain, sep2 = G.domainSeparator('holdem2', D2.chainId, D2.verifyingContract);
+    section('Hold’em with the table limit (the second contract): the signed messages');
+    row(sep2 === D2.separator && G.MSG.holdem2.name === D2.name, 'holdem2: the domain (' + D2.name + ', chain ' + D2.chainId + ', at its own address)');
+    row('0x' + G.MSG.holdem2.tBet === C2.typeHashes.Bet && G.MSG.holdem2.bet === C2.typeStrings.Bet, 'holdem2: ' + G.MSG.holdem2.bet);
+    row('0x' + G.MSG.holdem2.tAct === C2.typeHashes.Action && G.MSG.holdem2.act === C2.typeStrings.Action, 'holdem2: ' + G.MSG.holdem2.act);
+    C2.examples.forEach(function (x) {
+      var d = x.kind === 'Bet' ? G.betDigest('holdem2', sep2, x.value) : G.actDigest('holdem2', sep2, x.value), ok = d === x.digest, signer = '';
+      if (E && E.recoverAddress) { try { signer = E.recoverAddress(d, x.sig); } catch (e) { signer = ''; } }
+      row(ok && (!E || signer.toLowerCase() === C2.sessionKeyAddress.toLowerCase()), 'holdem2 ' + x.kind + ': the digest ' + x.digest.slice(0, 14) + '…' + (E ? ', signed by the session key' : ''));
+    });
+    section('Hold’em with the table limit: each hand at antes under, at and over where the limit cuts it');
+    K.holdem2.games.forEach(function (g) {
+      g.cases.forEach(function (c) {
+        var r = G.hmReplay(g.serverSeed, g.playerSeed, g.gameId, c.ante, g.kinds), s = r.result, mult = s.anteRow >= 0 ? G.ANTE_TABLE[s.anteRow][1] : 0;
+        var t = G.hmCap(s.payout, c.ante, c.payCap);
+        var ok = G.commitOf(g.serverSeed) === g.commit && eq(r.nine, g.deck) && HM_OUT[s.outcome] === g.outcome && s.you.score === g.player.score && s.dealer.score === g.dealer.score
+          && s.qual === g.dealer.qualifies && mult === g.anteTable && r.finished === g.finished && String(s.held) === c.held
+          && String(t.rulePayout) === c.rulePayout && String(t.payout) === c.payout && String(t.shortfall) === c.shortfall
+          && String(t.ruleProfit) === c.ruleProfit && String(t.paidProfit) === c.paidProfit && t.cut === c.capped;
+        row(ok, 'hand ' + g.gameId + ' (' + g.name + '), ante ' + money(c.ante) + ', limit ' + money(c.payCap) + ': the rules pay ' + money(c.rulePayout)
+          + (c.capped ? ', the table pays ' + money(c.payout) + ', owed by hand ' + money(c.shortfall) : ', paid in full'));
+      });
+    });
+  }
 
   section('The best five of seven');
   K.handrank.forEach(function (x) {

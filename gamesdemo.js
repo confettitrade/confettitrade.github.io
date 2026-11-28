@@ -23,14 +23,32 @@
   var MIN = 1000000n, MAX = { plinko: 500000000n, blackjack: 500000000n, holdem: 250000000n }, MAX_WIN = 5000000000n, OPEN_BPS = 1000n;
   var DECIDE_MS = 90000, SKEW = 2345.5, BLOCK_MS = 480, COMMITS = 10, BANK = 50000;
   var DEMO_GAME = { plinko: '0xDE000000000000000000000000000000000000A1', blackjack: '0xDE000000000000000000000000000000000000B2', holdem: '0xDE000000000000000000000000000000000000C3' };
+  /* games3, HOLD'EM'S TABLE LIMIT: the demo's hold'em is the second contract's game (HoldemCapped): the table pays at most
+     1,000 of profit on one hand, a bigger win is owed by hand (the frames say both), a hand sets aside min(102 antes, the
+     limit), 25% of the house open (the kit's launch numbers for it: a 5,000 house takes a 250 ante). ?demo=1&royal=1:
+     the next four hands are dealt from four of the kit's own worked hands (ops/games/vectors.json, holdem2: games 7000,
+     7001, 7002, 7004: a royal flush that beats the dealer, a royal flush he does not qualify against, a straight flush,
+     four of a kind), their commits given before the bet as always, so that the limit's cut can be seen and Fair?
+     checks them like any hand. */
+  var HM_CAP = 1000000000n, HM_OPEN_BPS = 2500n, HM_MAX_WIN = 50000000000n;
+  var ROYAL = [
+    { gameId: 7000, serverSeed: '0x27b1114c455290028b63de212f5dff80ddb8391871b0a2622cf1792634152697', playerSeed: '0xd2053f58f0ce9f6430e9886b3fc1dd3b4c24508dd6f12ab37d776ce619465fd6' },
+    { gameId: 7001, serverSeed: '0x7baa82585766a8a871d75bfd1bb805943fa89118b6b77af333eec599f97c4108', playerSeed: '0x1c96cc626bf86f67639b5da0b07636b6c12eaf54ec0535ee6d1fccdc15e35f62' },
+    { gameId: 7002, serverSeed: '0xaeb9248e58a7a853130326e485bb57e49b161a812885dedc02d0cdfd98f49d23', playerSeed: '0x959070ec93063e7f1424410078a315d78d10a6e5fbe0e57642bd10081fed09c9' },
+    { gameId: 7004, serverSeed: '0xf47cd66d084d253a40aeda244bb217a53218886b001225b4374b2a2fb2801623', playerSeed: '0xf7d8aa7855355adabefb3b02bbf8f8528721d26d10640bf07ec911171ffa1200' }
+  ];
 
   function connect(game, deliver, opts) {
     opts = opts || {};
     var open = true, gameId = 1000 + Math.floor(Math.random() * 9000), W = G.WIRE[game], seeds = [], cur = null, block = [], blockT = 0;
+    var capped = game === 'holdem', forced = capped && opts.royal ? ROYAL.slice() : [];
     /* the house: its bankroll (moves with every game), what open games have set aside, the largest stake each game fits */
-    var bank = BigInt(Math.round((opts.bank > 0 ? opts.bank : BANK) * 1e6)), reserved = 0n, MAXB = MAX[game], lastFit = '';
-    function room() { var cap = bank * OPEN_BPS / 10000n - reserved, all = bank - reserved; return cap < all ? (cap > 0n ? cap : 0n) : (all > 0n ? all : 0n); }
-    function fit(rows, risk, units) { return G.fitFor(game, MAXB, MAX_WIN, room(), rows, risk, units); }
+    var bank = BigInt(Math.round((opts.bank > 0 ? opts.bank : BANK) * 1e6)), reserved = 0n, MAXB = MAX[game], lastFit = '', openBps = capped ? HM_OPEN_BPS : OPEN_BPS;
+    function room() { var cap = bank * openBps / 10000n - reserved, all = bank - reserved; return cap < all ? (cap > 0n ? cap : 0n) : (all > 0n ? all : 0n); }
+    /* the capped hold'em's largest ante now (HoldemCapped.maxStakeNow): any up to the most while the limit fits the room */
+    function hmFit() { var r = room(); if (HM_CAP <= r) return MAXB; var a = r / 102n; return a < MAXB ? a : MAXB; }
+    function hmReserve(ante) { var most = ante * 102n; return most < HM_CAP ? most : HM_CAP; }
+    function fit(rows, risk, units) { return capped ? hmFit() : G.fitFor(game, MAXB, MAX_WIN, room(), rows, risk, units); }
     function now() { return performance.timeOrigin + performance.now() + SKEW; }
     function lat() { return 22 + Math.random() * 30; }
     /* the wire, each way: a few tens of milliseconds, and (as on a real socket) never out of order: one queue and one
@@ -57,7 +75,11 @@
     function wallet6() { var w = opts.wallet ? opts.wallet() : 100; return BigInt(Math.floor(Math.max(0, w) * 1e6)); }
 
     /* ---- the commits: one secret seed per next game (plinko keeps ten unused) ---- */
-    function fresh() { var s = G.randomHex32(); return { seed: s, commit: G.commitOf(s) }; }
+    function fresh() {
+      /* (?royal=1: the next forced hand's own server seed, committed to like any other) */
+      if (forced.length) { var f = forced.shift(); return { seed: f.serverSeed, commit: G.commitOf(f.serverSeed), forced: f }; }
+      var s = G.randomHex32(); return { seed: s, commit: G.commitOf(s) };
+    }
     function fill() { var n = game === 'plinko' ? COMMITS : 1; while (seeds.length < n) seeds.push(fresh()); }
     function nextFrame() {
       fill();
@@ -72,7 +94,8 @@
       return { maxAnte: String(fit()) };
     }
     function status() {
-      var m = { t: 'status', game: game, contract: DEMO_GAME[game], chainId: 999, paused: false, minBet: String(MIN), maxBet: String(MAXB), maxWin: String(MAX_WIN), decisionMs: DECIDE_MS, refundDelayS: 600, notice: '' };
+      var m = { t: 'status', game: game, contract: DEMO_GAME[game], chainId: 999, paused: false, minBet: String(MIN), maxBet: String(MAXB), maxWin: String(capped ? HM_MAX_WIN : MAX_WIN), decisionMs: DECIDE_MS, refundDelayS: 600, notice: '' };
+      if (capped) m.tablePayCap = String(HM_CAP);
       if (game === 'plinko') { m.tables = {}; G.ROWS.forEach(function (r) { m.tables[r] = [0, 1, 2].map(function (k) { return G.plinkoTable(r, k).slice(); }); }); }
       if (game === 'blackjack') m.maxUnits = 4;
       var f = fitNow();
@@ -85,7 +108,7 @@
     /* the refusal for a stake over what fits: the largest win's (with the largest stake that fits), or the house's room */
     /* (both refusals name the largest stake that fits now: the 12:00 line) */
     function overWhy(m, stake, f, rows, risk, units) {
-      var win = G.profitBound6(game, MAX_WIN, rows, risk, units);
+      var win = capped ? null : G.profitBound6(game, MAX_WIN, rows, risk, units);
       if (stake > MAXB) { refuse(m, 'stake over the maximum'); return true; }
       if (win != null && stake > win) { refuse(m, 'stake over the largest win', { maxStake: String(f) }); return true; }
       if (f != null && stake > f) { refuse(m, 'the house cannot cover this game now: try a smaller stake', { maxStake: String(f) }); return true; }
@@ -185,22 +208,29 @@
       if (g.bj.phase === 'player') bjTurn(g); else bjEnd(g, false);
     }
 
-    /* ---- hold'em ---- */
+    /* ---- hold'em (the capped table: HoldemCapped's rules) ---- */
     function hmBet(m) {
-      var ante = BigInt(m.ante || 0), why = check(m, ante, 3n * ante);
+      var ante = BigInt(m.ante || 0), why = check(m, ante, 3n * ante), signedCap = null;
+      try { signedCap = m.payCap != null ? BigInt(m.payCap) : null; } catch (e) { signedCap = null; }
       if (!why && cur) why = 'you already have a game open';
-      if (!why && overWhy(m, ante, fit())) return;
+      /* the limit the page showed is in the bet; one under it where this hand could win more is refused, as the server does */
+      if (!why && (signedCap == null || (HM_CAP < signedCap && HM_CAP < ante * 102n))) { emit(status()); refuse(m, 'the table limit changed: look again', { tablePayCap: String(HM_CAP) }); return; }
+      if (!why && ante > MAXB) { refuse(m, 'stake over the maximum', { maxStake: String(fit()) }); return; }
+      if (!why && hmReserve(ante) > room()) { refuse(m, 'the house cannot cover this game now: try a smaller stake', { maxStake: String(fit()) }); return; }
       var s = !why ? useCommit(m.commit) : null;
       if (!why && !s) why = 'unknown commit: ask again (hello)';
       if (why) { refuse(m, why); return; }
-      /* a hand sets aside 102 antes (a royal flush that beats a qualifying dealer) and holds three (the ante and the call) */
-      var g = cur = { id: ++gameId, seed: s.seed, playerSeed: m.playerSeed, ante: ante, reserve: ante * 102n };
+      /* a forced hand of ?royal=1 keeps its worked hand's id (its cards depend on it); the forced hands come first, so the
+         demo's own count simply goes on from them */
+      if (s.forced) gameId = s.forced.gameId - 1;
+      /* a hand sets aside the smaller of 102 antes and the table's limit, and holds three antes (the ante and the call) */
+      var g = cur = { id: ++gameId, seed: s.seed, playerSeed: m.playerSeed, ante: ante, reserve: hmReserve(ante), payCap: HM_CAP };
       reserved += g.reserve;
       g.nine = G.hmDeck(g.seed, g.playerSeed, g.id);
       emit({ t: 'accepted', game: game, nonce: String(m.nonce) });
       emit(nextFrame());
       inBlock(function () {
-        emit({ t: 'opened', game: game, gameId: String(g.id), nonce: String(m.nonce), ante: String(ante), held: String(3n * ante), tx: '' });
+        emit({ t: 'opened', game: game, gameId: String(g.id), nonce: String(m.nonce), ante: String(ante), held: String(3n * ante), payCap: String(g.payCap), tx: '' });
         moved();
         [0, 1, 4, 5, 6].forEach(function (p) { emit(W.mkDraw(g.id, p, g.nine[p])); });
         g.deadline = now() + DECIDE_MS;
@@ -211,11 +241,16 @@
     function hmEnd(g, called, abandoned) {
       clearTimeout(g.timer);
       if (called) [7, 8, 2, 3].forEach(function (p) { emit(W.mkDraw(g.id, p, g.nine[p])); });
-      var r = G.hmSettle(g.nine, g.ante, called);
-      emit({ t: 'result', game: game, gameId: String(g.id), payout: String(r.payout), outcome: r.outcome, abandoned: !!abandoned });
-      emit({ t: 'settled', game: game, gameId: String(g.id), payout: String(r.payout), serverSeed: g.seed, tx: '' }, BLOCK_MS);
+      /* the rules' payout, then its profit cut to the hand's limit (HoldemCapped): what is paid, what is owed by hand */
+      var r = G.hmSettle(g.nine, g.ante, called), c = G.hmCap(r.payout, g.ante, g.payCap);
+      var cut = c.cut ? { ruleProfit: String(c.ruleProfit), paidProfit: String(c.paidProfit), shortfall: String(c.shortfall) } : null;
+      var res = { t: 'result', game: game, gameId: String(g.id), payout: String(c.payout), outcome: r.outcome, abandoned: !!abandoned, payCap: String(g.payCap), rulePayout: String(r.payout) };
+      var set = { t: 'settled', game: game, gameId: String(g.id), payout: String(c.payout), serverSeed: g.seed, tx: '', payCap: String(g.payCap) };
+      if (cut) { res.capped = cut; set.capped = cut; }
+      emit(res);
+      emit(set, BLOCK_MS);
       if (cur === g) cur = null;
-      setTimeout(function () { reserved -= g.reserve; bank += 3n * g.ante - BigInt(r.payout); moved(); }, BLOCK_MS);
+      setTimeout(function () { reserved -= g.reserve; bank += 3n * g.ante - c.payout; moved(); }, BLOCK_MS);
     }
     function hmAct(m) {
       var g = cur, kind = G.kindName('holdem', m.kind);
@@ -238,6 +273,8 @@
       send: function (m) { if (!open) return false; up(m); return true; },
       hello: function () { up(G.COMMON.hello(game, opts.me || '')); },
       close: function () { open = false; if (cur && cur.timer) clearTimeout(cur.timer); clearTimeout(blockT); },
+      /* ?royal=1: the player's seed of the forced hand whose commit the page holds now (null: the page's own random one) */
+      forcedSeed: function () { return seeds[0] && seeds[0].forced ? seeds[0].forced.playerSeed : null; },
       demo: true
     };
   }

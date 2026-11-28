@@ -24,6 +24,40 @@
   var P = { text: '10', usd: 10, touched: false, last: null, why: '' };
   var GAME = null, history = [], tags = {}, money = [];
 
+  /* ==== THE TABLE LIMIT (games3) ====
+     The second hold'em contract pays at most its limit of PROFIT on one hand; a bigger win is real and owed, recorded on
+     the chain, and paid by confetti directly. The game server's status frame says the limit ("tablePayCap"); without it
+     (the first contract) every line here stays silent and the page is games2's, exactly. */
+  var X_URL = 'https://x.com/confetti_trade', X_NAME = '@confetti_trade';
+  function capNow() { var st = GS && GS.S.status; return st && st.tablePayCap != null && st.tablePayCap > 0n ? st.tablePayCap : null; }
+  /* a hand's own limit: the one it opened with (the opened frame), else the one its bet was signed with */
+  function capOf(g) { return g ? (g.capOpen6 != null ? g.capOpen6 : g.payCap6 != null ? g.payCap6 : null) : null; }
+  var ROW_WORD = ['a royal flush', 'a straight flush', 'four of a kind', 'a full house', 'a flush', 'any win'];
+  /* the rows a limit cuts at an ante, in plain words: "a royal flush"; "a straight flush or a royal flush"; "four of a
+     kind or better" (worked out from the ante and the limit, never typed) */
+  function overWords(rows) {
+    if (!rows.length) return '';
+    if (rows.length === 1) return ROW_WORD[rows[0].row];
+    if (rows.length === 2) return ROW_WORD[rows[1].row] + ' or ' + ROW_WORD[rows[0].row];
+    if (rows.length >= ROW_WORD.length) return 'any win';
+    return ROW_WORD[rows[rows.length - 1].row] + ' or better';
+  }
+  function ante6Of(usdV) { return BigInt(Math.round((usdV > 0 ? usdV : 0) * 1e6)); }
+  /* the table's limit at the ante in the box, said: '' when no win at this ante can be bigger than the limit */
+  function capNodes() {
+    var cap6 = capNow(); if (cap6 == null || !(P.usd > 0)) return null;
+    var over = G.hmRowsOver(ante6Of(P.usd), cap6); if (!over.length) return null;
+    return ['This table pays up to ', h('b', null, usdShort(from6(cap6))), ' on one hand. A bigger win at this ante (' + overWords(over) + ') is paid by confetti directly.'];
+  }
+  /* a big screen: the amount, the line and the keys sit together beside the table (gamesession.js placeKeys) */
+  function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
+  /* how far the line over the key runs past the two lines the phone's fit keeps room for (cards.js fitPhone), at rest */
+  function sayOver() {
+    if (!el.say || el.say.hidden || beside() || GAME || P.dealing) return 0;
+    var lh = parseFloat(getComputedStyle(el.say).lineHeight) || 21;
+    return Math.max(0, Math.round(el.say.offsetHeight - 2 * lh));
+  }
+
   function from6(v) { return Number(v) / 1e6; }
   function cents(n) { return Math.round(n * 100) / 100; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -92,16 +126,19 @@
 
   /* ==== a game ==== */
   function deal() {
-    var S = GS.S, ante6 = BigInt(Math.round(P.usd * 1e6)), nonce = GS.nextNonce(), seed = GS.playerSeed(), commit = S.commit;
+    var S = GS.S, ante6 = BigInt(Math.round(P.usd * 1e6)), nonce = GS.nextNonce(), seed = GS.playerSeed(), commit = S.commit, cap6 = capNow();
     if (!commit || P.dealing) return;
     var bet = { player: GS.me(), ante: ante6, commit: commit, playerSeed: seed, nonce: nonce };
+    /* the capped table: the limit the page shows is signed into the bet (the contract will not open it under a lower one) */
+    if (cap6 != null) bet.payCap = cap6;
     bet.sig = GS.sign('bet', bet);
     P.dealing = true; S.commit = null;
     GS.showTable();
     var go = function () {
       P.dealing = false;
       GAME = { nonce: String(nonce), gameId: '', ante6: ante6, usd: P.usd, commit: commit, playerSeed: seed, phase: 'sent', cards: {}, landed: {}, queue: [], seq: [], anim: false, deadline: 0, settled: null, result: null,
-        held6: 3n * ante6, paid: false, called: false, folded: false, over: false, dealerShown: false, show: '', backs: [], turn: null };
+        held6: 3n * ante6, paid: false, called: false, folded: false, over: false, dealerShown: false, show: '', backs: [], turn: null, payCap6: cap6, capOpen6: null, cut: null,
+        contract: GS.S.demo ? 'demo' : String(GS.S.addr || '') };
       if (!GS.send(W.bet(bet))) { GAME = null; GS.say('The connection dropped. Nothing was dealt.', false, 5000); paintAll(); return; }
       paintAll(); paintTags();
     };
@@ -174,13 +211,18 @@
     var g = GAME, pay = from6(g.result.payout), r = null;
     g.over = true; g.phase = 'over';
     if (g.called) r = G.hmSettle([0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (p) { return g.cards[p]; }), g.ante6, true);
+    /* the capped table: the rules' payout cut to the hand's own limit, worked out here too; a hand it cut is said with
+       both numbers (what the table paid, what confetti owes by hand) */
+    var cap6 = g.result.payCap != null ? g.result.payCap : capOf(g), c = r && cap6 != null ? G.hmCap(r.payout, g.ante6, cap6) : null;
+    if (c && c.cut) g.cut = { rule: from6(c.ruleProfit), paid: from6(c.paidProfit), owed: from6(c.shortfall), cap: from6(cap6) };
+    g.capUsd = cap6 != null ? from6(cap6) : null;
     var net = cents(pay - from6(g.held6));
     g.res = say(r, pay, net);
     GS.demoMove(pay);
     if (GS.S.demo && GS.demoRefill(3 * P.usd)) GS.say(GS.refillWords(), true, 6000);
     if (!GS.S.demo) GS.readSoon();
-    if (r && g.result.payout != null && r.payout !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
-    P.last = { at: perf(), net: net, pay: pay, usd: g.usd, gameId: g.gameId, res: g.res, row: r ? r.anteRow : -1, cat: r ? r.you.cat : -1 };
+    if (r && g.result.payout != null && (c ? c.payout : r.payout) !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
+    P.last = { at: perf(), net: net, pay: pay, usd: g.usd, gameId: g.gameId, res: g.res, row: r ? r.anteRow : -1, cat: r ? r.you.cat : -1, cut: g.cut };
     record(g, r, pay, net);
     if (r) showFive(r.outcome === 'lose' ? 'd' : 'p', true);
     slide(g, r, net);
@@ -206,6 +248,13 @@
   }
   function say(r, pay, net) {
     var g = GAME, ante = usdShort(g.usd), out, short, line = net > 0 ? 'You won ' + usd(net) + '.' : net < 0 ? 'The dealer took ' + usd(-net) + '.' : 'Push: your ' + usdShort(3 * g.usd) + ' came back.';
+    /* a hand the table's limit cut: the whole win, what the table paid, what confetti owes and what to do, never less */
+    if (r && g.cut) {
+      var nm = r.you.name.split(',')[0], owed = usdShort(g.cut.owed), paidW = usdShort(g.cut.paid);
+      return { say: nm + '. The table paid ' + paidW + '. confetti owes you ' + owed + ' more: message ' + X_NAME + ' with hand #' + g.gameId + '.',
+        short: nm + '. The table paid ' + paidW + '; confetti owes you ' + owed + ' more: message ' + X_NAME + '.',
+        line: nm + ': confetti owes you ' + owed + ' more (hand #' + g.gameId + ').', key: 'You win ' + usdShort(cents(net + g.cut.owed)), net: net, small: nm, owed: g.cut.owed };
+    }
     if (!r) return { say: (g.result && g.result.abandoned ? 'The clock ran out, so the hand was folded for you: ' : 'You folded: ') + 'the ' + ante + ' ante stays with the dealer, your ' + usdShort(2 * g.usd) + ' call comes back.',
       short: 'Folded: the ' + ante + ' ante stays, the call comes back.', line: 'You folded: the ' + ante + ' ante stayed.', key: 'Folded', net: net, small: 'folded' };
     var mult = G.ANTE_TABLE[Math.max(0, r.anteRow)][1], anteWins = 'your ante wins' + (mult > 1 ? ' ' + MULT_WORD[mult] : ''), you = cat(r.you), his = cat(r.dealer);
@@ -245,10 +294,83 @@
     }
   }
   function record(g, r, pay, net) {
-    history.unshift({ gameId: g.gameId, commit: g.commit, playerSeed: g.playerSeed, serverSeed: g.settled ? g.settled.serverSeed : '', ante6: g.ante6, usd: g.usd, called: g.called, cards: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (p) { return g.cards[p]; }),
-      pay: pay, net: net, res: g.res, anteRow: r ? r.anteRow : -1, isNew: true });
+    var rec = { gameId: g.gameId, commit: g.commit, playerSeed: g.playerSeed, serverSeed: g.settled ? g.settled.serverSeed : '', ante6: g.ante6, usd: g.usd, called: g.called, cards: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (p) { return g.cards[p]; }),
+      pay: pay, net: net, res: g.res, anteRow: r ? r.anteRow : -1, isNew: true, capUsd: g.capUsd, cut: g.cut, contract: g.contract, at: Date.now() };
+    history.unshift(rec);
     if (history.length > 40) history.length = 40;
+    if (rec.cut) Owed.keep(rec);
     paintList();
+  }
+
+  /* ==== WHAT IS OWED BY HAND (games3) ====
+     A hand the table's limit cut stays in "Your last hands" with its "owed by hand" mark for good: this page cannot see
+     when confetti pays it, so it never says it is paid. The hands are kept in this browser (a convenience: the chain is
+     the record, HandCapped on the contract) so that the hand's number is still here after a reload. */
+  var Owed = {
+    key: function () { return 'confetti.holdem.owed.' + String(GS.me() || 'none').toLowerCase(); },
+    all: function () { try { var a = JSON.parse(lsGet(Owed.key()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+    keep: function (rec) {
+      var list = Owed.all().filter(function (x) { return !(x.gameId === rec.gameId && x.contract === rec.contract); });
+      list.unshift({ gameId: rec.gameId, contract: rec.contract, commit: rec.commit, playerSeed: rec.playerSeed, serverSeed: rec.serverSeed, ante6: String(rec.ante6), usd: rec.usd, called: rec.called, cards: rec.cards,
+        pay: rec.pay, net: rec.net, anteRow: rec.anteRow, capUsd: rec.capUsd, cut: rec.cut, at: rec.at, res: { small: rec.res.small, line: rec.res.line, say: rec.res.say, short: rec.res.short, key: rec.res.key, net: rec.res.net, owed: rec.res.owed } });
+      if (list.length > 30) list.length = 30;
+      lsSet(Owed.key(), JSON.stringify(list));
+    },
+    /* the kept hands back into the list after a reload (each once; the newest first, behind this visit's own) */
+    restore: function () {
+      Owed.all().forEach(function (x) {
+        if (history.some(function (r) { return r.gameId === x.gameId && r.contract === x.contract; })) return;
+        var r = Object.assign({}, x, { ante6: BigInt(x.ante6), isNew: false, kept: true });
+        history.push(r);
+      });
+      history.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    },
+    update: function (rec) { if (rec.cut) Owed.keep(rec); }
+  };
+  /* the ready message for @confetti_trade: the hand's number, the contract, the amounts; the wallet only when asked */
+  function owedMessage(r, withAddr) {
+    var live = r.contract && /^0x[0-9a-fA-F]{40}$/.test(r.contract), c = r.chainCut || r.cut;
+    return 'Hello confetti: hold’em hand #' + r.gameId + (live ? ' (contract ' + r.contract + ')' : ' of the demo (pretend money)') + ' was cut by the table limit. The table paid ' + usdShort(c.paid) + ' of profit; confetti owes me ' + usdShort(c.owed) + ' more.'
+      + (withAddr && GS.me() && !GS.S.demo ? ' My wallet: ' + GS.me() + '.' : '');
+  }
+  function copyText(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return copyOld(text); }); } catch (e) { /* the old way */ }
+    return Promise.resolve(copyOld(text));
+  }
+  function copyOld(text) {
+    var ta = h('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove(); return ok;
+  }
+  var OWE = { sh: null, rec: null, addr: false };
+  /* the sheet behind "Copy message": both numbers, the message (copied on the press that opened it), the wallet's address
+     only when he asks for it, and the way to @confetti_trade */
+  function openOwed(rec, copyNow) {
+    var sh = OWE.sh || (OWE.sh = GS.sheet('Owed'));
+    OWE.rec = rec; OWE.addr = false;
+    fillOwed(copyNow ? 'copying' : '');
+    sh.open();
+    if (copyNow) copyText(owedMessage(rec, false)).then(function (ok) { fillOwed(ok ? 'copied' : 'nocopy'); });
+  }
+  function fillOwed(state) {
+    var sh = OWE.sh, r = OWE.rec, msg = owedMessage(r, OWE.addr);
+    txt(sh.title, 'confetti owes you ' + usdShort(r.cut.owed)); sh.body.textContent = ''; sh.foot.textContent = '';
+    add(sh.body, h('p', 'sm-fine', [r.res.small + ' at a ' + usdShort(r.usd) + ' ante, hand #' + r.gameId + '. The rules pay ', h('b', null, usdShort(r.cut.rule)), ' of profit. This table pays up to ',
+      h('b', null, usdShort(r.cut.cap)), ' on one hand and paid that to your wallet; the other ', h('b', null, usdShort(r.cut.owed)), ' is owed to you, and confetti pays it directly.']));
+    var box = h('div', 'gm-fairbox hm-msg');
+    add(box, h('div', 'gm-fairrow', [h('span', null, 'Your message to ' + X_NAME), h('code', 'hm-msgtext', msg)]));
+    add(sh.body, box);
+    var addrKey = btn('sm-link hm-addr', OWE.addr ? 'Leave my wallet address out' : 'Add my wallet address', function () { OWE.addr = !OWE.addr; fillOwed(''); });
+    if (GS.me() && !GS.S.demo) add(sh.body, h('p', 'sm-fine hm-addrrow', [addrKey, h('i', null, OWE.addr ? ' It is in the message now.' : ' It is not in the message unless you add it.')]));
+    add(sh.body, h('p', 'sm-fine', (GS.S.demo ? 'In the demo nothing is on a chain; at the real table the contract keeps this record for good (Fair? shows it).' : 'The chain keeps the record for good: the contract wrote ' + usdShort(r.cut.owed) + ' owed for hand #' + r.gameId + ' (Fair? shows it).')
+      + ' This page cannot see when confetti pays it, so the hand stays marked “owed by hand” in your last hands.'));
+    var go = btn('sm-btn is-primary', state === 'copied' ? 'Copied' : state === 'copying' ? 'Copying…' : 'Copy the message', function () {
+      copyText(owedMessage(r, OWE.addr)).then(function (ok) { fillOwed(ok ? 'copied' : 'nocopy'); });
+    });
+    var x = h('a', 'sm-btn hm-x', 'Open ' + X_NAME + ' on X'); x.href = X_URL; x.target = '_blank'; x.rel = 'noopener';
+    var said = h('p', 'sm-say gs-setsay' + (state === 'nocopy' ? ' is-bad' : ''), state === 'copied' ? 'Copied. Paste it in a message to ' + X_NAME + '.' : state === 'nocopy' ? 'This browser would not copy: press and hold the message to copy it.' : '');
+    add(sh.foot, [said, go, x]);
   }
 
   /* ==== the frames ==== */
@@ -260,6 +382,7 @@
     if (m.t === 'opened') {
       if (!g || g.nonce !== m.nonce) return;
       g.gameId = m.gameId; g.phase = 'deal'; if (m.held != null) g.held6 = m.held;
+      if (m.payCap != null) g.capOpen6 = m.payCap;          /* the hand's own limit, fixed at its open */
       if (!g.paid) { g.paid = true; GS.demoMove(-from6(g.held6)); GS.spent(from6(g.held6)); }
       paintAll();
       var early = g.early || []; g.early = null;
@@ -277,7 +400,7 @@
     if (m.t === 'turn') { if (!g || m.gameId !== g.gameId) return; g.turn = m; g.deadline = m.deadline; sync(); paintAll(); return; }
     if (m.t === 'result') {
       if (!g || m.gameId !== g.gameId) return;
-      g.result = { payout: m.payout, outcome: m.outcome, abandoned: m.abandoned };
+      g.result = { payout: m.payout, outcome: m.outcome, abandoned: m.abandoned, payCap: m.payCap, rulePayout: m.rulePayout, capped: m.capped };
       if (!g.called && !g.folded) g.folded = true;          /* the clock ran out: folded for you */
       g.pend = '';
       pump(); maybeFinish();
@@ -290,8 +413,9 @@
       return;
     }
     if (m.t === 'settled') {
-      if (g && m.gameId === g.gameId) { g.settled = { payout: m.payout, serverSeed: m.serverSeed, tx: m.tx }; if (!g.result) { g.result = { payout: m.payout }; if (!g.called) g.folded = true; pump(); maybeFinish(); } }
-      history.forEach(function (r) { if (r.gameId === m.gameId) { r.serverSeed = m.serverSeed; r.tx = m.tx; if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === r.gameId) fillFair(); } });
+      if (g && m.gameId === g.gameId) { g.settled = { payout: m.payout, serverSeed: m.serverSeed, tx: m.tx, capped: m.capped, payCap: m.payCap }; if (!g.result) { g.result = { payout: m.payout, payCap: m.payCap, capped: m.capped }; if (!g.called) g.folded = true; pump(); maybeFinish(); } }
+      /* (the settle's own word on a cut hand is the chain's: HandCapped, read by the server from the settle) */
+      history.forEach(function (r) { if (r.gameId === m.gameId && !r.kept) { r.serverSeed = m.serverSeed; r.tx = m.tx; if (m.capped) r.chainCut = { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) }; Owed.update(r); if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === r.gameId) fillFair(); } });
       if (!GS.S.demo) GS.readSoon();
       return;
     }
@@ -301,7 +425,8 @@
   function resume(m) {
     if (GAME || m.result || !m.gameId) return;
     var g = GAME = { nonce: '', gameId: m.gameId, ante6: m.stake || 0n, usd: from6(m.stake || 0n), commit: '', playerSeed: '', phase: 'deal', cards: {}, landed: {}, queue: [], seq: [], anim: false, deadline: 0, settled: null, result: null,
-      held6: m.held != null ? m.held : 3n * (m.stake || 0n), paid: true, called: false, folded: false, over: false, dealerShown: false, show: '', backs: [], turn: null };
+      held6: m.held != null ? m.held : 3n * (m.stake || 0n), paid: true, called: false, folded: false, over: false, dealerShown: false, show: '', backs: [], turn: null,
+      payCap6: m.payCap != null ? m.payCap : null, capOpen6: m.payCap != null ? m.payCap : null, cut: null, contract: GS.S.demo ? 'demo' : String(GS.S.addr || '') };
     m.cards.forEach(function (c) { if (c.i >= 0 && c.i <= 8) g.cards[c.i] = Number(c.card); });
     m.actions.forEach(function (a) { var k = G.kindName('holdem', a.kind); if (k === 'call') g.called = true; if (k === 'fold') g.folded = true; });
     if (m.turn) { var t = G.COMMON.read('holdem', Object.assign({ t: 'turn', game: 'holdem' }, m.turn)); if (t) { g.turn = t; g.deadline = t.deadline; } }
@@ -324,6 +449,7 @@
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for the ante and the call. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
     if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the table limit changed: look again') { var c6 = capNow(); return 'The table’s limit changed as you pressed' + (c6 != null ? ': it pays up to ' + usdShort(from6(c6)) + ' on one hand now' : '') + '. Nothing was taken: press again.'; }
     return 'The game server did not take that. Nothing left your wallet.';
   }
 
@@ -347,6 +473,8 @@
     /* (two lines over the key at most, on a 390 phone too: the key beside the label already says "right now") */
     if (L.why === 'none') return 'Right now the house cannot cover a royal flush on even a ' + usdShort(GS.S.minBet) + ' ante.';
     if (L.why === 'bet') return 'An ante may be ' + usd(L.most) + ' at most.';
+    /* the capped table: a hand sets aside up to the table's limit; the house's room is short of it just now */
+    if (capNow() != null) return 'An ante may be ' + usd(L.most) + ' at most right now: the house is holding room for other hands.';
     return 'An ante may be ' + usd(L.most) + ' at most: a royal flush can win 102 antes.';
   }
   function limitProblem(amount) {
@@ -402,22 +530,28 @@
     }
   }
   function paintSay() {
-    var S = GS.S, s = S.say, g = GAME, text = '', cls = '', share = false, clock = false;
+    var S = GS.S, s = S.say, g = GAME, text = '', cls = '', share = false, clock = false, owe = false;
     if (s) { text = s.text; cls = s.ok ? 'is-ok' : 'is-bad'; }
-    else if (g && g.over && g.res) { text = narrow() ? g.res.short : g.res.say; cls = g.res.net > 0 ? 'is-won' : 'is-ok'; share = !narrow() && !!(P.last && P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }
+    else if (g && g.over && g.res) { text = narrow() ? g.res.short : g.res.say; cls = g.res.net > 0 ? 'is-won' : 'is-ok'; owe = !!g.cut; share = !owe && !narrow() && !!(P.last && P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }
     else if (g && g.phase === 'choice' && g.deadline && g.deadline - GS.serverNow() < CLOCK_SHOW) clock = true;
     else if (g && (g.phase === 'choice' || (g.phase === 'acting' && g.pend))) { var you = G.best(myCards().concat(boardCards())); text = 'You have ' + lower(you) + '.'; cls = 'is-ok'; }
     else if (g && g.called) { text = 'The turn, the river, then the dealer\'s cards.'; cls = 'is-ok'; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
-    else if (!g && P.last && P.last.res) { text = P.last.res.line; cls = P.last.net > 0 ? 'is-won' : 'is-ok'; share = !!(P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }      /* (the cards collected: the result in one line until the next deal) */
+    else if (!g && P.last && P.last.res && P.last.cut) { text = narrow() ? P.last.res.short : P.last.res.say; cls = 'is-won'; owe = true; }      /* (a hand the limit cut: what is owed and what to do, with its key, until the next deal) */
+    /* games3, on a phone: the table's limit at this ante, over the key the player presses (on a big screen it is under
+       the ante, beside the key: hmCap) */
+    else if (!g && !beside() && (text = capNodes())) cls = 'is-cap';
+    else if (!g && P.last && P.last.res) { text = P.last.res.line; cls = P.last.net > 0 ? 'is-won' : 'is-ok'; owe = !!P.last.cut; share = !owe && !!(P.last.net > 0 && P.last.row >= 0 && P.last.row <= 4); }      /* (the cards collected: the result in one line until the next deal) */
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     show(el.clock, clock); show(el.say, !clock);
     if (clock) paintClock();
     el.say.textContent = '';
     add(el.say, text);
-    el.say.className = 'sm-say gm-say ' + cls;
+    el.say.className = 'sm-say gm-say ' + cls + (owe ? ' is-owed' : '');
     show(el.share, share && !!window.ConfettiShare);
+    /* a hand the limit cut: one key beside the line, the ready message copied and its sheet opened */
+    show(el.owe, owe);
   }
   function paintClock() {
     var g = GAME, left = g && g.deadline ? Math.max(0, g.deadline - GS.serverNow()) : 0;
@@ -439,7 +573,13 @@
     U.paintMost(el.most, most != null && most >= S.minBet ? most : null, playing);
     el.amount.disabled = playing;
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));      /* (not while a game is in play: the box is shut then) */
-    var lt = el.line.textContent, wl = el.wallet.textContent.length;
+    /* the table's limit, under the ante, only at an ante where a win can be bigger than it (the rows worked out); on a
+       phone it is said over the key instead (paintSay), where the thumb is */
+    var cn = beside() ? capNodes() : null, ct = el.cap.textContent;
+    el.cap.textContent = '';
+    if (cn) add(el.cap, cn);
+    show(el.cap, !!cn);
+    var capMoved = el.cap.textContent !== ct, lt = el.line.textContent, wl = el.wallet.textContent.length;
     el.line.textContent = '';
     var a = P.usd > 0 ? P.usd : 10;
     add(el.line, ['The call is ', h('b', null, usdShort(2 * a)), ': a hand needs ', h('b', null, usdShort(3 * a)), ' in all. ']);
@@ -449,13 +589,13 @@
     else if (L && L.why === 'none') add(el.line, ['Right now the table takes no hand: a royal flush can win 102 antes, more than the house can cover on even ', h('b', null, usdShort(S.minBet)), '. ']);
     add(el.line, P.tableKey);
     GS.walletLine(el.wallet, pr && pr.funds && P.touched ? 'A ' + usdShort(P.usd) + ' ante needs ' + usdShort(3 * P.usd) + '.' : '', GAME && GAME.paid && !GAME.over ? from6(GAME.held6) : 0);
-    if (el.line.textContent !== lt || Math.abs(el.wallet.textContent.length - wl) > 6) placeLines();      /* (a line more or less: placed again) */
+    if (capMoved || el.line.textContent !== lt || Math.abs(el.wallet.textContent.length - wl) > 6) placeLines();      /* (a line more or less: placed again) */
   }
   /* the lines under the keys: each wholly over the bar or wholly under it (gamesession.js placeLines), where the form
-     will be once the table has eased to its height */
+     will be once the table has eased to its height (games3: the table's limit line first) */
   function placeLines() {
     var h = parseFloat(el.stage.style.height);
-    U.placeLines([el.line, el.wallet], { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')], shift: h > 0 ? h - el.stage.getBoundingClientRect().height : 0 });
+    U.placeLines([el.cap, el.line, el.wallet], { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')], shift: h > 0 ? h - el.stage.getBoundingClientRect().height : 0 });
   }
   function paintList() {
     var f = el.list;
@@ -464,9 +604,11 @@
     f.textContent = '';
     if (!history.length) { add(f, h('div', 'gm-list-say', 'Your hands show here, each with its check.')); return; }
     history.slice(0, 12).forEach(function (r) {
-      var n = btn('gm-row' + (r.isNew ? ' is-new' : ''), [h('span', 'gm-row-t', [h('b', null, 'You · ante ' + usd(r.usd)), h('i', null, r.res.small.charAt(0).toUpperCase() + r.res.small.slice(1))]),
-        h('span', 'gm-row-r', [h('b', r.net > 0 ? 'sm-up' : 'sm-mute', r.net > 0 ? '+' + usd(r.net) : r.net < 0 ? 'Lost ' + usd(-r.net) : 'Push'), h('i', null, 'hand ' + r.gameId)]), h('span', 'gm-row-go', '›')], function () { openFair(r.gameId); });
-      n.setAttribute('aria-label', 'Hand ' + r.gameId + '. Check it');
+      /* a hand the table's limit cut: the whole win, and what confetti owes by hand, marked for good (games3) */
+      var owed = r.cut ? (r.chainCut || r.cut).owed : 0;
+      var n = btn('gm-row' + (r.isNew ? ' is-new' : '') + (owed ? ' is-owed' : ''), [h('span', 'gm-row-t', [h('b', null, 'You · ante ' + usd(r.usd)), h('i', null, r.res.small.charAt(0).toUpperCase() + r.res.small.slice(1) + (owed ? ' · hand ' + r.gameId : ''))]),
+        h('span', 'gm-row-r', [h('b', r.net > 0 ? 'sm-up' : 'sm-mute', r.net > 0 ? '+' + usd(cents(r.net + owed)) : r.net < 0 ? 'Lost ' + usd(-r.net) : 'Push'), owed ? h('i', 'hm-owed', usd(owed) + ' owed by hand') : h('i', null, 'hand ' + r.gameId)]), h('span', 'gm-row-go', '›')], function () { openFair(r.gameId); });
+      n.setAttribute('aria-label', 'Hand ' + r.gameId + (owed ? ': ' + usd(owed) + ' owed by hand' : '') + '. Check it');
       r.isNew = false;
       add(f, n);
     });
@@ -475,8 +617,10 @@
   function paintAll() {
     if (!GS.S.booted) { paintKey(); return; }
     GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay();
-    /* the table's size follows a hand coming onto it and leaving it (and the shut ante's lines while it is dealt) */
-    var st = tableUp() + ':' + !!(P.dealing || (GAME && !GAME.over));
+    /* the table's size follows a hand coming onto it and leaving it (and the shut ante's lines while it is dealt), and,
+       at rest on a phone, a line over the key of more than two lines (games3: the table's limit), so no amount key is
+       ever under the bar */
+    var st = tableUp() + ':' + !!(P.dealing || (GAME && !GAME.over)) + ':' + sayOver();
     if (st !== P.upSt) { P.upSt = st; fitTable(); } else placeRest();
     GS.gameLink(el.gameLink); more();
   }
@@ -488,9 +632,23 @@
     var sh = PAYS.sh || (PAYS.sh = GS.sheet('Pays')), row = P.last && P.last.net > 0 ? P.last.row : -1;
     txt(sh.title, 'What a win pays'); sh.body.textContent = ''; sh.foot.textContent = '';
     add(sh.body, h('p', 'sm-fine', 'When your hand beats a dealer who qualifies, or the dealer does not qualify, your ante wins by your hand:'));
-    var tb = h('table', 'gm-tbl'); add(tb, h('tr', null, [h('th', null, 'Your hand'), h('th', 'n', 'The ante wins')]));
-    G.ANTE_TABLE.forEach(function (r, i) { add(tb, h('tr', i === row ? 'is-paid' : null, [h('td', null, r[2] + (i === row ? ' · this hand' : '')), h('td', 'n', MULT_WORD[r[1]])])); });
+    /* the capped table (games3): a third column, the most each row wins at this ante (beating a dealer who qualifies:
+       the ante by the table and the call 1 to 1), and the rows over the table's limit marked */
+    var cap6 = capNow(), a6 = ante6Of(P.usd > 0 ? P.usd : 10), wins = cap6 != null ? G.hmRowWins(a6) : null, over = cap6 != null ? G.hmRowsOver(a6, cap6) : [];
+    var tb = h('table', 'gm-tbl' + (wins ? ' hm-pays' : ''));
+    add(tb, h('tr', null, [h('th', null, 'Your hand'), h('th', 'n', 'The ante wins'), wins ? h('th', 'n', 'At ' + usdShort(from6(a6))) : null]));
+    G.ANTE_TABLE.forEach(function (r, i) {
+      var isOver = wins && wins[i].beat > cap6, cell = null;
+      if (wins) cell = h('td', 'n', isOver ? [h('b', null, usdShort(from6(wins[i].beat))), h('i', 'hm-over', 'over the limit')] : usdShort(from6(wins[i].beat)));
+      add(tb, h('tr', (i === row ? 'is-paid' : '') + (isOver ? ' is-over' : '') || null, [h('td', null, r[2] + (i === row ? ' · this hand' : '')), h('td', 'n', MULT_WORD[r[1]]), cell]));
+    });
     add(sh.body, tb);
+    if (cap6 != null) {
+      var capW = usdShort(from6(cap6));
+      add(sh.body, h('p', 'sm-fine hm-paysnote', over.length
+        ? ['This table pays up to ', h('b', null, capW), ' of profit on one hand. At a ' + usdShort(from6(a6)) + ' ante the rows marked can win more: the table pays ' + capW + ' of it, and confetti pays you the rest directly. Message ' + X_NAME + ' with your hand’s number; the contract records what is owed.']
+        : ['This table pays up to ', h('b', null, capW), ' of profit on one hand: at a ' + usdShort(from6(a6)) + ' ante every win is within it, paid in full by the table.']));
+    }
     add(sh.body, h('div', 'gm-rules', h('ul', null, [
       h('li', null, 'The call is twice the ante. It wins 1 to 1 when your hand beats a dealer who qualifies.'),
       h('li', null, 'The dealer qualifies with a pair of fours or better. When he does not, the ante wins by the table and the call comes back.'),
@@ -517,27 +675,33 @@
     if (!r) add(sh.body, h('div', 'gm-fairbox', h('div', 'gm-fairrow', [h('span', null, 'No hand to check yet'), h('i', null, 'A hand\'s numbers are shown the moment it ends. Play one and its check shows here.')])));
     else {
       var commitOk = G.commitOf(r.serverSeed) === String(r.commit).toLowerCase(), rp = G.hmReplay(r.serverSeed, r.playerSeed, r.gameId, r.ante6, r.called ? ['call'] : ['fold']), nine = rp.nine;
-      var seen = r.cards, same = seen.every(function (c, p) { return c == null || c === nine[p]; }), payOk = from6(rp.result.payout) === r.pay, all = commitOk && same && payOk;
-      var box = h('div', 'gm-fairbox');
-      add(box, h('div', 'gm-fairrow', [h('span', null, 'Hand ' + r.gameId + ' · ante ' + usd(r.usd)), h('div', 'gm-fairbig', [h('b', null, r.net > 0 ? '+' + usd(r.net) : r.net < 0 ? '−' + usd(-r.net) : 'Push'), h('span', all ? 'is-yes' : 'is-no', all ? '✓ shuffled again, the same' : '✗ not the same')])]));
+      /* the capped table: the rules' payout cut to the hand's own limit, worked out here (games3) */
+      var cap6 = r.capUsd != null ? ante6Of(r.capUsd) : null, cc = cap6 != null ? G.hmCap(rp.result.payout, r.ante6, cap6) : null, paySum = cc ? cc.payout : rp.result.payout;
+      var seen = r.cards, same = seen.every(function (c, p) { return c == null || c === nine[p]; }), payOk = from6(paySum) === r.pay, all = commitOk && same && payOk;
+      var box = h('div', 'gm-fairbox'), owedNow = r.cut ? (r.chainCut || r.cut).owed : 0;
+      add(box, h('div', 'gm-fairrow', [h('span', null, 'Hand ' + r.gameId + ' · ante ' + usd(r.usd)), h('div', 'gm-fairbig', [h('b', null, r.net > 0 ? '+' + usd(cents(r.net + owedNow)) : r.net < 0 ? '−' + usd(-r.net) : 'Push'), h('span', all ? 'is-yes' : 'is-no', all ? '✓ shuffled again, the same' : '✗ not the same')])]));
+      if (cap6 != null) fairLimit(box, r, cc);
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The commit, shown before you bet'), h('code', null, r.commit), h('i', commitOk ? 'is-yes' : 'is-no', commitOk ? '✓ It is the fingerprint (keccak256) of the server\'s number below.' : '✗ It is not the fingerprint of the server\'s number.')]));
       add(box, h('div', 'gm-fairrow', [h('span', null, 'Your browser\'s number'), h('code', null, r.playerSeed)]));
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The server\'s number'), h('code', null, r.serverSeed)]));
       var cmp = h('dl', 'gm-cmp', [h('dt', null, 'Yours'), h('dd', null, cardsText(nine.slice(0, 2))), h('dt', null, 'The dealer\'s'), h('dd', null, cardsText(nine.slice(2, 4))), h('dt', null, 'The board'), h('dd', null, cardsText(nine.slice(4, 9))),
         h('dt', null, 'You saw'), h('dd', null, cardsText(seen.slice(0, 2)) + ' | ' + cardsText(seen.slice(2, 4)) + ' | ' + cardsText(seen.slice(4, 9))),
-        h('dt', null, ''), h('dd', same && payOk ? 'is-yes' : 'is-no', same ? (payOk ? '✓ the same cards, and the same ' + usd(r.pay) + ' paid' : '✗ the same cards, but the sum pays ' + usd(from6(rp.result.payout))) : '✗ not the same cards')]);
+        h('dt', null, ''), h('dd', same && payOk ? 'is-yes' : 'is-no', same ? (payOk ? '✓ the same cards, and the same ' + usd(r.pay) + ' paid' + (cc && cc.cut ? ' by the table' : '') : '✗ the same cards, but the sum pays ' + usd(from6(paySum))) : '✗ not the same cards')]);
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The shuffle'), h('i', null, 'Draw k is keccak256(the server\'s number, yours, the hand\'s number ' + r.gameId + ', k). The deck is shuffled card by card (Fisher-Yates), one draw for each of its 51 swaps; then yours are its first two, the dealer\'s the next two, then the flop, the turn and the river.' + (r.called ? '' : ' You folded: the rest of the deal is here all the same.')), cmp]));
       add(sh.body, box);
       var nav = h('div', 'gm-fairnav'), older = btn(null, '‹ Older hand', function () { FAIR.id = done[i + 1].gameId; fillFair(); sh.body.scrollTop = 0; }), newer = btn(null, 'Newer hand ›', function () { FAIR.id = done[i - 1].gameId; fillFair(); sh.body.scrollTop = 0; });
       older.disabled = !done[i + 1]; newer.disabled = i <= 0;
       add(nav, [older, newer]); add(sh.body, nav);
     }
+    var capT = capNow();
     add(sh.body, h('div', 'gm-rules', [h('h3', null, 'The rules, as the contract has them'), h('ul', null, [
       h('li', null, 'You against the dealer, one deck. You put up the ante and see your two cards and the flop. Then you fold (the ante stays) or call: a second stake of twice the ante.'),
       h('li', null, 'The turn and the river are dealt and the dealer\'s cards shown. Each side plays its best five of seven.'),
       h('li', null, 'The dealer qualifies with a pair of fours or better. If he does not, the ante wins by the ante table and the call comes back. If he does and you win, the ante wins by the table and the call 1 to 1. A tie gives both back; his win takes both.'),
       h('li', null, 'The ante table: royal flush 100 to 1, straight flush 20 to 1, four of a kind 10 to 1, full house 3 to 1, flush 2 to 1, anything else 1 to 1. No side bets.'),
-      h('li', null, 'What these rules give the house, played well: ' + EDGE.holdem + '.')
+      /* games3: the table's limit, and the game as it is with it */
+      capT != null ? h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(capT)) + ' of profit on one hand (a hand keeps the limit it was dealt with). A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your stakes, a fold, a tie or a smaller win.') : null,
+      h('li', null, capT != null ? edgeWords(capT) : 'What these rules give the house, played well: ' + EDGE.holdem + '.')
     ])]));
     add(sh.body, h('p', 'sm-fine gm-limit', 'The honest limit: nobody can change a hand\'s cards after you bet, and anyone can check every hand. The game server knows the cards before they are shown, as a dealer\'s deck does; the dealer makes no decisions at all, so that knowledge decides nothing.'));
     var links = h('p', 'sm-fine gm-how-links');
@@ -546,6 +710,48 @@
     add(sh.body, links);
   }
   var EDGE = { holdem: '2.16% of the ante' };      /* the kit's REPORT.md: 2,000,000 simulated hands and 20,000 through the contract, best fold-or-call play */
+
+  /* ---- Fair? on the capped table (games3) ---- */
+  /* the hand's limit, and a hand it cut: the rules' profit, what the table paid, what is owed, and the chain's own record */
+  function fairLimit(box, r, cc) {
+    add(box, h('div', 'gm-fairrow', [h('span', null, 'The table’s limit for this hand'), h('b', null, usdShort(r.capUsd) + ' of profit'),
+      h('i', null, cc && cc.cut ? 'Fixed when the hand was dealt. This hand won more: the table paid the limit, and the rest is owed by hand.' : 'Fixed when the hand was dealt. This hand was within it: paid in full by the table.')]));
+    if (!(cc && cc.cut)) return;
+    var mine = { rule: from6(cc.ruleProfit), paid: from6(cc.paidProfit), owed: from6(cc.shortfall) }, said = r.chainCut || r.cut;
+    var same = Math.abs(mine.owed - said.owed) < 0.000001 && Math.abs(mine.paid - said.paid) < 0.000001;
+    var row = h('div', 'gm-fairrow', [h('span', null, 'Cut by the limit'), h('b', null, usdShort(mine.owed) + ' owed by hand'),
+      h('i', null, 'The rules pay ' + usdShort(mine.rule) + ' of profit; the table paid ' + usdShort(mine.paid) + '; confetti owes the other ' + usdShort(mine.owed) + ' and pays it directly.'),
+      h('i', same ? 'is-yes' : 'is-no', same ? '✓ the same as ' + (GS.S.demo ? 'the demo table said' : r.chainCut ? 'the game server said, from the contract’s record of the settle' : 'the game server said') : '✗ ' + (GS.S.demo ? 'the demo table' : 'the game server') + ' said ' + usdShort(said.owed) + ' owed')]);
+    var chain = h('i', 'hm-chain', GS.S.demo ? 'The demo keeps its own record: pretend money, nothing on a chain.' : 'Reading the contract’s record…');
+    add(row, chain);
+    var owe = btn('sm-link hm-owekey', 'What you are owed: the message', function () { openOwed(r, false); });
+    add(row, h('div', 'hm-oweline', owe));
+    add(box, row);
+    if (!GS.S.demo) GS.readCut(r.gameId).then(function (c) {
+      if (!c) { txt(chain, 'The contract could not be read just now: its record (shortfallOf, hand ' + r.gameId + ') is on the chain all the same.'); return; }
+      var ok = from6(c.shortfall) === mine.owed;
+      chain.className = 'hm-chain ' + (ok ? 'is-yes' : 'is-no');
+      txt(chain, (ok ? '✓ ' : '✗ ') + 'The contract’s own record (shortfallOf, hand ' + r.gameId + '): ' + usdShort(from6(c.shortfall)) + ' owed, under a limit of ' + usdShort(from6(c.payCap)) + '.');
+    });
+  }
+  /* THE GAME AS IT IS WITH THE LIMIT. The kit measured it (ops/games/sim/holdcap.json: tools/holdcap-edge.js, 2,000,000
+     hands played well with the limit, 100,000,000 deals): counting only what the table itself pays, a limit of 1,000
+     raises what the house keeps by these many points of the ante at these antes. With every owed win paid by hand, the
+     game is the rules' own. For another limit the rise is worked out from how often each hand comes (the kit's counts),
+     an upper bound: a player who knows the limit folds a few more hands and loses a little less. */
+  var CAP_MEASURED = { cap: 1000, antes: [10, 25, 50, 100, 250], rise: [0.0054, 0.1936, 0.2999, 0.8826, 4.0781] };
+  var ROW_FREQ = { beat: [0.0000271, 0.0002245, 0.00148227, 0.02170543, 0.01934209, 0.24992141], noQual: [0.00000427, 0.00004018, 0.00003262, 0.00088368, 0.00638481, 0.23492391] };
+  function riseAt(capUsd, ante) {
+    if (capUsd === CAP_MEASURED.cap) { var k = CAP_MEASURED.antes.indexOf(ante); if (k >= 0) return CAP_MEASURED.rise[k]; }
+    var lim = capUsd / ante, s = 0;
+    G.ANTE_TABLE.forEach(function (r, i) { var t = r[1]; if (t + 2 > lim) s += ROW_FREQ.beat[i] * (t + 2 - lim); if (t > lim) s += ROW_FREQ.noQual[i] * (t - lim); });
+    return s * 100;
+  }
+  function edgeWords(cap6) {
+    var capUsd = from6(cap6), base = 2.155, parts = CAP_MEASURED.antes.map(function (a) { return 'at ' + usdShort(a) + ' ' + (base + riseAt(capUsd, a)).toFixed(2) + '%'; });
+    return 'What these rules give the house, played well: ' + EDGE.holdem + ' when every win is paid in full, as confetti pays what this table’s limit owes. Counting only what the table itself pays, a bigger ante gives it more: '
+      + parts.join(', ') + (capUsd === CAP_MEASURED.cap ? ' (measured: 2,000,000 hands played well with the limit).' : ' (at most: worked out from how often each hand comes).');
+  }
 
   /* ==== the controls ==== */
   function setAmount(text, fromField) {
@@ -642,6 +848,13 @@
       showFive(t === tags.nd ? 'd' : 'p'); paintTags();
     });
     el.share.addEventListener('click', shareWin);
+    /* a hand the table's limit cut: the message copied, and its sheet (games3) */
+    el.owe.addEventListener('click', function () {
+      var g = GAME, rec = null;
+      if (g && g.over && g.cut) rec = history.filter(function (r) { return r.gameId === g.gameId; })[0];
+      else if (P.last && P.last.cut) rec = history.filter(function (r) { return r.gameId === P.last.gameId; })[0];
+      if (rec) openOwed(rec, true);
+    });
     el.fair.addEventListener('click', function () { openFair(''); });
     el.fair2.addEventListener('click', function () { openFair(''); });
     el.main.addEventListener('scroll', more, { passive: true });
@@ -656,7 +869,7 @@
     TF = CARDS.fitPhone({ stage: el.stage, main: el.main, root: el.root, cta: el.cta, sayRow: el.say.parentNode, keys2: null, keys2H: 0, formK: formK(), minKeep: minTable(60), minRest: 120,
       away: true, sayExtra: narrow() ? 22 : 46 });
     if (TF.mode === 'desk') { if (el.stage.style.height) el.stage.style.height = ''; H = el.stage.clientHeight; }
-    else { H = up ? TF.playH : TF.restH; if (el.stage.style.height !== H + 'px') el.stage.style.height = H + 'px'; }
+    else { H = up ? TF.playH : Math.max(120, TF.restH - sayOver()); if (el.stage.style.height !== H + 'px') el.stage.style.height = H + 'px'; }
     awayFor(TF.mode === 'away' && up);
     el.root.classList.toggle('is-dealt', TF.mode !== 'desk' && !!(P.dealing || (GAME && !GAME.over)));
     /* (a screen too short for both at rest: the amount begins wholly under the bar, never its label at the bar's edge) */
@@ -668,15 +881,21 @@
   function boot() {
     ['root:hmRoot', 'main:hmMain', 'stage:hmStage', 'live:hmLive', 'amt:hmAmt', 'amount:hmAmount', 'most:hmMost', 'chips:hmChips', 'line:hmLine', 'wallet:hmWallet', 'list:hmList', 'liveDot:hmLiveDot', 'liveWord:hmLiveWord',
       'gameLink:hmGameLink', 'fair:hmFair', 'fair2:hmFair2', 'say:hmSay', 'share:hmShare', 'keys:hmKeys', 'go:hmGo', 'go2:hmGo2', 'clock:hmClock', 'clockBar:hmClockBar', 'clockWord:hmClockWord',
-      'seatD:hmSeatD', 'seatP:hmSeatP', 'rest:hmRest', 'form:hmForm', 'cta:hmCta']
+      'seatD:hmSeatD', 'seatP:hmSeatP', 'rest:hmRest', 'form:hmForm', 'cta:hmCta', 'cap:hmCap', 'owe:hmOwe']
       .forEach(function (p) { var kv = p.split(':'); el[kv[0]] = document.getElementById(kv[1]); });
     P.tableKey = btn('gm-inkey', 'What a win pays', function () { openPays(); });
-    var a = lsGet(LS.amt);
+    var a = lsGet(LS.amt), q = null;
     setAmount(a && Number(a) > 0 ? a : '5');
+    /* the demo's switch ?demo=1&royal=1 deals hands the table's limit cuts: at a $100 ante, as the owner's own example */
+    try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
+    if (q && q.get('demo') === '1' && q.get('royal') === '1') setAmount('100');
     GS = GSM.create({
       game: 'holdem', prefix: 'hm', name: 'Hold’em', page: 'holdem.html', unit: 'hand', units: 'hands', choice: 'call',
-      amount: function () { return P.usd * 3; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
-      onAccount: function () { history = []; paintList(); },
+      /* games3: the capped contract (config.json contracts.holdem2) first, the first contract (contracts.holdem) else; the
+         messages the capped table's own (with the limit in the bet) once the server says the table has a limit */
+      addrKeys: ['holdem2', 'holdem'], msgGame: function () { return capNow() != null ? 'holdem2' : 'holdem'; },
+      amount: function () { return P.usd * 3; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { Owed.restore(); paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
+      onAccount: function () { history = []; Owed.restore(); paintList(); },
       needWords: function (amount, need, holds) { return 'A hand needs ' + usdShort(need) + ' in your wallet: the ' + usdShort(amount) + ' ante and a ' + usdShort(2 * amount) + ' call. ' + holds + '.'; },
       heldWords: 'A hand holds its ante and its call (three antes) while it is dealt; a fold gives the call back.'
     });

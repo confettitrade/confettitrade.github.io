@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=flip2">
   <link rel="stylesheet" href="games.css?v=games2">
-  <link rel="stylesheet" href="holdem.css?v=games2">
+  <link rel="stylesheet" href="holdem.css?v=games3">
 </head>
 <body class="cream-page gm-page hm-page">
 
@@ -68,6 +68,8 @@
                 <button type="button" data-usd="250" aria-pressed="false">$250</button>
               </div>
             </div>
+            <!-- games3: the table's limit, said under the ante only at an ante where a win can be bigger than it -->
+            <p class="sm-fine gm-line hm-cap" id="hmCap" hidden></p>
             <p class="sm-fine gm-line" id="hmLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="hmWallet">Hands play from your wallet's USDC.</p>
           </div>
@@ -91,6 +93,7 @@
         <p class="sm-say gm-say" id="hmSay" role="status" aria-live="polite"></p>
         <div class="gm-clock" id="hmClock" hidden><i><b id="hmClockBar"></b></i><span id="hmClockWord"></span></div>
         <button class="gm-share" id="hmShare" type="button" hidden>Share</button>
+        <button class="gm-share hm-owe" id="hmOwe" type="button" hidden>Copy message</button>
       </div>
       <div class="gm-keys" id="hmKeys">
         <button class="sm-btn is-primary gm-go" id="hmGo" type="button">One moment…</button>
@@ -102,10 +105,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
-  <script src="gamesmath.js?v=games2" defer></script>
-  <script src="gamesdemo.js?v=games2" defer></script>
-  <script src="gamesession.js?v=games2" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesession.js?v=games3" defer></script>
   <script src="cards.js?v=games2" defer></script>
-  <script src="holdem.js?v=games2" defer></script>
+  <script src="holdem.js?v=games3" defer></script>
 </body>
 </html>

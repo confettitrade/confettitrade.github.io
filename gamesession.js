@@ -178,8 +178,21 @@
         if (m.maxWin > 0n) S.maxWin = from6(m.maxWin);
         S.paused = m.paused; S.notice = m.notice; S.status = m; S.fit = m.fitNow || null; S.ready = true;
         if (m.refundDelayS > 0) S.refundDelay = m.refundDelayS;
+        followContract(m.contract);
       }
       o.onFrame(m, raw);
+    }
+    /* games3, hold'em's two contracts (o.addrKeys: the config keys of a game's contracts, the one to use first): the
+       page plays the contract the game server serves, when it is one of its own config's (never another address:
+       a server cannot send a player's approval anywhere else). One that is not: the table has moved, said plainly.
+       Without o.addrKeys (plinko, blackjack) nothing here runs. */
+    function followContract(addr) {
+      if (!o.addrKeys || S.demo || !isAddr(addr) || !S.addr || addr.toLowerCase() === S.addr.toLowerCase()) { S.moved = false; return; }
+      if (S.addrs.indexOf(addr.toLowerCase()) < 0) { S.moved = true; S.notice = 'This table has moved. Reload the page to play.'; return; }
+      S.moved = false;
+      try { S.addr = E ? E.getAddress(addr.toLowerCase()) : addr; } catch (e) { S.addr = addr; }
+      GAMEC = null; DOM.k = ''; S.sess = null; S.allowance = 0; S.fresh = { allow: null, sess: null, gone: null };
+      if (S.account) readWallet().then(o.onChange);
     }
     /* ==== the player ==== */
     function me() { return S.demo && !S.account ? DEMO_ME : S.account; }
@@ -188,16 +201,18 @@
       lsSet(LS.nonce + who, String(n));
       return n;
     }
-    /* signed here, at once, by the key kept in this browser: no wallet window, nothing to wait for (the demo signs nothing) */
+    /* signed here, at once, by the key kept in this browser: no wallet window, nothing to wait for (the demo signs nothing).
+       o.msgGame (games3): the messages' own name when a game has two (hold'em on the capped table signs "holdem2") */
     var DOM = { k: '', sep: '' };
+    function msgGame() { return o.msgGame ? o.msgGame() || game : game; }
     function domain() {
-      var addr = S.demo ? DEMO_GAME[game] : S.addr, k = (S.cfg && S.cfg.chainId || 999) + ':' + addr;
-      if (DOM.k !== k) { DOM.k = k; DOM.sep = G.domainSeparator(game, Number(S.cfg && S.cfg.chainId || 999), addr); }
+      var addr = S.demo ? DEMO_GAME[game] : S.addr, mg = msgGame(), k = mg + ':' + (S.cfg && S.cfg.chainId || 999) + ':' + addr;
+      if (DOM.k !== k) { DOM.k = k; DOM.sep = G.domainSeparator(mg, Number(S.cfg && S.cfg.chainId || 999), addr); }
       return DOM.sep;
     }
     function sign(kind, v) {
       if (!S.key || !S.key.signingKey) return '0x';
-      var d = kind === 'bet' ? G.betDigest(game, domain(), v) : G.actDigest(game, domain(), v);
+      var dom = domain(), d = kind === 'bet' ? G.betDigest(msgGame(), dom, v) : G.actDigest(msgGame(), dom, v);
       return S.key.signingKey.sign(d).serialized;
     }
     function send(m) { return !!(NET && NET.send(m)); }
@@ -228,6 +243,7 @@
     /* the amount on its own: the table's limits and the wallet. need: what a game may ask in all (blackjack's second stake,
        hold'em's call), said when the wallet cannot cover it. */
     function problem(amount, need) {
+      if (S.moved) return { key: 'Reload the page', why: S.notice };
       if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment. A game already dealt still finishes.' };
       if (!(amount > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
       if (amount < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a game may be is ' + usd(S.minBet) + '.', field: true };
@@ -558,7 +574,12 @@
       var q = null;
       try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
       S.cfg = cfg || {};
-      S.addr = cfg && cfg.contracts && isAddr(cfg.contracts[game]) ? cfg.contracts[game] : '';
+      /* the game's contract: config.json contracts.<game>; with o.addrKeys (hold'em, games3) the first of those keys that
+         names one (contracts.holdem2, the capped contract, once the lead fills it in; else contracts.holdem), and the
+         status frame's contract decides between them (followContract) */
+      var keys = o.addrKeys || [game];
+      S.addrs = keys.map(function (k) { return cfg && cfg.contracts && isAddr(cfg.contracts[k]) ? cfg.contracts[k].toLowerCase() : ''; }).filter(Boolean);
+      S.addr = S.addrs.length ? S.addrs[0] : '';
       if (S.addr && E) { try { S.addr = E.getAddress(S.addr.toLowerCase()); } catch (e) { S.addr = ''; } }
       S.api = cfg && cfg.games && typeof cfg.games.api === 'string' ? cfg.games.api.trim() : '';
       S.soon = !S.addr || !S.api;
@@ -570,7 +591,7 @@
         S.demoFill = qw >= 1 && qw <= 1e7 ? Math.floor(qw * 100) / 100 : DEMO_WALLET;
         S.bal = S.walk ? 100 : S.demoFill; S.maxBet = game === 'holdem' ? 250 : 500; S.maxWin = 5000; S.minBet = 1;
         if (S.walk) CHAIN = PRETEND;
-        NET = window.ConfettiGamesDemo.connect(game, frame, { me: DEMO_ME, bank: qb >= 100 && qb <= 1e9 ? qb : 0, wallet: function () { return S.bal == null ? 0 : S.bal; } });
+        NET = window.ConfettiGamesDemo.connect(game, frame, { me: DEMO_ME, bank: qb >= 100 && qb <= 1e9 ? qb : 0, royal: !!(q && q.get('royal') === '1'), wallet: function () { return S.bal == null ? 0 : S.bal; } });
         NET.send(G.COMMON.hello(game, DEMO_ME));
         pings();
       } else {
@@ -614,8 +635,17 @@
       S: S, el: el, me: me, nextNonce: nextNonce, sign: sign, send: send, gate: gate, problem: problem, room: room, holds: holds, sessionOk: sessionOk,
       walletLine: walletLine, demoMove: demoMove, demoRefill: demoRefill, refillWords: refillWords, spent: spent, readWallet: readWallet, readSoon: readSoon, takeBack: takeBack,
       connect: connect, press: press, openSetup: openSetup, openMenu: openMenu, sheet: sheet, say: say, setupWords: setupWords, serverNow: serverNow,
-      paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, showTable: showTable, playerSeed: function () { return G.randomHex32(); },
-      isLive: function () { return !S.demo; }, isDemoMoney: function () { return S.demo && !S.walk; }
+      paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, showTable: showTable,
+      /* (the demo's own switches may hand the page a seed: ?demo=1&royal=1 on hold'em, a hand the table's limit cuts) */
+      playerSeed: function () { var f = S.demo && NET && NET.forcedSeed ? NET.forcedSeed() : null; return f || G.randomHex32(); },
+      isLive: function () { return !S.demo; }, isDemoMoney: function () { return S.demo && !S.walk; },
+      /* games3: what the chain records of a hand the table's limit cut (the capped hold'em's own views): {shortfall, payCap}
+         as BigInt, or null in the demo or when the chain does not answer */
+      readCut: function (gameId) {
+        if (S.demo || !E || !isAddr(S.addr)) return Promise.resolve(null);
+        var c = new E.Contract(S.addr, ['function shortfallOf(uint256) view returns (uint256)', 'function payCapOf(uint256) view returns (uint256)'], rpc());
+        return Promise.all([c.shortfallOf(BigInt(gameId)), c.payCapOf(BigInt(gameId))]).then(function (v) { return { shortfall: BigInt(v[0]), payCap: BigInt(v[1]) }; }, function () { return null; });
+      }
     };
     return GS;
   }
