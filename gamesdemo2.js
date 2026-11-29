@@ -113,7 +113,7 @@
     /* ---- the largest stakes that fit right now, in the status frame's own fields ---- */
     function fitNow() {
       var s = st(), f = { tablePayCap: String(capNow()), limitNow: String(limitNow()), room: String(s.room) }, k, m;
-      if (game === 'roulette') { f.maxChip = {}; for (k = 1; k <= 10; k++) f.maxChip[k] = String(M.rlMaxChip(k, s)); }
+      if (game === 'roulette') { f.maxChip = {}; for (k = 1; k <= M.RL.KINDS; k++) f.maxChip[k] = String(M.rlMaxChip(k, s)); }      /* (kinds 1..11: the top line is 11) */
       else if (game === 'baccarat') f.maxStakes = { player: String(M.bcMaxStake('player', s)), banker: String(M.bcMaxStake('banker', s)), tie: String(M.bcMaxStake('tie', s)) };
       else if (game === 'slots') f.maxStakes = M.MACHINES.map(function (mc) { return String(M.slMaxStake(mc, s)); });
       else if (game === 'mines') { f.maxStakes = []; for (m = 1; m <= 24; m++) f.maxStakes.push(String(M.mnMaxStake(m, s))); }

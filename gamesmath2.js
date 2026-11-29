@@ -13,8 +13,9 @@
      player's seed is made in the browser, and draw i of a game is its two seeds alone:
      h_i = keccak256(serverSeed ++ playerSeed ++ uint256(0) ++ uint32 i): section A's hash with 0 in the game id's place
      (ADDENDA, the line of 2026-11-29 01:45). The id a game gets is no part of its outcome;
-   - roulette (J.2): the number is h_0 mod 37 (one zero); a spin carries up to 20 chips, each a kind, a spot and a stake;
-     the numbers every spot covers are listed here once, and the ten kinds pay 35 / 17 / 11 / 8 / 5 / 2 / 2 / 1 / 1 / 1 to 1;
+   - roulette (J.2): an American wheel, 0 and 00 (00 is 37 in data): the number is h_0 mod 38; a spin carries up to 20
+     chips, each a kind, a spot and a stake; the numbers every spot covers are listed here once, and the eleven kinds pay
+     35 / 17 / 11 / 8 / 5 / 2 / 2 / 1 / 1 / 1 / 6 to 1;
    - baccarat (J.3): punto banco from an endless shoe (card i = h_i mod 52, as blackjack's), the third-card rules exactly;
      Player pays 1 to 1, Banker 0.95 to 1, Tie 8 to 1;
    - slots (J.4): reel r stops at h_r mod its strip's length; a machine is its strips, its lines and its pays; a line pays
@@ -197,45 +198,55 @@
     return noneUnder(by == null ? st.maxBet : st.maxBet != null && st.maxBet < by ? st.maxBet : by, st.minBet);
   }
 
-  /* ==== ROULETTE (J.2): a European wheel, one zero ==== */
+  /* ==== ROULETTE (J.2): an American wheel, 0 and 00 ====
+     38 pockets: 0, 00 and 1 to 36. 00 is 37 wherever a number is data (a message, an event, a vector, a spot's mask:
+     bit 37) and "00" wherever a person reads it (rlLabel). Every spot of every kind is numbered in one fixed order (the
+     zeros' spots first, then the table's rows top to bottom, left to right), the same on the page, the game server and
+     the contract (numbersOf). */
   var RL = (function () {
     var RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36], isRed = {}, n, r, k, c, d;
+    var DZ = 37, POCKETS = 38;
     RED.forEach(function (x) { isRed[x] = true; });
-    /* the wheel, clockwise from the zero: the order every single-zero wheel is built in */
-    var WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
-    /* the ten kinds (1..10) and what each pays, to 1 */
-    var NAME = [null, 'straight', 'split', 'street', 'corner', 'six line', 'column', 'dozen', 'red / black', 'even / odd', 'low / high'];
-    var PAYS = [null, 35, 17, 11, 8, 5, 2, 2, 1, 1, 1];
-    /* every spot of every kind, as the numbers it covers: the contract's own table (numbersOf), spot by spot */
-    var SPOTS = [null, [], [], [], [], [], [], [], [], [], []];
-    for (n = 0; n <= 36; n++) SPOTS[1].push([n]);
-    SPOTS[2].push([0, 1], [0, 2], [0, 3]);
-    for (r = 0; r < 12; r++) SPOTS[2].push([3 * r + 1, 3 * r + 2], [3 * r + 2, 3 * r + 3]);          /* spots 3 + 2r and 4 + 2r: across a row */
-    for (k = 1; k <= 33; k++) SPOTS[2].push([k, k + 3]);                                            /* spot 26 + k: up and down */
-    for (r = 0; r < 12; r++) SPOTS[3].push([3 * r + 1, 3 * r + 2, 3 * r + 3]);
-    SPOTS[3].push([0, 1, 2], [0, 2, 3]);
-    for (k = 1; k <= 32; k++) if (k % 3 !== 0) SPOTS[4].push([k, k + 1, k + 3, k + 4]);
-    SPOTS[4].push([0, 1, 2, 3]);
-    for (r = 0; r < 11; r++) SPOTS[5].push([1, 2, 3, 4, 5, 6].map(function (i) { return 3 * r + i; }));
+    /* the wheel, clockwise from the zero: the American order, 00 straight across from 0 */
+    var WHEEL = [0, 28, 9, 26, 30, 11, 7, 20, 32, 17, 5, 22, 34, 15, 3, 24, 36, 13, 1, DZ, 27, 10, 25, 29, 12, 8, 19, 31, 18, 6, 21, 33, 16, 4, 23, 35, 14, 2];
+    /* the eleven kinds (1..11) and what each pays, to 1 */
+    var NAME = [null, 'straight', 'split', 'street', 'corner', 'six line', 'column', 'dozen', 'red / black', 'even / odd', 'low / high', 'top line'];
+    var PAYS = [null, 35, 17, 11, 8, 5, 2, 2, 1, 1, 1, 6];
+    /* every spot of every kind, as the numbers it covers (in rising order, 00 as 37): the contract's own table */
+    var SPOTS = [null, [], [], [], [], [], [], [], [], [], [], []];
+    function row3(r) { return [3 * r + 1, 3 * r + 2, 3 * r + 3]; }
+    function up(a) { return a.slice().sort(function (x, y) { return x - y; }); }
+    for (n = 0; n <= DZ; n++) SPOTS[1].push([n]);                                                           /* spot n: the number n (37: 00) */
+    [[0, DZ], [0, 1], [0, 2], [DZ, 2], [DZ, 3]].forEach(function (s) { SPOTS[2].push(up(s)); });          /* 0..4: the zeros' splits */
+    for (r = 0; r < 12; r++) SPOTS[2].push([3 * r + 1, 3 * r + 2], [3 * r + 2, 3 * r + 3]);                /* 5 + 2r, 6 + 2r: across a row */
+    for (k = 1; k <= 33; k++) SPOTS[2].push([k, k + 3]);                                                    /* 28 + k: up and down */
+    [[0, 1, 2], [0, DZ, 2], [DZ, 2, 3]].forEach(function (s) { SPOTS[3].push(up(s)); });                   /* 0..2: the trios */
+    for (r = 0; r < 12; r++) SPOTS[3].push(row3(r));                                                        /* 3 + r: the row r */
+    for (k = 1; k <= 32; k++) if (k % 3 !== 0) SPOTS[4].push([k, k + 1, k + 3, k + 4]);                    /* 0..21 */
+    for (r = 0; r < 11; r++) SPOTS[5].push(row3(r).concat(row3(r + 1)));                                    /* 0..10: rows r and r + 1 */
     for (c = 0; c < 3; c++) { var col = []; for (n = c + 1; n <= 36; n += 3) col.push(n); SPOTS[6].push(col); }
     for (d = 0; d < 3; d++) { var dz = []; for (n = 12 * d + 1; n <= 12 * d + 12; n++) dz.push(n); SPOTS[7].push(dz); }
     var reds = [], blacks = [], evens = [], odds = [], lows = [], highs = [];
     for (n = 1; n <= 36; n++) { (isRed[n] ? reds : blacks).push(n); (n % 2 ? odds : evens).push(n); (n <= 18 ? lows : highs).push(n); }
     SPOTS[8].push(reds, blacks); SPOTS[9].push(evens, odds); SPOTS[10].push(lows, highs);
+    SPOTS[11].push(up([0, DZ, 1, 2, 3]));                                                                  /* the top line: 0, 00, 1, 2, 3 */
     var INDEX = SPOTS.map(function (list) { var m = {}; (list || []).forEach(function (nums, i) { m[nums.join(',')] = i; }); return m; });
-    /* each spot's numbers as a 37-bit mask (bit n = number n), and for each number the spots of each kind that hold it */
+    /* each spot's numbers as a 38-bit mask (bit n = number n, bit 37 = 00), and for each spot the numbers it holds */
     var MASK = SPOTS.map(function (list) { return (list || []).map(function (nums) { return nums.reduce(function (a, x) { return a + Math.pow(2, x); }, 0); }); });
     var HAS = SPOTS.map(function (list) { return (list || []).map(function (nums) { var h = {}; nums.forEach(function (x) { h[x] = true; }); return h; }); });
-    return { RED: RED, isRed: isRed, WHEEL: WHEEL, NAME: NAME, PAYS: PAYS, SPOTS: SPOTS, INDEX: INDEX, MASK: MASK, HAS: HAS, MAX_CHIPS: 20 };
+    return { RED: RED, isRed: isRed, DZ: DZ, POCKETS: POCKETS, WHEEL: WHEEL, NAME: NAME, PAYS: PAYS, KINDS: 11, SPOTS: SPOTS, INDEX: INDEX, MASK: MASK, HAS: HAS, MAX_CHIPS: 20 };
   })();
-  function rlColor(n) { return n === 0 ? 'green' : RL.isRed[n] ? 'red' : 'black'; }
+  function rlIsZero(n) { return n === 0 || n === RL.DZ; }
+  function rlColor(n) { return rlIsZero(n) ? 'green' : RL.isRed[n] ? 'red' : 'black'; }
+  /* a number as a person reads it: 00 for 37 */
+  function rlLabel(n) { return n === RL.DZ ? '00' : String(n); }
   function rlNumbers(kind, spot) { var s = RL.SPOTS[kind]; return s && s[spot] ? s[spot] : null; }
   function rlMask(kind, spot) { var s = RL.MASK[kind]; return s && s[spot] != null ? s[spot] : null; }
   /* the spot of a kind that covers exactly these numbers (-1: none) */
   function rlSpot(kind, nums) { var k = nums.slice().sort(function (a, b) { return a - b; }).join(','), i = RL.INDEX[kind] ? RL.INDEX[kind][k] : undefined; return i == null ? -1 : i; }
   function rlCovers(kind, spot, n) { var h = RL.HAS[kind]; return !!(h && h[spot] && h[spot][n]); }
-  /* the number of a spin: h_0 mod 37 (2^256 leaves 2^256 mod 37 numbers one draw more likely in 2^256: no bias to speak of) */
-  function rlNumberOf(h) { return Number(BigInt(h) % 37n); }
+  /* the number of a spin: h_0 mod 38 (2^256 leaves 2^256 mod 38 numbers one draw more likely in 2^256: no bias to speak of) */
+  function rlNumberOf(h) { return Number(BigInt(h) % 38n); }
   function rlNumber(serverSeed, playerSeed) { return rlNumberOf(drawHash(serverSeed, playerSeed, 0)); }
   function rlStake(chips) { return chips.reduce(function (a, c) { return a + BigInt(c.stake); }, 0n); }
   /* what a spin's chips return in all when the ball lands on n (each winning chip: its stake and its win) */
@@ -250,11 +261,11 @@
     chips.forEach(function (c, i) { if (rlCovers(c.kind, c.spot, n)) out.push({ chip: i, kind: c.kind, spot: c.spot, stake: BigInt(c.stake), returns: BigInt(c.stake) * BigInt(1 + RL.PAYS[c.kind]) }); });
     return out;
   }
-  /* the spin's profit on each of the 37 numbers, the largest of them (at least 0: what the house sets aside, before the
+  /* the spin's profit on each of the 38 numbers, the largest of them (at least 0: what the house sets aside, before the
      limit) and the numbers that give it */
   function rlProfits(chips) {
     var st = rlStake(chips), per = [], best = 0n, at = [], n;
-    for (n = 0; n <= 36; n++) { var p = rlReturns(chips, n) - st; per.push(p); if (p > best) { best = p; at = [n]; } else if (p === best && p > 0n) at.push(n); }
+    for (n = 0; n < RL.POCKETS; n++) { var p = rlReturns(chips, n) - st; per.push(p); if (p > best) { best = p; at = [n]; } else if (p === best && p > 0n) at.push(n); }
     return { stake: st, per: per, max: best, at: at };
   }
   /* a spin's chips as the contract takes them: 1 to 20, each a spot that exists and at least the least chip */
@@ -284,7 +295,7 @@
   function rlRoomFor(chips, kind, spot, st) {
     var pr = rlProfits(chips), pays = BigInt(RL.PAYS[kind]), most = st.maxBet != null ? st.maxBet - pr.stake : null, n, top = null, lim = limitNow(st);
     if (lim != null) {
-      for (n = 0; n <= 36; n++) if (rlCovers(kind, spot, n) && (top == null || pr.per[n] > top)) top = pr.per[n];
+      for (n = 0; n < RL.POCKETS; n++) if (rlCovers(kind, spot, n) && (top == null || pr.per[n] > top)) top = pr.per[n];
       var by = (lim - (top == null ? 0n : top)) / pays;
       most = most == null || by < most ? by : most;
     }
@@ -915,7 +926,7 @@
     G: G, big: big, B: B, s6: s6, from6: from6, minB: minB,
     typeString: typeString, typeHash: tHash, hashStruct: hashStruct, digest712: digest712, MSG2: MSG2,
     capCut: capCut, FULL_X100: FULL_X100, NEVER: NEVER, limitNow: limitNow, twoFigures: twoFigures, payCapNow: payCapNow, layoutMax: layoutMax, stakeUnder: stakeUnder, limitFor: limitFor, limitBy: limitBy, needsOf: needsOf, maxStakeBy: maxStakeBy, reserveOf: reserveOf, fits: fits, readCut2: readCut2, cutFrame: cutFrame, readStatus2: readStatus2, readMachine: readMachine,
-    RL: RL, rlColor: rlColor, rlNumbers: rlNumbers, rlMask: rlMask, rlSpot: rlSpot, rlCovers: rlCovers, rlNumberOf: rlNumberOf, rlNumber: rlNumber, rlStake: rlStake, rlReturns: rlReturns, rlWins: rlWins,
+    RL: RL, rlIsZero: rlIsZero, rlColor: rlColor, rlLabel: rlLabel, rlNumbers: rlNumbers, rlMask: rlMask, rlSpot: rlSpot, rlCovers: rlCovers, rlNumberOf: rlNumberOf, rlNumber: rlNumber, rlStake: rlStake, rlReturns: rlReturns, rlWins: rlWins,
     rlProfits: rlProfits, rlCheck: rlCheck, rlSpin: rlSpin, rlMaxChip: rlMaxChip, rlRoomFor: rlRoomFor,
     bcPoints: bcPoints, bcTotal: bcTotal, bcBankerDraws: bcBankerDraws, bcRound: bcRound, bcDeal: bcDeal, bcPayout: bcPayout, bcStake: bcStake, bcProfits: bcProfits, bcCheck: bcCheck, bcGame: bcGame, bcMaxStake: bcMaxStake, bcOdds: bcOdds,
     slStops: slStops, slWindow: slWindow, slPay: slPay, slLineOf: slLineOf, slLines: slLines, slScatter: slScatter, slPayout: slPayout, slMultX100: slMultX100, slMaxMultX100: slMaxMultX100, slMaxProfit: slMaxProfit,

@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — roulette</title>
-  <meta name="description" content="One wheel, 37 numbers, one zero. Bet on a number, a colour or anything between. USDC on HyperEVM, straight from your wallet.">
+  <meta name="description" content="American roulette: one wheel, 38 numbers, 0 and 00. Bet on a number, a colour or anything between. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
@@ -15,17 +15,19 @@
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
   <meta property="og:title" content="confetti_ — roulette">
-  <meta property="og:description" content="One wheel, 37 numbers. USDC on HyperEVM.">
+  <meta property="og:description" content="American roulette: 38 numbers, 0 and 00. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=back1">
   <link rel="stylesheet" href="games.css?v=games2">
   <link rel="stylesheet" href="games2.css?v=games4">
-  <link rel="stylesheet" href="roulette.css?v=games4">
+  <link rel="stylesheet" href="roulette.css?v=rlus1">
 </head>
 <body class="cream-page gm-page rl-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. roulette.js lays the table out
-       (the numbers, the spots between them, the chips) and spins the wheel on its one canvas. -->
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. roulette.js draws the table as the
+       owner's picture has it (the American table: 0 and 00 on top, 1 to 36 in three columns of twelve rows, the dozens
+       and the even-money bets down the left, "2 to 1" under each column), puts the chips where a real table puts them,
+       and turns the wheel that stands beside the table the whole time. -->
   <div class="sm-root gm-root rl-root" id="rlRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
@@ -43,22 +45,27 @@
           <p class="sm-fine gm-mode" id="rlMode" hidden></p>
           <div class="gm-head">
             <h1 class="sm-label">Roulette</h1>
-            <!-- the numbers your last spins landed on, the newest first -->
-            <div class="rl-last" id="rlLast" aria-label="Your last numbers"></div>
             <button type="button" class="gm-fair" id="rlFair">Fair?</button>
           </div>
 
-          <!-- the table: what to bet on (one number, or two, three, four or six together), the numbers in two columns
-               as a paper prints them (1 to 18, 19 to 36; the row that joins them shown again, faint, so every spot
-               between two rows has its place), the zero over them, and the outside bets as full keys. The wheel comes
-               over it while it spins. -->
+          <!-- the table and the wheel, side by side: the table (a press on a number, on the line between two, where four
+               meet, at a row's outer end ... shows what it covers, and the chip lands when the finger lifts), and the
+               wheel beside it, with the numbers it gave last under it (beside it on a big screen) -->
           <div class="rl-stage gm-stage" id="rlStage">
-            <div class="rl-kinds" id="rlKinds" role="group" aria-label="What to bet on"></div>
-            <div class="rl-table" id="rlTable"></div>
-            <div class="rl-out" id="rlOut" role="group" aria-label="Outside bets"></div>
-            <div class="rl-wheel" id="rlWheel" hidden>
-              <canvas id="rlCanvas" aria-hidden="true"></canvas>
+            <div class="rl-board" id="rlBoard" tabindex="0" role="application" aria-roledescription="roulette table" aria-describedby="rlBoardHow">
+              <svg class="rl-svg" id="rlSvg" aria-hidden="true" focusable="false"></svg>
+              <div class="rl-chipl" id="rlChipl" aria-hidden="true"></div>
+              <div class="rl-ghost" id="rlGhost" aria-hidden="true" hidden></div>
+              <div class="rl-bubble" id="rlBubble" aria-hidden="true" hidden></div>
             </div>
+            <div class="rl-side" id="rlSide">
+              <div class="rl-wheel" id="rlWheel" role="img" aria-label="The wheel">
+                <canvas id="rlCanvas" aria-hidden="true"></canvas>
+              </div>
+              <div class="rl-hist" id="rlLast" aria-label="Your last numbers, the newest first"></div>
+            </div>
+            <p class="gm-sr" id="rlBoardHow">The table: arrow keys move between the numbers, the lines between them and the bets around them; Enter puts a chip down.</p>
+            <p class="gm-sr" id="rlSpotSay" aria-live="polite"></p>
             <p class="gm-sr" id="rlLive" role="status" aria-live="polite"></p>
           </div>
 
@@ -75,7 +82,7 @@
           <div class="gm-list" id="rlList" aria-live="off"></div>
           <div class="gm-how">
             <h2 class="sm-label">How a spin is decided</h2>
-            <p class="sm-fine">The number is fixed before you bet and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together give one of the 37 numbers. When the ball lands both numbers are shown, and anyone can do the sum again.</p>
+            <p class="sm-fine">The number is fixed before you bet and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together give one of the 38 numbers (0, 00 and 1 to 36). When the ball lands both numbers are shown, and anyone can do the sum again.</p>
             <p class="sm-fine gm-how-links"><button type="button" id="rlFair2">Check a spin</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="rlGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
           </div>
         </section>
@@ -116,11 +123,11 @@
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="gamesmath.js?v=games3" defer></script>
-  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="gamesmath2.js?v=rlus1" defer></script>
   <script src="gamesdemo.js?v=games3" defer></script>
-  <script src="gamesdemo2.js?v=games4" defer></script>
-  <script src="gamesession.js?v=games4" defer></script>
+  <script src="gamesdemo2.js?v=rlus1" defer></script>
+  <script src="gamesession.js?v=rlus1" defer></script>
   <script src="games2.js?v=games4" defer></script>
-  <script src="roulette.js?v=games4" defer></script>
+  <script src="roulette.js?v=rlus1" defer></script>
 </body>
 </html>

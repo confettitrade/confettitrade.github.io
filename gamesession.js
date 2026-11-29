@@ -41,7 +41,7 @@
     { key: 'plinko', name: 'Plinko', hint: 'drop a ball', href: 'plinko.html' },
     { key: 'blackjack', name: 'Blackjack', hint: 'get to 21', href: 'blackjack.html' },
     { key: 'holdem', name: 'Hold’em', hint: 'you against the dealer', href: 'holdem.html' },
-    { key: 'roulette', name: 'Roulette', hint: 'one wheel, 37 numbers', href: 'roulette.html' },
+    { key: 'roulette', name: 'Roulette', hint: 'one wheel, 0 and 00', href: 'roulette.html' },
     { key: 'baccarat', name: 'Baccarat', hint: 'player or banker', href: 'baccarat.html' },
     { key: 'slots', name: 'Slots', hint: 'three machines', href: 'slots.html' },
     { key: 'mines', name: 'Mines', hint: 'pick tiles, cash out', href: 'mines.html' },
