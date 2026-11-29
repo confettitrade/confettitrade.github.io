@@ -1546,3 +1546,20 @@ body.cream-page .pts-bar { display: none; }
   .sm-games > .sm-note b { font-size: 14px; letter-spacing: 0.02em; }
   .sm-games > .sm-note i { font-size: 13px; }
 }
+
+/* the game pages' key back to the exchange (flip, crash, plinko, blackjack, hold'em). It is first in the header's markup and
+   drawn after the logo: 'Back to exchange' beside the logo where there is room; on a phone it takes the logo's place at the
+   top left as 'Exchange' with its arrow (the way the site's other pages go back), so the wallet chip and Menu keep their room */
+.sm-root > .sm-top a.sm-back-key { order: 1; margin: 0 auto 0 8px; color: var(--ink); text-decoration: none; flex: none; -webkit-tap-highlight-color: transparent; }
+.sm-root > .sm-top a.sm-back-key + .sm-logo { order: 0; }
+.sm-root > .sm-top a.sm-back-key ~ .sm-top-r { order: 2; }
+.sm-root > .sm-top a.sm-back-key > span { gap: 5px; font-weight: 600; }
+.sm-root > .sm-top a.sm-back-key .sm-back-arr { font-style: normal; font-size: 15px; line-height: 1; transform: translateY(-1px); }
+.sm-root > .sm-top a.sm-back-key .sm-back-short { display: none; }
+.sm-root > .sm-top a.sm-back-key:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .sm-root > .sm-top a.sm-back-key { margin-left: -2px; }
+  .sm-root > .sm-top a.sm-back-key + .sm-logo { display: none; }
+  .sm-root > .sm-top a.sm-back-key .sm-back-long { display: none; }
+  .sm-root > .sm-top a.sm-back-key .sm-back-short { display: inline; }
+}
