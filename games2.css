@@ -1,0 +1,85 @@
+/* ==========================================================================
+   confetti_  —  games2.css (games4)
+   What roulette, baccarat, slots, mines and craps share on the page beside
+   games.css (the shell, the amount box, the sheets, the list): the table's
+   limit as hold'em words it (the line before the press, the owed result, the
+   sheet of what is owed), the big win's card, a chip, the amount boxes of the
+   five. Each page's own file adds only its table. Every rule hangs on a .g4-
+   class (or a .gm- one hold'em's own file gave only its page).
+   ========================================================================== */
+
+@media screen {
+  /* the amount boxes of the five (by id, as games.css does for the first three: the site's 16 px rule for every input on
+     a phone would otherwise shrink the figure) */
+  :is(#g4ChipAmount, #bcAmount, #slAmount, #slSpins, #mnAmount, #cpAmount) { min-height: 40px; height: 40px; font-family: inherit !important; font-size: inherit !important; font-weight: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 0; }
+
+  /* ---- the table's limit (hold'em's, games3) ------------------------------------------------------------------------ */
+  /* under the amount, where a win can be bigger than the limit: a printed rule beside the money, in ink */
+  .gm-line.g4-cap { margin-top: 8px; padding: 6px 0 6px 10px; border-left: 2px solid var(--ink); color: var(--ink); text-wrap: pretty; }
+  .gm-line.g4-cap b { font-weight: 700; }
+  .gm-line.g4-cap + .gm-line { margin-top: 6px; }
+  /* the result of a game the limit cut: the line in ink (a win, told whole), and its one key beside it */
+  .gm-say.is-owed { color: var(--ink); font-weight: 600; }
+  /* on a phone the limit is said over the key, in ink, as the rule it is */
+  .gm-say.is-cap { color: var(--ink); }
+  .gm-say.is-cap b { font-weight: 700; }
+  /* the line over the keys on the five pages (a phone): two rows of words always have their room, so the bar keeps its
+     height when a sentence takes two (a limit's reason, a result) and each page's table, sized against the bar, is not
+     cut by it then */
+  @media (max-width: 1279px) { :is(.rl-root, .bc-root, .sl-root, .mn-root, .cp-root) .gm-cta .gm-sayrow { min-height: 42px; } }
+  :is(.sm-root, .sm-sheet) .gm-share.g4-owe { white-space: nowrap; }
+  /* on the narrowest phones the key's two words go on two lines, so the line beside it keeps what to do */
+  @media (max-width: 340px) { :is(.sm-root, .sm-sheet) .gm-share.g4-owe { white-space: normal; max-width: 84px; height: auto; min-height: 28px; padding: 4px 8px; line-height: 1.15; text-align: center; } }
+  /* the sheet of what is owed: the message as it will be sent, the keys under it */
+  .gm-fairrow > code.g4-msgtext { font-family: var(--font-ui); font-size: 15px; line-height: 1.45; white-space: normal; word-break: normal; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+  .g4-addrrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 10px !important; }
+  .g4-addrrow i { font-style: normal; color: var(--ink-muted); }
+  :is(.sm-root, .sm-sheet) .g4-x { display: flex; align-items: center; justify-content: center; margin-top: 8px; text-decoration: none; }
+  /* "Your last ...": a game the limit cut keeps its mark */
+  .gm-row-r i.g4-owed { color: var(--ink); font-weight: 600; }
+  :is(.sm-root, .sm-sheet) .gm-list .gm-row.is-owed { border-left-width: 4px; border-left-color: var(--ink); }
+  /* Fair?: the contract's own record of a cut game */
+  .gm-fairrow i.g4-chain { display: block; margin-top: 4px; font-style: normal; font-size: 14px; line-height: 1.4; color: var(--ink-muted); }
+  .gm-fairrow i.g4-chain.is-yes { color: var(--sm-pos-t); font-weight: 600; }
+  .gm-fairrow i.g4-chain.is-no { color: var(--sm-neg-t); font-weight: 600; }
+  .g4-oweline { margin-top: 8px; }
+  /* a sheet's small table: a row over the limit at this stake, marked (hold'em's "What a win pays") */
+  .gm-tbl.g4-pays td.n b { display: block; font-weight: 700; }
+  .gm-tbl.g4-pays tr.is-over td { background: var(--sunken); }
+  .gm-tbl.g4-pays tr.is-over td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+  .g4-over { display: block; font-style: normal; font-size: 11px; line-height: 1.2; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
+  .g4-paysnote { margin-top: 10px !important; padding: 8px 10px; border-left: 2px solid var(--ink); background: var(--page); color: var(--ink) !important; }
+
+  /* ---- the big win ------------------------------------------------------------------------------------------------ */
+  /* plinko's paper card: a raised face, an ink rim and lip, a soft shadow; the win in the site's broad type, what it was
+     under it. It rises over the stage, stays while the paper falls, and goes (games2.js bigCard) */
+  .g4-big {
+    position: absolute; left: 50%; top: 46%; z-index: 8; display: grid; justify-items: center; gap: 3px; padding: 14px 22px 12px;
+    border-radius: 12px; background: #fdfaf3; border: 1.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), 0 14px 24px -6px rgba(42, 37, 32, 0.4);
+    pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); will-change: transform, opacity;
+  }
+  .g4-big b { font-family: var(--font-brand); font-weight: 700; font-size: calc(30px + 18px * var(--g4-lv, 0)); line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .g4-big i { font-style: normal; font-family: var(--font-brand); font-weight: 700; font-size: calc(14px + 4px * var(--g4-lv, 0)); line-height: 1.2; color: var(--sm-pos-t); }
+  /* a win of 10 times the stake or more is said large over the key (one line: the row's room never grows) */
+  .gm-say.is-won.is-big { font-size: 21px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+
+  /* ---- a chip: a small disc of ink with its amount, lying on the table where the bet is ------------------------------- */
+  .g4-chip {
+    position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ink); color: #fdfaf3; border: 1px solid #0f0d0b; box-shadow: 0 2px 0 #0f0d0b, 0 4px 6px -2px rgba(42, 37, 32, 0.5), inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(253, 250, 243, 0.42);
+    font-family: "Soehne Schmal", var(--font-ui); font-weight: 600; font-size: 12.5px; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap;
+    pointer-events: none; will-change: transform; z-index: 3;
+  }
+  .g4-chip.is-long { font-size: 11px; }
+  .g4-chip.is-new { animation: g4-chip-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  @keyframes g4-chip-in { from { transform: translateY(-9px) scale(1.25); opacity: 0; } }
+  .g4-chip.is-won { background: var(--pos); border-color: var(--key-go-rim, #1c4a2e); box-shadow: 0 2px 0 var(--key-go-rim, #1c4a2e), 0 4px 6px -2px rgba(42, 37, 32, 0.5), inset 0 0 0 2px var(--pos), inset 0 0 0 3px rgba(255, 255, 255, 0.5); }
+  .g4-chip.is-lost { opacity: 0.32; }
+
+  @media (max-width: 374px) {
+    .gm-say.is-won.is-big { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .g4-chip.is-new { animation: none; }
+  }
+}

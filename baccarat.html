@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — baccarat</title>
+  <meta name="description" content="Player or Banker: the hand nearer nine wins. Bet on either, or on a tie. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — baccarat">
+  <meta property="og:description" content="Player or Banker: nearer nine wins. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=back1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="games2.css?v=games4">
+  <link rel="stylesheet" href="baccarat.css?v=games4">
+</head>
+<body class="cream-page gm-page bc-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. baccarat.js deals the cards
+       (cards.js) onto the table, says why each third card is drawn, and fills in every number. -->
+  <div class="sm-root gm-root bc-root" id="bcRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="bcWho" type="button" hidden><span><i class="sm-dot"></i><span id="bcWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="bcMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="bcMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Baccarat">
+          <p class="sm-fine gm-mode" id="bcMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Baccarat</h1>
+            <button type="button" class="gm-fair" id="bcFair">Fair?</button>
+          </div>
+          <p class="sm-fine gm-sub">Two hands are dealt. The one nearer nine wins.</p>
+
+          <div class="bc-play">
+          <!-- the table: the Player's hand on the left, the Banker's on the right, the shoe between them; under them one
+               plain line: why a third card is drawn, then who won. At rest: the two hands' places and the rule. -->
+          <div class="bc-stage gm-stage" id="bcStage">
+            <span class="gm-seat" id="bcSeatP">Player</span>
+            <span class="gm-seat" id="bcSeatB">Banker</span>
+            <div class="bc-mid" id="bcMid" aria-hidden="true"></div>
+            <p class="gm-sr" id="bcLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <!-- the three bets: a press puts the chip on one; what each pays is said on it -->
+          <div class="bc-spots" id="bcSpots" role="group" aria-label="Bet on">
+            <button type="button" class="bc-spot" id="bcOnP" data-side="player"><b>Player</b><i>pays 1 to 1</i><span class="bc-on" id="bcOnPAmt"></span></button>
+            <button type="button" class="bc-spot is-tie" id="bcOnT" data-side="tie"><b>Tie</b><i>pays 8 to 1</i><span class="bc-on" id="bcOnTAmt"></span></button>
+            <button type="button" class="bc-spot" id="bcOnB" data-side="banker"><b>Banker</b><i>pays 0.95 to 1</i><span class="bc-on" id="bcOnBAmt"></span></button>
+          </div>
+          </div>
+
+          <div class="gm-form bc-form" id="bcForm">
+            <div class="gm-grid is-one">
+              <div class="sm-label gm-l-amt is-amt"><label for="bcAmount">A press puts down</label><button type="button" class="gm-most" id="bcMost" hidden></button></div>
+              <div class="sm-amt gm-box gm-b-amt" id="bcAmt"><span aria-hidden="true">$</span><input id="bcAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="5" aria-describedby="bcSay"></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="bcChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="1" aria-pressed="false">$1</button>
+                <button type="button" data-usd="5" aria-pressed="true">$5</button>
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="false">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="250" aria-pressed="false">$250</button>
+                <button type="button" data-usd="500" aria-pressed="false">$500</button>
+              </div>
+            </div>
+            <!-- (a place kept for a limit's sentence beside the key; empty: a round is never cut, a bet that could win more than the limit is not put down) -->
+            <p class="sm-fine gm-line g4-cap" id="bcCap" hidden></p>
+            <p class="sm-fine gm-line" id="bcLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="bcWallet">Rounds play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last rounds">
+          <div class="gm-side-head"><h2 class="sm-label">Your last rounds</h2><span class="gm-live" id="bcLiveDot" hidden><i></i><span id="bcLiveWord">Live</span></span></div>
+          <div class="gm-list" id="bcList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a round is decided</h2>
+            <p class="sm-fine">Every card is fixed before you bet and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together decide every card in a fixed order. Nobody chooses anything after the bet: the third cards follow a printed rule. When the round ends both numbers are shown, and anyone can deal it again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="bcFair2">Check a round</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="bcGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="bcCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="bcSay" role="status" aria-live="polite"></p>
+        <button class="gm-share" id="bcClear" type="button" hidden>Clear</button>
+        <button class="gm-share" id="bcShare" type="button" hidden>Share</button>
+        <button class="gm-share g4-owe" id="bcOwe" type="button" hidden>Copy message</button>
+      </div>
+      <div class="gm-keys" id="bcKeys">
+        <button class="sm-btn is-primary gm-go" id="bcGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesdemo2.js?v=games4" defer></script>
+  <script src="gamesession.js?v=games4" defer></script>
+  <script src="cards.js?v=games2" defer></script>
+  <script src="games2.js?v=games4" defer></script>
+  <script src="baccarat.js?v=games4" defer></script>
+</body>
+</html>

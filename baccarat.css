@@ -1,0 +1,78 @@
+/* ==========================================================================
+   confetti_  —  baccarat.css (games4)
+   The baccarat page (baccarat.html, baccarat.js). The shell, the form, the
+   sheets and the cards are games.css's, the limit's lines games2.css's; this
+   file adds the table (the Player's hand, the Banker's, the one plain line
+   under them) and the three bets. Every rule hangs on a .bc- class. No felt:
+   the cards lie on the page's own paper.
+   ========================================================================== */
+
+@media screen {
+  /* the table: baccarat.js gives it the height the screen leaves (the two hands, each two cards and a third laid across) */
+  .bc-stage { --h: clamp(190px, 30vh, 300px); position: relative; height: var(--h); margin: 6px 0 0; -webkit-user-select: none; user-select: none; transition: height 220ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+  .bc-stage .gm-seat { z-index: 0; }
+  /* (the shoe stands between the two hands: baccarat.js places it) */
+  .bc-stage .cd-shoe { right: auto; }
+  /* under the hands: one plain line (why a third card is drawn), then who won, in the page's own type */
+  .bc-mid { position: absolute; left: 0; right: 0; bottom: 0; min-height: 30px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; text-align: center; pointer-events: none; z-index: 1; }
+  .bc-mid i { max-width: 96%; font-style: normal; font-size: 12px; line-height: 1.4; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); text-wrap: balance; }
+  .bc-mid.is-why i { font-size: 15.5px; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ink); animation: bc-why 220ms ease-out; }
+  .bc-mid.is-res b { font-family: var(--font-brand); font-weight: 700; font-size: 25px; line-height: 1.1; letter-spacing: -0.015em; color: var(--ink); white-space: nowrap; animation: bc-res 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  .bc-mid.is-res i { font-size: 13.5px; letter-spacing: 0.02em; text-transform: none; font-weight: 600; color: var(--ink-muted); }
+  @keyframes bc-why { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes bc-res { from { opacity: 0; transform: scale(0.88); } }
+  /* a hand's total: a tag by its name; the winner's inked */
+  .bc-stage .gm-tag.is-total { height: 28px; min-width: 30px; justify-content: center; padding: 0 8px; font-family: var(--font-brand); font-size: 16px; }
+
+  /* ---- the three bets: Player and Banker under their hands, the Tie between; a press puts the chip down ------------ */
+  .bc-spots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+  :is(.sm-root, .sm-sheet) .bc-spot { --k-lip: 3px; --k-r: 12px; position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; height: 78px; padding: 6px 4px 8px; text-align: center; }
+  .bc-spot b { font-size: 14px; line-height: 1.2; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+  .bc-spot i { font-style: normal; font-size: 12.5px; line-height: 1.25; color: var(--ink-muted); white-space: nowrap; }
+  /* what is on the spot: the amount in the site's broad type (a quiet dash while there is none) */
+  .bc-on { margin-top: 3px; font-family: var(--font-brand); font-weight: 700; font-size: 18px; line-height: 1.1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bc-on.is-long { font-size: 15px; }
+  .bc-on.is-xlong { font-size: 12.5px; letter-spacing: -0.03em; }
+  .bc-on.is-none { color: var(--ink-faint); font-family: var(--font-ui); font-weight: 500; font-size: 13px; letter-spacing: 0; }
+  .bc-spot.has-bet { --k-rim: var(--ink); }
+  .bc-spot.has-bet::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 5px; height: 2px; border-radius: 1px; background: var(--ink); }
+  .bc-spot.is-won { --k-face: var(--pos); --k-rim: var(--key-go-rim, #1c4a2e); --k-ink: #fff; }
+  .bc-spot.is-won :is(b, i, .bc-on) { color: #fff; }
+  .bc-spot.is-won::after { background: #fff; }
+  .bc-spot.is-lost .bc-on { color: var(--ink-faint); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .bc-spot.is-back .bc-on { color: var(--ink-muted); }
+  .bc-spot[disabled] { opacity: 1; }
+  .bc-spot.is-bump .bc-on { animation: bc-bump 180ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  @keyframes bc-bump { from { transform: translateY(-5px) scale(1.15); } }
+  .bc-form { margin-top: 12px; }
+
+  @media (max-width: 374px) {
+    .bc-spots { gap: 6px; }
+    :is(.sm-root, .sm-sheet) .bc-spot { height: 72px; padding: 4px 2px 7px; }
+    .bc-spot b { font-size: 13px; letter-spacing: 0.04em; }
+    .bc-spot i { font-size: 11.5px; }
+    .bc-on { font-size: 16px; }
+    .bc-on.is-long { font-size: 13.5px; }
+    .bc-on.is-xlong { font-size: 11.5px; }
+    .bc-mid.is-why i { font-size: 14.5px; }
+    .bc-mid.is-res b { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bc-stage { transition: none; }
+    .bc-mid.is-why i, .bc-mid.is-res b, .bc-spot.is-bump .bc-on { animation: none; }
+  }
+}
+
+@media screen and (min-width: 641px) {
+  .bc-stage { --h: clamp(260px, 40vh, 380px); margin-top: 8px; }
+  .bc-mid.is-res b { font-size: 30px; }
+  :is(.sm-root, .sm-sheet) .bc-spot { height: 88px; }
+}
+@media screen and (min-width: 1280px) {
+  /* (no bar at the foot here: the amount and the key are beside the table and its three bets) */
+  .gm-table > .bc-play { grid-column: 1; }
+  :is(.sm-root, .sm-sheet) .bc-spot { height: 96px; }
+  .bc-on { font-size: 21px; }
+  .bc-spot b { font-size: 15px; }
+  .bc-spot i { font-size: 13.5px; }
+}

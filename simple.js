@@ -1174,41 +1174,49 @@
     var a = h('a', 'sm-link sm-res-link', 'See it on the chain'); a.target = '_blank'; a.rel = 'noopener'; a.href = u;
     return a;
   }
-  /* the coin flip's card (the owner, 2026-11-23: "put FLIP A COIN somwhere on the front page with a picture of the coin linking
-     to the coinflip"): a coin drawn in the page's own ink and paper, the words, and the whole card a key to flip.html */
-  function flipCard() {
-    var coin = h('span', 'sm-flip-coin');
-    coin.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2.5"/><circle cx="24" cy="24" r="16.5" fill="none" stroke="#1c1a17" stroke-width="1" stroke-dasharray="1.5 2.2"/><text x="24" y="31" text-anchor="middle" font-size="19" font-weight="700" font-family="Georgia, serif" fill="#1c1a17">H</text></svg>';
-    return btn('sm-note sm-flip-note', [coin, h('span', 'sm-t', [h('b', null, 'FLIP A COIN'), h('i', null, 'Heads or tails. A win pays 1.96x.')]), h('span', 'sm-chev', '›')], () => { location.href = 'flip.html'; });
-  }
-  /* the crash game's card, beside the coin flip's and built the same way (its classes too): the climbing line drawn in the
-     page's own ink and paper with the paper piece at its tip, the words, and the whole card a key to crash.html */
-  function crashCard() {
+  /* THE GAMES ON THE FRONT PAGE: ten of them, one group, every card the same small key standing on its picture (simple.css
+     .sm-games: two to a row, five rows; before cf_GAMES2S five big cards took more room than these ten do).
+     The coin flip's card is the owner's, 2026-11-23 ("put FLIP A COIN somwhere on the front page with a picture of the coin
+     linking to the coinflip"); crash's came beside it; plinko, blackjack and hold'em on 2026-11-28 ("i want to add blackjack
+     and texas holdem and plinko to confetti"); roulette, slots and mines ("i want to add 3 more"), craps and baccarat
+     ("could to craps too", "bacarat, as well") after them. Each picture is drawn in the page's own ink and paper: a coin; the
+     climbing line with the paper piece at its tip; a few pegs and a ball; two cards of a hand; a board and a hand; a wheel
+     and its ball; a card with a third laid across; three reels on a line; a board of tiles with one mine; two dice. */
+  var GAME_PIC = (function () {
+    var INK = '#1c1a17', PAPER = '#f4ecd8', WHITE = '#faf6ed', RED = '#a33d4a', GREEN = '#2e7a4c';
+    var open = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false">', frame = '<rect x="2" y="2" width="44" height="44" rx="9" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2.5"/>';
+    var card = function (x, y, w, hh, r, pip) { return '<g transform="rotate(' + r + ' ' + (x + w / 2) + ' ' + (y + hh / 2) + ')"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" rx="1.8" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.5"/><circle cx="' + (x + w / 2) + '" cy="' + (y + hh / 2) + '" r="' + (w / 5.4).toFixed(2) + '" fill="' + pip + '"/></g>'; };
+    /* a wheel: eight pockets round a hub, every other one inked, one green, and the ball on its rim */
+    var wedge = function (k, fill) { var a = (k * 45 - 90) * Math.PI / 180, b = ((k + 1) * 45 - 90) * Math.PI / 180, p = function (r, t) { return (24 + r * Math.cos(t)).toFixed(2) + ' ' + (24 + r * Math.sin(t)).toFixed(2); }; return '<path d="M' + p(20.5, a) + 'A20.5 20.5 0 0 1 ' + p(20.5, b) + 'L' + p(11, b) + 'A11 11 0 0 0 ' + p(11, a) + 'Z" fill="' + fill + '"/>'; };
+    var die = function (x, y, r, fill, pips) { return '<g transform="rotate(' + r + ' ' + (x + 11) + ' ' + (y + 11) + ')"><rect x="' + x + '" y="' + y + '" width="22" height="22" rx="4.5" fill="' + fill + '" stroke="' + INK + '" stroke-width="2"/>' + pips.map(function (p) { return '<circle cx="' + (x + p[0]) + '" cy="' + (y + p[1]) + '" r="2" fill="' + INK + '"/>'; }).join('') + '</g>'; };
+    var tile = function (x, y, fill) { return '<rect x="' + x + '" y="' + y + '" width="9.5" height="9.5" rx="2" fill="' + fill + '" stroke="' + INK + '" stroke-width="1.3"/>'; };
+    return {
+      flip: open + '<circle cx="24" cy="24" r="22" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2.5"/><circle cx="24" cy="24" r="16.5" fill="none" stroke="' + INK + '" stroke-width="1" stroke-dasharray="1.5 2.2"/><text x="24" y="31" text-anchor="middle" font-size="19" font-weight="700" font-family="Georgia, serif" fill="' + INK + '">H</text></svg>',
+      crash: open + frame + '<path d="M9 38.5h30" fill="none" stroke="' + INK + '" stroke-width="1" stroke-dasharray="1.5 2.2"/><path d="M9 36.5C21 35.5 30 30 35.5 14" fill="none" stroke="' + INK + '" stroke-width="3" stroke-linecap="round"/><rect x="31.5" y="7.5" width="10" height="6.5" rx="0.8" transform="rotate(-24 36.5 10.75)" fill="' + GREEN + '"/></svg>',
+      plinko: open + frame + '<g fill="' + INK + '"><circle cx="20" cy="11.5" r="1.75"/><circle cx="28" cy="11.5" r="1.75"/><circle cx="16" cy="18.5" r="1.75"/><circle cx="24" cy="18.5" r="1.75"/><circle cx="32" cy="18.5" r="1.75"/><circle cx="12" cy="25.5" r="1.75"/><circle cx="20" cy="25.5" r="1.75"/><circle cx="28" cy="25.5" r="1.75"/><circle cx="36" cy="25.5" r="1.75"/></g><circle cx="21.4" cy="14.7" r="3.1" fill="' + GREEN + '"/><rect x="5" y="32.5" width="6" height="7" rx="1.4" fill="' + INK + '"/><rect x="13.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="' + INK + '" stroke-width="1.2"/><rect x="21.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="' + INK + '" stroke-width="1" stroke-dasharray="1.2 1.1"/><rect x="29.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="' + INK + '" stroke-width="1.2"/><rect x="37" y="32.5" width="6" height="7" rx="1.4" fill="' + INK + '"/></svg>',
+      blackjack: open + '<g transform="rotate(-9 16 27)"><rect x="5.5" y="11" width="21" height="30" rx="3" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2"/><text x="9" y="21.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="' + INK + '">A</text><path d="M16 23.2c-.9 1.6-3.8 2.8-3.8 5 0 1.3 1.2 2.2 2.4 1.7-.2.9-.6 1.5-1.2 2h5.2c-.6-.5-1-1.1-1.2-2 1.2.5 2.4-.4 2.4-1.7 0-2.2-2.9-3.4-3.8-5z" fill="' + INK + '"/></g><g transform="rotate(8 32 24)"><rect x="21.5" y="8" width="21" height="30" rx="3" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="2"/><text x="25" y="18.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="' + RED + '">K</text><path d="M32 32.5c-1.2-1.3-3.9-3.1-3.9-5.1 0-1.4 1.1-2.4 2.3-2.4.7 0 1.3.4 1.6 1 .3-.6.9-1 1.6-1 1.2 0 2.3 1 2.3 2.4 0 2-2.7 3.8-3.9 5.1z" fill="' + RED + '"/></g></svg>',
+      holdem: open + card(1.5, 5, 8, 11.5, 0, INK) + card(10.75, 5, 8, 11.5, 0, RED) + card(20, 5, 8, 11.5, 0, INK) + card(29.25, 5, 8, 11.5, 0, RED) + card(38.5, 5, 8, 11.5, 0, INK) + card(11, 24, 12, 17, -7, RED) + card(25, 24, 12, 17, 6, INK) + '</svg>',
+      roulette: open + '<circle cx="24" cy="24" r="21.5" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2.5"/>' + wedge(0, GREEN) + wedge(2, INK) + wedge(4, RED) + wedge(6, INK) + '<circle cx="24" cy="24" r="11" fill="none" stroke="' + INK + '" stroke-width="1.3"/><circle cx="24" cy="24" r="3.6" fill="' + INK + '"/><circle cx="33.4" cy="12.1" r="3" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.5"/></svg>',
+      baccarat: open + '<rect x="14" y="26.5" width="30" height="18" rx="3" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2"/><circle cx="36" cy="35.5" r="3.2" fill="' + RED + '"/><g transform="rotate(-7 16 19)"><rect x="5.5" y="3.5" width="21" height="30" rx="3" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="2"/><text x="16" y="24" text-anchor="middle" font-size="17" font-weight="700" font-family="Georgia, serif" fill="' + INK + '">9</text></g></svg>',
+      slots: open + frame + '<rect x="7.5" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><rect x="19.25" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><rect x="31" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><g fill="' + GREEN + '"><rect x="9" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 12.25 24)"/><rect x="20.75" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 24 24)"/><rect x="32.5" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 35.75 24)"/></g><path d="M4.5 24h2.2M41.3 24h2.2" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/></svg>',
+      mines: open + frame + tile(7.5, 7.5, WHITE) + tile(19.25, 7.5, '#cfe0cc') + tile(31, 7.5, WHITE) + tile(7.5, 19.25, '#cfe0cc') + tile(19.25, 19.25, WHITE) + tile(31, 19.25, WHITE) + tile(7.5, 31, WHITE) + tile(19.25, 31, WHITE) + tile(31, 31, RED) + '<circle cx="35.75" cy="35.75" r="2.1" fill="' + WHITE + '"/><path d="M35.75 32.4v6.7M32.4 35.75h6.7M33.4 33.4l4.7 4.7M33.4 38.1l4.7-4.7" stroke="' + WHITE + '" stroke-width="0.9" stroke-linecap="round"/></svg>',
+      craps: open + die(4.5, 20, -10, WHITE, [[6, 6], [16, 6], [11, 11], [6, 16], [16, 16]]) + die(22, 6, 12, PAPER, [[7, 7], [15, 15]]) + '</svg>'
+    };
+  })();
+  function gameCard(key, name, words, href) {
     var pic = h('span', 'sm-flip-coin');
-    pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="44" height="44" rx="9" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2.5"/><path d="M9 38.5h30" fill="none" stroke="#1c1a17" stroke-width="1" stroke-dasharray="1.5 2.2"/><path d="M9 36.5C21 35.5 30 30 35.5 14" fill="none" stroke="#1c1a17" stroke-width="3" stroke-linecap="round"/><rect x="31.5" y="7.5" width="10" height="6.5" rx="0.8" transform="rotate(-24 36.5 10.75)" fill="#2e7a4c"/></svg>';
-    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'CRASH'), h('i', null, 'Cash out before it does.')]), h('span', 'sm-chev', '›')], () => { location.href = 'crash.html'; });
+    pic.innerHTML = GAME_PIC[key];
+    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, name), h('i', null, words)])], () => { location.href = href; });
   }
-  /* the three games beside the coin flip and crash (cf_GAMESS, 2026-11-28: "i want to add blackjack and texas holdem and
-     plinko to confetti"), each drawn in the page's own ink and paper like the two before it: a few pegs and a ball; two
-     cards of a hand; a board and a hand. Built as flipCard is (its classes too), each card a key to its page. */
-  function plinkoCard() {
-    var pic = h('span', 'sm-flip-coin');
-    pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="44" height="44" rx="9" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2.5"/><g fill="#1c1a17"><circle cx="20" cy="11.5" r="1.75"/><circle cx="28" cy="11.5" r="1.75"/><circle cx="16" cy="18.5" r="1.75"/><circle cx="24" cy="18.5" r="1.75"/><circle cx="32" cy="18.5" r="1.75"/><circle cx="12" cy="25.5" r="1.75"/><circle cx="20" cy="25.5" r="1.75"/><circle cx="28" cy="25.5" r="1.75"/><circle cx="36" cy="25.5" r="1.75"/></g><circle cx="21.4" cy="14.7" r="3.1" fill="#2e7a4c"/><rect x="5" y="32.5" width="6" height="7" rx="1.4" fill="#1c1a17"/><rect x="13.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1.2"/><rect x="21.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1" stroke-dasharray="1.2 1.1"/><rect x="29.2" y="33.1" width="5.6" height="5.8" rx="1.3" fill="none" stroke="#1c1a17" stroke-width="1.2"/><rect x="37" y="32.5" width="6" height="7" rx="1.4" fill="#1c1a17"/></svg>';
-    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'PLINKO'), h('i', null, 'Drop a ball. Edges pay big.')]), h('span', 'sm-chev', '›')], () => { location.href = 'plinko.html'; });
+  function gamesCard() {
+    return h('div', 'sm-games', [
+      gameCard('flip', 'FLIP A COIN', 'Heads or tails', 'flip.html'), gameCard('crash', 'CRASH', 'Cash out in time', 'crash.html'),
+      gameCard('plinko', 'PLINKO', 'Drop a ball', 'plinko.html'), gameCard('blackjack', 'BLACKJACK', 'Get to 21', 'blackjack.html'),
+      gameCard('holdem', 'HOLD\u2019EM', 'Beat the dealer', 'holdem.html'), gameCard('roulette', 'ROULETTE', 'Pick a number', 'roulette.html'),
+      gameCard('baccarat', 'BACCARAT', 'Nearer nine wins', 'baccarat.html'), gameCard('slots', 'SLOTS', 'Three machines', 'slots.html'),
+      gameCard('mines', 'MINES', 'Dodge the mines', 'mines.html'), gameCard('craps', 'CRAPS', 'Roll the dice', 'craps.html')
+    ]);
   }
-  function blackjackCard() {
-    var pic = h('span', 'sm-flip-coin');
-    pic.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><g transform="rotate(-9 16 27)"><rect x="5.5" y="11" width="21" height="30" rx="3" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2"/><text x="9" y="21.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#1c1a17">A</text><path d="M16 23.2c-.9 1.6-3.8 2.8-3.8 5 0 1.3 1.2 2.2 2.4 1.7-.2.9-.6 1.5-1.2 2h5.2c-.6-.5-1-1.1-1.2-2 1.2.5 2.4-.4 2.4-1.7 0-2.2-2.9-3.4-3.8-5z" fill="#1c1a17"/></g><g transform="rotate(8 32 24)"><rect x="21.5" y="8" width="21" height="30" rx="3" fill="#faf6ed" stroke="#1c1a17" stroke-width="2"/><text x="25" y="18.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#a33d4a">K</text><path d="M32 32.5c-1.2-1.3-3.9-3.1-3.9-5.1 0-1.4 1.1-2.4 2.3-2.4.7 0 1.3.4 1.6 1 .3-.6.9-1 1.6-1 1.2 0 2.3 1 2.3 2.4 0 2-2.7 3.8-3.9 5.1z" fill="#a33d4a"/></g></svg>';
-    return btn('sm-note sm-flip-note', [pic, h('span', 'sm-t', [h('b', null, 'BLACKJACK'), h('i', null, 'Get to 21 before the dealer.')]), h('span', 'sm-chev', '›')], () => { location.href = 'blackjack.html'; });
-  }
-  function holdemCard() {
-    var pic = h('span', 'sm-flip-coin sm-game-wide');
-    var card = function (x, y, r, pip) { return '<g transform="rotate(' + r + ' ' + (x + 7) + ' ' + (y + 9.5) + ')"><rect x="' + x + '" y="' + y + '" width="14" height="19" rx="2.2" fill="#faf6ed" stroke="#1c1a17" stroke-width="1.6"/><circle cx="' + (x + 7) + '" cy="' + (y + 9.5) + '" r="2.3" fill="' + pip + '"/></g>'; };
-    pic.innerHTML = '<svg viewBox="0 0 96 48" width="88" height="44" aria-hidden="true" focusable="false">' + card(6, 4, 0, '#1c1a17') + card(23, 4, 0, '#a33d4a') + card(40, 4, 0, '#1c1a17') + card(57, 4, 0, '#a33d4a') + card(74, 4, 0, '#1c1a17') + card(34, 26, -7, '#a33d4a') + card(48, 26, 6, '#1c1a17') + '</svg>';
-    return btn('sm-note sm-flip-note sm-game-wide', [pic, h('span', 'sm-t', [h('b', null, 'HOLD\u2019EM'), h('i', null, 'You against the dealer.')]), h('span', 'sm-chev', '›')], () => { location.href = 'holdem.html'; });
-  }
-  /* the five games as one group: two to a row, Hold'em's board across the last (simple.css .sm-games) */
-  function gamesCard() { return h('div', 'sm-games', [flipCard(), crashCard(), plinkoCard(), blackjackCard(), holdemCard()]); }
   function noteCard() {
     var c = { icon: h('span', 'sm-spin'), b: h('b'), i: h('i') };
     c.n = btn('sm-note', [c.icon, h('span', 'sm-t', [c.b, c.i]), h('span', 'sm-chev', '›')]);
@@ -1344,11 +1352,12 @@
     add(list, item('Leaderboard', 'top traders', null, 'leaderboard.html'));
     add(list, item('House', 'LP and stats', null, 'house.html'));
     add(list, item('$FETTI', fxMenuHint(w), null, 'confetti.html'));
-    add(list, item('Coin flip', 'heads or tails', null, 'flip.html'));
-    add(list, item('Crash', 'cash out before it does', null, 'crash.html'));
-    add(list, item('Plinko', 'drop a ball', null, 'plinko.html'));
-    add(list, item('Blackjack', 'get to 21', null, 'blackjack.html'));
-    add(list, item('Hold\u2019em', 'you against the dealer', null, 'holdem.html'));
+    /* the ten games: a block of keys two to a row (as rows of their own they pushed everything under them off the sheet) */
+    var games = h('div', 'sm-menu-games');
+    games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
+    [['Coin flip', 'flip.html'], ['Crash', 'crash.html'], ['Plinko', 'plinko.html'], ['Blackjack', 'blackjack.html'], ['Hold\u2019em', 'holdem.html'], ['Roulette', 'roulette.html'], ['Baccarat', 'baccarat.html'], ['Slots', 'slots.html'], ['Mines', 'mines.html'], ['Craps', 'craps.html']]
+      .forEach((g) => { add(games, item(g[0], '', null, g[1])); });
+    add(list, games);
     var F = fx();
     if (F && w.account && F.drawOn()) add(list, item('Weekly draw', fxDrawHint(w), () => { openDraw(); }));
     if (F && F.tableHref()) add(list, item('FETTI table', 'stake FETTI, win FETTI', null, F.tableHref()));

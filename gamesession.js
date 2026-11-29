@@ -21,7 +21,10 @@
   /* the demo's pretend wallet: enough to try the biggest stakes (a $500 blackjack hand holds up to $2,000 while it is
      dealt); ?demo=1&wallet=700 starts it smaller, ?demo=1&bank=5000 makes the demo house small (gamesdemo.js) */
   var DEMO_WALLET = 5000;
-  var DEMO_GAME = { plinko: '0xDE000000000000000000000000000000000000A1', blackjack: '0xDE000000000000000000000000000000000000B2', holdem: '0xDE000000000000000000000000000000000000C3' };
+  var DEMO_GAME = { plinko: '0xDE000000000000000000000000000000000000A1', blackjack: '0xDE000000000000000000000000000000000000B2', holdem: '0xDE000000000000000000000000000000000000C3',
+    /* (games4: roulette, baccarat, slots, mines and craps; their demo servers are gamesdemo2.js's) */
+    roulette: '0xDE000000000000000000000000000000000000D4', baccarat: '0xDE000000000000000000000000000000000000E5', slots: '0xDE000000000000000000000000000000000000F6',
+    mines: '0xDE000000000000000000000000000000000000A7', craps: '0xDE000000000000000000000000000000000000B8' };
   var BUDGETS = [1000, 5000, 25000, 100000], SESSION_DAYS = 30;      /* (a $500 hand holds up to $2,000 while it is dealt: ADDENDA F asks for 4x the largest stake) */
   /* the contract, as a page calls and reads it (STAND-IN until GAMES_SPEC_ADDENDA.md; GAMES_SPEC 1.1, 1.2) */
   var ABI = [
@@ -37,7 +40,12 @@
     { key: 'crash', name: 'Crash', hint: 'cash out before it does', href: 'crash.html' },
     { key: 'plinko', name: 'Plinko', hint: 'drop a ball', href: 'plinko.html' },
     { key: 'blackjack', name: 'Blackjack', hint: 'get to 21', href: 'blackjack.html' },
-    { key: 'holdem', name: 'Hold’em', hint: 'you against the dealer', href: 'holdem.html' }
+    { key: 'holdem', name: 'Hold’em', hint: 'you against the dealer', href: 'holdem.html' },
+    { key: 'roulette', name: 'Roulette', hint: 'one wheel, 37 numbers', href: 'roulette.html' },
+    { key: 'baccarat', name: 'Baccarat', hint: 'player or banker', href: 'baccarat.html' },
+    { key: 'slots', name: 'Slots', hint: 'three machines', href: 'slots.html' },
+    { key: 'mines', name: 'Mines', hint: 'pick tiles, cash out', href: 'mines.html' },
+    { key: 'craps', name: 'Craps', hint: 'roll the dice', href: 'craps.html' }
   ];
 
   /* ---- small things (as crash.js has them) ---- */
@@ -261,7 +269,7 @@
     function walletLine(node, why, held) {
       node.textContent = '';
       if (held > 0 && S.bal != null) {      /* a hand in play holds its stakes: said, so the wallet's figure is never a surprise */
-        add(node, [S.demo && !S.walk ? 'Your demo wallet holds ' : (S.walletName || 'Your wallet') + ' holds ', h('b', null, usd(S.bal)), ' now; ', h('b', null, usd(held)), ' is held for the hand in play and what it does not use comes back.']);
+        add(node, [S.demo && !S.walk ? 'Your demo wallet holds ' : (S.walletName || 'Your wallet') + ' holds ', h('b', null, usd(S.bal)), ' now; ', h('b', null, usd(held)), ' is held for the ' + (o.heldWord || 'hand') + ' in play and what it does not use comes back.']);
         return;
       }
       if (S.demo && !S.walk) add(node, S.bal != null ? ['Your demo wallet holds ', h('b', null, usd(S.bal)), ' of pretend money.'] : 'Pretend money.');
@@ -303,10 +311,14 @@
       if (S.account && S.sess && S.sess.expiry > Date.now() / 1000) add(list, item('Stop playing on this device', 'ends the set-up', function () { openStop(); }));
       if (o.openFair) add(list, item('Is it fair?', 'check any game', function () { o.openFair(); }));
       add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
+      /* the ten games: a block of keys two to a row (as rows of their own they pushed everything under them off the sheet) */
+      var games = h('div', 'sm-menu-games');
+      games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
       GAMES.forEach(function (g) {
         var here = g.key === game;
-        add(list, item(g.name, here ? 'you are here' : g.hint, null, g.href + (here && S.demo && !S.soon ? '?demo=1' : ''), here));
+        add(games, item(g.name, here ? 'here' : '', null, g.href + (here && S.demo && !S.soon ? '?demo=1' : ''), here));
       });
+      add(list, games);
       add(list, item('Portfolio', 'your trades', null, 'portfolio.html'));
       add(list, item('Leaderboard', 'top traders', null, 'leaderboard.html'));
       add(list, item('House', 'LP and stats', null, 'house.html'));
@@ -636,8 +648,9 @@
       walletLine: walletLine, demoMove: demoMove, demoRefill: demoRefill, refillWords: refillWords, spent: spent, readWallet: readWallet, readSoon: readSoon, takeBack: takeBack,
       connect: connect, press: press, openSetup: openSetup, openMenu: openMenu, sheet: sheet, say: say, setupWords: setupWords, serverNow: serverNow,
       paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, showTable: showTable,
-      /* (the demo's own switches may hand the page a seed: ?demo=1&royal=1 on hold'em, a hand the table's limit cuts) */
-      playerSeed: function () { var f = S.demo && NET && NET.forcedSeed ? NET.forcedSeed() : null; return f || G.randomHex32(); },
+      /* (the demo's own switches may hand the page a seed: ?demo=1&royal=1 on hold'em, a hand the table's limit cuts;
+         games4: ?big=1 and ?cap=1 on the five, worked out for what the page is about to bet, ctx) */
+      playerSeed: function (ctx) { var f = S.demo && NET && NET.forcedSeed ? NET.forcedSeed(ctx) : null; return f || G.randomHex32(); },
       isLive: function () { return !S.demo; }, isDemoMoney: function () { return S.demo && !S.walk; },
       /* games3: what the chain records of a hand the table's limit cut (the capped hold'em's own views): {shortfall, payCap}
          as BigInt, or null in the demo or when the chain does not answer */
@@ -645,6 +658,13 @@
         if (S.demo || !E || !isAddr(S.addr)) return Promise.resolve(null);
         var c = new E.Contract(S.addr, ['function shortfallOf(uint256) view returns (uint256)', 'function payCapOf(uint256) view returns (uint256)'], rpc());
         return Promise.all([c.shortfallOf(BigInt(gameId)), c.payCapOf(BigInt(gameId))]).then(function (v) { return { shortfall: BigInt(v[0]), payCap: BigInt(v[1]) }; }, function () { return null; });
+      },
+      /* games4: the same record on the five games' contracts (section J.0: shortfallOf), read alone: {shortfall} as BigInt,
+         or null in the demo or when the chain does not answer */
+      readOwed: function (gameId) {
+        if (S.demo || !E || !isAddr(S.addr)) return Promise.resolve(null);
+        var c = new E.Contract(S.addr, ['function shortfallOf(uint256) view returns (uint256)'], rpc());
+        return c.shortfallOf(BigInt(gameId)).then(function (v) { return { shortfall: BigInt(v) }; }, function () { return null; });
       }
     };
     return GS;

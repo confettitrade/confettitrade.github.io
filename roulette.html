@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — roulette</title>
+  <meta name="description" content="One wheel, 37 numbers, one zero. Bet on a number, a colour or anything between. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — roulette">
+  <meta property="og:description" content="One wheel, 37 numbers. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=back1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="games2.css?v=games4">
+  <link rel="stylesheet" href="roulette.css?v=games4">
+</head>
+<body class="cream-page gm-page rl-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. roulette.js lays the table out
+       (the numbers, the spots between them, the chips) and spins the wheel on its one canvas. -->
+  <div class="sm-root gm-root rl-root" id="rlRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="rlWho" type="button" hidden><span><i class="sm-dot"></i><span id="rlWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="rlMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="rlMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Roulette">
+          <p class="sm-fine gm-mode" id="rlMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Roulette</h1>
+            <!-- the numbers your last spins landed on, the newest first -->
+            <div class="rl-last" id="rlLast" aria-label="Your last numbers"></div>
+            <button type="button" class="gm-fair" id="rlFair">Fair?</button>
+          </div>
+
+          <!-- the table: what to bet on (one number, or two, three, four or six together), the numbers in two columns
+               as a paper prints them (1 to 18, 19 to 36; the row that joins them shown again, faint, so every spot
+               between two rows has its place), the zero over them, and the outside bets as full keys. The wheel comes
+               over it while it spins. -->
+          <div class="rl-stage gm-stage" id="rlStage">
+            <div class="rl-kinds" id="rlKinds" role="group" aria-label="What to bet on"></div>
+            <div class="rl-table" id="rlTable"></div>
+            <div class="rl-out" id="rlOut" role="group" aria-label="Outside bets"></div>
+            <div class="rl-wheel" id="rlWheel" hidden>
+              <canvas id="rlCanvas" aria-hidden="true"></canvas>
+            </div>
+            <p class="gm-sr" id="rlLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="gm-form rl-form" id="rlForm">
+            <!-- (a place kept for a limit's sentence beside the key; empty: a spin is never cut, a bet that could win more than the limit is not put down) -->
+            <p class="sm-fine gm-line g4-cap" id="rlCap" hidden></p>
+            <p class="sm-fine gm-line" id="rlLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="rlWallet">Spins play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last spins">
+          <div class="gm-side-head"><h2 class="sm-label">Your last spins</h2><span class="gm-live" id="rlLiveDot" hidden><i></i><span id="rlLiveWord">Live</span></span></div>
+          <div class="gm-list" id="rlList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a spin is decided</h2>
+            <p class="sm-fine">The number is fixed before you bet and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your bet, your browser adds a number of its own, and the two together give one of the 37 numbers. When the ball lands both numbers are shown, and anyone can do the sum again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="rlFair2">Check a spin</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="rlGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta rl-cta" id="rlCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="rlSay" role="status" aria-live="polite"></p>
+        <button class="gm-share" id="rlShare" type="button" hidden>Share</button>
+        <button class="gm-share g4-owe" id="rlOwe" type="button" hidden>Copy message</button>
+      </div>
+      <!-- your bets, each a tag: one press takes one off; then the last press undone, the table cleared. On a phone too
+           short for the row of chips under it, the chip itself is the first key here and opens its sizes. -->
+      <div class="rl-slip" id="rlSlip">
+        <button type="button" class="rl-tool rl-chipkey" id="rlChipKey" aria-label="The chip a press puts down. Change it"></button>
+        <div class="rl-tags" id="rlTags" role="group" aria-label="Your bets: press one to take it off"></div>
+        <button type="button" class="rl-tool" id="rlUndo">Undo</button>
+        <button type="button" class="rl-tool" id="rlClear">Clear</button>
+      </div>
+      <!-- the chip a press puts down -->
+      <div class="sm-chips rl-chips" id="rlChips" role="group" aria-label="The chip a press puts down">
+        <button type="button" data-usd="0.1" aria-pressed="false">10¢</button>
+        <button type="button" data-usd="1" aria-pressed="false">$1</button>
+        <button type="button" data-usd="5" aria-pressed="true">$5</button>
+        <button type="button" data-usd="25" aria-pressed="false">$25</button>
+        <button type="button" data-usd="100" aria-pressed="false">$100</button>
+        <button type="button" class="rl-other" id="rlOther" aria-pressed="false" aria-label="Another chip size">Other</button>
+      </div>
+      <div class="gm-keys">
+        <button class="sm-btn is-primary gm-go" id="rlGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesdemo2.js?v=games4" defer></script>
+  <script src="gamesession.js?v=games4" defer></script>
+  <script src="games2.js?v=games4" defer></script>
+  <script src="roulette.js?v=games4" defer></script>
+</body>
+</html>

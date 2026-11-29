@@ -269,8 +269,13 @@
     if (!S.demo && !S.account) add(list, item('Connect wallet', 'MetaMask, Phantom, any wallet', function () { connect(false); }));
     if (!S.demo && S.account) add(list, item('Add money', 'HYPE, ETH, USDT, Bitcoin', function () { openAdd(); }));
     add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
-    add(list, item('Coin flip', 'you are here', null, 'flip.html' + (S.demo && !S.soon ? '?demo=1' : ''), true));
-    add(list, item('Crash', 'cash out before it does', null, 'crash.html'));
+    /* the ten games: a block of keys two to a row (cf_GAMES2S: this menu listed only the coin flip and crash) */
+    var games = h('div', 'sm-menu-games');
+    games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
+    add(games, item('Coin flip', 'here', null, 'flip.html' + (S.demo && !S.soon ? '?demo=1' : ''), true));
+    [['Crash', 'crash.html'], ['Plinko', 'plinko.html'], ['Blackjack', 'blackjack.html'], ['Hold\u2019em', 'holdem.html'], ['Roulette', 'roulette.html'], ['Baccarat', 'baccarat.html'], ['Slots', 'slots.html'], ['Mines', 'mines.html'], ['Craps', 'craps.html']]
+      .forEach(function (g) { add(games, item(g[0], '', null, g[1])); });
+    add(list, games);
     add(list, item('Portfolio', 'your trades', null, 'portfolio.html'));
     add(list, item('Leaderboard', 'top traders', null, 'leaderboard.html'));
     add(list, item('House', 'LP and stats', null, 'house.html'));

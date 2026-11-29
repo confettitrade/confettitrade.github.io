@@ -1,0 +1,198 @@
+/* confetti_ — craps.css (games4)
+   The craps page: two paper dice and a table of plain keys. The shell, the paper keys, the amount, the list and the
+   bar are the games' own (games.css, games2.css); here: the tray with the dice, the puck and the last totals, the one
+   line of what the dice must do now, every bet as a key with what lies on it, the chip row over the Roll key, and the
+   sheet of the bets. Loads after games2.css. */
+
+@media screen {
+  .cp-headkeys { display: flex; gap: 8px; }
+
+  /* ---- the tray: the puck, the two dice, the last totals --------------------------------------------------------- */
+  .cp-stage { position: relative; margin-top: 2px; height: auto; min-height: 0; }
+  /* (--cp-fit: a few px the tray gives or takes so the table money is whole over the bar or under it: craps.js fitRest) */
+  .cp-tray { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; height: calc(84px + var(--cp-fit, 0px)); padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 14px; background: #fdfaf3; box-shadow: 0 4px 0 var(--ink), 0 12px 18px -10px rgba(42, 37, 32, 0.38); overflow: hidden; }
+  /* the puck: off on the come-out; on, with its number, once there is a point */
+  .cp-puck { justify-self: start; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--rule-strong); background: var(--page); color: var(--ink-faint); text-align: center; transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out; }
+  .cp-puck b { font-size: 12px; line-height: 1.1; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cp-puck.is-on { border-color: var(--ink); background: var(--ink); color: #fdfaf3; }
+  .cp-puck.is-on b { font-family: var(--font-brand); font-size: 22px; letter-spacing: -0.02em; }
+  .cp-puck.is-on::before { content: "point"; position: absolute; left: 12px; bottom: 5px; width: 52px; font-size: 11px; line-height: 1; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); text-align: center; }
+  .cp-puck.is-on { margin-top: -12px; }
+  .cp-dice { display: flex; gap: 12px; align-items: center; justify-content: center; perspective: 400px; }
+  /* a die: a paper cube's face, its pips in ink */
+  .cp-die { --d: 50px; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: var(--d); height: var(--d); padding: 7px; border-radius: 10px; background: #fff; border: 1.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); will-change: transform; }
+  .cp-die i { place-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); opacity: 0; }
+  .cp-die[data-v="1"] i:nth-child(5),
+  .cp-die[data-v="2"] i:nth-child(3), .cp-die[data-v="2"] i:nth-child(7),
+  .cp-die[data-v="3"] i:nth-child(3), .cp-die[data-v="3"] i:nth-child(5), .cp-die[data-v="3"] i:nth-child(7),
+  .cp-die[data-v="4"] i:nth-child(1), .cp-die[data-v="4"] i:nth-child(3), .cp-die[data-v="4"] i:nth-child(7), .cp-die[data-v="4"] i:nth-child(9),
+  .cp-die[data-v="5"] i:nth-child(1), .cp-die[data-v="5"] i:nth-child(3), .cp-die[data-v="5"] i:nth-child(5), .cp-die[data-v="5"] i:nth-child(7), .cp-die[data-v="5"] i:nth-child(9),
+  .cp-die[data-v="6"] i:nth-child(1), .cp-die[data-v="6"] i:nth-child(3), .cp-die[data-v="6"] i:nth-child(4), .cp-die[data-v="6"] i:nth-child(6), .cp-die[data-v="6"] i:nth-child(7), .cp-die[data-v="6"] i:nth-child(9) { opacity: 1; }
+  .cp-die[data-v="1"] i:nth-child(5) { width: 11px; height: 11px; background: var(--neg); }
+  .cp-die.is-wait { opacity: 0.55; }
+  /* the last totals, newest last; the roll just made in ink */
+  .cp-trail { justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; gap: 4px; max-height: 60px; overflow: hidden; }
+  .cp-trail span { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 6px; border: 1px solid var(--rule-strong); font-size: 12.5px; line-height: 1; font-weight: 600; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .cp-trail span.is-now { border-color: var(--ink); background: var(--ink); color: #fdfaf3; }
+  .cp-trail span.is-seven { border-color: var(--neg); color: var(--sm-neg-t); }
+  .cp-trail span.is-now.is-seven { background: var(--neg); color: #fff; }
+  /* one line: what the dice must do now; under it the table money */
+  .cp-state { margin: 10px 0 0; min-height: 22px; text-align: center; font-size: 15.5px; line-height: 1.4; font-weight: 600; color: var(--ink); text-wrap: balance; }
+  .cp-state.is-new { animation: cp-say 240ms ease-out; }
+  @keyframes cp-say { from { opacity: 0; transform: translateY(4px); } }
+  .cp-money { margin: 2px 0 0; min-height: 19px; text-align: center; font-size: 13.5px; line-height: 1.4; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .cp-money b { color: var(--ink); font-weight: 600; }
+  .cp-money b.is-up { color: var(--sm-pos-t); }
+
+  /* ---- the bets: each a key; what lies on it in the site's broad type -------------------------------------------- */
+  .cp-bets { display: grid; gap: 7px; margin-top: 8px; }
+  .cp-row { display: grid; gap: 7px; }
+  .cp-row.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-row.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cp-row.is-codds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.sm-root, .sm-sheet) .cp-bet { --k-lip: 3px; --k-r: 11px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n a" "s a"; align-items: center; column-gap: 6px; row-gap: 0; height: 54px; padding: 4px 10px 6px; text-align: left; min-width: 0; }
+  .cp-bet b { grid-area: n; align-self: end; font-size: 14.5px; line-height: 1.2; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-bet i { grid-area: s; align-self: start; font-style: normal; font-size: 11.5px; line-height: 1.25; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-bet i u { text-decoration: none; }
+  .cp-on { grid-area: a; font-family: var(--font-brand); font-weight: 700; font-size: 16px; line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cp-on.is-new { text-decoration: underline; text-decoration-style: dotted; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+  :is(.sm-root, .sm-sheet) .cp-bet.is-small { height: 46px; }
+  .cp-row.is-three .cp-bet { grid-template-columns: minmax(0, 1fr); grid-template-areas: "n" "s"; padding: 4px 8px 6px; }
+  .cp-row.is-three .cp-bet.has-bet { grid-template-areas: "n" "a"; }
+  .cp-row.is-three .cp-bet.has-bet i { display: none; }
+  .cp-row.is-three .cp-on { justify-self: start; font-size: 15px; }
+  /* a bet with money on it: an ink rim; one that cannot be made now: flat and faint, and it says why when pressed */
+  .cp-bet.has-bet { --k-rim: var(--ink); }
+  :is(.sm-root, .sm-sheet) .cp-bet.is-quiet { --k-face: var(--page); --k-rim: var(--rule); --k-lip: 0px; transform: translateY(3px); box-shadow: none; }
+  .cp-bet.is-quiet :is(b, i) { color: var(--ink-faint); }
+  :is(.sm-root, .sm-sheet) .cp-bet.is-quiet.has-bet { --k-rim: var(--ink-muted); }
+  .cp-bet.is-quiet.has-bet b { color: var(--ink); }
+  /* what a roll did to a bet: won (green, for a beat), lost (rose), moved to its number, come back */
+  :is(.sm-root, .sm-sheet) .cp-bet.is-won, :is(.sm-root, .sm-sheet) .cp-num.is-won { --k-face: var(--pos); --k-rim: var(--key-go-rim, #1c4a2e); }
+  .cp-bet.is-won :is(b, i, .cp-on), .cp-num.is-won :is(b, i, .cp-on, .cp-tag) { color: #fff; }
+  :is(.sm-root, .sm-sheet) .cp-bet.is-lost, :is(.sm-root, .sm-sheet) .cp-num.is-lost { --k-face: #ead3d2; --k-rim: var(--neg); }
+  .cp-bet.is-lost .cp-on, .cp-num.is-lost .cp-on { color: var(--sm-neg-t); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .cp-on.is-bump { animation: cp-bump 200ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  @keyframes cp-bump { from { transform: translateY(-4px) scale(1.16); } }
+
+  /* the six numbers: a press places it; a come bet that travelled there shows on its key; the point's is ringed */
+  .cp-nums { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  :is(.sm-root, .sm-sheet) .cp-num { --k-lip: 3px; --k-r: 10px; position: relative; display: grid; justify-items: center; align-content: center; gap: 0; height: 56px; padding: 2px 2px 5px; min-width: 0; }
+  .cp-num b { font-family: var(--font-brand); font-weight: 700; font-size: 18px; line-height: 1.1; letter-spacing: -0.02em; color: var(--ink); }
+  .cp-num i { font-style: normal; font-size: 11px; line-height: 1.2; color: var(--ink-muted); white-space: nowrap; }
+  .cp-num .cp-on { grid-area: auto; font-size: 13px; }
+  .cp-num .cp-on:empty { display: none; }
+  .cp-num.has-bet i { display: none; }
+  .cp-num.has-bet { --k-rim: var(--ink); }
+  :is(.sm-root, .sm-sheet) .cp-num.is-quiet { --k-face: var(--page); --k-rim: var(--rule); --k-lip: 0px; transform: translateY(3px); box-shadow: none; }
+  .cp-num.is-quiet :is(b, i) { color: var(--ink-faint); }
+  /* the point's number: the puck's own mark on its key */
+  .cp-num.is-point { --k-rim: var(--ink); }
+  .cp-num.is-point::before { content: ""; position: absolute; top: 5px; left: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+  .cp-num.is-point.is-won::before { background: #fff; }
+  .cp-num.is-point b { color: var(--ink); }
+  /* a come bet (c) or a don't come bet (dc) lying on a number */
+  .cp-tag { position: absolute; top: -6px; padding: 1px 4px; border-radius: 5px; background: var(--ink); color: #fdfaf3; font-size: 11px; line-height: 1.25; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cp-tag.is-c { right: -3px; }
+  .cp-tag.is-dc { left: -3px; background: #fdfaf3; color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+  .cp-row.is-codds .cp-bet { height: 46px; }
+
+  /* ---- the bar: the chip a press puts down, Undo, and the Roll key ------------------------------------------------ */
+  .cp-chiprow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 480px; width: 100%; margin: 0 auto; }
+  .cp-cta .sm-chips.cp-betchips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
+  :is(.sm-root, .sm-sheet) .cp-betchips button { --k-lip: 2px; --k-r: 9px; height: 44px; padding: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cp-betchips button.is-over { opacity: 0.45; }
+  :is(.sm-root, .sm-sheet) .cp-undo { --k-lip: 2px; --k-r: 9px; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; }
+  .cp-undo[disabled] { opacity: 0.4; }
+  /* (the room of two lines over the keys is always there: the bar keeps its height, and the fit below holds) */
+  .cp-cta .gm-sayrow { min-height: 42px; }
+  .cp-form { margin-top: calc(12px + var(--cp-push, 0px)); }
+  .cp-form .gm-c-amt { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  /* ---- the sheet of the bets: each in two lines, with what the house keeps of it ---------------------------------- */
+  .cp-help { display: grid; gap: 0; margin-top: 8px; }
+  .cp-help > div { padding: 9px 0; border-top: 1px solid var(--rule); }
+  .cp-help > div:first-child { border-top: 0; }
+  .cp-help b { display: flex; justify-content: space-between; gap: 10px; font-size: 15.5px; line-height: 1.3; font-weight: 700; color: var(--ink); }
+  .cp-help b span { flex: none; font-weight: 600; font-size: 13.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .cp-help p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.4; color: var(--ink-muted); }
+  /* Fair?: the rolls of a round, one a line */
+  .cp-rolls { display: grid; gap: 0; margin-top: 6px; font-family: var(--font-ui); font-size: 14px; line-height: 1.35; }
+  .cp-rolls > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--rule); }
+  .cp-rolls > div:first-child { border-top: 0; }
+  .cp-rolls b { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
+  .cp-rolls span { color: var(--ink-muted); }
+
+  @media (max-width: 374px) {
+    .cp-tray { height: calc(74px + var(--cp-fit, 0px)); padding: 0 9px; gap: 6px; }
+    .cp-puck { width: 46px; height: 46px; }
+    .cp-puck.is-on::before { left: 9px; width: 46px; bottom: 3px; font-size: 11px; }
+    .cp-puck.is-on { margin-top: -11px; }
+    .cp-die { --d: 44px; padding: 6px; border-radius: 9px; }
+    .cp-die i { width: 8px; height: 8px; }
+    .cp-dice { gap: 9px; }
+    .cp-trail span { min-width: 22px; height: 22px; font-size: 12px; }
+    .cp-state { font-size: 14.5px; margin-top: 8px; }
+    .cp-money { font-size: 12.5px; }
+    .cp-bets, .cp-row { gap: 6px; }
+    :is(.sm-root, .sm-sheet) .cp-bet { height: 50px; padding: 3px 8px 5px; }
+    .cp-bet b { font-size: 13.5px; }
+    .cp-bet i { font-size: 11px; }
+    .cp-bet i u { display: none; }
+    .cp-on { font-size: 14.5px; }
+    .cp-row.is-three .cp-bet { padding: 3px 6px 5px; }
+    .cp-row.is-three .cp-bet b { font-size: 13px; letter-spacing: -0.01em; }
+    :is(.sm-root, .sm-sheet) .cp-num { height: 52px; padding: 2px 1px 5px; }
+    .cp-num b { font-size: 17px; }
+    .cp-chiprow { gap: 6px; }
+    :is(.sm-root, .sm-sheet) .cp-undo { padding: 0 10px; font-size: 14px; }
+    :is(.sm-root, .sm-sheet) .cp-betchips button { font-size: 14px; }
+  }
+  /* the narrowest phones: the six numbers in two rows of three (six in a row would be under 44 px each) */
+  @media (max-width: 339px) {
+    .cp-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :is(.sm-root, .sm-sheet) .cp-num { height: 48px; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: 6px; }
+  }
+  /* a short phone (an iPhone SE, 375 x 667): a lower tray, one line of state, tighter keys, so that every bet is over
+     the bar without moving the page */
+  @media (max-height: 720px) and (max-width: 640px) {
+    .cp-tray { height: calc(66px + var(--cp-fit, 0px)); }
+    .cp-puck { width: 44px; height: 44px; }
+    .cp-puck.is-on::before { left: 12px; width: 44px; bottom: 2px; font-size: 11px; }
+    .cp-puck.is-on { margin-top: -11px; }
+    .cp-die { --d: 42px; padding: 6px; border-radius: 9px; }
+    .cp-die i { width: 8px; height: 8px; }
+    .cp-state { margin-top: 7px; }
+    .cp-bets { margin-top: 6px; }
+    .cp-bets, .cp-row { gap: 6px; }
+    :is(.sm-root, .sm-sheet) .cp-bet { height: 48px; padding: 3px 9px 5px; }
+    :is(.sm-root, .sm-sheet) .cp-bet.is-small, .cp-row.is-codds .cp-bet { height: 44px; }
+    :is(.sm-root, .sm-sheet) .cp-num { height: 50px; }
+  }
+  @media (max-height: 720px) and (max-width: 374px) {
+    .cp-puck.is-on::before { left: 9px; }
+  }
+  @media (max-height: 720px) and (max-width: 339px) {
+    :is(.sm-root, .sm-sheet) .cp-num { height: 46px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cp-state.is-new, .cp-on.is-bump { animation: none; }
+    .cp-puck { transition: none; }
+  }
+}
+
+@media screen and (min-width: 641px) {
+  .cp-tray { height: calc(104px + var(--cp-fit, 0px)); }
+  .cp-die { --d: 60px; padding: 9px; }
+  .cp-die i { width: 11px; height: 11px; }
+  .cp-state { font-size: 17px; }
+  :is(.sm-root, .sm-sheet) .cp-bet { height: 60px; }
+  .cp-bet b { font-size: 15.5px; }
+  .cp-bet i { font-size: 12.5px; }
+  :is(.sm-root, .sm-sheet) .cp-num { height: 62px; }
+}
+@media screen and (min-width: 1280px) {
+  /* (no bar at the foot here: the table money, the chip and the key are beside the table) */
+  .gm-table > .cp-stage { grid-column: 1; max-width: 620px; }
+  .gm-form > .cp-cta .cp-chiprow { max-width: none; margin-top: 4px; }
+}

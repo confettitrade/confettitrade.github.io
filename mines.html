@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — mines</title>
+  <meta name="description" content="Twenty-five tiles, some of them mines. Every safe tile raises what you can cash out. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — mines">
+  <meta property="og:description" content="Twenty-five tiles, some of them mines. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=back1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="games2.css?v=games4">
+  <link rel="stylesheet" href="mines.css?v=games4">
+</head>
+<body class="cream-page gm-page mn-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the keys by the thumb. mines.js turns the tiles, keeps the
+       next pick and the cash-out in sight, and fills in every number. -->
+  <div class="sm-root gm-root mn-root" id="mnRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="mnWho" type="button" hidden><span><i class="sm-dot"></i><span id="mnWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="mnMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="mnMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Mines">
+          <p class="sm-fine gm-mode" id="mnMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Mines</h1>
+            <button type="button" class="gm-fair" id="mnFair">Fair?</button>
+          </div>
+
+          <div class="mn-play">
+            <!-- always in sight: what the next safe tile makes of the stake, and what a cash-out pays now -->
+            <div class="mn-strip" id="mnStrip">
+              <div class="mn-fig" id="mnNext"><span id="mnNextL">First pick</span><b id="mnNextV">&nbsp;</b><i id="mnNextS">&nbsp;</i></div>
+              <div class="mn-fig is-out" id="mnOut"><span id="mnOutL">Cash out</span><b id="mnOutV">&nbsp;</b><i id="mnOutS">&nbsp;</i></div>
+            </div>
+
+            <!-- the board: twenty-five tiles, each a key -->
+            <div class="mn-stage gm-stage" id="mnStage">
+              <div class="mn-board" id="mnBoard" role="group" aria-label="The board: five rows of five tiles"></div>
+              <p class="gm-sr" id="mnLive" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="gm-form mn-form" id="mnForm">
+            <div class="gm-grid is-wide">
+              <div class="sm-label gm-l-amt is-amt"><label for="mnAmount">Stake</label><button type="button" class="gm-most" id="mnMost" hidden></button></div>
+              <div class="sm-label gm-l-two"><span id="mnMinesLabel">Mines</span></div>
+              <div class="sm-amt gm-box gm-b-amt" id="mnAmt"><span aria-hidden="true">$</span><input id="mnAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="5" aria-describedby="mnSay"></div>
+              <button type="button" class="sm-amt gm-box gm-b-two is-on mn-count" id="mnCount" aria-labelledby="mnMinesLabel mnCountV" aria-haspopup="dialog"><b id="mnCountV">3</b><span aria-hidden="true">of 25</span></button>
+              <div class="sm-chips gm-chips gm-c-amt is-eight" id="mnChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="1" aria-pressed="false">$1</button>
+                <button type="button" data-usd="5" aria-pressed="true">$5</button>
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="false">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="250" aria-pressed="false">$250</button>
+                <button type="button" data-usd="500" aria-pressed="false">$500</button>
+              </div>
+              <div class="sm-chips gm-chips gm-c-two" id="mnMineChips" role="group" aria-label="How many mines">
+                <button type="button" data-n="1" aria-pressed="false">1</button>
+                <button type="button" data-n="3" aria-pressed="true">3</button>
+                <button type="button" data-n="5" aria-pressed="false">5</button>
+                <button type="button" data-n="10" aria-pressed="false">10</button>
+              </div>
+            </div>
+            <!-- the table's limit, said beside the keys on a big screen, only where it stops this game before the board is cleared (the game cashes out by itself there, in full) -->
+            <p class="sm-fine gm-line g4-cap" id="mnCap" hidden></p>
+            <p class="sm-fine gm-line" id="mnLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="mnWallet">Games play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last games">
+          <div class="gm-side-head"><h2 class="sm-label">Your last games</h2><span class="gm-live" id="mnLiveDot" hidden><i></i><span id="mnLiveWord">Live</span></span></div>
+          <div class="gm-list" id="mnList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a game is decided</h2>
+            <p class="sm-fine">Where the mines lie is fixed before you start and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your stake, your browser adds a number of its own, and the two together place every mine. Each tile you turn is answered at once, and when the game ends the whole board and both numbers are shown: anyone can lay the mines again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="mnFair2">Check a game</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="mnGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="mnCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="mnSay" role="status" aria-live="polite"></p>
+        <div class="gm-clock" id="mnClock" hidden><i><b id="mnClockBar"></b></i><span id="mnClockWord"></span></div>
+        <button class="gm-share" id="mnShare" type="button" hidden>Share</button>
+        <button class="gm-share g4-owe" id="mnOwe" type="button" hidden>Copy message</button>
+      </div>
+      <div class="gm-keys mn-keys" id="mnKeys">
+        <button class="sm-btn is-ghost gm-go mn-auto" id="mnPick" type="button" hidden>Pick for me</button>
+        <button class="sm-btn is-primary gm-go" id="mnGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesdemo2.js?v=games4" defer></script>
+  <script src="gamesession.js?v=games4" defer></script>
+  <script src="games2.js?v=games4" defer></script>
+  <script src="mines.js?v=games4" defer></script>
+</body>
+</html>

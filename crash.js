@@ -925,8 +925,14 @@
     if (S.account && S.held > 0.004) add(list, item('Collect ' + usd(S.held), 'a payout held for you', function () { collect(); }));
     add(list, item('Is it fair?', 'check any round', function () { openFair(0); }));
     add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
-    add(list, item('Crash', 'you are here', null, 'crash.html' + (S.demo && !S.soon ? '?demo=1' : ''), true));
-    add(list, item('Coin flip', 'heads or tails', null, 'flip.html'));
+    /* the ten games: a block of keys two to a row (cf_GAMES2S: this menu listed only crash and the coin flip) */
+    var games = h('div', 'sm-menu-games');
+    games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
+    add(games, item('Coin flip', '', null, 'flip.html'));
+    add(games, item('Crash', 'here', null, 'crash.html' + (S.demo && !S.soon ? '?demo=1' : ''), true));
+    [['Plinko', 'plinko.html'], ['Blackjack', 'blackjack.html'], ['Hold\u2019em', 'holdem.html'], ['Roulette', 'roulette.html'], ['Baccarat', 'baccarat.html'], ['Slots', 'slots.html'], ['Mines', 'mines.html'], ['Craps', 'craps.html']]
+      .forEach(function (g) { add(games, item(g[0], '', null, g[1])); });
+    add(list, games);
     add(list, item('Portfolio', 'your trades', null, 'portfolio.html'));
     add(list, item('Leaderboard', 'top traders', null, 'leaderboard.html'));
     add(list, item('House', 'LP and stats', null, 'house.html'));

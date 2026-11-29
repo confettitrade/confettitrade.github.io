@@ -1,0 +1,243 @@
+/* ==========================================================================
+   confetti_  —  roulette.css (games4)
+   The roulette page (roulette.html, roulette.js). The shell, the sheets and
+   the list are games.css's, the limit's lines and the chip games2.css's; this
+   file adds the table: what to bet on, the numbers as a paper prints them in
+   two columns, the spots between them, the outside keys, the bets by the
+   thumb, and the wheel that comes over the table while it spins. Every rule
+   hangs on an .rl- class. No felt: ink on the page's own paper.
+   ========================================================================== */
+
+@media screen {
+  /* (on a phone roulette.js sets the rows' height to what the screen leaves: 44 px at the least, the table whole above
+     the bar where it can be) */
+  .rl-stage { --rl-row: 46px; --rl-gap: 10px; position: relative; margin: 0; -webkit-user-select: none; user-select: none; }
+
+  /* the numbers your last spins landed on, in the title's row: small paper tags, the newest first */
+  .rl-last { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; gap: 4px; overflow: hidden; }
+  .rl-last b { flex: none; min-width: 24px; height: 24px; padding: 0 4px; display: grid; place-items: center; border-radius: 6px; background: var(--raised); border: 1px solid var(--rule-strong);
+    font-family: var(--font-brand); font-weight: 700; font-size: 12.5px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .rl-last b.is-red { color: var(--sm-neg-t); }
+  .rl-last b.is-green { color: var(--sm-pos-t); }
+  .rl-last b:first-child { background: var(--ink); border-color: #0f0d0b; color: var(--page); }
+  .rl-last b:first-child.is-red { background: var(--neg); border-color: var(--key-no-rim, #7a2b37); color: #fff; }
+  .rl-last b:first-child.is-green { background: var(--pos); border-color: var(--key-go-rim, #1c4a2e); color: #fff; }
+  .rl-last b:nth-child(n+5) { opacity: 0.7; }
+
+  /* ---- what to bet on: one number, or two, three, four or six together. Each key is the bet's own shape on the table
+     (the squares it covers, the chip where it lies) over what it pays ---------------------------------------------- */
+  .rl-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  :is(.sm-root, .sm-sheet) .rl-kinds button { --k-lip: 2px; --k-r: 9px; height: 44px; padding: 2px 0 0; display: grid; justify-items: center; align-content: center; gap: 3px; }
+  .rl-kinds svg { display: block; width: 34px; height: 18px; overflow: visible; }
+  .rl-kinds svg rect { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+  .rl-kinds svg circle { fill: var(--ink); stroke: var(--raised); stroke-width: 1; }
+  .rl-kinds button[aria-pressed="true"] svg circle { stroke: var(--sunken); }
+  .rl-kinds i { font-style: normal; font-size: 11px; line-height: 1; font-weight: 600; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rl-kinds button[aria-pressed="true"] i { color: var(--ink); }
+  .rl-kinds button[disabled] { opacity: 0.5; }
+
+  /* ---- the table: two columns of numbers (1 to 18, 19 to 36), each a sheet of paper ruled into rows of three ------- */
+  .rl-table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rl-gap); margin-top: 8px; transition: opacity 160ms ease-out; }
+  .rl-kinds, .rl-out { transition: opacity 160ms ease-out; }
+  /* (a sheet does not clip: a chip on its edge lies half off it, as on a table; the keys in its corners are rounded with it) */
+  .rl-block {
+    position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(8, var(--rl-row));
+    background: var(--raised); border: 1px solid var(--key-rim, #8a7f66); border-radius: 10px;
+    box-shadow: 0 2px 0 var(--key-rim, #8a7f66), 0 7px 12px -6px rgba(42, 37, 32, 0.36);
+  }
+  /* a number: flat on its sheet, ruled off from its neighbours; its figure in the ink of its colour */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n {
+    position: relative; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; transform: none;
+    box-shadow: inset -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule);
+    font-family: var(--font-brand); font-weight: 700; font-size: 17px; line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums;
+    transition: background-color 120ms ease-out;
+  }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-end { box-shadow: inset 0 -1px 0 var(--rule); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-tl { border-top-left-radius: 9px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-tr { border-top-right-radius: 9px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-bl { border-bottom-left-radius: 9px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-br { border-bottom-right-radius: 9px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-red { color: var(--sm-neg-t); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n:active { background: var(--sunken); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  /* a number with its own chip on it: the figure steps up, the chip lies under it */
+  .rl-fig { display: block; transition: transform 140ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+  .rl-n.has-chip .rl-fig { transform: translateY(-9px); }
+  /* the numbers a bet covers, lit while it is pressed or looked at */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-lit { background: var(--sunken); }
+  /* the zero: a bar over 1, 2 and 3, in the wheel's green */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-zero { grid-column: 1 / -1; color: var(--sm-pos-t); font-size: 19px; box-shadow: inset 0 -1px 0 var(--rule-strong); }
+  /* the row that joins the two columns, shown again: 19 20 21 under the first, 16 17 18 over the second (the same
+     numbers: a press on one is a press on the other), so the spots between 16-18 and 19-21 have their place */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-again { color: var(--ink-faint); background: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(42, 37, 32, 0.045) 5px 6px); font-size: 15px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-again.is-red { color: #b9737c; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-again.is-lit { background: var(--sunken); }
+  .rl-block .rl-n.is-again::after { content: "↑"; position: absolute; right: 4px; top: 3px; font: 600 10px/1 var(--font-ui); color: var(--ink-faint); opacity: 0.8; }
+  .rl-block:first-child .rl-n.is-again::after { content: "↓"; top: auto; bottom: 3px; }
+  :is(.sm-root, .sm-sheet) .rl-block:first-child :is(button, a).rl-n.is-again { box-shadow: inset -1px 0 0 var(--rule), inset 0 1px 0 var(--rule-strong); }
+  :is(.sm-root, .sm-sheet) .rl-block:first-child :is(button, a).rl-n.is-again.is-end { box-shadow: inset 0 1px 0 var(--rule-strong); }
+  :is(.sm-root, .sm-sheet) .rl-block:last-child :is(button, a).rl-n.is-again { box-shadow: inset -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule-strong); }
+  :is(.sm-root, .sm-sheet) .rl-block:last-child :is(button, a).rl-n.is-again.is-end { box-shadow: inset 0 -1px 0 var(--rule-strong); }
+  /* the number the ball landed on: inked in its colour until the next press */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-hit { background: var(--ink); color: var(--page); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-hit.is-red { background: var(--neg); color: #fff; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-hit.is-zero { background: var(--pos); color: #fff; }
+  /* the three columns' keys, at the foot of 34, 35 and 36 as a table prints them */
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-col { font-family: var(--font-ui); font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: var(--ink-muted); background: var(--page); box-shadow: inset -1px 0 0 var(--rule), inset 0 1px 0 var(--rule-strong); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-col.is-end { box-shadow: inset 0 1px 0 var(--rule-strong); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-col:active, :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-col.is-lit { background: var(--sunken); color: var(--ink); }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-col.is-hit { background: var(--sunken); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+  /* ---- the spots between the numbers (two, three, four or six together): the keys of the kind chosen, laid over the
+     sheet where a chip of that kind lies; every one a whole cell's size and more, its ring where the chip goes -------- */
+  .rl-spots { position: absolute; inset: 0; z-index: 2; }
+  .rl-spots[hidden] { display: none; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-spot {
+    position: absolute; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; transform: none; color: var(--ink);
+    display: grid; place-items: center; -webkit-tap-highlight-color: transparent;
+  }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-spot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* where the chip of this spot goes: a ring on the rule, inked while the key is pressed */
+  .rl-spot > i { display: block; width: 15px; height: 15px; border-radius: 50%; background: var(--raised); border: 1.5px solid var(--ink-muted); box-shadow: 0 0 0 2px var(--raised); transition: transform 90ms ease-out, background-color 90ms ease-out, border-color 90ms ease-out; }
+  .rl-spot:active > i { background: var(--ink); border-color: var(--ink); transform: scale(1.3); }
+  /* two together: the key is the diamond around the rule between two numbers */
+  .rl-spot.is-split { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .rl-spot.is-split > i { width: 12px; height: 12px; }
+  /* three (a row): the ring at the row's outer end, on the sheet's edge, and a fine frame round the row it takes */
+  .rl-spot.is-street::before { content: ""; position: absolute; left: 4px; right: 4px; top: 4px; bottom: 4px; border: 1.2px dashed var(--ink-faint); border-radius: 8px; opacity: 0.5; }
+  .rl-spot.is-street:active::before { border-style: solid; border-color: var(--ink); opacity: 1; }
+  /* six (two rows): the ring on the edge at the rule between them, a bracket over the two rows */
+  .rl-spot.is-line::before { content: ""; position: absolute; left: 3px; top: calc(var(--rl-at, 50%) - var(--rl-row) * 0.8); height: calc(var(--rl-row) * 1.6); width: 8px; border: 1.3px solid var(--ink-faint); border-right: 0; border-radius: 6px 0 0 6px; opacity: 0.75; }
+  .rl-spot.is-line:active::before { border-color: var(--ink); opacity: 1; }
+  /* while a kind of several numbers is chosen the numbers themselves are not keys; a zero no kind can use steps back */
+  .rl-block.is-combo .rl-n:not(.is-col) { pointer-events: none; }
+  .rl-block.is-combo.no-zero .rl-n.is-zero .rl-fig { opacity: 0.4; }
+
+  /* the chips on a sheet (a little smaller than on a key: a number's figure stays in sight over its own) */
+  .rl-chipl { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .rl-chipl .g4-chip { width: 22px; height: 22px; margin: -11px 0 0 -11px; font-size: 12px; }
+  .rl-chipl .g4-chip.is-long { font-size: 11px; letter-spacing: -0.02em; }
+
+  /* while the wheel spins the table steps away: the wheel has the page */
+  .rl-stage.is-spin > :is(.rl-kinds, .rl-table, .rl-out) { opacity: 0; pointer-events: none; }
+
+  /* ---- the outside bets: full keys ------------------------------------------------------------------------------ */
+  .rl-out { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 5px 6px; margin-top: 8px; }
+  :is(.sm-root, .sm-sheet) .rl-out button { --k-lip: 2px; --k-r: 9px; position: relative; grid-column: span 4; height: 44px; padding: 0 2px; font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  :is(.sm-root, .sm-sheet) .rl-out button.is-even { grid-column: span 5; font-size: 15px; }
+  .rl-out button.is-lit { background: var(--sunken); }
+  .rl-out .rl-sw { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; background: var(--ink); vertical-align: -1px; }
+  .rl-out .rl-sw.is-red { background: var(--neg); }
+  .rl-out .g4-chip, .rl-n.is-col .g4-chip { left: auto; right: -3px; top: -4px; margin: 0; }
+  .rl-n.is-col .g4-chip { right: 2px; top: 2px; }
+  /* a key that just won */
+  :is(.sm-root, .sm-sheet) .rl-out button.is-hit { --k-face: var(--sunken); --k-rim: var(--ink); }
+
+  /* ---- the wheel: it comes over the table while the ball rolls, and goes when the number is said ------------------ */
+  .rl-wheel { position: absolute; left: -6px; right: -6px; top: -4px; height: 100%; z-index: 6; display: grid; place-items: center; cursor: pointer; }
+  .rl-wheel[hidden] { display: none; }
+  .rl-wheel canvas { display: block; }
+  /* (its three layers: the bowl, the head on a canvas the browser turns, the ball and the number on top) */
+  .rl-wbox { position: relative; }
+  .rl-wbowl, .rl-wbox > #rlCanvas { position: absolute; left: 0; top: 0; }
+  .rl-whead { position: absolute; left: 50%; top: 50%; will-change: transform; pointer-events: none; }
+  /* a big win's card hangs on the wheel's lower rim: the number in the middle stays in sight */
+  .rl-wheel .g4-big { top: auto; bottom: 2%; transform: translate(-50%, 0); }
+  .rl-wheel.is-in { animation: rl-wheel-in 220ms ease-out; }
+  .rl-wheel.is-out { animation: rl-wheel-out 200ms ease-in forwards; }
+  @keyframes rl-wheel-in { from { opacity: 0; } }
+  @keyframes rl-wheel-out { to { opacity: 0; } }
+
+  /* ---- by the thumb: your bets as tags (a press takes one off), Undo and Clear; then the chip a press puts down ----- */
+  .rl-slip { display: flex; align-items: center; gap: 6px; max-width: 480px; width: 100%; min-width: 0; margin: 0 auto; height: 32px; }
+  .rl-tags { flex: 1 1 auto; min-width: 0; height: 44px; margin: -6px 0; padding: 6px 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+  .rl-tags::-webkit-scrollbar { display: none; }
+  .rl-tags > span { font-size: 14px; line-height: 1.3; color: var(--ink-muted); white-space: nowrap; }
+  :is(.sm-root, .sm-sheet) .rl-tag { --k-lip: 2px; --k-r: 8px; flex: none; position: relative; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px 0 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rl-tag::after { content: ""; position: absolute; inset: -8px -3px; }
+  .rl-tag b { font-weight: 700; }
+  .rl-tag b.is-red { color: var(--sm-neg-t); }
+  .rl-tag b.is-green { color: var(--sm-pos-t); }
+  .rl-tag i { font-style: normal; font-weight: 500; color: var(--ink-muted); }
+  .rl-tag em { font-style: normal; font-size: 15px; line-height: 1; color: var(--ink-faint); margin-left: 1px; }
+  .rl-tag.is-new { animation: gm-tag-in 200ms ease-out; }
+  .rl-tag.is-won { --k-face: var(--pos); --k-rim: var(--key-go-rim, #1c4a2e); --k-ink: #fff; }
+  .rl-tag.is-won :is(b, i, em) { color: #fff; }
+  .rl-tag.is-lost { opacity: 0.5; }
+  :is(.sm-root, .sm-sheet) .rl-tool { --k-lip: 2px; --k-r: 8px; flex: none; position: relative; height: 28px; padding: 0 9px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .rl-tool::after { content: ""; position: absolute; inset: -8px -2px; }
+  .rl-tool[disabled] { opacity: 0.45; }
+  /* the chip as one key (a phone too short for the row of chips): a disc of ink and its size; it opens the sizes */
+  :is(.sm-root, .sm-sheet) .rl-chipkey { display: none; align-items: center; gap: 6px; padding: 0 9px 0 6px; font-variant-numeric: tabular-nums; }
+  .rl-chipkey::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(253, 250, 243, 0.45); }
+  .rl-root.is-tight .rl-chipkey { display: inline-flex; }
+  .rl-root.is-tight .rl-cta .sm-chips.rl-chips { display: none; }
+  /* (and the table's parts stand a little closer: so do they, with the row of chips kept, on a phone a few pixels short
+     of showing all of it: roulette.js fit) */
+  .rl-root:is(.is-tight, .is-close) .rl-table { margin-top: 4px; }
+  .rl-root:is(.is-tight, .is-close) .rl-out { margin-top: 5px; row-gap: 4px; }
+  .rl-root.is-close:not(.is-tight) .rl-table { margin-top: 3px; }
+  .rl-root.is-close:not(.is-tight) .rl-out { margin-top: 4px; }
+  .rl-cta .sm-chips.rl-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 480px; width: 100%; margin: 0 auto; }
+  :is(.sm-root, .sm-sheet) .rl-chips button { height: 44px; padding: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rl-chips button.is-over { opacity: 0.45; }
+  .rl-chips button.rl-other.is-set { font-size: 13.5px; }
+  /* (one column that may shrink: the row of tags scrolls inside itself and never widens the bar) */
+  .rl-cta { gap: 6px; grid-template-columns: minmax(0, 1fr); }
+  .rl-form { margin-top: 12px; }
+
+  /* the chip's own sheet: a typed size and more keys */
+  .rl-chipsheet .gm-grid { margin-top: 4px; }
+  .rl-chipsheet .gm-c-amt { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .rl-paytbl td:first-child svg { display: inline-block; width: 30px; height: 16px; vertical-align: -3px; margin-right: 8px; overflow: visible; }
+  .rl-paytbl svg rect { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+  .rl-paytbl svg circle { fill: var(--ink); }
+
+  @media (max-width: 374px) {
+    .rl-stage { --rl-row: 44px; --rl-gap: 8px; }
+    .rl-kinds { gap: 5px; }
+    :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n { font-size: 16px; }
+    /* (between the rings of two together the figures step down a size: nothing touches) */
+    :is(.sm-root, .sm-sheet) .rl-block.is-combo :is(button, a).rl-n:not(.is-col) { font-size: 14.5px; }
+    .rl-out { gap: 5px; }
+    :is(.sm-root, .sm-sheet) .rl-out button { font-size: 13px; }
+    :is(.sm-root, .sm-sheet) .rl-out button.is-even { font-size: 14px; }
+    .rl-out .rl-sw { margin-right: 4px; width: 10px; height: 10px; }
+    :is(.sm-root, .sm-sheet) .rl-chips button { font-size: 14px; }
+    .rl-cta .sm-chips.rl-chips { gap: 5px; }
+    :is(.sm-root, .sm-sheet) .rl-tool { padding: 0 7px; font-size: 13px; }
+  }
+  @media (min-width: 400px) {
+    .rl-stage { --rl-row: 46px; }
+  }
+  @media (max-height: 700px) and (max-width: 640px) {
+    :is(.sm-root, .sm-sheet) .rl-chips button { height: 44px; }
+    .rl-slip { height: 30px; }
+    .rl-cta { gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rl-wheel.is-in, .rl-wheel.is-out, .rl-tag.is-new { animation: none; }
+  }
+}
+
+@media screen and (min-width: 641px) {
+  .rl-stage { --rl-row: 50px; --rl-gap: 14px; margin-top: 6px; }
+  .rl-slip, .rl-cta .sm-chips.rl-chips { max-width: 560px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n { font-size: 19px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-again { font-size: 16px; }
+  .rl-chipl .g4-chip { width: 26px; height: 26px; margin: -13px 0 0 -13px; font-size: 13.5px; }
+  .rl-chipl .g4-chip.is-long { font-size: 12px; }
+  .rl-n.has-chip .rl-fig { transform: translateY(-10px); }
+}
+@media screen and (min-width: 1280px) {
+  /* (no bar at the foot here: the bets, the chip and the key are beside the table; the table takes the height) */
+  .rl-stage { --rl-row: clamp(50px, calc((100dvh - 330px) / 8), 66px); --rl-gap: 18px; max-width: 680px; }
+  .rl-slip, .rl-cta .sm-chips.rl-chips { max-width: none; }
+  .rl-form { margin-top: 6px; }
+  :is(.sm-root, .sm-sheet) .rl-kinds button { height: 50px; }
+  :is(.sm-root, .sm-sheet) .rl-out button { height: 48px; font-size: 15px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n { font-size: 21px; }
+  :is(.sm-root, .sm-sheet) .rl-block :is(button, a).rl-n.is-again { font-size: 17px; }
+  .rl-n.has-chip .rl-fig { transform: translateY(-12px); }
+}

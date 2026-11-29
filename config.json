@@ -45,7 +45,12 @@
     "plinko": "0x4af4b48d5EE44fD0072B180e9D1558198dab379e",
     "blackjack": "0xECefa99Fb90Eba78fF151293184DC6Bf9AF495c7",
     "holdem": "0xD5549174b8D4c077a96DE2B2117ee5140BC363a4",
-    "holdem2": "0xC357daEEcba3F6065b241f9c038BB1Be3031FA1a"
+    "holdem2": "0xC357daEEcba3F6065b241f9c038BB1Be3031FA1a",
+    "roulette": "",
+    "baccarat": "",
+    "slots": "",
+    "mines": "",
+    "craps": ""
   },
   "crash": { "api": "https://play.confetti.trade" },
   "games": { "api": "https://play.confetti.trade" },

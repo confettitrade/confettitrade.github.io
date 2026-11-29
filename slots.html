@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — slots</title>
+  <meta name="description" content="Three paper slot machines: pick one, set the pull, press. Every stop of every reel can be checked. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — slots">
+  <meta property="og:description" content="Three paper slot machines. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=back1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="games2.css?v=games4">
+  <link rel="stylesheet" href="slots.css?v=games4">
+</head>
+<body class="cream-page gm-page sl-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. slots.js draws the reels
+       (slotsart.js: the symbols), spins and stops them, draws the winning lines and fills in every number. -->
+  <div class="sm-root gm-root sl-root" id="slRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="slWho" type="button" hidden><span><i class="sm-dot"></i><span id="slWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="slMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="slMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Slots">
+          <p class="sm-fine gm-mode" id="slMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Slots</h1>
+            <span class="sl-headkeys">
+              <button type="button" class="gm-fair" id="slPays">Pays</button>
+              <button type="button" class="gm-fair" id="slFair">Fair?</button>
+            </span>
+          </div>
+
+          <div class="sl-play">
+            <!-- the three machines: each its own reels, symbols and pays -->
+            <div class="sl-pick" id="slPick" role="group" aria-label="Machine"></div>
+
+            <!-- the machine: its reels behind a paper window; under them one line: what the pull showed -->
+            <div class="sl-stage gm-stage" id="slStage">
+              <div class="sl-case" id="slCase">
+                <canvas class="sl-reels" id="slReels" role="img" aria-label="The reels"></canvas>
+              </div>
+              <div class="sl-said" id="slSaid" aria-hidden="true"></div>
+              <p class="gm-sr" id="slLive" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="gm-form sl-form" id="slForm">
+            <div class="gm-grid is-wide">
+              <div class="sm-label gm-l-amt is-amt"><label for="slAmount">A pull</label><button type="button" class="gm-most" id="slMost" hidden></button></div>
+              <div class="sm-label gm-l-two"><label for="slSpins">Pulls</label></div>
+              <div class="sm-amt gm-box gm-b-amt" id="slAmt"><span aria-hidden="true">$</span><input id="slAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="1" aria-describedby="slSay"></div>
+              <div class="sm-amt gm-box gm-b-two" id="slSpinsBox"><input id="slSpins" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="2" placeholder="1" value="1" aria-describedby="slSay"><span aria-hidden="true">in a row</span></div>
+              <div class="sm-chips gm-chips gm-c-amt is-eight" id="slChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="0.1" aria-pressed="false">10¢</button>
+                <button type="button" data-usd="0.5" aria-pressed="false">50¢</button>
+                <button type="button" data-usd="1" aria-pressed="true">$1</button>
+                <button type="button" data-usd="5" aria-pressed="false">$5</button>
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="500" aria-pressed="false">$500</button>
+              </div>
+              <div class="sm-chips gm-chips gm-c-two" id="slSpinChips" role="group" aria-label="How many pulls in a row">
+                <button type="button" data-n="1" aria-pressed="true">1</button>
+                <button type="button" data-n="10" aria-pressed="false">10</button>
+                <button type="button" data-n="25" aria-pressed="false">25</button>
+                <button type="button" data-n="50" aria-pressed="false">50</button>
+              </div>
+            </div>
+            <!-- pulls in a row stop by themselves at a win over an amount the player sets (and when the wallet is short) -->
+            <div class="sl-stop" id="slStopRow" hidden>
+              <label class="sm-label" for="slStop">Stop at a win over</label>
+              <div class="sm-amt gm-box sl-stopbox" id="slStopBox"><span aria-hidden="true">$</span><input id="slStop" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="" aria-describedby="slSay"></div>
+            </div>
+            <!-- the table's limit, said beside the key on a big screen, only where this pull can win more than it -->
+            <p class="sm-fine gm-line g4-cap" id="slCap" hidden></p>
+            <p class="sm-fine gm-line" id="slLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="slWallet">Pulls play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last pulls">
+          <div class="gm-side-head"><h2 class="sm-label">Your last pulls</h2><span class="gm-live" id="slLiveDot" hidden><i></i><span id="slLiveWord">Live</span></span></div>
+          <div class="gm-list" id="slList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a pull is decided</h2>
+            <p class="sm-fine">Where every reel stops is fixed before you press and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your pull, your browser adds a number of its own, and the two together give each reel its stop. The reels turn the same way whatever is coming: nothing slows down to tease. When the pull ends both numbers are shown, and anyone can work the stops out again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="slFair2">Check a pull</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="slGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta" id="slCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="slSay" role="status" aria-live="polite"></p>
+        <button class="gm-share" id="slShare" type="button" hidden>Share</button>
+        <button class="gm-share g4-owe" id="slOwe" type="button" hidden>Copy message</button>
+      </div>
+      <div class="gm-keys" id="slKeys">
+        <button class="sm-btn is-primary gm-go" id="slGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="games2forced.js?v=games4" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesdemo2.js?v=games4" defer></script>
+  <script src="gamesession.js?v=games4" defer></script>
+  <script src="games2.js?v=games4" defer></script>
+  <script src="slotsart.js?v=games4" defer></script>
+  <script src="slots.js?v=games4" defer></script>
+</body>
+</html>

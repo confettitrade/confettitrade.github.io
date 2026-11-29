@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — craps</title>
+  <meta name="description" content="Two dice and you are the shooter: bet with the dice or against them. Every roll can be checked. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — craps">
+  <meta property="og:description" content="Two dice and you are the shooter. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=back1">
+  <link rel="stylesheet" href="games.css?v=games2">
+  <link rel="stylesheet" href="games2.css?v=games4">
+  <link rel="stylesheet" href="craps.css?v=games4">
+</head>
+<body class="cream-page gm-page cp-page">
+
+  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. craps.js throws the dice, keeps
+       every bet on its key, says in one line what the dice must do now, and fills in every number. -->
+  <div class="sm-root gm-root cp-root" id="cpRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="cpWho" type="button" hidden><span><i class="sm-dot"></i><span id="cpWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="cpMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+
+    <main class="gm-main" id="cpMain">
+      <div class="gm-wrap">
+
+        <section class="gm-table" aria-label="Craps">
+          <p class="sm-fine gm-mode" id="cpMode" hidden></p>
+          <div class="gm-head">
+            <h1 class="sm-label">Craps</h1>
+            <span class="cp-headkeys">
+              <button type="button" class="gm-fair" id="cpHow">Bets</button>
+              <button type="button" class="gm-fair" id="cpFair">Fair?</button>
+            </span>
+          </div>
+
+          <div class="cp-stage gm-stage" id="cpStage">
+            <!-- the dice, the puck (off on the come-out, on its number once there is a point) and the last totals -->
+            <div class="cp-tray" id="cpTray">
+              <div class="cp-puck" id="cpPuck" aria-hidden="true"><b>Off</b></div>
+              <div class="cp-dice" id="cpDice" aria-hidden="true"><div class="cp-die" id="cpDie0"></div><div class="cp-die" id="cpDie1"></div></div>
+              <div class="cp-trail" id="cpTrail" aria-hidden="true"></div>
+            </div>
+            <!-- one line: what the dice must do now; under it the table money -->
+            <p class="cp-state" id="cpState">&nbsp;</p>
+            <p class="cp-money" id="cpMoney">&nbsp;</p>
+
+            <!-- every bet a key: a press puts the chip on it; one that cannot be made now is quiet and says why -->
+            <div class="cp-bets" id="cpBets">
+              <div class="cp-row is-two">
+                <button type="button" class="cp-bet" id="cpPass" data-kind="1"><b>Pass line</b><i>with the dice<u> · 1 to 1</u></i><span class="cp-on"></span></button>
+                <button type="button" class="cp-bet" id="cpDont" data-kind="2"><b>Don’t pass</b><i>against the dice<u> · 1 to 1</u></i><span class="cp-on"></span></button>
+              </div>
+              <div class="cp-row is-two is-odds">
+                <button type="button" class="cp-bet is-small" id="cpOdds" data-kind="3"><b>Odds</b><i>behind the pass line</i><span class="cp-on"></span></button>
+                <button type="button" class="cp-bet is-small" id="cpLay" data-kind="4"><b>Lay odds</b><i>behind don’t pass</i><span class="cp-on"></span></button>
+              </div>
+              <div class="cp-row is-three">
+                <button type="button" class="cp-bet" id="cpCome" data-kind="5"><b>Come</b><i>1 to 1</i><span class="cp-on"></span></button>
+                <button type="button" class="cp-bet" id="cpDcome" data-kind="6"><b>Don’t come</b><i>1 to 1</i><span class="cp-on"></span></button>
+                <button type="button" class="cp-bet" id="cpField" data-kind="10"><b>Field</b><i>next roll</i><span class="cp-on"></span></button>
+              </div>
+              <div class="cp-nums" id="cpNums" role="group" aria-label="Place a number"></div>
+              <div class="cp-row is-codds" id="cpCodds" hidden></div>
+            </div>
+            <p class="gm-sr" id="cpLive" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="gm-form cp-form" id="cpForm">
+            <div class="gm-grid is-one">
+              <div class="sm-label gm-l-amt is-amt"><label for="cpAmount">Table money</label><button type="button" class="gm-most" id="cpMost" hidden></button></div>
+              <div class="sm-amt gm-box gm-b-amt" id="cpAmt"><span aria-hidden="true">$</span><input id="cpAmount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="7" placeholder="0" value="50" aria-describedby="cpSay"></div>
+              <div class="sm-chips gm-chips gm-c-amt" id="cpChips" role="group" aria-label="Quick amounts">
+                <button type="button" data-usd="10" aria-pressed="false">$10</button>
+                <button type="button" data-usd="25" aria-pressed="false">$25</button>
+                <button type="button" data-usd="50" aria-pressed="true">$50</button>
+                <button type="button" data-usd="100" aria-pressed="false">$100</button>
+                <button type="button" data-usd="200" aria-pressed="false">$200</button>
+                <button type="button" data-usd="300" aria-pressed="false">$300</button>
+                <button type="button" data-usd="400" aria-pressed="false">$400</button>
+                <button type="button" data-usd="500" aria-pressed="false">$500</button>
+              </div>
+            </div>
+            <!-- the table's limit, said beside the key on a big screen, only where this round can win more than it -->
+            <p class="sm-fine gm-line g4-cap" id="cpCap" hidden></p>
+            <p class="sm-fine gm-line" id="cpLine">&nbsp;</p>
+            <p class="sm-fine gm-wallet" id="cpWallet">Rounds play from your wallet's USDC.</p>
+          </div>
+        </section>
+
+        <section class="gm-side" aria-label="Your last rounds">
+          <div class="gm-side-head"><h2 class="sm-label">Your last rounds</h2><span class="gm-live" id="cpLiveDot" hidden><i></i><span id="cpLiveWord">Live</span></span></div>
+          <div class="gm-list" id="cpList" aria-live="off"></div>
+          <div class="gm-how">
+            <h2 class="sm-label">How a roll is decided</h2>
+            <p class="sm-fine">Every roll of a round is fixed before you sit down and nobody can change it after: not the house, not you. The game server shows the fingerprint of its secret number before your table money goes in, your browser adds a number of its own, and the two together give both dice of every roll, in order. When the round ends both numbers are shown, and anyone can roll it again.</p>
+            <p class="sm-fine gm-how-links"><button type="button" id="cpFair2">Check a round</button><a href="contracts.html">Contracts</a><a href="docs.html">Docs</a><a id="cpGameLink" href="contracts.html" hidden target="_blank" rel="noopener">The game's contract</a></p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <footer class="gm-cta cp-cta" id="cpCta">
+      <div class="gm-sayrow">
+        <p class="sm-say gm-say" id="cpSay" role="status" aria-live="polite"></p>
+        <div class="gm-clock" id="cpClock" hidden><i><b id="cpClockBar"></b></i><span id="cpClockWord"></span></div>
+        <button class="gm-share" id="cpShare" type="button" hidden>Share</button>
+        <button class="gm-share g4-owe" id="cpOwe" type="button" hidden>Copy message</button>
+      </div>
+      <!-- the chip a press puts down, and Undo for what has not been rolled yet -->
+      <div class="cp-chiprow" id="cpChipRow">
+        <div class="sm-chips cp-betchips" id="cpBetChips" role="group" aria-label="A press bets">
+          <button type="button" data-usd="1" aria-pressed="false">$1</button>
+          <button type="button" data-usd="5" aria-pressed="true">$5</button>
+          <button type="button" data-usd="25" aria-pressed="false">$25</button>
+          <button type="button" data-usd="100" aria-pressed="false">$100</button>
+        </div>
+        <button type="button" class="cp-undo" id="cpUndo" disabled>Undo</button>
+      </div>
+      <div class="gm-keys" id="cpKeys">
+        <button class="sm-btn is-primary gm-go" id="cpGo" type="button">One moment…</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="share.js?v=flip1" defer></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="gamesmath.js?v=games3" defer></script>
+  <script src="gamesmath2.js?v=games4" defer></script>
+  <script src="games2forced.js?v=games4" defer></script>
+  <script src="gamesdemo.js?v=games3" defer></script>
+  <script src="gamesdemo2.js?v=games4" defer></script>
+  <script src="gamesession.js?v=games4" defer></script>
+  <script src="games2.js?v=games4" defer></script>
+  <script src="craps.js?v=games4" defer></script>
+</body>
+</html>
