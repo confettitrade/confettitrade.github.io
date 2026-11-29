@@ -67,7 +67,13 @@
     if (html != null) b.innerHTML = html; else b.textContent = '';
     b.setAttribute('aria-label', tileName(i) + ': ' + label);
   }
-  function gainHtml(x100) { var s = xw(x100); return '<b' + (s.length >= 7 ? ' class="is-xlong"' : s.length >= 6 ? ' class="is-long"' : '') + '>' + s + '</b>'; }
+  function gainHtml(x100, plus) { var s = (plus ? '+' : '') + xw(x100); return '<b' + (s.length >= 7 ? ' class="is-xlong"' : s.length >= 6 ? ' class="is-long"' : '') + '>' + s + '</b>'; }
+  /* what a safe tile shows: the first one turned, the board's multiple then; every later one, only what it added. So the
+     x's on the board add up to the multiple the cash out pays (the owner, 2026-11-29: "add all those xs"). */
+  function addedX100(g, i) {
+    var k = g.picks.indexOf(i);
+    return k <= 0 ? { x100: g.safeAt[i], plus: false } : { x100: g.safeAt[i] - g.safeAt[g.picks[k - 1]], plus: true };
+  }
   /* every tile as the game has it now */
   function paintBoard() {
     var g = GAME, i;
@@ -77,7 +83,7 @@
       if (!g) { setTile(i, '', null, 'not turned'); t.disabled = false; continue; }
       var safe = g.safeAt[i], anim = g.fresh[i] ? ' ' + g.fresh[i] : '';
       if (g.mineTile === i) setTile(i, 'is-hit' + anim, MINE, 'a mine: the game is over');
-      else if (safe) setTile(i, 'is-safe' + anim, gainHtml(safe), 'safe, ' + xw(safe));
+      else if (safe) { var add = addedX100(g, i); setTile(i, 'is-safe' + anim, gainHtml(add.x100, add.plus), 'safe, ' + (add.plus ? 'adds ' : '') + xw(add.x100)); }
       else if (g.over && g.shown && g.mines && g.mines.indexOf(i) >= 0) setTile(i, 'is-mine is-show', MINE, 'a mine');
       else if (g.over && g.shown) setTile(i, 'is-left is-show', null, 'safe, not turned');
       else if (g.pend && g.pend.kind === 1 && g.pend.tile === i) setTile(i, 'is-wait', null, 'turning');
