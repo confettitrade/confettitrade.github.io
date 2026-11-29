@@ -47,10 +47,10 @@
     "holdem": "0xD5549174b8D4c077a96DE2B2117ee5140BC363a4",
     "holdem2": "0xC357daEEcba3F6065b241f9c038BB1Be3031FA1a",
     "roulette": "",
-    "baccarat": "",
-    "slots": "",
-    "mines": "",
-    "craps": ""
+    "baccarat": "0x8324DB8e479e6f63EefEDE6bc2B2bDf7B0f63975",
+    "slots": "0xe1D57C1201144Da5F8483bb2ad80B576A27eE98A",
+    "mines": "0xd61dadA6Ee704D46AB1071F431D0d9be2d008307",
+    "craps": "0xb154Dd5c67f9aDb29551EC81F76a78747E7dB7F0"
   },
   "crash": { "api": "https://play.confetti.trade" },
   "games": { "api": "https://play.confetti.trade" },
