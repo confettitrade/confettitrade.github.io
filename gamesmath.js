@@ -105,7 +105,10 @@
     /* the second hold'em contract (HoldemCapped: the table limit): the same domain name at its own address; its bet
        carries payCap, the table's limit the page showed the player (games3) */
     holdem2: { name: 'ConfettiHoldem', bet: 'Bet(address player,uint256 ante,uint256 payCap,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'payCap', 'commit', 'playerSeed', 'nonce'],
-      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' }
+      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' },
+    /* the second plinko contract (the bigger boards: 8 to 24 rows): the same domain name at its own address, the same
+       bet (plinko-big) */
+    plinko2: { name: 'ConfettiPlinko', bet: 'Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] }
   };
   Object.keys(MSG).forEach(function (g) { MSG[g].tName = typeHash(MSG[g].name); MSG[g].tBet = typeHash(MSG[g].bet); if (MSG[g].act) MSG[g].tAct = typeHash(MSG[g].act); });
   function domainSeparator(game, chainId, contract) { return keccakHex('0x' + T_DOMAIN + MSG[game].tName + H_VERSION + word(chainId) + word(contract)); }
@@ -127,15 +130,81 @@
     16: [[1500, 822, 476, 288, 187, 128, 96, 78, 70, 78, 96, 128, 187, 288, 476, 822, 1500], [12000, 4400, 1800, 687, 303, 145, 78, 46, 35, 46, 78, 145, 303, 687, 1800, 4400, 12000],
       [80000, 16700, 3900, 900, 311, 114, 50, 29, 20, 29, 50, 114, 311, 900, 3900, 16700, 80000]]
   };
-  function plinkoTable(rows, risk) { var t = TABLES[rows]; return t ? t[typeof risk === 'number' ? risk : RISKS.indexOf(risk)] || null : null; }
+  /* THE BIGGER BOARDS (plinko-big; the second plinko contract, "plinko2"): every board from 8 to 24 rows, 51 tables.
+     8, 12 and 16 are the nine above, number for number. Every other one is symmetric, never pays less toward an edge
+     than nearer the middle, has an edge of 1,000x at most, and returns 99.00% exactly over all 2^rows paths (the sum of
+     C(rows, k) x table[k] is 99 x 2^rows: games_vectors.html does the sum). A ball's path there is fixed by its two
+     seeds alone: DRAW_ID (0) stands in the game id's place, as in the five newer games (gamesmath2.js). */
+  var ROWS2 = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], PLINKO2_DRAW_ID = 0;
+  var TABLES2 = {
+    8: [[523, 256, 134, 79, 55, 79, 134, 256, 523],
+      [1200, 363, 134, 61, 40, 61, 134, 363, 1200],
+      [2800, 492, 113, 37, 20, 37, 113, 492, 2800]],
+    9: [[600, 300, 162, 97, 64, 64, 97, 162, 300, 600],
+      [1500, 492, 187, 82, 46, 46, 82, 187, 492, 1500],
+      [4200, 776, 181, 55, 24, 24, 55, 181, 776, 4200]],
+    10: [[700, 356, 196, 116, 78, 58, 78, 116, 196, 356, 700],
+      [1900, 659, 252, 114, 59, 38, 59, 114, 252, 659, 1900],
+      [6600, 1200, 280, 84, 34, 18, 34, 84, 280, 1200, 6600]],
+    11: [[803, 414, 229, 138, 90, 67, 67, 90, 138, 229, 414, 803],
+      [2420, 864, 340, 150, 75, 46, 46, 75, 150, 340, 864, 2420],
+      [9900, 1900, 439, 125, 46, 23, 23, 46, 125, 439, 1900, 9900]],
+    12: [[900, 475, 265, 159, 108, 76, 65, 76, 108, 159, 265, 475, 900],
+      [3000, 1300, 453, 200, 99, 54, 40, 54, 99, 200, 453, 1300, 3000],
+      [16000, 2900, 675, 187, 64, 32, 20, 32, 64, 187, 675, 2900, 16000]],
+    13: [[1100, 573, 317, 191, 122, 87, 69, 69, 87, 122, 191, 317, 573, 1100],
+      [4220, 1540, 620, 267, 129, 69, 44, 44, 69, 129, 267, 620, 1540, 4220],
+      [24500, 4670, 1030, 286, 94, 40, 23, 23, 40, 94, 286, 1030, 4670, 24500]],
+    14: [[1200, 636, 362, 217, 141, 99, 77, 69, 77, 99, 141, 217, 362, 636, 1200],
+      [6000, 2180, 857, 366, 169, 88, 52, 36, 52, 88, 169, 366, 857, 2180, 6000],
+      [36000, 7020, 1620, 439, 142, 57, 28, 17, 28, 57, 142, 439, 1620, 7020, 36000]],
+    15: [[1300, 709, 408, 249, 164, 112, 86, 72, 72, 86, 112, 164, 249, 408, 709, 1300],
+      [8500, 3070, 1200, 500, 226, 112, 61, 41, 41, 61, 112, 226, 500, 1200, 3070, 8500],
+      [54000, 10500, 2460, 662, 211, 77, 38, 22, 22, 38, 77, 211, 662, 2460, 10500, 54000]],
+    16: [[1500, 822, 476, 288, 187, 128, 96, 78, 70, 78, 96, 128, 187, 288, 476, 822, 1500],
+      [12000, 4400, 1800, 687, 303, 145, 78, 46, 35, 46, 78, 145, 303, 687, 1800, 4400, 12000],
+      [80000, 16700, 3900, 900, 311, 114, 50, 29, 20, 29, 50, 114, 311, 900, 3900, 16700, 80000]],
+    17: [[1680, 934, 543, 332, 214, 147, 107, 85, 73, 73, 85, 107, 147, 214, 332, 543, 934, 1680],
+      [14600, 5570, 2190, 907, 404, 191, 99, 59, 39, 39, 59, 99, 191, 404, 907, 2190, 5570, 14600],
+      [84300, 19800, 5150, 1480, 476, 176, 73, 36, 22, 22, 36, 73, 176, 476, 1480, 5150, 19800, 84300]],
+    18: [[1930, 1090, 616, 375, 244, 167, 121, 94, 78, 71, 78, 94, 121, 167, 244, 375, 616, 1090, 1930],
+      [18000, 6950, 2810, 1200, 537, 258, 131, 73, 46, 33, 46, 73, 131, 258, 537, 1200, 2810, 6950, 18000],
+      [88000, 22800, 6720, 2100, 706, 261, 108, 51, 28, 20, 28, 51, 108, 261, 706, 2100, 6720, 22800, 88000]],
+    19: [[2170, 1210, 702, 430, 278, 189, 136, 104, 84, 74, 74, 84, 104, 136, 189, 278, 430, 702, 1210, 2170],
+      [20600, 8600, 3600, 1560, 708, 339, 173, 93, 55, 37, 37, 55, 93, 173, 339, 708, 1560, 3600, 8600, 20600],
+      [90900, 26900, 8390, 2780, 994, 379, 158, 73, 38, 23, 23, 38, 73, 158, 379, 994, 2780, 8390, 26900, 90900]],
+    20: [[2400, 1370, 788, 486, 314, 210, 150, 113, 93, 79, 74, 79, 93, 113, 150, 210, 314, 486, 788, 1370, 2400],
+      [25000, 10500, 4470, 2010, 922, 444, 226, 121, 69, 44, 32, 44, 69, 121, 226, 444, 922, 2010, 4470, 10500, 25000],
+      [93500, 29400, 10400, 3690, 1340, 538, 229, 104, 52, 29, 20, 29, 52, 104, 229, 538, 1340, 3690, 10400, 29400, 93500]],
+    21: [[2700, 1520, 888, 546, 354, 238, 169, 128, 100, 84, 76, 76, 84, 100, 128, 169, 238, 354, 546, 888, 1520, 2700],
+      [29000, 12800, 5570, 2540, 1190, 578, 298, 158, 88, 52, 35, 35, 52, 88, 158, 298, 578, 1190, 2540, 5570, 12800, 29000],
+      [95500, 33800, 12400, 4580, 1810, 744, 320, 144, 72, 39, 23, 23, 39, 72, 144, 320, 744, 1810, 4580, 12400, 33800, 95500]],
+    22: [[3000, 1670, 994, 611, 394, 267, 188, 138, 107, 90, 80, 80, 80, 90, 107, 138, 188, 267, 394, 611, 994, 1670, 3000],
+      [33000, 14600, 6750, 3150, 1500, 754, 386, 201, 112, 65, 42, 33, 42, 65, 112, 201, 386, 754, 1500, 3150, 6750, 14600, 33000],
+      [97200, 36700, 14100, 5640, 2310, 993, 438, 206, 101, 52, 30, 18, 30, 52, 101, 206, 438, 993, 2310, 5640, 14100, 36700, 97200]],
+    23: [[3480, 1930, 1150, 695, 445, 299, 209, 154, 120, 97, 85, 78, 78, 85, 97, 120, 154, 209, 299, 445, 695, 1150, 1930, 3480],
+      [36600, 17100, 8080, 3850, 1880, 949, 491, 262, 144, 84, 51, 34, 34, 51, 84, 144, 262, 491, 949, 1880, 3850, 8080, 17100, 36600],
+      [98700, 39500, 16100, 6790, 2910, 1290, 588, 278, 137, 70, 39, 24, 24, 39, 70, 137, 278, 588, 1290, 2910, 6790, 16100, 39500, 98700]],
+    24: [[3850, 2190, 1240, 773, 494, 329, 232, 169, 130, 105, 90, 82, 78, 82, 90, 105, 130, 169, 232, 329, 494, 773, 1240, 2190, 3850],
+      [42000, 19700, 9490, 4660, 2320, 1180, 620, 333, 186, 105, 63, 42, 31, 42, 63, 105, 186, 333, 620, 1180, 2320, 4660, 9490, 19700, 42000],
+      [100000, 42200, 18100, 8040, 3580, 1640, 773, 375, 188, 97, 52, 29, 20, 29, 52, 97, 188, 375, 773, 1640, 3580, 8040, 18100, 42200, 100000]]
+  };
+  /* which plinko the page plays by: 1 the first contract (8, 12, 16), 2 the bigger boards. Everything below that names
+     no version reads the one in use; without a call it is the first, exactly as before. */
+  var PL = { v: 1 };
+  function plinkoUse(v) { PL.v = v === 2 ? 2 : 1; return PL.v; }
+  function plinkoRows() { return PL.v === 2 ? ROWS2 : ROWS; }
+  function tablesNow() { return PL.v === 2 ? TABLES2 : TABLES; }
+  function plinkoTable(rows, risk) { var t = tablesNow()[rows]; return t ? t[typeof risk === 'number' ? risk : RISKS.indexOf(risk)] || null : null; }
   /* the tables the page plays by: the server's (status frame) once they are in, these before. True when they changed. */
   function setTables(t) {
     if (!t || typeof t !== 'object') return false;
-    var ok = ROWS.every(function (r) { var a = t[r] || t[String(r)]; return Array.isArray(a) && a.length === 3 && a.every(function (x) { return Array.isArray(x) && x.length === r + 1 && x.every(function (v) { return Number(v) > 0; }); }); });
+    var rows = plinkoRows(), T = tablesNow();
+    var ok = rows.every(function (r) { var a = t[r] || t[String(r)]; return Array.isArray(a) && a.length === 3 && a.every(function (x) { return Array.isArray(x) && x.length === r + 1 && x.every(function (v) { return Number(v) > 0; }); }); });
     if (!ok) return false;
-    var was = JSON.stringify(TABLES);
-    ROWS.forEach(function (r) { TABLES[r] = (t[r] || t[String(r)]).map(function (x) { return x.map(Number); }); });
-    return JSON.stringify(TABLES) !== was;
+    var was = JSON.stringify(T);
+    rows.forEach(function (r) { T[r] = (t[r] || t[String(r)]).map(function (x) { return x.map(Number); }); });
+    return JSON.stringify(T) !== was;
   }
   /* the bounces: bit j of h_0 (bit 0 the lowest) for j < rows, 1 = right */
   function pathOf(bitsNum, rows) { var v = BigInt(bitsNum), out = [], j; for (j = 0; j < rows; j++) out.push(Number((v >> BigInt(j)) & 1n)); return out; }
@@ -153,6 +222,20 @@
   function plinkoGame(serverSeed, playerSeed, gameId, rows, risk, stake6) {
     var h = drawHash(serverSeed, playerSeed, gameId, 0), bits = plinkoBits(h, rows), slot = bits.reduce(function (a, b) { return a + b; }, 0);
     return { h: h, bits: bits, pathBits: plinkoPathBits(h, rows), path: bits.map(function (b) { return b ? 'R' : 'L'; }).join(''), slot: slot, x100: plinkoTable(rows, risk)[slot], payout: plinkoPay(stake6, rows, risk, slot) };
+  }
+  /* a ball of the bigger boards, whatever the page plays by: h_0 = keccak256(serverSeed, playerSeed, 0, 0); bounce j
+     goes right when bit j of h_0 is 1, for j < rows (up to 24); the slot is the number of rights; the 51 tables */
+  function plinko2Hash(serverSeed, playerSeed) { return drawHash(serverSeed, playerSeed, PLINKO2_DRAW_ID, 0); }
+  function plinko2Table(rows, risk) { var t = TABLES2[rows]; return t ? t[typeof risk === 'number' ? risk : RISKS.indexOf(risk)] || null : null; }
+  function plinko2Game(serverSeed, playerSeed, rows, risk, stake6) {
+    var h = plinko2Hash(serverSeed, playerSeed), bits = plinkoBits(h, rows), slot = bits.reduce(function (a, b) { return a + b; }, 0), x = plinko2Table(rows, risk)[slot];
+    return { h: h, bits: bits, pathBits: plinkoPathBits(h, rows), path: bits.map(function (b) { return b ? 'R' : 'L'; }).join(''), slot: slot, x100: x, payout: BigInt(stake6) * BigInt(x) / 100n };
+  }
+  /* a table's return, exactly: [the sum of C(rows, k) x table[k], 100 x 2^rows] as BigInt (99.00% is num x 100 = 99 x den) */
+  function plinkoReturnExact(table) {
+    var rows = table.length - 1, num = 0n, c = 1n, k;
+    for (k = 0; k <= rows; k++) { num += c * BigInt(table[k]); c = c * BigInt(rows - k) / BigInt(k + 1); }
+    return [num, 100n * (1n << BigInt(rows))];
   }
 
   /* ==== CARDS (ADDENDA A): 0..51, rank = card % 13 (0 ace, 1 two ... 12 king), suit = card / 13 (spades, hearts,
@@ -457,7 +540,8 @@
   function hex32(v) { return isHex32(v) ? v.toLowerCase() : ''; }
   /* the largest stake that fits RIGHT NOW (maxBet, maxWin, and the house's room: what all open games may set aside, less
      what they have): the status frame's fields since the kit's 12:00 line (ADDENDA H), the only place they are read:
-       plinko     "maxStakes": {"8": ["<low>", "<medium>", "<high>"], "12": [...], "16": [...]}   per table
+       plinko     "maxStakes": {"8": ["<low>", "<medium>", "<high>"], "12": [...], "16": [...]}   per table (the bigger
+                  boards: every row count from "8" to "24")
        blackjack  "maxStake": the largest hand that opens now; "maxStakeFull": the largest with its split and both doubles
                   held (a hand of 2 or 3 held stakes lies between: worked out here from the room that sets maxStakeFull)
        holdem     "maxAnte": the largest ante
@@ -465,7 +549,7 @@
   function readFit(game, m) {
     if (game === 'plinko' && m.maxStakes && typeof m.maxStakes === 'object') {
       var t = {}, ok = false;
-      ROWS.forEach(function (r) { var a = m.maxStakes[r] || m.maxStakes[String(r)]; if (Array.isArray(a) && a.length === 3) { t[r] = a.map(b6); ok = true; } });
+      ROWS2.forEach(function (r) { var a = m.maxStakes[r] || m.maxStakes[String(r)]; if (Array.isArray(a) && a.length === 3) { t[r] = a.map(b6); ok = true; } });      /* (every board the server names: three of them, or all seventeen) */
       return ok ? { tables: t } : null;
     }
     if (game === 'blackjack' && m.maxStake != null) {
@@ -495,7 +579,10 @@
             {ruleProfit, paidProfit, shortfall}; with none of them a frame reads exactly as before) */
         case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
           refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
-          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap) };
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap),
+          /* (plinko-big: the second plinko contract says so, with the most balls of one burst, the most one player may
+              have waiting for the chain, and how many commits he is kept; without them a frame reads as before) */
+          second: !!m.second, maxBatch: Number(m.maxBatch) || 0, maxBalls: Number(m.maxBalls) || 0, commitsKept: Number(m.commits) || 0 };
         case 'next': return { t: 'next', commit: hex32(m.commit), commits: Array.isArray(m.commits) ? m.commits.map(hex32).filter(Boolean) : null };
         case 'accepted': return { t: 'accepted', nonce: String(m.nonce) };
         case 'refused': return { t: 'refused', why: String(m.why || ''), nonce: m.nonce != null ? String(m.nonce) : '', gameId: m.gameId != null ? String(m.gameId) : '', step: m.step != null ? Number(m.step) : null, maxStake: b6(m.maxStake), tablePayCap: b6(m.tablePayCap) };
@@ -517,6 +604,9 @@
   var WIRE = {
     plinko: {
       bet: function (b) { return { t: 'bet', game: 'plinko', player: b.player, stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      /* a burst (the second plinko contract only): several balls in one frame, at most the status frame's maxBatch, each
+         its own signed bet with its own commit and nonce; they go on chain together, each answered by its nonce */
+      bets: function (player, list) { return { t: 'bets', game: 'plinko', player: player, balls: list.map(function (b) { return { stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; }) }; },
       /* the whole path in one frame */
       draw: function (m) { return { gameId: String(m.gameId), rows: Number(m.rows), risk: Number(m.risk), pathBits: m.pathBits != null ? Number(m.pathBits) : null, path: String(m.path || ''), slot: Number(m.slot), x100: Number(m.multX100) }; },
       mkDraw: function (gameId, rows, risk, r) { return { t: 'draw', game: 'plinko', gameId: String(gameId), i: 0, rows: rows, risk: risk, path: r.path, pathBits: r.pathBits, slot: r.slot, multX100: r.x100 }; }
@@ -544,6 +634,7 @@
     MSG: MSG, KINDS: KINDS, kindName: kindName, domainSeparator: domainSeparator, betDigest: betDigest, actDigest: actDigest,
     ROWS: ROWS, RISKS: RISKS, TABLES: TABLES, plinkoTable: plinkoTable, setTables: setTables, pathOf: pathOf, plinkoBits: plinkoBits, plinkoPathBits: plinkoPathBits, plinkoSlot: plinkoSlot,
     plinkoPay: plinkoPay, plinkoReturn: plinkoReturn, plinkoMaxStake6: plinkoMaxStake6, slotChance: slotChance, plinkoGame: plinkoGame,
+    ROWS2: ROWS2, TABLES2: TABLES2, PLINKO2_DRAW_ID: PLINKO2_DRAW_ID, plinkoUse: plinkoUse, plinkoRows: plinkoRows, plinko2Hash: plinko2Hash, plinko2Table: plinko2Table, plinko2Game: plinko2Game, plinkoReturnExact: plinkoReturnExact,
     rankOf: rankOf, suitOf: suitOf, cardFromHash: cardFromHash, cardName: cardName, cardShort: cardShort, cardCode: cardCode, RANK_CH: RANK_CH, RANK_ONE: RANK_ONE, RANK_MANY: RANK_MANY, SUIT_NAME: SUIT_NAME,
     bjValue: bjValue, bjTotal: bjTotal, BJGame: BJGame, bjReplay: bjReplay, twentyOneOfTwo: twentyOneOfTwo,
     CAT: CAT, hmDeck: hmDeck, eval5: eval5, best: best, handName: handName, ANTE_TABLE: ANTE_TABLE, anteRow: anteRow, qualifies: qualifies, hmSettle: hmSettle, hmReplay: hmReplay,

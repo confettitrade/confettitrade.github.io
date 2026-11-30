@@ -37,6 +37,84 @@
   }
 }
 
+/* ==========================================================================
+   THE BIGGER BOARDS (plinko-big): the page on the second contract and in the
+   demo (.pl-root.is-big, set by plinko.js). Without that class nothing below
+   shows and the page is the first contract's, as it always was.
+   ========================================================================== */
+@media screen {
+  .pl-slide, .pl-how, .pl-unit, .pl-tally, .pl-tip { display: none; }
+
+  /* rows and risk: a row each, its name at the left, so the slider has the width and the form is no taller for it */
+  .pl-root.is-big #plRows { display: none; }
+  .pl-root.is-big .pl-pick { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 9px; }
+  .pl-root.is-big .pl-seg { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; column-gap: 8px; }
+  .pl-root.is-big .pl-seg-k { margin-top: 0; }
+  :is(.sm-root, .sm-sheet).is-big .pl-seg-k button { height: 40px; }
+  .pl-slide .sm-label { white-space: nowrap; }
+  .pl-slide .sm-label b { display: inline-block; min-width: 2ch; margin-left: 3px; color: var(--ink); font-size: 15px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .pl-slide-k { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+  :is(.sm-root, .sm-sheet) .pl-slide-k button { --k-lip: 2px; --k-r: 9px; height: 40px; padding: 0 0 2px; font-size: 21px; font-weight: 500; line-height: 1; }
+  .pl-slide-k button[disabled] { opacity: 0.45; }
+  /* the slider: a sunken groove with a stop for every board, inked up to the thumb; the thumb a small raised key */
+  .pl-range { position: relative; display: block; height: 40px; }
+  .pl-range::before { content: ""; position: absolute; left: 14px; right: 13px; top: 50%; height: 13px; margin-top: -6.5px; pointer-events: none;
+    background: repeating-linear-gradient(to right, var(--rule-strong) 0 1px, transparent 1px calc((100% - 1px) / 16)); opacity: 0.9; }
+  .pl-range input { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 40px; margin: 0; padding: 0; min-height: 0; background: transparent !important; border: 0 !important; border-radius: 0; box-shadow: none !important; cursor: pointer; touch-action: pan-y; }
+  .pl-range input:focus { outline: none; }
+  .pl-range input::-webkit-slider-runnable-track { height: 7px; border-radius: 4px; border: 1px solid var(--rule-strong); box-shadow: inset 0 1px 2px rgba(42, 37, 32, 0.18);
+    background: linear-gradient(to right, var(--ink) 0, var(--ink) var(--p, 50%), var(--sunken) var(--p, 50%), var(--sunken) 100%); }
+  .pl-range input::-moz-range-track { height: 7px; border-radius: 4px; border: 1px solid var(--rule-strong); box-shadow: inset 0 1px 2px rgba(42, 37, 32, 0.18);
+    background: linear-gradient(to right, var(--ink) 0, var(--ink) var(--p, 50%), var(--sunken) var(--p, 50%), var(--sunken) 100%); }
+  .pl-range input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 30px; margin-top: -13px; border-radius: 9px; border: 1.5px solid var(--ink); background: var(--raised);
+    box-shadow: 0 2px 0 var(--ink), 0 5px 9px -4px rgba(42, 37, 32, 0.5); }
+  .pl-range input::-moz-range-thumb { width: 26px; height: 28px; border-radius: 9px; border: 1.5px solid var(--ink); background: var(--raised); box-shadow: 0 2px 0 var(--ink), 0 5px 9px -4px rgba(42, 37, 32, 0.5); }
+  .pl-range input:active::-webkit-slider-thumb { box-shadow: 0 1px 0 var(--ink); transform: translateY(1px); background: var(--sunken); }
+  .pl-range input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .pl-range input[disabled] { opacity: 0.45; cursor: default; }
+
+  /* the two ways to drop many balls, where the count's name was (its box now says "balls") */
+  .pl-root.is-big .gm-l-two label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pl-root.is-big .pl-how { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; flex: 1 1 auto; min-width: 0; }
+  :is(.sm-root, .sm-sheet) .pl-how button { --k-lip: 2px; --k-r: 8px; position: relative; height: 26px; padding: 0; font-size: 12.5px; font-weight: 600; letter-spacing: normal; text-transform: none; white-space: nowrap; }
+  .pl-how button::after { content: ""; position: absolute; inset: -9px -2px; }
+  .pl-how button[disabled]:not([aria-pressed="true"]) { opacity: 0.45; }
+  .pl-root.is-big .gm-b-two.is-few .pl-unit { display: inline; font-style: normal; font-size: 0.5em; color: var(--ink-muted); padding-left: 6px; align-self: center; margin-top: 0.42em; font-family: var(--font-ui); font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+  .pl-root.is-big .gm-b-two input { max-width: 100%; }
+
+  /* many balls' tally: small figures in the board's empty upper corner, over no peg */
+  .pl-root.is-big .pl-tally:not([hidden]) { display: flex; }
+  .pl-tally { position: absolute; left: 8px; right: 8px; top: -2px; z-index: 1; justify-content: space-between; align-items: flex-start; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .pl-tally dl { display: grid; margin: 0; grid-template-columns: auto auto; column-gap: 8px; row-gap: 0; align-items: baseline; }
+  .pl-tally dt { font-size: 10.5px; line-height: 16px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 500; }
+  .pl-tally dd { margin: 0; font-size: 12.5px; line-height: 16px; font-weight: 600; color: var(--ink); text-align: right; white-space: nowrap; }
+  .pl-tally dd.is-up { color: var(--sm-pos-t); }
+  .pl-tally dd.is-down { color: var(--sm-neg-t); }
+
+  /* a tag pressed: its whole figure, how often, what it pays */
+  .pl-root.is-big .pl-tip:not([hidden]) { display: block; }
+  .pl-tip { position: absolute; z-index: 2; margin: 0; padding: 5px 9px 6px; transform: translate(-50%, -100%); border-radius: 8px; background: var(--ink); color: var(--page); font-size: 12.5px; line-height: 1.25; font-weight: 500;
+    white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; box-shadow: 0 6px 14px -6px rgba(42, 37, 32, 0.55); }
+  .pl-tip b { font-weight: 700; }
+
+  @media (max-width: 374px) {
+    .pl-root.is-big .pl-seg { grid-template-columns: 62px minmax(0, 1fr); column-gap: 6px; }
+    .pl-root.is-big .pl-seg .sm-label { font-size: 11.5px; letter-spacing: 0.02em; }
+    .pl-slide .sm-label b { font-size: 14px; margin-left: 2px; }
+    .pl-slide-k { grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 6px; }
+    :is(.sm-root, .sm-sheet) .pl-how button { font-size: 11.5px; }
+    .pl-root.is-big .pl-how { gap: 4px; }
+    .pl-tally { top: -5px; }
+    .pl-tally dt { font-size: 10px; line-height: 14px; } .pl-tally dd { font-size: 12px; line-height: 14px; }
+  }
+}
+@media screen and (min-width: 641px) {
+  .pl-tally { left: 2px; right: 2px; top: 2px; }
+  .pl-tally dl { column-gap: 14px; }
+  .pl-tally dt { font-size: 11.5px; line-height: 20px; } .pl-tally dd { font-size: 14.5px; line-height: 20px; }
+  .pl-tip { font-size: 13.5px; }
+}
+
 @media screen and (min-width: 641px) {
   .pl-stage { --h: clamp(330px, 52vh, 560px); --h: clamp(330px, calc(100dvh - 430px), 580px); margin: 4px 0 0; }
 }
