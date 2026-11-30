@@ -4037,6 +4037,18 @@
     txt(atNode, atw + (seen ? (atw ? ' ' : '') + seen : '')); show(atNode, !!(atw || seen));
     var txu = txUrl(d);
     if (txNode) { if (txu && txNode.href !== txu) txNode.href = txu; show(txNode, !!txu); }
+    /* Verify this trade (verify.js): the close's record, signed by Blockfront and compared with a second node, checked in
+       this browser; the key waits until the close's transaction is known */
+    var vtx = now && now.tx && !api.demo ? String(now.tx) : '';
+    if (txNode && window.ConfettiVerify && txNode.parentNode) {
+      var k = txNode._cv;
+      if (!k) {
+        k = txNode._cv = h('button', 'cv-key', 'Verify this trade'); k.type = 'button';
+        k.addEventListener('click', () => { var c = api.cfg() || {}; window.ConfettiVerify.open(k._tx, { sym: d.sym, positionId: d.pid, exchange: c.contracts && c.contracts.exchange }); });
+        txNode.parentNode.insertBefore(k, txNode.nextSibling);
+      }
+      k._tx = vtx; show(k, !!vtx);
+    }
   }
   function paintDone() {
     var d = S.done, a = api.account();

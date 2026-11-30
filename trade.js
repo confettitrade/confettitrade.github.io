@@ -10928,11 +10928,23 @@
       share.addEventListener('click', function (ev) { ev.preventDefault(); window.ConfettiShare.open(shareTrade(r.args.positionId, r.args, r.block, null), { account: wallet.account }); });
       line.appendChild(share);
     }
+    var pvk = verifyKey(r, d, 'cv-key cv-key-sm ph-hist-verify');
+    if (pvk) line.appendChild(pvk);
     return line;
   }
 
   /* One line per event, wrapping on a phone: time, what, coin, side and leverage, amount,
      details, view (the transaction). Ids stay in the hover text. */
+  /* Verify (verify.js): a fill's record, signed by Blockfront and compared with a second node, checked in the browser */
+  var VERIFY_FILLS = { PositionOpened: 1, PositionClosed: 1, PositionPartiallyClosed: 1, PositionLiquidated: 1 };
+  function verifyKey(r, d, cls) {
+    if (!r.tx || DEMO || !VERIFY_FILLS[r.name] || !window.ConfettiVerify) return null;
+    var b = el('button', cls, 'Verify');
+    b.type = 'button'; b.title = 'Check this fill yourself: its record signed by Blockfront, compared with a second node';
+    b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); window.ConfettiVerify.open(r.tx, { sym: d && d.market, positionId: r.args && r.args.positionId != null ? String(r.args.positionId) : null, name: r.name, exchange: cfg && cfg.contracts && cfg.contracts.exchange }); });
+    return b;
+  }
+
   function historyLine(r) {
     if (isPhone()) return phHistoryLine(r);
     if (isDesk()) return dkHistoryLine(r);
@@ -10961,6 +10973,8 @@
       line.appendChild(share);
     }
     line.appendChild(el('span', 'grow'));
+    var vk = verifyKey(r, d, 'cv-key cv-key-sm');
+    if (vk) line.appendChild(vk);
     if (r.tx && !DEMO) {
       var a = el('a', 'faint', 'view');
       a.href = explorer('tx', r.tx); a.target = '_blank'; a.rel = 'noopener'; a.title = r.tx;
@@ -11007,6 +11021,8 @@
     }
     line.appendChild(sc);
     var vc = el('div', 'dk-cell dk-link');
+    var dvk = verifyKey(r, d, 'cv-key cv-key-sm');
+    if (dvk) { vc.appendChild(dvk); vc.appendChild(document.createTextNode(' ')); }
     if (r.tx && !DEMO) {
       var a = el('a', 'faint', 'view');
       a.href = explorer('tx', r.tx); a.target = '_blank'; a.rel = 'noopener'; a.title = r.tx;

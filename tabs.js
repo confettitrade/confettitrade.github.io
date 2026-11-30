@@ -1848,6 +1848,19 @@
       return { what: what, side: side, parts: parts, sentence: sentence, cls: cls };
     }
 
+    /* Verify (verify.js): a fill's record, signed by Blockfront and compared with a second node, checked in the browser */
+    var VERIFY_FILLS = { PositionOpened: 1, PositionClosed: 1, PositionPartiallyClosed: 1, PositionLiquidated: 1 };
+    function verifyKey(r, d, cls) {
+      if (!r.tx || DEMO || !VERIFY_FILLS[r.name] || !window.ConfettiVerify) return null;
+      var b = el('button', cls, 'Verify');
+      b.type = 'button'; b.title = 'Check this fill yourself: its record signed by Blockfront, compared with a second node';
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        window.ConfettiVerify.open(r.tx, { sym: d && d.market, positionId: r.args && r.args.positionId != null ? String(r.args.positionId) : null, name: r.name, exchange: cfg && cfg.contracts && cfg.contracts.exchange });
+      });
+      return b;
+    }
+
     function phHistoryLine(r) {
       var a = r.args, d = describe(r);
       var o = d.id ? pf.opened[d.id] : null;
@@ -1879,6 +1892,8 @@
         share.addEventListener('click', function (ev) { ev.preventDefault(); window.ConfettiShare.open(shareTrade(r, o)); });
         line.appendChild(share);
       }
+      var pvk = verifyKey(r, d, 'cv-key cv-key-sm ph-hist-verify');
+      if (pvk) line.appendChild(pvk);
       return line;
     }
 
@@ -1915,6 +1930,8 @@
       }
       line.appendChild(sc);
       var tx = dkCell('dk-link');
+      var dvk = verifyKey(r, d, 'cv-key cv-key-sm');
+      if (dvk) { tx.appendChild(dvk); tx.appendChild(document.createTextNode(' ')); }
       tx.appendChild(explorerLink('tx', r.tx));
       line.appendChild(tx);
       return line;
@@ -1943,6 +1960,8 @@
         line.appendChild(share);
       }
       line.appendChild(el('span', 'grow'));
+      var vk = verifyKey(r, d, 'cv-key cv-key-sm');
+      if (vk) line.appendChild(vk);
       line.appendChild(explorerLink('tx', r.tx));
       return line;
     }

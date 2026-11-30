@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verify a trade · confetti</title>
+<meta name="description" content="Check any confetti trade yourself: its record signed by Blockfront, compared with a second node, with links to the chain.">
+<link rel="stylesheet" href="verify.css?v=verify1">
+<style>
+  :root { --page: #f4ecd8; --raised: #faf6ed; --sunken: #e8dec8; --ink: #2a2520; --ink-muted: #5f564b; --rule: #d4cbba; --rule-strong: #b8ad92; --sm-edge: #8a7f66; --pos-soft: rgba(46, 122, 76, 0.12); --neg-soft: rgba(180, 72, 85, 0.12); --sm-pos-t: #27693f; --sm-neg-t: #a33d4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 40px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--sm-edge); border-radius: 12px; background: var(--raised); color: var(--ink); text-decoration: none; font-weight: 600; box-shadow: 0 3px 0 rgba(42,37,32,.3); }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--ink-muted); margin: 0 0 16px; line-height: 1.45; }
+  form { display: flex; gap: 8px; margin-bottom: 18px; }
+  input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--sm-edge); border-radius: 12px; background: var(--raised); font: inherit; font-size: 16px; color: var(--ink); }
+  .go { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--page); font: inherit; font-size: 16px; font-weight: 600; box-shadow: 0 3px 0 rgba(42,37,32,.35); cursor: pointer; }
+  #out { background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 14px; padding: 6px 16px 16px; }
+  #out:empty { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a class="back" href="./">&larr; Exchange</a></div>
+  <h1>Verify a trade</h1>
+  <p class="sub">Paste a confetti trade's transaction. Your browser asks Blockfront for its record, checks Blockfront's signature, and compares it with Hyperliquid's own public node.</p>
+  <form id="f"><input id="tx" placeholder="0x… transaction" autocomplete="off" spellcheck="false" aria-label="Transaction"><button class="go" type="submit">Check</button></form>
+  <div id="out" aria-live="polite"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="verify.js?v=verify1"></script>
+<script>
+(function () {
+  var out = document.getElementById('out'), inp = document.getElementById('tx'), ex = null;
+  var cfgP = fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) { ex = c && c.contracts && c.contracts.exchange; }, function () {});
+  function run(tx) {
+    tx = String(tx || '').trim();
+    if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { out.textContent = ''; var p = document.createElement('p'); p.className = 'cv-verdict is-wait'; p.textContent = 'That is not a transaction: it starts with 0x and has 64 letters and digits after it.'; out.appendChild(p); return; }
+    out.textContent = ''; var w = document.createElement('p'); w.className = 'cv-verdict is-wait'; w.textContent = 'Checking this trade with Blockfront and a second node…'; out.appendChild(w);
+    var sym = new URLSearchParams(location.search).get('sym') || '';
+    cfgP.then(function () { return window.ConfettiVerify.check(tx, { exchange: ex, sym: sym }); })
+      .then(function (res) { window.ConfettiVerify.render(out, res); }, function (e) { w.textContent = 'The check could not run: ' + (e && e.message ? e.message : 'no answer') + '.'; });
+    try { var u = new URL(location.href); u.searchParams.set('tx', tx); history.replaceState(null, '', u); } catch (e) {}
+  }
+  document.getElementById('f').addEventListener('submit', function (e) { e.preventDefault(); run(inp.value); });
+  var q = new URLSearchParams(location.search).get('tx');
+  if (q) { inp.value = q; run(q); }
+})();
+</script>
+</body>
+</html>
