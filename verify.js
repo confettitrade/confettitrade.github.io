@@ -64,7 +64,7 @@
   }
   function short(x) { x = String(x || ''); return x.length > 14 ? x.slice(0, 6) + '…' + x.slice(-4) : x; }
   function txLinks(tx) { return [link('Blockfront explorer', BF_EXPLORER + '?tx=' + tx, tx), link('HyperEVMScan', SCAN + '/tx/' + tx, tx)]; }
-  function blockLinks(n) { return [link('Block ' + n.toLocaleString('en-US'), BF_EXPLORER + '?block=' + n, 'Block ' + n + ' on Blockfront’s explorer'), link('on HyperEVMScan', SCAN + '/block/' + n, 'Block ' + n + ' on HyperEVMScan')]; }
+  function blockLinks(n) { return [link('Block ' + n.toLocaleString('en-US'), BF_EXPLORER + '?block=' + n, 'Block ' + n + ' on Blockfront’s explorer'), link('Block on HyperEVMScan', SCAN + '/block/' + n, 'Block ' + n + ' on HyperEVMScan')]; }
   function clock(ts) {
     var d = new Date(ts * 1000);
     return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -172,7 +172,7 @@
     var d = sheet();
     d.textContent = '';
     var head = h('div', 'cv-head', [h('h2', null, 'Verify this fill')]);
-    head.firstChild.id = 'cvTitle';
+    head.firstChild.id = 'cvTitle'; head.firstChild.tabIndex = -1;
     var x = h('button', 'cv-x', 'Close'); x.type = 'button'; x.addEventListener('click', close);
     head.appendChild(x);
     var body = h('div', 'cv-body');
@@ -182,6 +182,7 @@
     body.appendChild(h('p', 'cv-verdict is-wait', 'Checking this fill on the chain…'));
     document.documentElement.classList.add('cv-on');
     if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
+    try { head.firstChild.focus({ preventScroll: true }); } catch (e) {}
     var mine = d._run = {};
     check(tx, opts).then(function (res) { if (d._run === mine) render(body, res); });
   }
@@ -217,7 +218,10 @@
       /* the transaction's input carries Pyth's signed update when it starts "PNAU" somewhere in its bytes */
       var carriesPyth = !!(txo && txo.input && String(txo.input).toLowerCase().indexOf('504e4155') > 0);
       var bfRc = bf && !bf.err ? bf.json.result : null, inRc = ind && !ind.err ? ind.res : null;
-      var rc = inRc || bfRc;
+      /* the two copies differ: nothing read from either is confirmed; Blockfront's signed copy is shown, marked so */
+      var split = !!(bfRc && inRc && diff(canon(bfRc), canon(inRc)).length);
+      var rc = split ? bfRc : inRc || bfRc;
+      var said = split ? 'Not confirmed, the sources differ: ' : '';
       if (!rc) {
         add('bad', 'Neither Blockfront nor a public node returned this transaction.');
         return;
@@ -253,12 +257,12 @@
           var px = nm === 'PositionOpened' ? a.entryPx18 : a.exitPx18;
           var word = nm === 'PositionOpened' ? 'Opened' : nm === 'PositionLiquidated' ? 'Closed itself' : nm === 'PositionPartiallyClosed' ? 'Part closed' : 'Closed';
           var side = nm === 'PositionOpened' ? (a.isLong ? ' long ' + a.leverage + '×' : ' short ' + a.leverage + '×') : '';
-          add('ok', word + ' ' + sym + side + ' at ' + fmtPx(px18(px), opts.fmt) + (ts ? ', ' + clock(ts) : '') + ', trade #' + a.positionId + '. This is the exchange’s own record of it.', txLinks(tx).concat(blockLinks(blockNo)));
+          add(split ? 'said' : 'ok', said + word + ' ' + sym + side + ' at ' + fmtPx(px18(px), opts.fmt) + (ts ? ', ' + clock(ts) : '') + ', trade #' + a.positionId + '. This is the exchange’s own record of it.', txLinks(tx).concat(blockLinks(blockNo)));
           r('fill', nm + ' positionId ' + a.positionId + ' price18 ' + px + ' log #' + Number(fill.log.logIndex));
           /* 2. where the price came from */
           if (priced) {
             var pa = priced.args;
-            add('ok', 'Its price comes from Pyth: ' + sym + ' at ' + fmtPx(px18(pa.px18), opts.fmt) + ', Pyth’s print of ' + clock(Number(pa.publishTime)) + ', which the exchange logged in this same transaction.' + (carriesPyth ? ' The transaction carries Pyth’s signed price update; Pyth’s contract on HyperEVM checks those signatures on chain (not here).' : '') + (px !== pa.px18 ? ' The fill price differs from the print by the exchange’s opening or closing rule.' : ''), txLinks(tx));
+            add(split ? 'said' : 'ok', said + 'Its price comes from Pyth: ' + sym + ' at ' + fmtPx(px18(pa.px18), opts.fmt) + ', Pyth’s print of ' + clock(Number(pa.publishTime)) + ', which the exchange logged in this same transaction.' + (carriesPyth ? ' The transaction carries Pyth’s signed price update; Pyth’s contract on HyperEVM checks those signatures on chain (not here).' : '') + (px !== pa.px18 ? ' The fill price differs from the print by the exchange’s opening or closing rule.' : ''), txLinks(tx));
             r('pyth update in the input', carriesPyth ? 'yes (PNAU)' : 'no');
             r('pyth print', 'px18 ' + pa.px18 + ' publishTime ' + pa.publishTime + ' conf18 ' + pa.conf18 + ' instrument ' + pa.instrumentId + ' kind ' + pa.kind);
           } else {

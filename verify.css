@@ -40,6 +40,7 @@ dialog.cv-sheet::backdrop { background: rgba(42, 37, 32, 0.45); }
 .cv-line { display: grid; grid-template-columns: 24px 1fr; column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rule, #d4cbba); font-size: 15px; line-height: 1.45; }
 .cv-line:last-child { border-bottom: 0; }
 .cv-mark { font-weight: 800; text-align: center; }
+.cv-text, .cv-links { min-width: 0; overflow-wrap: anywhere; }
 .cv-line.is-ok .cv-mark { color: var(--sm-pos-t, #27693f); }
 .cv-line.is-bad .cv-mark, .cv-line.is-bad .cv-text { color: var(--sm-neg-t, #a33d4a); }
 .cv-line.is-said .cv-mark, .cv-line.is-said .cv-text { color: var(--ink-muted, #5f564b); }
@@ -61,3 +62,4 @@ dialog.cv-sheet::backdrop { background: rgba(42, 37, 32, 0.45); }
 .cv-line.is-note .cv-mark, .cv-line.is-note .cv-text { color: var(--ink-muted, #5f564b); }
 .cv-wait { margin: 14px 0; font-size: 16px; color: var(--ink-muted, #5f564b); }
 #out .cv-verdict { margin-top: 12px; }
+.cv-head h2:focus, .cv-head h2:focus-visible { outline: none; box-shadow: none; }
