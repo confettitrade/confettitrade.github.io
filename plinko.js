@@ -44,7 +44,7 @@
   /* on a phone the board takes the height the screen leaves above the amount, its keys, and the rows and risk (all of
      them whole above the key); when that would leave the board too small to read its tags, it takes the whole screen
      above the key and the form starts just under it: never half under the bar */
-  var MIN_BOARD = 290;
+  var MIN_BOARD = 150;      /* (every key on the screen first: the board gives way down to this, 2026-11-30) */
   function sizeStage() {
     var st = el.stage, main = el.main;
     if (window.innerWidth >= 1280) { if (st.style.height) st.style.height = ''; if (el.form.style.marginTop) el.form.style.marginTop = ''; return; }      /* (beside the board there) */
@@ -56,7 +56,7 @@
     /* (one line of room kept over the bar: a limit's reason over the key can take two lines, and then covers nothing) */
     var sc = st.closest('.gm-table'), avail = rootTop + (el.root.offsetHeight || vh) - ctaBase - 22 - (sr.top + main.scrollTop + (sc ? sc.scrollTop : 0)) - 4, fm = parseFloat(el.form.style.marginTop) || 8, below = pk.bottom - sr.bottom - (fm - 8);
     var keep = avail - below - 6 >= MIN_BOARD, want = keep ? avail - below - 6 : avail;
-    want = Math.round(Math.max(220, Math.min(560, want)));
+    want = Math.round(Math.max(keep ? MIN_BOARD : 220, Math.min(560, want)));
     if (Math.abs(st.offsetHeight - want) > 1) st.style.height = want + 'px';
     /* the board has the screen: the form begins wholly under the bar (the line's spare room stays paper, never its edge) */
     var m2 = keep ? '' : '34px';
@@ -577,7 +577,7 @@
     if (w === 'no such table') return 'That table is not one the game has. Nothing was taken.';
     if (w.indexOf('unknown commit') === 0 || w === 'commit already used') return 'That ball crossed another on its way. Nothing was taken: press again.';
     if (w === 'too many balls at once') return 'Too many balls at once. Wait for these to land. Nothing was taken.';
-    if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the game is paused') return 'This table is closed for now. Nothing was taken.';
     if (w === 'no session key' || w === 'session expired' || w === 'signature does not match your session key') return 'This device\'s set-up has ended. Set up to play again. Nothing was taken.';
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that ball. Nothing was taken.';

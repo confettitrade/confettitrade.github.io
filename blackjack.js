@@ -378,7 +378,7 @@
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that hand. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
-    if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the game is paused') return 'This table is closed for now. Nothing was taken.';
     return 'The game server did not take that. Nothing left your wallet.';
   }
 

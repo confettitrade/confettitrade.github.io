@@ -90,6 +90,13 @@
       Roll: [['gameId', 'uint256'], ['step', 'uint8'], ['wagers', 'Wager[]']],
       Wager: [['kind', 'uint8'], ['number', 'uint8'], ['amount', 'uint256']] } }
   };
+  /* (the three that take a big bet: the same messages under their own names, so a bet signed for the first contract is
+     never good on the second: ConfettiRoulette2, ConfettiBaccarat2, ConfettiMines2) */
+  ['roulette', 'baccarat', 'mines'].forEach(function (g) {
+    var m = MSG2[g], n = { name: m.name + '2', betType: m.betType, types: m.types };
+    if (m.actType) n.actType = m.actType;
+    MSG2[g + '2'] = n;
+  });
   Object.keys(MSG2).forEach(function (g) {
     var m = MSG2[g];
     m.tName = tHash(m.name); m.bet = typeString(m.types, m.betType); m.tBet = tHash(m.bet);
@@ -890,12 +897,21 @@
   function readStatus2(game, m) {
     /* (cap: the limit to show and to sign; limitNow: the exact limit a game opened now would get, never under it) */
     var o = { cap: big(m.tablePayCap), limitNow: big(m.limitNow), room: big(m.room), maxBet: big(m.maxBet), minBet: big(m.minBet), maxBatch: Number(m.maxBatch) || 1 };
+    /* (the three that take a big bet: any bet within maxBet is taken; a win bigger than everything in the house is paid
+       with everything in the house and the table closes (the owner, 2026-11-30: "once its out its done and you shut it
+       off"): owedAbove is that line, the house's bankroll; nothing is ever owed) */
+    o.big = m.bigBets === true;
+    o.owedAbove = o.big ? (big(m.bankroll) != null ? big(m.bankroll) : big(m.limitNow) != null ? big(m.limitNow) : o.cap) : null;      /* (the server's whole free bankroll: its limitNow on these tables) */
     if (game === 'roulette') {
       o.maxChips = Number(m.maxChips) || RL.MAX_CHIPS; o.maxChip = {};
       if (m.maxChip && typeof m.maxChip === 'object') Object.keys(m.maxChip).forEach(function (k) { o.maxChip[k] = big(m.maxChip[k]); });
+      o.fullPayChip = {};
+      if (m.fullPayChip && typeof m.fullPayChip === 'object') Object.keys(m.fullPayChip).forEach(function (k) { o.fullPayChip[k] = big(m.fullPayChip[k]); });
     } else if (game === 'baccarat') {
       o.maxStakes = {};
       if (m.maxStakes && typeof m.maxStakes === 'object') ['player', 'banker', 'tie'].forEach(function (k) { o.maxStakes[k] = big(m.maxStakes[k]); });
+      o.fullPayStakes = {};
+      if (m.fullPayStakes && typeof m.fullPayStakes === 'object') ['player', 'banker', 'tie'].forEach(function (k) { o.fullPayStakes[k] = big(m.fullPayStakes[k]); });
     } else if (game === 'slots') {
       o.machines = Array.isArray(m.machines) ? m.machines.map(readMachine).filter(Boolean) : null;
       o.maxStakes = Array.isArray(m.maxStakes) ? m.maxStakes.map(big) : [];

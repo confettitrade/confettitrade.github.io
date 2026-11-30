@@ -1560,3 +1560,6 @@ body.cream-page .pts-bar { display: none; }
   .sm-root > .sm-top a.sm-back-key .sm-back-long { display: none; }
   .sm-root > .sm-top a.sm-back-key .sm-back-short { display: inline; }
 }
+/* a game's table closed (its contract paused, or a win took everything in the house): the betting places are greyed
+   and take no press; the key says "This table is closed for now" (gamesession.js, crash.js, flip.js) */
+.gm-closed :is(.gm-table .gm-stage, .gm-table .gm-form, .gm-cta .sm-chips, .rl-slip, .cp-chiprow, .bc-spots, .cr-form, .fl-form, .fl-sides) { opacity: 0.45; filter: grayscale(0.8); pointer-events: none; }

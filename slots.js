@@ -466,7 +466,7 @@
   function problem() {
     var S = GS.S, a = A.usd, s = st(), most = maxStake6();
     if (S.moved) return { key: 'Reload the page', why: S.notice };
-    if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment.' };
+    if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now.', closed: true };
     if (!(a > 0)) return { key: 'Type an amount', why: '', empty: true };
     if (a < minBet() - 1e-9) return { key: 'The least is ' + usd(minBet()), why: 'A pull is ' + usd(minBet()) + ' at least.' };
     if (s.maxBet != null && b6(a) > s.maxBet) return { key: 'The most is ' + usdShort(from6(s.maxBet)), why: 'A pull is ' + usdShort(from6(s.maxBet)) + ' at most.' };
@@ -643,12 +643,23 @@
      pulls in a row, under the quick keys) is whole over the bar or begins under it, never cut by its edge ==== */
   function fit() {
     if (!RL.cv) return;
+    var cb = el.casebox;
+    if (cb.style.maxWidth) { cb.style.maxWidth = ''; cb.style.marginLeft = ''; cb.style.marginRight = ''; }
     rlLayout();
     var f = el.form, sr = el.stopRow;
     if (f.style.marginTop) f.style.marginTop = '';
     if (sr.style.marginTop) sr.style.marginTop = '';
     if (window.innerWidth >= 1280) return;
     var sc = el.main.scrollTop, bar = el.cta.getBoundingClientRect().top, ft = f.getBoundingClientRect().top + sc, kb = el.chips.getBoundingClientRect().bottom + sc;
+    /* every betting place on the screen at once (the owner, 2026-11-30): the machine is drawn narrower (its height
+       follows its width) until the quick amounts end over the bar; only a screen too short for a 240 px machine scrolls */
+    for (var tries = 0; tries < 5 && kb > bar - 6 && RL.H > 24 && RL.W > 240; tries++) {
+      var want = Math.max(240, Math.floor(RL.W * (RL.H - 24 - (kb - (bar - 6)) - 4) / (RL.H - 24)));
+      if (want >= RL.W) break;
+      cb.style.maxWidth = want + 'px'; cb.style.marginLeft = 'auto'; cb.style.marginRight = 'auto';
+      rlLayout();
+      ft = f.getBoundingClientRect().top + sc; kb = el.chips.getBoundingClientRect().bottom + sc;
+    }
     if (ft < bar - 4 && kb > bar - 6) { f.style.marginTop = Math.round(bar - ft + 14 + (parseFloat(getComputedStyle(f).marginTop) || 0)) + 'px'; return; }
     if (sr.offsetParent !== null) {
       var r = sr.getBoundingClientRect();

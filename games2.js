@@ -121,6 +121,19 @@
       key: 'You win ' + usdShort(cents(net + cut.owed))
     };
   }
+  /* the three that take a big bet: a win above what the contract pays now, in plain words (paid: the whole payout the
+     contract sent now, the stake back included; the game number is what the player tells the owner) */
+  function money2(v) { return '$' + (Math.floor(v * 100 + 1e-6) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* the big table: a win bigger than the house is paid with everything in the house, and the table closes (nothing owed) */
+  function owedBig(o, what, gameId, pay, cut, net) {
+    void o; void gameId; void pay; void cut;
+    var w = what ? what + '. ' : '', a = money2(net);
+    return { say: w + 'You win ' + a + ': everything in the house. This table is closed.', short: 'You win ' + a + '. This table is closed.',
+      line: (what ? what + ': ' : '') + 'won ' + a + ', everything in the house; the table closed.', key: 'You win ' + usdShort(net), net: net, small: what || '', owed: 0, closed: true };
+  }
+
+  /* the one line before the press on a big table, when the bets could win more than the contract pays now */
+  function owedAboveNodes(oa6) { void oa6; return ['A win this big pays everything in the house and closes this table.']; }
   /* the table's limit, said before the press, where a win can be bigger than it (what: the wins that can, in words) */
   function capNodes(o, cap6, what) {
     return ['This table pays up to ', h('b', null, usdShort(from6(cap6))), ' on one ' + o.unit + '. A bigger win' + (what ? ' ' + what : '') + ' is paid by confetti directly.'];
@@ -196,11 +209,27 @@
   /* the big win's card: plinko's paper card (a raised face, an ink rim and lip, a soft shadow), the win in the site's broad
      type and a line under it, rising over the stage, staying while the paper falls, then going. host: the stage it rises
      over (positioned). */
+  /* the card stays whole on the screen, whatever the amount and wherever its host sits (the roulette board is the left
+     part of a phone's screen): wider than the screen less a margin, its type shrinks to fit; then it moves sideways,
+     no more than it must, to keep a margin each side. Measured before it moves (its resting place: translate -50%). */
+  function fitCard(c) {
+    var vw = document.documentElement.clientWidth || window.innerWidth, pad = 14, r = c.getBoundingClientRect();
+    if (!(r.width > 0) || !(vw > 0)) return;
+    if (r.width > vw - 2 * pad) {
+      var k = (vw - 2 * pad) / r.width * 0.97;
+      Array.prototype.forEach.call(c.children, function (n) { n.style.fontSize = (parseFloat(getComputedStyle(n).fontSize) * k).toFixed(2) + 'px'; });
+      c.style.paddingLeft = c.style.paddingRight = Math.max(10, Math.round(22 * k)) + 'px';
+      r = c.getBoundingClientRect();
+    }
+    var dx = r.left < pad ? pad - r.left : r.right > vw - pad ? vw - pad - r.right : 0;
+    if (dx) c.style.left = 'calc(50% + ' + Math.round(dx) + 'px)';
+  }
   function bigCard(host, top, under, lv, ms) {
     var c = h('div', 'g4-big', [h('b', null, top), under ? h('i', null, under) : null]);
     c.style.setProperty('--g4-lv', String(lv || 0));
     c.setAttribute('aria-hidden', 'true');
     host.appendChild(c);
+    fitCard(c);
     var life = ms || 2800;
     if (reduced()) { setTimeout(function () { c.remove(); }, life); return c; }
     c.animate([{ transform: 'translate(-50%, -38%) scale(0.55)', opacity: 0 }, { transform: 'translate(-50%, -52%) scale(1.06)', opacity: 1, offset: 0.16 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.24 },
@@ -323,7 +352,7 @@
     if (w === 'stake under the minimum' || w === 'chip under the minimum') return 'That is under the least a ' + u + ' may be. Nothing was taken.';
     if (w.indexOf('unknown commit') === 0 || w === 'commit already used') return 'That ' + u + ' crossed another message on its way. Nothing was taken: press again.';
     if (w === 'you already have a game open') return 'A game of yours is still open. It finishes by itself; press again in a moment.';
-    if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the game is paused') return 'This table is closed for now. Nothing was taken.';
     if (w === 'no session key' || w === 'session expired' || w === 'signature does not match your session key') return 'This device\'s set-up has ended. Set up to play again. Nothing was taken.';
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that ' + u + '. Nothing was taken.';
@@ -388,7 +417,7 @@
 
   window.ConfettiGames2Kit = {
     X_URL: X_URL, X_NAME: X_NAME, from6: from6, to6: to6, cents: cents, floor6: floor6, usd6: usd6, payDemo: payDemo,
-    Owed: Owed, cutOf: cutOf, owedWords: owedWords, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
+    Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
     burst: burst, bigLevel: bigLevel, bigCard: bigCard, countUp: countUp, buzz: buzz, Amount: Amount,
     fairSeeds: fairSeeds, fairNav: fairNav, fairLinks: fairLinks, chance: chance, paintRows: paintRows, paintLive: paintLive, chipWord: chipWord, xs: xs, xsBig: xsBig,
     refusedCommon: refusedCommon, refusedActCommon: refusedActCommon, fitPhone: fitPhone, formHeight: formHeight, more: more, tokens: tokens

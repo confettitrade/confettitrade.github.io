@@ -371,7 +371,7 @@
   function problem() {
     var S = GS.S, a = A.usd, s = st(), most = maxStake6(), total = pendTotal();
     if (S.moved) return { key: 'Reload the page', why: S.notice };
-    if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment.' };
+    if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now.', closed: true };
     if (!(a > 0)) return { key: 'Type the table money', why: '', empty: true };
     if (a < minBet() - 1e-9) return { key: 'The least is ' + usdShort(minBet()), why: 'A round takes ' + usdShort(minBet()) + ' of table money at least.' };
     if (s.maxBet != null && b6(a) > s.maxBet) return { key: 'The most is ' + usdShort(from6(s.maxBet)), why: 'A round takes ' + usdShort(from6(s.maxBet)) + ' of table money at most.' };

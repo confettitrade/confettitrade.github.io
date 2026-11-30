@@ -196,3 +196,9 @@
   .gm-table > .cp-stage { grid-column: 1; max-width: 620px; }
   .gm-form > .cp-cta .cp-chiprow { max-width: none; margin-top: 4px; }
 }
+/* every betting place on the screen at once (2026-11-30): the table money's quick amounts in one row of eight under
+   1280 px (each still a full key), so the amount ends over the bar */
+@media screen and (max-width: 1279px) {
+  .cp-form .gm-grid.is-one .gm-c-amt { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+  .cp-form .gm-c-amt button { font-size: 13px; letter-spacing: -0.01em; }
+}

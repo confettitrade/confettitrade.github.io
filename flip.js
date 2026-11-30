@@ -340,7 +340,7 @@
   function readGame() {
     var g = game();
     return Promise.all([g.payoutX100(), g.maxBet(), g.paused(), g.flipFee(), g.refundDelay()]).then(function (v) {
-      S.x100 = Number(v[0]); S.maxBet = from6(v[1]); S.paused = !!v[2]; S.fee = BigInt(v[3]); S.refundDelay = Number(v[4]); S.ready = true;
+      S.x100 = Number(v[0]); S.maxBet = from6(v[1]); S.paused = !!v[2]; document.documentElement.classList.toggle('gm-closed', S.paused); S.fee = BigInt(v[3]); S.refundDelay = Number(v[4]); S.ready = true;
     });
   }
   function readWallet() {
@@ -407,7 +407,7 @@
   }
   function problem() {
     if (!S.ready) return { key: 'One moment…', why: S.readErr ? 'The game could not be read just now. The page keeps trying.' : '' };
-    if (S.paused) return { key: 'Flips are paused', why: 'The table is closed for a moment. Flips already in the air still land and pay.' };
+    if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now. Flips already in the air still land and pay.' };
     if (S.maxBet != null && S.maxBet < S.minBet) return { key: 'The table is closed', why: 'The table is not taking flips right now. Come back soon.' };
     if (!(S.usd > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
     if (S.usd < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a flip may be is ' + usd(S.minBet) + '.', field: true };

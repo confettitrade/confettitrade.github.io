@@ -34,6 +34,12 @@
   function totalC(b) { b = b || P.bets; return b.player + b.banker + b.tie; }
   function count(b) { b = b || P.bets; return SIDES.filter(function (s) { return b[s] > 0; }).length; }
   function st() { return { cap: ST ? ST.cap : null, room: ST ? ST.room : null, maxBet: ST && ST.maxBet != null ? ST.maxBet : b6(GS.S.maxBet) }; }
+  /* the table that takes a big bet (config contracts.baccarat2): every bet up to the round's most is taken; a win above
+     what the contract pays now is paid up to it and the rest is owed by the owner, by hand */
+  function bigOn() { return !!(ST && ST.big); }
+  function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
+  /* the profit above which the bets down are owed by hand on the big table (null: none of them can win that much) */
+  function overOwed() { var oa = bigOn() ? owedAbove() : null; return oa != null && totalC() > 0 && M.bcProfits(bets6(P.bets)).max > oa ? oa : null; }
   function minBet() { return GS.S.minBet > 0 ? GS.S.minBet : 0.1; }
   function busy() { return !!ROUND && ROUND.phase !== 'said'; }
 
@@ -99,7 +105,7 @@
     nb[side] += c;
     /* (a round is never cut: the table's limit is the most these bets may win, so a bet that would take a side's win
        over it is not put down) */
-    if (!M.limitFor(M.bcProfits(bets6(nb)).max, s).ok) {
+    if (!bigOn() && !M.limitFor(M.bcProfits(bets6(nb)).max, s).ok) {
       /* the most that fits on this side now, with what is down: found by halving */
       var lo = 0, hi = c;
       while (lo < hi) { var mid = Math.ceil((lo + hi) / 2); nb[side] = P.bets[side] + mid; if (M.limitFor(M.bcProfits(bets6(nb)).max, s).ok) lo = mid; else hi = mid - 1; }
@@ -172,7 +178,7 @@
     r.cards = seq;
     r.r = M.bcRound(function (i) { return seq[i]; });
     var cap6 = r.cap6 != null ? r.cap6 : r.signed6 > 0n ? r.signed6 : null, rp = M.bcPayout(r.bets6, r.r.winner), c = M.capCut(rp, r.stake6, cap6);
-    r.rule6 = rp; r.pay6 = c.payout; r.cut = K.cutOf(c, cap6); r.capUsd = cap6 != null ? from6(cap6) : null;
+    r.rule6 = rp; r.pay6 = c.payout; r.closed = bigOn() && !!c.cut; r.cut = bigOn() ? null : K.cutOf(c, cap6); r.capUsd = cap6 != null ? from6(cap6) : null;
     r.phase = 'deal';
     paintAll();
     play(r);
@@ -214,7 +220,7 @@
     var R = r.r, pay = K.floor6(r.pay6), net = cents(pay - r.usd);      /* (said to the cent below what is paid: games2.js) */
     K.payDemo(GS, r.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(r.usd, minBet()))) GS.say(GS.refillWords(), true, 6000);
-    var res = words(r, pay, net);
+    var res = words(r, pay, net); if (r.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
     P.res = { winner: R.winner, pt: R.playerTotal, bt: R.bankerTotal, pay: pay, net: net, words: res, cut: r.cut, gameId: r.gameId, usd: r.usd, bets: r.bets, at: perf(), mult: r.usd > 0 ? from6(r.rule6) / r.usd : 0, tie: R.winner === 'tie' && r.bets.tie > 0 };
     P.dealt = true;
     T.mark(R.winner === 'tie' ? null : T.spotCards(R.winner === 'player' ? 'p' : 'b'));
@@ -237,6 +243,7 @@
   function words(r, pay, net) {
     var R = r.r, tie = R.winner === 'tie', hi = Math.max(R.playerTotal, R.bankerTotal), lo = Math.min(R.playerTotal, R.bankerTotal);
     var head = tie ? 'A tie, ' + R.playerTotal + ' all. ' : NAME[R.winner] + ' wins, ' + hi + ' to ' + lo + '. ', small = tie ? 'A tie, ' + R.playerTotal + ' all' : NAME[R.winner] + ' wins ' + hi + ' to ' + lo, stake = usdShort(r.usd);
+    if (r.closed) return K.owedBig(UNIT, small, r.gameId, pay, null, net);
     if (r.cut) {
       var o = K.owedWords(UNIT, small, r.gameId, r.cut, net);
       o.net = net; o.small = small; o.owed = r.cut.owed;
@@ -288,11 +295,11 @@
   function problem() {
     var S = GS.S, t = totalC() / 100, s = st();
     if (S.moved) return { key: 'Reload the page', why: S.notice };
-    if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment.' };
+    if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now.', closed: true };
     if (!totalC()) return { key: 'Place a bet', why: '', empty: true };
     var pr = profits();
     if (s.maxBet != null && pr.stake > s.maxBet) return { key: 'The most is ' + usdShort(from6(s.maxBet)), why: 'A round may stake ' + usdShort(from6(s.maxBet)) + ' in all at most. Clear, and bet less.' };
-    if (!M.limitFor(pr.max, s).ok) { var lim6 = M.limitNow(s); return { key: 'Over the table’s limit', why: 'This table pays up to ' + usdShort(U.floorCents(from6(lim6))) + ' on one round; these bets can win ' + usd(from6(pr.max)) + '. Clear, and bet less.' }; }
+    if (!bigOn() && !M.limitFor(pr.max, s).ok) { var lim6 = M.limitNow(s); return { key: 'Over the table’s limit', why: 'This table pays up to ' + usdShort(U.floorCents(from6(lim6))) + ' on one round; these bets can win ' + usd(from6(pr.max)) + '. Clear, and bet less.' }; }
     if (S.bal != null && t > S.bal + 1e-9) return { key: 'Not enough USDC', why: GS.holds() + '.', funds: true };
     if (!(S.demo && !S.walk) && S.account && GS.room() + 1e-9 < t && S.bal != null && S.bal >= t) return { key: 'Set up to play', why: 'This device\'s set-up does not cover ' + usdShort(t) + ' more. One sheet sets it up again.', act: 'setup' };
     return null;
@@ -338,6 +345,8 @@
     else if (R && (r || perf() - R.at < 60000)) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.tie; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
+    /* (the big table, on a phone: the bets down could win more than the contract pays now: the one plain line, over the key) */
+    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc); cls = 'is-cap'; }
     /* (no line of the limit here: the bets on the table cannot win more than it, canAdd saw to that) */
     else if (n) {
       var pr = profits(), t = totalC() / 100, one = SIDES.filter(function (x) { return P.bets[x] > 0; })[0];
@@ -387,17 +396,21 @@
        table's limit lets the side with the most room take */
     var top = s.maxBet != null ? from6(s.maxBet) - totalC() / 100 : null;
     if (top != null && S.bal != null) top = Math.min(top, S.bal - totalC() / 100);
-    if (top != null && top > 0 && M.limitNow(s) != null) { var best = 0, topC = Math.floor(top * 100 + 1e-6); SIDES.forEach(function (side) { best = Math.max(best, fitsOn(side, topC)); }); top = Math.min(top, best / 100); }
+    if (top != null && top > 0 && !bigOn() && M.limitNow(s) != null) { var best = 0, topC = Math.floor(top * 100 + 1e-6); SIDES.forEach(function (side) { best = Math.max(best, fitsOn(side, topC)); }); top = Math.min(top, best / 100); }
     A.paint(lock, top != null && top >= minBet() ? U.floorCents(top) : null);
     el.amt.classList.toggle('is-bad', !!(A.touched && !lock && !(A.usd > 0)));
+    /* (the place of a limit's sentence beside the key: empty on the first table, where a round is never cut; on the big
+       table one plain line when the bets down could win more than the contract pays now) */
     el.cap.textContent = '';
-    show(el.cap, false);      /* (the place of a limit's sentence beside the key stays empty: a round is never cut) */
-    var lk = [s.maxBet, s.room, s.cap, S.minBet].join('|');
+    var oc = beside() ? overOwed() : null;
+    if (oc != null) add(el.cap, K.owedAboveNodes(oc));
+    show(el.cap, oc != null);
+    var lk = [s.maxBet, s.room, s.cap, S.minBet, bigOn()].join('|');
     if (lk !== P.lineKey) {
       P.lineKey = lk;
       el.line.textContent = '';
       add(el.line, ['A bet from ', h('b', null, usd(minBet())), '; a round stakes ', h('b', null, s.maxBet != null ? usdShort(from6(s.maxBet)) : '$1,000'), ' in all at most.']);
-      var lim = M.limitNow(s);
+      var lim = bigOn() ? null : M.limitNow(s);
       if (lim != null) add(el.line, [' This table pays up to ', h('b', null, usdShort(U.floorCents(from6(lim)))), ' on one round: bets that could win more are not taken.']);
     }
     GS.walletLine(el.wallet, pr && pr.funds ? 'Not enough for ' + usdShort(totalC() / 100) + ' of bets.' : '');
@@ -435,8 +448,8 @@
     else {
       var sayr = el.say.parentNode, minH = parseFloat(getComputedStyle(sayr).minHeight) || 0, sc = stage.closest('.gm-table');
       var top = stage.getBoundingClientRect().top + el.main.scrollTop + (sc ? sc.scrollTop : 0), bottom = el.cta.getBoundingClientRect().top + Math.max(0, sayr.offsetHeight - minH);
-      var spots = el.spots.offsetHeight + 10, form = K.formHeight(el.form, el.chips, FM), avail = Math.floor(bottom - top - spots - 8), keep = avail - form >= 176;
-      Hd = Math.round(Math.max(176, Math.min(needHeight(Wd), keep ? avail - form : avail)));
+      var spots = el.spots.offsetHeight + 10, form = K.formHeight(el.form, el.chips, FM), avail = Math.floor(bottom - top - spots - 8), keep = avail - form >= 120;
+      Hd = Math.round(Math.max(120, Math.min(needHeight(Wd), keep ? avail - form : avail)));
       if (stage.style.height !== Hd + 'px') stage.style.height = Hd + 'px';
       /* (not kept: the amount begins wholly under the bar, whatever height the table took) */
       var fm = keep ? '' : Math.max(30, avail - Hd + 14) + 'px';
@@ -488,7 +501,8 @@
       h('li', null, 'The Banker, when the Player stood: draws on 0 to 5. When the Player drew a card that counts v: draws on 0, 1, 2; on 3 unless v is 8; on 4 when v is 2 to 7; on 5 when v is 4 to 7; on 6 when v is 6 or 7; stands on 7.'),
       h('li', null, 'Player pays 1 to 1. Banker pays 0.95 to 1. Tie pays 8 to 1, and on a tie the Player and Banker bets come back.'),
       h('li', null, 'Counted exactly for an endless shoe: the Player wins ' + pc(o.player / o.parts) + ' of rounds, the Banker ' + pc(o.banker / o.parts) + ', and ' + pc(o.tie / o.parts) + ' are ties. So the house keeps ' + pc(o.edge.player) + ' of a Player bet, ' + pc(o.edge.banker) + ' of a Banker bet and ' + pc(o.edge.tie) + ' of a Tie bet.'),
-      ST && ST.cap != null ? h('li', null, 'The table’s limit: one round can win ' + usdShort(U.floorCents(from6(ST.cap))) + ' at most. Bets that could win more are not taken (a Tie bet takes up to ' + usd(U.floorCents(from6(ST.cap / 8n))) + '), so every win is paid in full, at once: nothing is ever cut, and nothing is owed afterwards.') : null
+      bigOn() && owedAbove() != null ? h('li', null, 'A round takes any bets up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' in all, whatever they could win. A win is paid at once in full while the house holds it (it holds ' + usdShort(U.floorCents(from6(owedAbove()))) + ' now); a win bigger than that is paid with everything in the house, and the table closes.')
+      : ST && ST.cap != null ? h('li', null, 'The table’s limit: one round can win ' + usdShort(U.floorCents(from6(ST.cap))) + ' at most. Bets that could win more are not taken (a Tie bet takes up to ' + usd(U.floorCents(from6(ST.cap / 8n))) + '), so every win is paid in full, at once: nothing is ever cut, and nothing is owed afterwards.') : null
     ])]);
     add(sh.body, rules);
     add(sh.body, h('p', 'sm-fine gm-limit', 'The honest limit: baccarat needs no trust at all once the bet is in. Nobody can change a round\'s cards after you sign it, there is no decision after it, and anyone can check every round.'));
@@ -543,7 +557,7 @@
     el.on = { player: document.getElementById('bcOnPAmt'), tie: document.getElementById('bcOnTAmt'), banker: document.getElementById('bcOnBAmt') };
     try { var l = JSON.parse(lsGet(LS.last) || 'null'); if (l && SIDES.every(function (s) { return l[s] >= 0; })) P.last = { player: Math.round(l.player), banker: Math.round(l.banker), tie: Math.round(l.tie) }; } catch (e) { P.last = null; }
     GS = GSM.create({
-      game: 'baccarat', prefix: 'bc', name: 'Baccarat', page: 'baccarat.html', unit: 'round', units: 'rounds', choice: 'bet',
+      game: 'baccarat', big: 'baccarat2', prefix: 'bc', name: 'Baccarat', page: 'baccarat.html', unit: 'round', units: 'rounds', choice: 'bet',
       amount: function () { return totalC() > 0 ? totalC() / 100 : A ? A.usd : 5; }, onFrame: onFrame, onChange: paintAll, onStart: function () { OWED.restore(history, revive); paintAll(); paintList(); fit(); }, openFair: function () { openFair(''); }, onResize: fit,
       onAccount: function () { history = []; OWED.restore(history, revive); paintList(); }
     });

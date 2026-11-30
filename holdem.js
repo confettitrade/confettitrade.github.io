@@ -448,7 +448,7 @@
     if (w === 'session budget used up') return 'This device has staked all it was set up for. Set up to play again. Nothing was taken.';
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for the ante and the call. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
-    if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the game is paused') return 'This table is closed for now. Nothing was taken.';
     if (w === 'the table limit changed: look again') { var c6 = capNow(); return 'The table’s limit changed as you pressed' + (c6 != null ? ': it pays up to ' + usdShort(from6(c6)) + ' on one hand now' : '') + '. Nothing was taken: press again.'; }
     return 'The game server did not take that. Nothing left your wallet.';
   }

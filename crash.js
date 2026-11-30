@@ -349,7 +349,7 @@
         drawFlight(c, 0, { alpha: still ? 1 : clamp01((now - ST.restAt) / 260), crashed: false, now: now, still: true, mine: 0, band: band, clear: clear });
       } else ST.restAt = 0;
       if (!S.ready) { num = ''; cap = S.netDown ? 'Reconnecting…' : 'One moment…'; }
-      else if (S.paused) cap = 'The table is paused';
+      else if (S.paused) cap = 'This table is closed for now';
       else if (ph === 'BETTING' && sNow != null && S.phaseEnds != null && S.phaseEnds - sNow > 0) {
         var left = S.phaseEnds - sNow;
         cap = 'Next round in ' + (Math.ceil(left / 100) / 10).toFixed(1); bar = clamp01(left / S.betSpan);
@@ -469,7 +469,7 @@
     if (w === 'not enough usdc') return 'Your wallet does not hold enough USDC for that bet. Nothing was taken.';
     if (w === 'usdc approval too low') return 'The game may no longer take that much USDC from your wallet. Set up to play again. Nothing was taken.';
     if (w === 'round is full') return 'This round had no room left for that bet. An auto cash out takes less room: set one, or bet less.';
-    if (w === 'the game is paused') return 'The table is paused for a moment. Nothing was taken.';
+    if (w === 'the game is paused') return 'This table is closed for now. Nothing was taken.';
     if (w === 'too many messages') return 'Too many presses at once. Wait a moment and press again.';
     if (w === 'try again') return 'The round server could not check that bet in time. Nothing was taken. The next round is a moment away.';
     if (w === 'the lock did not reach the chain' || w.indexOf('the contract refused the lock') === 0) return 'This round could not be started on HyperEVM, so it was called off. Nothing was taken.';
@@ -502,7 +502,7 @@
     if (m.maxBet != null) S.maxBet = from6(m.maxBet);
     if (m.maxWinPerBet != null) S.maxWin6 = Number(m.maxWinPerBet);
     if (m.minBet != null) S.minBet = from6(m.minBet);
-    S.paused = !!m.paused; S.notice = typeof m.notice === 'string' ? m.notice.slice(0, 160) : '';
+    S.paused = !!m.paused; document.documentElement.classList.toggle('gm-closed', S.paused); S.notice = typeof m.notice === 'string' ? m.notice.slice(0, 160) : '';
     if (m.demo) S.chainInfo = m.demo;
     var old = S.bets;
     S.bets = (m.bets || []).map(normBet);
@@ -680,7 +680,7 @@
     return sessionLeft() + 1e-9 >= need && S.allowance / 1e6 + 1e-9 >= need;
   }
   function problem() {
-    if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment. A round already running still settles.' };
+    if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now. A round already running still settles.' };
     if (!(S.usd > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
     if (S.usd < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a bet may be is ' + usd(S.minBet) + '.', field: true };
     if (S.maxBet != null && S.usd > S.maxBet + 1e-9) return { key: 'The most is ' + usdShort(S.maxBet), why: 'The most a bet may be right now is ' + usd(S.maxBet) + '.', field: true };

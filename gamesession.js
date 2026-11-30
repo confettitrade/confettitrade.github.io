@@ -119,6 +119,10 @@
 
   function create(o) {
     var game = o.game, P = o.prefix;
+    /* (o.big: the config key of a game's second contract that takes a big bet, e.g. "roulette2". When config.json names
+       it, this page plays that contract: the socket knows it by that name, its messages are signed under it, and every
+       frame is read and sent here under the page's own name, so the page above is the same code for both) */
+    var NETG = game;
     var LS = { key: 'confetti.' + game + '.session.', nonce: 'confetti.' + game + '.nonce.', amt: 'confetti.' + game + '.amount' };
     var el = {};
     var S = {
@@ -154,13 +158,13 @@
       var host = String(api).replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), ws = null, tries = 0, shut = false;
       function open() {
         try { ws = new WebSocket('wss://' + host + '/games/ws'); } catch (e) { retry(); return; }
-        ws.onopen = function () { tries = 0; S.netDown = false; ws.send(JSON.stringify(G.COMMON.hello(game, me() || ''))); pings(); o.onChange(); };
+        ws.onopen = function () { tries = 0; S.netDown = false; ws.send(JSON.stringify(G.COMMON.hello(NETG, me() || ''))); pings(); o.onChange(); };
         ws.onmessage = function (ev) { var m = null; try { m = JSON.parse(ev.data); } catch (e) { m = null; } if (m) frame(m); };
         ws.onclose = function () { if (!shut) retry(); };
         ws.onerror = function () { try { ws.close(); } catch (e) { /* closing */ } };
       }
       function retry() { S.netDown = true; S.commit = null; o.onChange(); setTimeout(open, Math.min(8000, 500 * Math.pow(2, tries++))); }
-      fetch('https://' + host + '/games/state?game=' + game + '&player=' + encodeURIComponent(me() || ''), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      fetch('https://' + host + '/games/state?game=' + NETG + '&player=' + encodeURIComponent(me() || ''), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (m) {      /* {status, next, game} (ADDENDA H): the same frames the socket sends on hello */
           if (!m) return;
           if (m.status && !S.ready) { m.status.t = 'status'; frame(m.status); }
@@ -170,12 +174,13 @@
       open();
       return {
         send: function (m) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; },
-        hello: function () { if (ws && ws.readyState === 1) ws.send(JSON.stringify(G.COMMON.hello(game, me() || ''))); },
+        hello: function () { if (ws && ws.readyState === 1) ws.send(JSON.stringify(G.COMMON.hello(NETG, me() || ''))); },
         close: function () { shut = true; try { ws.close(); } catch (e) { /* closed */ } }
       };
     }
     /* every frame from either socket: the shared ones are kept here, then the page has its say */
     function frame(raw) {
+      if (NETG !== game && raw && raw.game === NETG) raw = Object.assign({}, raw, { game: game });
       var m = G.COMMON.read(game, raw);
       if (!m) return;
       if (m.t === 'pong') { pong(m); return; }
@@ -184,7 +189,7 @@
         if (m.minBet > 0n) S.minBet = from6(m.minBet);
         if (m.maxBet > 0n) S.maxBet = from6(m.maxBet);
         if (m.maxWin > 0n) S.maxWin = from6(m.maxWin);
-        S.paused = m.paused; S.notice = m.notice; S.status = m; S.fit = m.fitNow || null; S.ready = true;
+        S.paused = m.paused; S.notice = m.notice; document.documentElement.classList.toggle('gm-closed', !!S.paused); S.status = m; S.fit = m.fitNow || null; S.ready = true;
         if (m.refundDelayS > 0) S.refundDelay = m.refundDelayS;
         followContract(m.contract);
       }
@@ -212,7 +217,7 @@
     /* signed here, at once, by the key kept in this browser: no wallet window, nothing to wait for (the demo signs nothing).
        o.msgGame (games3): the messages' own name when a game has two (hold'em on the capped table signs "holdem2") */
     var DOM = { k: '', sep: '' };
-    function msgGame() { return o.msgGame ? o.msgGame() || game : game; }
+    function msgGame() { return NETG !== game ? NETG : o.msgGame ? o.msgGame() || game : game; }
     function domain() {
       var addr = S.demo ? DEMO_GAME[game] : S.addr, mg = msgGame(), k = mg + ':' + (S.cfg && S.cfg.chainId || 999) + ':' + addr;
       if (DOM.k !== k) { DOM.k = k; DOM.sep = G.domainSeparator(mg, Number(S.cfg && S.cfg.chainId || 999), addr); }
@@ -223,7 +228,10 @@
       var dom = domain(), d = kind === 'bet' ? G.betDigest(msgGame(), dom, v) : G.actDigest(msgGame(), dom, v);
       return S.key.signingKey.sign(d).serialized;
     }
-    function send(m) { return !!(NET && NET.send(m)); }
+    function send(m) {
+      if (NETG !== game && m && m.game === game) m = Object.assign({}, m, { game: NETG });
+      return !!(NET && NET.send(m));
+    }
 
     /* what stands between this visitor and a game that is not about the game itself: a wallet, the network, the set-up */
     function gate() {
@@ -252,7 +260,7 @@
        hold'em's call), said when the wallet cannot cover it. */
     function problem(amount, need) {
       if (S.moved) return { key: 'Reload the page', why: S.notice };
-      if (S.paused) return { key: 'The table is paused', why: S.notice || 'The table is closed for a moment. A game already dealt still finishes.' };
+      if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now. A game already dealt still finishes.', closed: true };
       if (!(amount > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
       if (amount < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a game may be is ' + usd(S.minBet) + '.', field: true };
       /* the game's own limit right now (a plinko table's, a hand's), in the page's words: the same words a quiet key says */
@@ -438,7 +446,7 @@
       readGame: function () {
         var g = gameC();
         return Promise.all([g.minBet(), g.maxBet(), g.maxWinPerGame(), g.paused(), g.refundDelay().catch(function () { return 600n; })]).then(function (v) {
-          S.minBet = from6(v[0]) || 1; S.maxBet = from6(v[1]); S.maxWin = from6(v[2]); S.paused = !!v[3]; S.refundDelay = Number(v[4]) || 600;
+          S.minBet = from6(v[0]) || 1; S.maxBet = from6(v[1]); S.maxWin = from6(v[2]); S.paused = !!v[3]; document.documentElement.classList.toggle('gm-closed', S.paused); S.refundDelay = Number(v[4]) || 600;
         });
       },
       approve: function (cap6, onSent) {
@@ -590,6 +598,7 @@
          names one (contracts.holdem2, the capped contract, once the lead fills it in; else contracts.holdem), and the
          status frame's contract decides between them (followContract) */
       var keys = o.addrKeys || [game];
+      if (o.big && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.big])) { keys = [o.big]; NETG = o.big; }
       S.addrs = keys.map(function (k) { return cfg && cfg.contracts && isAddr(cfg.contracts[k]) ? cfg.contracts[k].toLowerCase() : ''; }).filter(Boolean);
       S.addr = S.addrs.length ? S.addrs[0] : '';
       if (S.addr && E) { try { S.addr = E.getAddress(S.addr.toLowerCase()); } catch (e) { S.addr = ''; } }
