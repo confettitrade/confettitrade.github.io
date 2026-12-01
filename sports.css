@@ -192,3 +192,8 @@
   @media (max-width: 440px) { .sb-cols .sb-badge { display: none; } }
   @media (max-width: 360px) { .sb-cols { grid-template-columns: minmax(0, 1fr) 68px 68px 68px; gap: 6px; } .sb-o span { font-size: 15px; } .sb-seg .sb-k { font-size: 14px; } }
 }
+
+/* the hint's Upcoming: a real key inside the line */
+.sb-empty .sb-inline { display: inline-flex; min-height: 44px; padding: 0 14px; margin: 0 4px; vertical-align: middle; font-size: inherit; }
+/* logged out: the top key says Connect wallet, the dot hidden */
+.sm-who-key.sb-connect .sm-dot { display: none; }

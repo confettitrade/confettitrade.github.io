@@ -583,7 +583,7 @@
       return hh;
     }
     if (S.tab === 'today' && live.length) hh += '<div class="sb-day">Live now</div>' + live.map(card).join('') + (list.length ? '<div class="sb-day">Later today</div>' : '');
-    return hh + (list.length ? list.map(card).join('') : live.length ? '' : '<p class="sb-empty">No ' + esc(sn) + 'games today. Upcoming has the next ones.</p>');
+    return hh + (list.length ? list.map(card).join('') : live.length ? '' : '<p class="sb-empty">No ' + esc(sn) + 'games today. <button class="sb-k sb-inline" type="button" data-tab="later">Upcoming</button> has the next ones.</p>');
   }
   function gameView(e) {
     var hh = '<div class="sb-head"><button class="sb-k sb-back" type="button" data-back="1">&larr; All games</button>' + fmtKeys() + '</div>';
@@ -664,15 +664,29 @@
     el.bar.hidden = !S.picks.length;
   }
   function paintTop() {
-    el.who.hidden = !(S.demo || S.account);
-    if (S.demo) { txt(el.whoAddr, 'Demo'); el.who.setAttribute('aria-label', 'Demo. Menu'); }
+    var out = !S.demo && !S.account && !S.soon;
+    el.who.hidden = !(S.demo || S.account || out);
+    el.who.classList.toggle('sb-connect', out);
+    if (out) { txt(el.whoAddr, 'Connect wallet'); el.who.setAttribute('aria-label', 'Connect wallet'); }
+    else if (S.demo) { txt(el.whoAddr, 'Demo'); el.who.setAttribute('aria-label', 'Demo. Menu'); }
     else if (S.account) { txt(el.whoAddr, S.account.slice(0, 4) + '…' + S.account.slice(-4)); el.who.setAttribute('aria-label', 'Wallet ' + S.account + '. Menu'); }
     el.mode.hidden = !S.demo;
     txt(el.mode, S.soon ? 'Sample games and odds. Nothing here is real.' : 'Demo: sample games and pretend money. Nothing here is real.');
   }
   var DRAWN = '';
+  /* a game a bet can go on now: not started, open, and priced (live games carry no prices) */
+  function priced(e) { return e.status === 'scheduled' && e.open !== false && (e.markets || []).some(function (m) { return m.open !== false && (m.picks || []).length; }); }
+  /* the page opens where the games are: until the player picks a tab, a thin Today (fewer than 3 games with prices)
+     gives way to Upcoming when Upcoming has some (late at night Today is empty and nothing could be tapped) */
+  function pickTab() {
+    if (S.tabChosen || S.tab !== 'today' || !S.ready || S.view !== 'list') return;
+    var t = 0, l = 0;
+    Object.keys(S.events).forEach(function (k) { var e = S.events[k]; if (!priced(e)) return; if (dayOf(e) === 'today') t++; else l++; });
+    if (t < 3 && l > 0) S.tab = 'later';
+  }
   function paint() {
     if (!el.view) return;
+    pickTab();
     paintTop();
     el.root.classList.toggle('sb-closed', !!(S.book && S.book.closed));
     var e = S.view === 'game' ? ev(S.game) : null;
@@ -693,7 +707,7 @@
   function onClick(ev0) {
     var b = ev0.target.closest('button'); if (!b || !el.root.contains(b)) return;
     var d = b.dataset;
-    if (d.tab) { S.tab = d.tab; S.view = 'list'; if (d.tab === 'mine' && (S.account || S.demo)) send({ t: 'mybets', player: (me() || '').toLowerCase() }); paint(); el.main.scrollTop = 0; return; }
+    if (d.tab) { S.tab = d.tab; S.tabChosen = true; S.view = 'list'; if (d.tab === 'mine' && (S.account || S.demo)) send({ t: 'mybets', player: (me() || '').toLowerCase() }); paint(); el.main.scrollTop = 0; return; }
     if (d.sport) { S.sport = d.sport; paint(); return; }
     if (d.fmt) { S.fmt = d.fmt; lsSet(LS.fmt, S.fmt); DRAWN = ''; paint(); return; }
     if (d.game) { S.view = 'game'; S.game = d.game; send({ t: 'watch', eventIds: [d.game] }); paint(); el.main.scrollTop = 0; return; }
@@ -836,7 +850,7 @@
     el.scrim.addEventListener('click', function () { openSlip(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.slipOn) openSlip(false); });
     el.menu.addEventListener('click', openMenu);
-    el.who.addEventListener('click', openMenu);
+    el.who.addEventListener('click', function () { if (!S.demo && !S.account && !S.soon) connect(false); else openMenu(); });
     window.addEventListener('resize', fitNames);
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (el.view) fitNames(); });
