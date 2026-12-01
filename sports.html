@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — sports</title>
+  <meta name="description" content="Bet on today's games: NFL, NBA, NHL, soccer, UFC. USDC on HyperEVM, straight from your wallet.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — sports">
+  <meta property="og:description" content="Bet on today's games. USDC on HyperEVM.">
+  <link rel="stylesheet" href="paper.css?v=closex1">
+  <link rel="stylesheet" href="simple.css?v=fit1">
+  <link rel="stylesheet" href="games.css?v=fit1">
+  <link rel="stylesheet" href="sports.css?v=sports2">
+</head>
+<body class="cream-page sb-page">
+
+  <!-- The Simple shell: the top bar, the games that scroll, the slip by the thumb (beside the games on a big screen).
+       sports.js draws every game, every price and every bet. -->
+  <div class="sm-root sb-root" id="sbRoot">
+    <header class="sm-top has-menu">
+      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
+      <span class="sm-top-r">
+        <button class="sm-chip sm-who-key" id="sbWho" type="button" hidden><span><i class="sm-dot"></i><span id="sbWhoAddr"></span></span></button>
+        <button class="sm-chip sm-menu-key" id="sbMenu" type="button" aria-label="Menu"><span><b class="sm-menu-w">Menu</b><i class="sm-bars"></i></span></button>
+      </span>
+    </header>
+    <p class="sb-mode" id="sbMode" hidden></p>
+
+    <main class="sb-main" id="sbMain">
+      <div class="sb-wide">
+        <div class="sb-col" id="sbView" aria-live="off"></div>
+        <div class="sb-side">
+          <section class="sb-sheet" id="sbSlip" aria-label="Bet slip">
+            <div class="sb-grab" aria-hidden="true"></div>
+            <div class="sb-sh-top"><h2>Bet slip</h2><button class="sb-k" type="button" id="sbSlipClose">Close</button></div>
+            <div class="sb-sh-body" id="sbSlipBody"></div>
+            <div class="sb-sh-foot" id="sbSlipFoot"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="sb-bar" id="sbBar" hidden><button class="sb-k is-black" type="button" id="sbOpenSlip"><span><span class="sb-cnt" id="sbBarCnt">0</span>Bet slip</span><b id="sbBarPays"></b></button></footer>
+    <div class="sb-scrim" id="sbScrim"></div>
+  </div>
+  <div class="sb-toast" id="sbToast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="sports.js?v=sports2" defer></script>
+</body>
+</html>

@@ -1200,9 +1200,28 @@
       baccarat: open + '<rect x="14" y="26.5" width="30" height="18" rx="3" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2"/><circle cx="36" cy="35.5" r="3.2" fill="' + RED + '"/><g transform="rotate(-7 16 19)"><rect x="5.5" y="3.5" width="21" height="30" rx="3" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="2"/><text x="16" y="24" text-anchor="middle" font-size="17" font-weight="700" font-family="Georgia, serif" fill="' + INK + '">9</text></g></svg>',
       slots: open + frame + '<rect x="7.5" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><rect x="19.25" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><rect x="31" y="11" width="9.5" height="26" rx="2" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="1.4"/><g fill="' + GREEN + '"><rect x="9" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 12.25 24)"/><rect x="20.75" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 24 24)"/><rect x="32.5" y="21.6" width="6.5" height="4.8" rx="0.8" transform="rotate(-16 35.75 24)"/></g><path d="M4.5 24h2.2M41.3 24h2.2" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/></svg>',
       mines: open + frame + tile(7.5, 7.5, WHITE) + tile(19.25, 7.5, '#cfe0cc') + tile(31, 7.5, WHITE) + tile(7.5, 19.25, '#cfe0cc') + tile(19.25, 19.25, WHITE) + tile(31, 19.25, WHITE) + tile(7.5, 31, WHITE) + tile(19.25, 31, WHITE) + tile(31, 31, RED) + '<circle cx="35.75" cy="35.75" r="2.1" fill="' + WHITE + '"/><path d="M35.75 32.4v6.7M32.4 35.75h6.7M33.4 33.4l4.7 4.7M33.4 38.1l4.7-4.7" stroke="' + WHITE + '" stroke-width="0.9" stroke-linecap="round"/></svg>',
-      craps: open + die(4.5, 20, -10, WHITE, [[6, 6], [16, 6], [11, 11], [6, 16], [16, 16]]) + die(22, 6, 12, PAPER, [[7, 7], [15, 15]]) + '</svg>'
+      craps: open + die(4.5, 20, -10, WHITE, [[6, 6], [16, 6], [11, 11], [6, 16], [16, 16]]) + die(22, 6, 12, PAPER, [[7, 7], [15, 15]]) + '</svg>',
+      /* sports: a ball with its seams, and a ticket under it */
+      sports: open + '<rect x="14" y="28" width="30" height="15" rx="2.5" fill="' + WHITE + '" stroke="' + INK + '" stroke-width="2"/><path d="M19 33.5h14M19 38h9" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/><circle cx="39" cy="35.5" r="2.4" fill="' + GREEN + '"/><circle cx="18" cy="18" r="14" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="2.4"/><path d="M18 4.5c-4.5 4-4.5 23 0 27M18 4.5c4.5 4 4.5 23 0 27M4.6 16c5-2.6 21.8-2.6 26.8 0" fill="none" stroke="' + RED + '" stroke-width="1.6" stroke-linecap="round"/></svg>'
     };
   })();
+  /* the sportsbook's card and menu item: only once config.json names its contract. The trading page keeps only the
+     contracts it pins (trade.js pinConfig), so the page's own copy of config.json is asked once for this one name. */
+  var SPORTS = { on: false, asked: false };
+  function sportsOn() {
+    if (!SPORTS.asked) {
+      SPORTS.asked = true;
+      fetch('config.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((c) => {
+        var a = c && c.contracts ? String(c.contracts.sportsbook || '') : '';
+        SPORTS.on = /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a);
+        if (!SPORTS.on) return;
+        /* a front page already drawn gets its card now */
+        Array.prototype.forEach.call(document.querySelectorAll('.sm-games'), (g) => { if (!g.querySelector('.sm-sports-note')) g.appendChild(sportsCard()); });
+      }).catch(() => { /* no card */ });
+    }
+    return SPORTS.on;
+  }
+  function sportsCard() { var c = gameCard('sports', 'SPORTS', 'Bet on the games', 'sports.html'); c.classList.add('sm-sports-note'); return c; }
   function gameCard(key, name, words, href) {
     var pic = h('span', 'sm-flip-coin');
     pic.innerHTML = GAME_PIC[key];
@@ -1214,7 +1233,9 @@
       gameCard('plinko', 'PLINKO', 'Drop a ball', 'plinko.html'), gameCard('blackjack', 'BLACKJACK', 'Get to 21', 'blackjack.html'),
       gameCard('holdem', 'HOLD\u2019EM', 'Beat the dealer', 'holdem.html'), gameCard('roulette', 'ROULETTE', 'Pick a number', 'roulette.html'),
       gameCard('baccarat', 'BACCARAT', 'Nearer nine wins', 'baccarat.html'), gameCard('slots', 'SLOTS', 'Three machines', 'slots.html'),
-      gameCard('mines', 'MINES', 'Dodge the mines', 'mines.html'), gameCard('craps', 'CRAPS', 'Roll the dice', 'craps.html')
+      gameCard('mines', 'MINES', 'Dodge the mines', 'mines.html'), gameCard('craps', 'CRAPS', 'Roll the dice', 'craps.html'),
+      /* the sportsbook (sports.html): only once config.json names its contract (until then that page is a labelled demo) */
+      sportsOn() ? sportsCard() : null
     ]);
   }
   function noteCard() {
@@ -1356,6 +1377,7 @@
     var games = h('div', 'sm-menu-games');
     games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
     [['Coin flip', 'flip.html'], ['Crash', 'crash.html'], ['Plinko', 'plinko.html'], ['Blackjack', 'blackjack.html'], ['Hold\u2019em', 'holdem.html'], ['Roulette', 'roulette.html'], ['Baccarat', 'baccarat.html'], ['Slots', 'slots.html'], ['Mines', 'mines.html'], ['Craps', 'craps.html']]
+      .concat(sportsOn() ? [['Sports', 'sports.html']] : [])
       .forEach((g) => { add(games, item(g[0], '', null, g[1])); });
     add(list, games);
     var F = fx();

@@ -232,7 +232,7 @@
     if (P.res.tie && net > 0) {
       var lv = K.bigLevel(Math.max(10, P.res.mult * 2)), sr = el.stage.getBoundingClientRect();
       K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.6, lv);
-      K.bigCard(el.stage, '+' + usd(cents(net + (r.cut ? r.cut.owed : 0))), 'A tie pays 8 to 1', lv, 2600);
+      K.bigCard(el.stage, '+' + usd(cents(net + (r.cut ? r.cut.owed : 0))), r.closed ? 'everything in the house' : 'A tie pays 8 to 1', lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintTags(true); paintAll();
@@ -266,6 +266,7 @@
     paintList();
   }
   function onSettled(m) {
+    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();      /* (the kit's own word that the house was emptied) */
     var r = ROUND && ROUND.gameId === m.gameId ? ROUND : null, rec = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (r) { r.serverSeed = m.serverSeed; r.chainCut = chain; r.settledPay = m.payout; }

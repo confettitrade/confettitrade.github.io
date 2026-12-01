@@ -108,7 +108,10 @@
       act: 'Action(uint256 gameId,uint8 step,uint8 kind)' },
     /* the second plinko contract (the bigger boards: 8 to 24 rows): the same domain name at its own address, the same
        bet (plinko-big) */
-    plinko2: { name: 'ConfettiPlinko', bet: 'Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] }
+    plinko2: { name: 'ConfettiPlinko', bet: 'Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] },
+    /* the third (Holdem3: the whole bankroll is the limit, nothing ever owed): holdem2's messages under its own name */
+    holdem3: { name: 'ConfettiHoldem3', bet: 'Bet(address player,uint256 ante,uint256 payCap,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'payCap', 'commit', 'playerSeed', 'nonce'],
+      act: 'Action(uint256 gameId,uint8 step,uint8 kind)' }
   };
   Object.keys(MSG).forEach(function (g) { MSG[g].tName = typeHash(MSG[g].name); MSG[g].tBet = typeHash(MSG[g].bet); if (MSG[g].act) MSG[g].tAct = typeHash(MSG[g].act); });
   function domainSeparator(game, chainId, contract) { return keccakHex('0x' + T_DOMAIN + MSG[game].tName + H_VERSION + word(chainId) + word(contract)); }
@@ -579,7 +582,7 @@
             {ruleProfit, paidProfit, shortfall}; with none of them a frame reads exactly as before) */
         case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
           refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
-          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap),
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap), wholeBank: m.wholeBank === true, limitNow: b6(m.limitNow),
           /* (plinko-big: the second plinko contract says so, with the most balls of one burst, the most one player may
               have waiting for the chain, and how many commits he is kept; without them a frame reads as before) */
           second: !!m.second, maxBatch: Number(m.maxBatch) || 0, maxBalls: Number(m.maxBalls) || 0, commitsKept: Number(m.commits) || 0 };
@@ -589,8 +592,8 @@
         case 'opened': return { t: 'opened', gameId: String(m.gameId), nonce: m.nonce != null ? String(m.nonce) : '', stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, tx: m.tx || '', payCap: b6(m.payCap) };
         case 'draw': return { t: 'draw', raw: m };
         case 'turn': return { t: 'turn', gameId: String(m.gameId), step: Number(m.step) || 0, hand: Number(m.hand) || 0, can: Array.isArray(m.can) ? m.can.map(String) : [], deadline: Number(m.deadlineMs) || 0 };
-        case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m, payCap: b6(m.payCap), rulePayout: b6(m.rulePayout), capped: readCut(m.capped) };
-        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '', payCap: b6(m.payCap), capped: readCut(m.capped) };
+        case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m, payCap: b6(m.payCap), rulePayout: b6(m.rulePayout), capped: readCut(m.capped), emptied: m.emptied === true };
+        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '', payCap: b6(m.payCap), capped: readCut(m.capped), emptied: m.emptied === true, rulePayout: b6(m.rulePayout) };
         case 'refunding': return { t: 'refunding', gameId: String(m.gameId), at: Number(m.refundAtMs) || 0 };
         case 'refunded': return { t: 'refunded', gameId: String(m.gameId), tx: m.tx || '' };
         case 'game': return { t: 'game', gameId: String(m.gameId), stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, cards: Array.isArray(m.cards) ? m.cards : [],

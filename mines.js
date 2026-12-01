@@ -213,7 +213,7 @@
     if (mine && g.mineTile == null && r.mineTile != null) { g.mineTile = r.mineTile; g.seen[r.mineTile] = true; }
     if (outcome === 'cashout' && !(g.acts.length && g.acts[g.acts.length - 1].kind === 2)) g.acts.push({ kind: 2, tile: 0 });
     var k = g.picks.length, cap6 = g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null, rp = mine ? 0n : M.mnPay(g.stake6, g.m, k), c = M.capCut(rp, g.stake6, cap6);
-    g.rule6 = rp; g.pay6 = c.payout; g.closed = bigOn() && !!c.cut; g.cut = bigOn() ? null : K.cutOf(c, cap6); g.capUsd = cap6 != null ? from6(cap6) : null;
+    g.rule6 = rp; g.pay6 = c.payout; g.closed = bigOn() && (!!c.cut || m.emptied === true); g.cut = bigOn() ? null : K.cutOf(c, cap6); g.capUsd = cap6 != null ? from6(cap6) : null;
     g.mines = r.mines && r.mines.length ? r.mines.slice() : null; g.outcome = outcome; g.abandoned = !!m.abandoned;
     g.over = true; g.phase = 'over'; g.turn = null; g.pend = null; g.queue = null; g.deadline = 0; g.overAt = perf();
     /* (a cash-out is a fraction of the stake, counted to the millionth: what is said is it to the cent below, the
@@ -233,7 +233,7 @@
     if ((net > 0 || owed) && x100 >= BIG_X100) {
       var lv = K.bigLevel(x100 / 100), sr = el.board.getBoundingClientRect();
       K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.5, lv);
-      K.bigCard(el.stage, '+' + usd(cents(net + owed)), xw(x100) + ' your ' + usdShort(g.usd), lv, 2600);
+      K.bigCard(el.stage, '+' + usd(cents(net + owed)), g.closed ? 'everything in the house' : xw(x100) + ' your ' + usdShort(g.usd), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
@@ -266,6 +266,7 @@
     paintList();
   }
   function onSettled(m) {
+    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();      /* (the kit's own word that the house was emptied) */
     var g = GAME && GAME.gameId === m.gameId ? GAME : null, rec = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (g) { g.serverSeed = m.serverSeed; g.chainCut = chain; }

@@ -92,7 +92,7 @@
   };
   /* (the three that take a big bet: the same messages under their own names, so a bet signed for the first contract is
      never good on the second: ConfettiRoulette2, ConfettiBaccarat2, ConfettiMines2) */
-  ['roulette', 'baccarat', 'mines'].forEach(function (g) {
+  ['roulette', 'baccarat', 'mines', 'slots', 'craps'].forEach(function (g) {
     var m = MSG2[g], n = { name: m.name + '2', betType: m.betType, types: m.types };
     if (m.actType) n.actType = m.actType;
     MSG2[g + '2'] = n;

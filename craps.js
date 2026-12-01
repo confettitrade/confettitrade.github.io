@@ -265,7 +265,7 @@
   function finish(g, m) {
     if (g.over) return;
     var c0 = g.cr, rp = c0.phase === 'over' ? c0.payout() : c0.payout() + c0.standing(), cap6 = g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null, c = M.capCut(rp, g.stake6, cap6);
-    g.rule6 = rp; g.pay6 = c.payout; g.cut = K.cutOf(c, cap6); g.capUsd = cap6 != null ? from6(cap6) : null;
+    g.rule6 = rp; g.pay6 = c.payout; g.closed = bigOn() && !!c.cut; g.cut = bigOn() ? null : K.cutOf(c, cap6); g.capUsd = cap6 != null ? from6(cap6) : null;
     g.outcome = m.outcome || c0.outcome; g.abandoned = !!m.abandoned;
     g.over = true; g.phase = 'over'; g.turn = null; g.deadline = 0; g.queue = []; g.busy = false;
     stopDice();
@@ -273,7 +273,7 @@
     K.payDemo(GS, g.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(A.usd, minBet()))) GS.say(GS.refillWords(), true, 6000);
     if (m.payout != null && m.payout !== g.pay6) GS.say('The server pays ' + usd(from6(m.payout)) + ' for that round: Fair? shows the check.', false, 9000);
-    var res = words(g, pay, net);
+    var res = words(g, pay, net); if (g.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
     P.res = { gameId: g.gameId, pay: pay, net: net, usd: g.usd, outcome: g.outcome, words: res, cut: g.cut, at: perf(), rolls: g.rolls.length };
     record(g, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
@@ -297,6 +297,7 @@
   /* the result in plain words */
   function words(g, pay, net) {
     var o = outcomeWords(g.outcome), stake = usdShort(g.usd), small = o + ', ' + g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), say, key, line;
+    if (g.closed) { var wc = K.owedBig(UNIT, o, g.gameId, pay, null, net); wc.small = small; return wc; }
     if (g.cut) { var w = K.owedWords(UNIT, o, g.gameId, g.cut, net); w.net = net; w.small = small; w.owed = g.cut.owed; return w; }
     if (net > 0) { say = o + '. ' + usd(pay) + ' comes back of the ' + stake + ' you brought: you win ' + usd(net) + '.'; key = 'You win ' + usd(net); line = small + '. You won ' + usd(net) + '.'; }
     else if (net === 0) { say = o + '. Your ' + stake + ' of table money is back: even.'; key = 'Even: ' + stake + ' back'; line = small + '. Your ' + stake + ' came back.'; }
@@ -318,6 +319,7 @@
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (g) { g.serverSeed = m.serverSeed; g.chainCut = chain; }
     if (rec) { rec.serverSeed = m.serverSeed; if (chain) rec.chainCut = chain; rec.v++; OWED.update(rec); if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === rec.gameId) fillFair(); paintList(); }
+    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();
   }
   function onRefused(m) {
     var g = GAME;
@@ -385,8 +387,11 @@
     return null;
   }
   /* the table's limit on this round: null when no round of this table money can win more than it */
+  /* the table that takes a big bet (config contracts.craps2): a win bigger than everything in the house is paid all of it
+     and the table closes; nothing is ever owed (the owner, 2026-11-30) */
+  function bigOn() { return !!(ST && ST.big); }
   function overCap(usdV) {
-    var cap6 = ST ? ST.cap : null, a = usdV == null ? A.usd : usdV;
+    var cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, a = usdV == null ? A.usd : usdV;
     if (cap6 == null || !(a > 0)) return null;
     if (M.crMaxProfit(b6(a), ST && ST.maxRolls) <= cap6) return null;
     return { cap6: cap6, what: '' };
@@ -443,7 +448,7 @@
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    else if (!beside() && P.pend.length && (oc = overCap())) { text = K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
+    else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate()) { text = P.pend.length ? '' : ['Press ', h('b', null, 'Pass line'), ' to put ' + usdShort(P.chip) + ' on it: you win when the dice do.']; cls = 'is-ok'; }
@@ -554,7 +559,7 @@
     A.paint(lock, top != null && top >= minBet() ? U.floorCents(top) : null);
     el.amt.classList.toggle('is-bad', !!(A.touched && !lock && !(A.usd > 0)));
     el.cap.textContent = '';
-    if (oc) add(el.cap, K.capNodes(UNIT, oc.cap6, oc.what));
+    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what));
     show(el.cap, !!oc);
     var lk = [s.maxBet, most, S.minBet].join('|');
     if (lk !== P.lineKey) {
@@ -704,7 +709,8 @@
     add(ul, h('li', null, 'When the pass line is decided the round ends and place bets come back. If come or don’t come bets still lie on numbers when the point is made, the dice roll on by themselves until each is decided. A round has 60 rolls at most; after the last, everything on the table comes back.'));
     add(ul, h('li', null, 'A round left alone for 90 seconds is rolled to its end with the bets as they stand.'));
     add(ul, h('li', null, 'What the house keeps: 1.41% of a pass line or come bet, 1.36% of don’t pass or don’t come, nothing of the odds, 1.52% / 4.00% / 6.67% of a place bet on 6 or 8 / 5 or 9 / 4 or 10, 2.78% of the field.'));
-    if (ST && ST.cap != null) add(ul, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' of profit on one round (a round keeps the limit it opened with)' + (ST.fullX100 ? ', and takes only as much table money as it can pay ' + (ST.fullX100 / 100) + ' times over in full' : '') + '. A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your table money or a smaller win.'));
+    if (bigOn() && ST.owedAbove != null) add(ul, h('li', null, 'A win is paid in full while the house holds it (it holds ' + usdShort(from6(ST.owedAbove)) + ' now); a win bigger than that is paid everything in the house, and the table closes. Nothing is cut from your table money.'));
+    else if (ST && ST.cap != null) add(ul, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' of profit on one round (a round keeps the limit it opened with)' + (ST.fullX100 ? ', and takes only as much table money as it can pay ' + (ST.fullX100 / 100) + ' times over in full' : '') + '. A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your table money or a smaller win.'));
     add(rules, [h('h3', null, 'The rules, as the contract has them'), ul]);
     add(sh.body, rules);
     add(sh.body, h('p', 'sm-fine gm-limit', 'The honest limit: the game server knows the dice to come while you play (it must answer each roll at once), but it cannot change them: they follow from the commit it showed before your table money went in, and the contract rolls the round again from the two numbers before it pays.'));
@@ -778,7 +784,7 @@
     var c0 = Number(lsGet(LS.chip)); if (c0 === 1 || c0 === 5 || c0 === 25 || c0 === 100) P.chip = c0;
     try { var l = JSON.parse(lsGet(LS.last) || 'null'); if (Array.isArray(l)) P.last = l.filter(function (w) { return w && (w.kind === CR.PASS || w.kind === CR.DONT || w.kind === CR.FIELD); }).map(function (w) { return { kind: Number(w.kind), number: 0, amount: BigInt(w.amount) }; }); } catch (e) { P.last = null; }
     GS = GSM.create({
-      game: 'craps', prefix: 'cp', name: 'Craps', page: 'craps.html', unit: 'round', units: 'rounds', choice: 'roll',
+      game: 'craps', big: 'craps2', prefix: 'cp', name: 'Craps', page: 'craps.html', unit: 'round', units: 'rounds', choice: 'roll',
       amount: function () { return A ? A.usd : 50; }, onFrame: onFrame, onChange: paintAll, onStart: function () { OWED.restore(history, revive); paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: function () { fitRest(); K.more(el.root, el.main); },
       onAccount: function () { history = []; OWED.restore(history, revive); paintList(); }, heldWord: 'round',
       heldWords: 'A round holds its table money while it is played; what is left of it comes back with what you win.'

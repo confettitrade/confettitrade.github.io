@@ -51,7 +51,14 @@
     "baccarat": "0x8324DB8e479e6f63EefEDE6bc2B2bDf7B0f63975",
     "slots": "0xe1D57C1201144Da5F8483bb2ad80B576A27eE98A",
     "mines": "0xd61dadA6Ee704D46AB1071F431D0d9be2d008307",
-    "craps": "0xb154Dd5c67f9aDb29551EC81F76a78747E7dB7F0"
+    "craps": "0xb154Dd5c67f9aDb29551EC81F76a78747E7dB7F0",
+    "roulette2": "0x7f50C227Af1B778c52078775D2ec67a3bA08aAA6",
+    "baccarat2": "0x81b1318057C01096DB5f02dF23560686a00c54B2",
+    "mines2": "0xE1A31d2C89e150Ed7AEDf8f964E787A2d3D2f29E",
+    "slots2": "0xbC0c5B6915e33A6d38714A10B73cBBF4bE268EA5",
+    "craps2": "0xD01890978B6ADE2B3C314E8d59ea59d20071f64e",
+    "holdem3": "0xe943dA3eA93b5050Ee4B3AfD0bdbD9d2D3365572",
+    "sportsbook": "0x667951763fd97Fd00a2d3Ad89b0A25C4c5c593F7"
   },
   "crash": { "api": "https://play.confetti.trade" },
   "games": { "api": "https://play.confetti.trade" },

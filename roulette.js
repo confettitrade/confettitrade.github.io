@@ -664,7 +664,7 @@
     if (P.res.mult >= 10 && net > 0) {
       var lv = K.bigLevel(P.res.mult), wr = el.wheel.getBoundingClientRect();
       K.burst(wr.left + wr.width / 2, wr.top + wr.height * 0.45, lv);
-      K.bigCard(el.board, '+' + usd(cents(net + (s.cut ? s.cut.owed : 0))), numWords(n) + (s.bets.length === 1 ? ' · ' + PAYS[s.bets[0].kind] + ' to 1' : ''), lv, 2600);
+      K.bigCard(el.board, '+' + usd(cents(net + (s.cut ? s.cut.owed : 0))), s.closed ? 'everything in the house' : numWords(n) + (s.bets.length === 1 ? ' · ' + PAYS[s.bets[0].kind] + ' to 1' : ''), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
@@ -695,6 +695,7 @@
     paintList(); paintLast();
   }
   function onSettled(m, raw) {
+    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();      /* (the kit's own word that the house was emptied) */
     var s = SPIN && SPIN.gameId === m.gameId ? SPIN : null, r = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (s) { s.serverSeed = m.serverSeed; s.chainCut = chain; if (m.payCap != null && s.cap6 == null) s.cap6 = m.payCap; }

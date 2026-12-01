@@ -326,6 +326,8 @@
         var here = g.key === game;
         add(games, item(g.name, here ? 'here' : '', null, g.href + (here && S.demo && !S.soon ? '?demo=1' : ''), here));
       });
+      /* the sportsbook, once config.json names its contract */
+      if (S.cfg && S.cfg.contracts && isAddr(S.cfg.contracts.sportsbook)) add(games, item('Sports', '', null, 'sports.html'));
       add(list, games);
       add(list, item('Portfolio', 'your trades', null, 'portfolio.html'));
       add(list, item('Leaderboard', 'top traders', null, 'leaderboard.html'));

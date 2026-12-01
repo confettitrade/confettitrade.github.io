@@ -296,7 +296,7 @@
     var stops = d.stops.map(function (s, i) { return mod(s, m.strips[i].length); }), win = M.slWindow(m, stops), lines = M.slLines(m, win), sc = M.slScatter(m, win);
     var cap6 = r.cap6 != null ? r.cap6 : r.signed6 > 0n ? r.signed6 : null, rp = M.slPayout(r.stake6, m, lines, sc.x100), c = M.capCut(rp, r.stake6, cap6);
     r.r = { stops: stops, window: win, lines: lines, scatters: sc.count, scatterX100: sc.x100, multX100: M.slMultX100(m, lines, sc.x100) };
-    r.rule6 = rp; r.pay6 = c.payout; r.cut = K.cutOf(c, cap6); r.capUsd = cap6 != null ? from6(cap6) : null;
+    r.rule6 = rp; r.pay6 = c.payout; r.closed = bigOn() && !!c.cut; r.cut = bigOn() ? null : K.cutOf(c, cap6); r.capUsd = cap6 != null ? from6(cap6) : null;
     r.phase = 'stop';
     paintKey();
     var auto = !!AUTO;
@@ -331,7 +331,8 @@
     var R = r.r, m = r.m, pay = K.floor6(r.pay6), net = cents(pay - r.usd), items = itemsOf(m, r.mi, R, r.usd);
     K.payDemo(GS, r.pay6);
     var refilled = GS.S.demo && !AUTO && GS.demoRefill(Math.max(r.usd, minBet()));
-    var res = words(r, pay, net, items), owed = r.cut ? r.cut.owed : 0, big = R.multX100 >= BIG_X100 && net > 0;
+    var res = words(r, pay, net, items); if (r.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var owed = r.cut ? r.cut.owed : 0, big = R.multX100 >= BIG_X100 && net > 0;
     P.res = { gameId: r.gameId, mi: r.mi, pay: pay, net: net, usd: r.usd, words: res, cut: r.cut, items: items, mult: R.multX100 / 100, at: perf(), big: big, counted: false };
     record(r, pay, net, res, items);
     if (!GS.S.demo) GS.readSoon();
@@ -345,7 +346,7 @@
       if (big) {
         var sr = el.casebox.getBoundingClientRect();
         K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.55, lv);
-        K.bigCard(el.stage, '+' + usd(whole), K.xsBig(R.multX100) + ' the pull', lv, 2600);
+        K.bigCard(el.stage, '+' + usd(whole), (R.words && R.words.closed ? 'everything in the house' : K.xsBig(R.multX100) + ' the pull'), lv, 2600);
         K.buzz(Math.max(0.3, lv));
       } else K.buzz(0);
     }
@@ -356,6 +357,7 @@
   /* the result in plain words. A pull that pays back less than it cost is not a win and is not said as one. */
   function words(r, pay, net, items) {
     var stake = usdShort(r.usd), n = items.length, what = n === 0 ? '' : n === 1 ? items[0].words : items[0].words + ' and ' + (n - 1) + ' more', small = n === 0 ? 'No win' : n === 1 ? items[0].short : items[0].short + ' and ' + (n - 1) + ' more';
+    if (r.closed) { var oc = K.owedBig(UNIT, what, r.gameId, pay, null, net); oc.small = small; return oc; }
     if (r.cut) {
       var o = K.owedWords(UNIT, what, r.gameId, r.cut, net);
       o.net = net; o.small = small; o.owed = r.cut.owed;
@@ -382,6 +384,7 @@
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (r) { r.serverSeed = m.serverSeed; r.chainCut = chain; }
     if (rec) { rec.serverSeed = m.serverSeed; if (chain) rec.chainCut = chain; rec.v++; OWED.update(rec); if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === rec.gameId) fillFair(); paintList(); }
+    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();
     var mine = r && r.pay6 != null ? r.pay6 : rec && rec.pay6 != null ? BigInt(rec.pay6) : rec ? BigInt(Math.round(rec.pay * 1000000)) : null;
     if (mine != null && m.payout != null && m.payout !== mine) { GS.say('The server paid ' + usd(from6(m.payout)) + ' for that pull: Fair? shows the check.', false, 9000); if (AUTO) AUTO.stop = 'refused'; }
   }
@@ -478,8 +481,11 @@
     return null;
   }
   /* the table's limit at this pull: null when no window can win more than it; else the limit and the top prize in words */
+  /* the table that takes a big bet (config contracts.slots2): a win bigger than everything in the house is paid all of it
+     and the table closes; nothing is ever owed (the owner, 2026-11-30) */
+  function bigOn() { return !!(ST && ST.big); }
   function overCap(usdV) {
-    var cap6 = ST ? ST.cap : null, a = usdV == null ? A.usd : usdV, m = mc();
+    var cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, a = usdV == null ? A.usd : usdV, m = mc();
     if (cap6 == null || !(a > 0)) return null;
     /* (the largest window the machine really shows where the page knows it; else the contract's bound on any window) */
     var most = m.largestMultX100 != null ? b6(a) * BigInt(m.largestMultX100) / 100n - b6(a) : M.slMaxProfit(b6(a), m);
@@ -533,7 +539,7 @@
     else if (R && (PULL || perf() - R.at < 60000)) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.mult >= 5; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    else if (!beside() && (oc = overCap())) { text = K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
+    else if (!beside() && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate() && A.usd > 0) {
@@ -599,7 +605,7 @@
     el.stop.disabled = lock;
     if (!P.stopTyped && document.activeElement !== el.stop) { var d = stopAt(); el.stop.value = d > 0 ? (Math.abs(d - Math.round(d)) < 0.005 ? String(Math.round(d)) : d.toFixed(2)) : ''; }
     el.cap.textContent = '';
-    if (oc) add(el.cap, K.capNodes(UNIT, oc.cap6, oc.what));
+    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what));
     show(el.cap, !!oc);
     var lk = [s.maxBet, most, S.minBet, P.mi, m.lines.length].join('|');
     if (lk !== P.lineKey) {
@@ -715,7 +721,7 @@
     if (m.pays[0] && !m.pays[0].some(function (v) { return v > 0; })) note(0, 'The ' + symName(mi, 0, 1) + ' pays nothing.');
     note(null, 'A line pays from the left reel: the same picture on reel 1, reel 2 and on, with no gap. Each line pays its one best run; every line that pays is added up.');
     add(sh.body, notes);
-    if (anyOver) add(sh.body, h('p', 'sm-fine gm-line g4-cap', K.capNodes(UNIT, cap6, '(the marked ones, at this pull)')));
+    if (anyOver) add(sh.body, h('p', 'sm-fine gm-line g4-cap', bigOn() ? ['The marked ones, at this pull, are more than the house holds: such a win is paid everything in the house, and the table closes.'] : K.capNodes(UNIT, cap6, '(the marked ones, at this pull)')));
     /* the lines, drawn */
     if (L > 1) {
       add(sh.body, h('h3', 'sm-label sl-h', 'The ' + L + ' lines'));
@@ -773,7 +779,8 @@
     add(list, h('li', null, 'A line pays its run from the left reel; every line that pays is added up. The pull is split evenly over the machine\'s lines.'));
     M.MACHINES.forEach(function (mm, i2) { if (mm.returnE6 != null) add(list, h('li', null, ART.world(i2).name + ' pays back ' + pc(mm.returnE6) + ' of what is pulled, counted over every stop its reels can make' + (mm.hitE6 != null ? '; ' + Math.round(mm.hitE6 / 10000) + ' pulls in 100 pay something' : '') + '. The house keeps the rest.')); });
     add(list, h('li', null, 'The reels turn and stop the same way whatever is coming. Nothing is slowed down to look like a near win, and a pull that pays back less than it cost is not called a win.'));
-    if (ST && ST.cap != null) add(list, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' of profit on one pull (a pull keeps the limit it was made with). A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your stake or a smaller win.'));
+    if (bigOn() && ST.owedAbove != null) add(list, h('li', null, 'A win is paid in full while the house holds it (it holds ' + usdShort(from6(ST.owedAbove)) + ' now); a win bigger than that is paid everything in the house, and the table closes. Nothing is cut from your stake.'));
+    else if (ST && ST.cap != null) add(list, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' of profit on one pull (a pull keeps the limit it was made with). A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your stake or a smaller win.'));
     add(rules, [h('h3', null, 'The rules, as the contract has them'), list]);
     add(sh.body, rules);
     add(sh.body, h('p', 'sm-fine gm-limit', 'The honest limit: a pull needs no trust at all once it is made. Nobody can change where the reels stop after you sign it, and anyone can check every pull.'));
@@ -859,7 +866,7 @@
     P.mi = M.MACHINES[mq] ? mq : 0;
     lsSet(LS.machine, String(P.mi));
     GS = GSM.create({
-      game: 'slots', prefix: 'sl', name: 'Slots', page: 'slots.html', unit: 'pull', units: 'pulls', choice: 'pull',
+      game: 'slots', big: 'slots2', prefix: 'sl', name: 'Slots', page: 'slots.html', unit: 'pull', units: 'pulls', choice: 'pull',
       amount: function () { return A ? A.usd : 1; }, onFrame: onFrame, onChange: paintAll, onStart: function () { OWED.restore(history, revive); paintAll(); paintList(); fit(); }, openFair: function () { openFair(''); }, onResize: fit,
       onAccount: function () { history = []; OWED.restore(history, revive); paintList(); }
     });

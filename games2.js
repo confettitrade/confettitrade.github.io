@@ -124,6 +124,15 @@
   /* the three that take a big bet: a win above what the contract pays now, in plain words (paid: the whole payout the
      contract sent now, the stake back included; the game number is what the player tells the owner) */
   function money2(v) { return '$' + (Math.floor(v * 100 + 1e-6) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* a settle frame that says the house was emptied (the kit's `emptied`): the table is closed, and a result said here
+     before it came is said again with the closing words (the page worked it out the same way when its numbers agree) */
+  function emptied(GS, P, o, m) {
+    if (!m || m.emptied !== true) return false;
+    GS.S.paused = true; document.documentElement.classList.add('gm-closed');
+    var R = P && P.res;
+    if (R && String(R.gameId) === String(m.gameId) && R.words && !R.words.closed) { var w = owedBig(o, R.words.small || '', m.gameId, R.pay, null, R.net); w.small = R.words.small; R.words = w; }
+    return true;
+  }
   /* the big table: a win bigger than the house is paid with everything in the house, and the table closes (nothing owed) */
   function owedBig(o, what, gameId, pay, cut, net) {
     void o; void gameId; void pay; void cut;
@@ -417,7 +426,7 @@
 
   window.ConfettiGames2Kit = {
     X_URL: X_URL, X_NAME: X_NAME, from6: from6, to6: to6, cents: cents, floor6: floor6, usd6: usd6, payDemo: payDemo,
-    Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
+    Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, emptied: emptied, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
     burst: burst, bigLevel: bigLevel, bigCard: bigCard, countUp: countUp, buzz: buzz, Amount: Amount,
     fairSeeds: fairSeeds, fairNav: fairNav, fairLinks: fairLinks, chance: chance, paintRows: paintRows, paintLive: paintLive, chipWord: chipWord, xs: xs, xsBig: xsBig,
     refusedCommon: refusedCommon, refusedActCommon: refusedActCommon, fitPhone: fitPhone, formHeight: formHeight, more: more, tokens: tokens
