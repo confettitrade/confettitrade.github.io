@@ -22,7 +22,7 @@
   var h = U.h, add = U.add, btn = U.btn, txt = U.txt, show = U.show, usd = U.usd, usdShort = U.usdShort, perf = U.perf, lsGet = U.lsGet, lsSet = U.lsSet, reduced = U.reduced;
   var from6 = K.from6, cents = K.cents;
   var LS = { amt: 'confetti.mines.amount', mines: 'confetti.mines.mines' };
-  var UNIT = { game: 'mines', name: 'mines', unit: 'game', Unit: 'Game', units: 'games', fixed: 'when the game was started', GS: null, cap: function () { return ST ? ST.cap : null; } };
+  var UNIT = { game: 'mines', name: 'mines', unit: 'game', Unit: 'Game', units: 'games', fixed: 'when the game was started', GS: null, capped: function () { return !!(ST && ST.capped); }, cap: function () { return ST ? ST.cap : null; } };
   var CLOCK_SHOW = 20000, SAID_MS = 1500, BIG_X100 = 1000, TILES = 25;
   var MINE = '<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M50 12V30M50 70V88M12 50H30M70 50H88M23 23L36 36M64 64L77 77M23 77L36 64M64 36L77 23" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><circle cx="50" cy="50" r="26" fill="currentColor"/><path d="M38 43Q41 36 49 35" fill="none" stroke="rgba(253,250,243,0.75)" stroke-width="5" stroke-linecap="round"/></svg>';
 
@@ -38,6 +38,11 @@
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
   /* the profit above which this game (or the stake typed, at rest) is owed by hand, when its best run can win more */
+  function fullPay6(oa) {
+    var g = GAME, live = g && !g.over && g.stake6 != null, stake6 = live ? g.stake6 : A && A.usd > 0 ? b6(A.usd) : null, m = live ? g.m : P.m;
+    if (oa == null || stake6 == null) return null;
+    var mx = M.mnPay(stake6, m, TILES - m) - stake6; return mx > 0n ? stake6 * oa / mx : null;
+  }
   function overOwed() {
     if (!bigOn()) return null;
     var g = GAME, live = g && !g.over && g.stake6 != null, oa = live && g.cap6 != null ? g.cap6 : owedAbove();
@@ -45,6 +50,25 @@
     if (oa == null || stake6 == null) return null;
     return M.mnPay(stake6, m, TILES - m) - stake6 > oa ? oa : null;
   }
+  /* the big table: the most profit a game is paid (the limit a running game opened with; at rest, the one of the
+     moment), and a cash-out as it is PAID: the stake and that much at most. No figure of a cash-out, running or still
+     to come, is ever shown above it. On any other table: the rules' own. */
+  function limitOf(g) {
+    if (!bigOn()) return null;
+    var c = g ? (g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null) : null;
+    return c != null ? c : owedAbove();
+  }
+  function paidPay6(pay6, stake6, g) { var c = limitOf(g); return c != null && pay6 > stake6 + c ? stake6 + c : pay6; }
+  /* ... and a multiple as it is paid: never above (the stake and the most a win pays) over the stake. The x's on the
+     board, the next tile's and the cash-out's all go through it, so they still add up to what the cash-out pays. */
+  function paidX100(x100, stake6, g) {
+    var c = limitOf(g), top;
+    if (c == null || stake6 == null || !(stake6 > 0n)) return x100;
+    top = Number((stake6 + c) * 100n / stake6);
+    return x100 > top ? top : x100;
+  }
+  function overLimit(pay6, stake6, g) { var c = limitOf(g); return c != null && pay6 > stake6 + c; }
+  function s6now() { return A.usd > 0 ? b6(A.usd) : 0n; }
   function minBet() { return GS.S.minBet > 0 ? GS.S.minBet : 1; }
   function playing() { return !!GAME && !GAME.over; }
   function busy() { return playing(); }
@@ -84,8 +108,8 @@
   /* what a safe tile shows: the first one turned, the board's multiple then; every later one, only what it added. So the
      x's on the board add up to the multiple the cash out pays (the owner, 2026-11-29: "add all those xs"). */
   function addedX100(g, i) {
-    var k = g.picks.indexOf(i);
-    return k <= 0 ? { x100: g.safeAt[i], plus: false } : { x100: g.safeAt[i] - g.safeAt[g.picks[k - 1]], plus: true };
+    var k = g.picks.indexOf(i), now = paidX100(g.safeAt[i], g.stake6, g);
+    return k <= 0 ? { x100: now, plus: false } : { x100: now - paidX100(g.safeAt[g.picks[k - 1]], g.stake6, g), plus: true };
   }
   /* every tile as the game has it now */
   function paintBoard() {
@@ -191,7 +215,7 @@
     if (d.safe) {
       g.picks.push(d.tile);
       g.safeAt[d.tile] = M.mnX100(g.m, g.picks.length); g.fresh[d.tile] = 'is-turn';
-      live(tileName(d.tile) + ' is safe: ' + xw(g.safeAt[d.tile]) + '.');
+      live(tileName(d.tile) + ' is safe: ' + xw(paidX100(g.safeAt[d.tile], g.stake6, g)) + '.');
       K.buzz(0);
       bump(el.outV); bump(el.nextV);
     } else {
@@ -218,11 +242,13 @@
     g.over = true; g.phase = 'over'; g.turn = null; g.pend = null; g.queue = null; g.deadline = 0; g.overAt = perf();
     /* (a cash-out is a fraction of the stake, counted to the millionth: what is said is it to the cent below, the
        wallet gets all of it, the record keeps it whole: games2.js) */
-    var pay = K.floor6(g.pay6), net = cents(pay - g.usd), x100 = mine ? 0 : M.mnX100(g.m, k);
+    /* (the big table, a cash-out its limit cut: said, kept and shared at the multiple that was PAID; the rules' own, rx100,
+       only decides whether the win card comes up) */
+    var pay = K.floor6(g.pay6), net = cents(pay - g.usd), rx100 = mine ? 0 : M.mnX100(g.m, k), x100 = bigOn() && c.cut ? paidX100(rx100, g.stake6, g) : rx100;
     K.payDemo(GS, g.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(A.usd, minBet()))) GS.say(GS.refillWords(), true, 6000);
     if (m.payout != null && m.payout !== g.pay6) GS.say('The server pays ' + usd(from6(m.payout)) + ' for that game: Fair? shows the check.', false, 9000);
-    var res = words(g, pay, net, k, x100); if (g.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(g, pay, net, k, x100); if (g.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
     P.res = { gameId: g.gameId, pay: pay, net: net, usd: g.usd, m: g.m, k: k, x100: x100, outcome: outcome, words: res, cut: g.cut, at: perf() };
     record(g, pay, net, res, k, x100);
     if (!GS.S.demo) GS.readSoon();
@@ -230,10 +256,10 @@
     /* the board: at once on a cash-out; a beat after a mine, so the mine is seen first */
     setTimeout(function () { if (GAME === g) { g.shown = true; paintBoard(); } }, mine && !reduced() ? 420 : 60);
     var owed = g.cut ? g.cut.owed : 0;
-    if ((net > 0 || owed) && x100 >= BIG_X100) {
-      var lv = K.bigLevel(x100 / 100), sr = el.board.getBoundingClientRect();
+    if ((net > 0 || owed) && rx100 >= BIG_X100) {
+      var lv = K.bigLevel(rx100 / 100), sr = el.board.getBoundingClientRect();
       K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.5, lv);
-      K.bigCard(el.stage, '+' + usd(cents(net + owed)), g.closed ? 'everything in the house' : xw(x100) + ' your ' + usdShort(g.usd), lv, 2600);
+      K.bigCard(el.stage, '+' + usd(cents(net + owed)), g.closed ? (ST && ST.capped ? 'the most a win pays now' : 'everything in the house') : xw(x100) + ' your ' + usdShort(g.usd), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
@@ -266,7 +292,7 @@
     paintList();
   }
   function onSettled(m) {
-    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();      /* (the kit's own word that the house was emptied) */
+    if (bigOn() && (K.emptied(GS, P, UNIT, m) || K.capSaid(GS, P, UNIT, m))) paintAll();      /* (the kit's own word: the house was emptied, or a win was paid the cap) */
     var g = GAME && GAME.gameId === m.gameId ? GAME : null, rec = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (g) { g.serverSeed = m.serverSeed; g.chainCut = chain; }
@@ -375,7 +401,7 @@
     if (g && !g.over) {
       if (g.pend && g.pend.kind === 2) return { label: 'Cashing out…', busy: true, two: true };
       if (!g.picks.length) return { label: 'Cash out', quiet: true, two: true, act: 'early' };
-      return { label: 'Cash out ' + usd(K.floor6(M.mnPay(g.stake6, g.m, g.picks.length))), act: 'cash', cash: true, two: true, wait: g.phase !== 'play' };
+      return { label: 'Cash out ' + usd(K.floor6(paidPay6(M.mnPay(g.stake6, g.m, g.picks.length), g.stake6, g))), act: 'cash', cash: true, two: true, wait: g.phase !== 'play' };
     }
     if (g && g.over && R && perf() - R.at < SAID_MS) return { label: R.words.key, said: R.net > 0 || R.cut ? 'won' : R.pay > 0 ? 'even' : 'lost' };
     if ((gt = GS.gate())) return { label: gt.label, act: gt.act, busy: !!gt.busy, why: gt.why || '' };
@@ -408,6 +434,9 @@
       if (g.phase === 'sent' || g.phase === 'open') { text = 'The mines are being laid.'; cls = 'is-ok'; }
       else if (stopping) { text = [h('b', null, String(k)), ' safe: the table’s limit cashes you out, at ', h('b', null, xw(M.mnX100(g.m, k))), '.']; cls = 'is-cap'; }
       else if (ends) { text = [k ? h('b', null, String(k)) : '', k ? ' safe. ' : '', 'One ' + (k ? 'more ' : '') + 'safe tile and the table’s limit cashes you out, at ', h('b', null, xw(M.mnX100(g.m, k + 1))), '.']; cls = 'is-cap'; }
+      /* (the big table, a game at the most a win pays or one safe tile from it: the cash-out shows what is PAID, and the
+         one line says why, before the next tile is risked) */
+      else if (left > 0 && overLimit(M.mnPay(g.stake6, g.m, k + 1), g.stake6, g)) { text = (k ? [h('b', null, String(k)), ' safe. '] : ['Turn a tile. ']).concat(K.owedAboveNodes(limitOf(g), null, !!(ST && ST.capped))); cls = 'is-cap'; }
       else if (!k) { text = 'Turn a tile. ' + (TILES - g.m) + ' of the 25 are safe.'; cls = 'is-ok'; }
       else { text = [h('b', null, String(k)), ' safe. The next tile is safe ', h('b', null, left + (left === 1 ? ' time in ' : ' times in ') + (TILES - k)), '.']; cls = 'is-ok'; }
     }
@@ -417,10 +446,10 @@
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
     else if (!beside() && (oc = reachNow())) { text = reachNodes(oc); cls = 'is-cap'; }
     /* (the big table, on a phone: this stake's best run can win more than the contract pays now: the one plain line) */
-    else if (!beside() && !playing() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc); cls = 'is-cap'; }
+    else if (!beside() && !playing() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
-    else if (S.booted && !GS.gate() && A.usd > 0) { text = [h('b', null, usdShort(A.usd)), ' with ', h('b', null, minesWord(P.m)), ': a first safe tile pays ' + xw(M.mnX100(P.m, 1)) + '.']; cls = 'is-ok'; }
+    else if (S.booted && !GS.gate() && A.usd > 0) { text = [h('b', null, usdShort(A.usd)), ' with ', h('b', null, minesWord(P.m)), ': a first safe tile pays ' + xw(paidX100(M.mnX100(P.m, 1), s6now(), null)) + '.']; cls = 'is-ok'; }
     el.say.textContent = '';
     add(el.say, text);
     el.say.className = 'sm-say gm-say ' + cls + (owe ? ' is-owed' : '');
@@ -428,6 +457,7 @@
     if (clock) paintClock();
     show(el.share, share && !owe && !!window.ConfettiShare);
     show(el.owe, owe);
+    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
   }
   function paintClock() {
     var g = GAME, left = g && g.deadline ? Math.max(0, g.deadline - GS.serverNow()) : 0;
@@ -451,9 +481,9 @@
     if (g && !g.over) {
       var k = g.picks.length, left = safe - k;
       if (left > 0 && k > 0 && !g.turn && !bigOn() && g.cap6 != null && M.mnStops(g.stake6, m, k, g.cap6)) fig(el.next, 'The table’s limit', xw(M.mnX100(m, k)), k + ' safe');      /* (the game is cashing out by itself: no next tile) */
-      else if (left > 0) { var nx = xw(M.mnX100(m, k + 1)); fig(el.next, 'Next safe tile', nx, odds(left, TILES - k, nx)); }
+      else if (left > 0) { var nx = xw(paidX100(M.mnX100(m, k + 1), g.stake6, g)); fig(el.next, 'Next safe tile', nx, odds(left, TILES - k, nx)); }
       else fig(el.next, 'Next safe tile', '·', 'none left');
-      if (k) { var outW = usd(K.floor6(M.mnPay(g.stake6, m, k))), outS = xw(M.mnX100(m, k)); fig(el.out, 'Cash out now', outW, outW.length + outS.length > 14 ? '' : outS, 'is-live'); }      /* (a four-figure sum stands alone: the tile itself says the multiple) */
+      if (k) { var outW = usd(K.floor6(paidPay6(M.mnPay(g.stake6, m, k), g.stake6, g))), outS = xw(paidX100(M.mnX100(m, k), g.stake6, g)); fig(el.out, 'Cash out now', outW, outW.length + outS.length > 14 ? '' : outS, 'is-live'); }      /* (a four-figure sum stands alone: the tile itself says the multiple) */
       else fig(el.out, 'Cash out', usdShort(g.usd), narrow ? 'after 1 safe' : 'after a safe tile');
       return;
     }
@@ -469,12 +499,14 @@
     }
     /* at rest: what the first safe tile makes of the stake, and how far this game can go: every safe tile, or as far as
        the table's limit lets it (it cashes out by itself there) */
-    var rc = a ? reachNow(a, m) : null;
-    var fx = xw(M.mnX100(m, 1));
+    var rc = a ? reachNow(a, m) : null, s6 = a ? b6(a) : 0n, allPay = a ? M.mnPay(s6, m, safe) : 0n, capd = a > 0 && overLimit(allPay, s6, null);
+    var fx = xw(paidX100(M.mnX100(m, 1), s6, null));
     fig(el.next, 'First safe tile', fx, odds(safe, TILES, fx));
     function whole(v) { return v >= 1000 ? '$' + Math.floor(v).toLocaleString('en-US') : usdShort(v); }      /* (whole dollars from a thousand up: the figure has a small box) */
     if (rc) fig(el.out, 'Up to ' + rc.k + (rc.k === 1 ? ' safe tile' : ' safe tiles'), xw(rc.x100), whole(K.floor6(rc.pay6)));
-    else fig(el.out, safe === 1 ? 'The one safe tile' : 'All ' + safe + ' safe tiles', xw(M.mnX100(m, safe)), a ? whole(K.floor6(M.mnPay(b6(a), m, safe))) : '');
+    /* (the big table, a stake whose best run would win more than a win is paid: the figure is what is paid, said so) */
+    else if (capd) fig(el.out, 'Pays up to', xw(paidX100(M.mnX100(m, safe), s6, null)), whole(K.floor6(paidPay6(allPay, s6, null))));
+    else fig(el.out, safe === 1 ? 'The one safe tile' : 'All ' + safe + ' safe tiles', xw(M.mnX100(m, safe)), a ? whole(K.floor6(allPay)) : '');
   }
   function paintForm() {
     var S = GS.S, pr = problem(), oc = beside() ? reachNow() : null, s = st(), lock = playing(), most = maxStake6();
@@ -488,14 +520,17 @@
     el.cap.textContent = '';
     if (oc) add(el.cap, reachNodes(oc));
     var oo = beside() && !oc ? overOwed() : null;
-    if (oo != null) add(el.cap, K.owedAboveNodes(oo));
+    if (oo != null) add(el.cap, K.owedAboveNodes(oo, fullPay6(oo), ST && ST.capped));
     show(el.cap, !!oc || oo != null);
-    var rc = A.usd > 0 ? reachNow() : null, lk = [s.maxBet, most, S.minBet, P.m, rc ? rc.k : '', rc ? A.usd : ''].join('|');
+    /* (while a game runs the form is that game's: its own limit, the one it opened with) */
+    var gl = GAME && !GAME.over ? GAME : null, rc = A.usd > 0 ? reachNow() : null, s6 = s6now(), lim = limitOf(gl), capd = !rc && s6 > 0n && overLimit(M.mnPay(s6, P.m, TILES - P.m), s6, gl);
+    var lk = [s.maxBet, most, S.minBet, P.m, rc ? rc.k : '', rc ? A.usd : '', lim != null ? String(lim) + ':' + A.usd : ''].join('|');
     if (lk !== P.lineKey) {
       P.lineKey = lk;
       el.line.textContent = '';
-      add(el.line, ['With ', h('b', null, minesWord(P.m)), ' a first safe tile pays ', h('b', null, xw(M.mnX100(P.m, 1)))]);
+      add(el.line, ['With ', h('b', null, minesWord(P.m)), ' a first safe tile pays ', h('b', null, xw(paidX100(M.mnX100(P.m, 1), s6, gl)))]);
       if (rc) add(el.line, [', and a game of ' + usdShort(A.usd) + ' goes up to ', h('b', null, xw(rc.x100)), ' (' + rc.k + ' safe).']);
+      else if (capd) add(el.line, [', and a game of ' + usdShort(A.usd) + ' pays up to ', h('b', null, xw(paidX100(M.mnX100(P.m, TILES - P.m), s6, gl))), '.']);
       else add(el.line, [' and the last of ' + (TILES - P.m) + ' ', h('b', null, xw(M.mnX100(P.m, TILES - P.m))), '.']);
       if (most != null && most <= 0n) add(el.line, [' Right now the table cannot take a game with ' + minesWord(P.m) + '.']);
       else add(el.line, [' A stake from ', h('b', null, usdShort(minBet())), ' to ', h('b', null, most != null ? usd(U.floorCents(from6(most))) : s.maxBet != null ? usdShort(from6(s.maxBet)) : '$500'), most != null && s.maxBet != null && most < s.maxBet ? ' right now.' : '.']);
@@ -580,23 +615,25 @@
     fillCounts(); sh.open();
   }
   function fillCounts() {
-    var sh = COUNTS.sh, a = A.usd > 0 ? A.usd : 0, cap6 = ST ? ST.cap : null, anyStops = false;
+    var sh = COUNTS.sh, a = A.usd > 0 ? A.usd : 0, cap6 = ST ? ST.cap : null, anyStops = false, s6 = a ? b6(a) : 0n, anyOver = false;
     txt(sh.title, 'How many mines'); sh.body.textContent = ''; sh.foot.textContent = '';
     add(sh.body, h('p', 'sm-fine', 'More mines: every safe tile pays more, and fewer tiles are safe. What each number pays' + (a ? ' on ' + usdShort(a) : '') + ' at the first safe tile, and how far a game can go:'));
     var box = h('div', 'mn-counts');
     add(box, h('div', 'mn-counts-head', [h('span', null, 'Mines'), h('span', null, 'First safe tile'), h('span', null, 'Goes up to')]));
     for (var n = 1; n <= 24; n++) (function (mm) {
-      var first = M.mnX100(mm, 1), last = M.mnX100(mm, TILES - mm), most = maxStake6(mm), fits = !(a > 0) || most == null || b6(a) <= most, rc = a > 0 && fits ? reachNow(a, mm) : null;
+      var first = paidX100(M.mnX100(mm, 1), s6, null), ruleLast = M.mnX100(mm, TILES - mm), last = paidX100(ruleLast, s6, null), most = maxStake6(mm), fits = !(a > 0) || most == null || b6(a) <= most, rc = a > 0 && fits ? reachNow(a, mm) : null;
       if (rc) anyStops = true;
+      if (last < ruleLast) anyOver = true;      /* (the big table: this board's best run would win more than a win is paid) */
       /* (as far as the table's limit lets this stake go, marked; else every safe tile) */
       var top = rc ? rc.x100 : last, topW = (top >= 10000 ? Math.floor(top / 100).toLocaleString('en-US') + 'x' : xw(top)) + (rc ? ' · ' + rc.k : '');
-      var b = btn(null, [h('b', null, minesWord(mm)), h('span', null, xw(first) + (a ? ' · ' + usd(K.floor6(M.mnPay(b6(a), mm, 1))) : '')), h('span', rc ? 'is-over' : null, topW)], function () { setMines(mm); sh.close(); });
+      var b = btn(null, [h('b', null, minesWord(mm)), h('span', null, xw(first) + (a ? ' · ' + usd(K.floor6(paidPay6(M.mnPay(s6, mm, 1), s6, null))) : '')), h('span', rc ? 'is-over' : null, topW)], function () { setMines(mm); sh.close(); });
       b.setAttribute('aria-pressed', mm === P.m ? 'true' : 'false');
       if (!fits) { b.classList.add('is-over'); b.title = 'With ' + minesWord(mm) + ' the table takes ' + usd(U.floorCents(from6(most))) + ' at most right now.'; }
       box.appendChild(b);
     })(n);
     add(sh.body, box);
     if (anyStops && cap6 != null) add(sh.body, h('p', 'sm-fine gm-line g4-cap', ['This table pays up to ', h('b', null, usdShort(from6(cap6))), ' over your stake on one game. On the marked boards a game' + (a ? ' of ' + usdShort(a) : '') + ' cashes out by itself, in full, after that many safe tiles: the next would go over it. Nothing is ever cut.']));
+    if (anyOver) add(sh.body, h('p', 'sm-fine gm-line g4-cap', K.owedAboveNodes(limitOf(null), null, !!(ST && ST.capped))));
     add(sh.body, h('p', 'sm-fine gm-limit', 'Every cash-out pays the fair odds of the tiles you turned, less 1%: whatever the mines and wherever you stop, the game returns 99% over many games.'));
   }
 
@@ -649,7 +686,8 @@
     add(list, h('li', null, 'Every safe tile you turn raises the cash-out. After k safe tiles with m mines it pays 0.99 × C(25, k) / C(25 − m, k) of the stake: the fair odds of those k tiles, less 1% for the house.'));
     add(list, h('li', null, 'A cash-out may be taken after the first safe tile, at any time. A mine ends the game and the stake is lost. Turning every safe tile cashes out by itself.'));
     add(list, h('li', null, 'A game left alone for 90 seconds is cashed out for you at what you had turned, or the stake comes back if you had turned nothing.'));
-    if (bigOn() && owedAbove() != null) add(list, h('li', null, 'Any stake up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' is taken with any number of mines, and a game never cashes out by itself at a limit. A cash-out is paid at once in full while the house holds it (it holds ' + usdShort(from6(owedAbove())) + ' now); a win bigger than that is paid with everything in the house, and the table closes.'));
+    if (bigOn() && ST.capped) add(list, h('li', null, K.capRule('Any stake up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' is taken with any number of mines, and a game never cashes out by itself at a limit.', ST)));
+    else if (bigOn() && owedAbove() != null) add(list, h('li', null, 'Any stake up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' is taken with any number of mines, and a game never cashes out by itself at a limit. A cash-out is paid at once in full while the house holds it (it holds ' + usdShort(from6(owedAbove())) + ' now); a win bigger than that is paid with everything in the house, and the table closes.'));
     else if (ST && ST.cap != null) add(list, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' over the stake on one game (a game keeps the limit it started with). A game is taken when its first safe tile fits that, and it cashes out by itself, in full, when one more safe tile would go over it. Nothing of a win is ever cut, and nothing is owed afterwards.'));
     add(rules, [h('h3', null, 'The rules, as the contract has them'), list]);
     add(sh.body, rules);
@@ -716,7 +754,7 @@
     var m0 = q && q.get('mines') ? Number(q.get('mines')) : Number(lsGet(LS.mines) || 3);
     P.m = m0 >= 1 && m0 <= 24 ? Math.round(m0) : 3;
     GS = GSM.create({
-      game: 'mines', big: 'mines2', prefix: 'mn', name: 'Mines', page: 'mines.html', unit: 'game', units: 'games', choice: 'tile',
+      game: 'mines', cap: 'mines3', big: 'mines2', prefix: 'mn', name: 'Mines', page: 'mines.html', unit: 'game', units: 'games', choice: 'tile',
       amount: function () { return A ? A.usd : 5; }, onFrame: onFrame, onChange: paintAll, onStart: function () { OWED.restore(history, revive); paintAll(); paintList(); refit(); }, openFair: function () { openFair(''); }, onResize: refit,
       onAccount: function () { history = []; OWED.restore(history, revive); paintList(); }, heldWord: 'game'
     });

@@ -35,7 +35,7 @@
   var RL = M.RL, DZ = RL.DZ, PAYS = RL.PAYS, LAB = M.rlLabel;
   /* (the last spin's bets are kept under a new name: a European spot number means another bet on this table) */
   var LS = { chip: 'confetti.roulette.chip', last: 'confetti.roulette.us.last' };
-  var UNIT = { game: 'roulette', name: 'roulette', unit: 'spin', Unit: 'Spin', units: 'spins', fixed: 'when the spin was taken', GS: null, cap: function () { return ST ? ST.cap : null; } };
+  var UNIT = { game: 'roulette', name: 'roulette', unit: 'spin', Unit: 'Spin', units: 'spins', fixed: 'when the spin was taken', GS: null, capped: function () { return !!(ST && ST.capped); }, cap: function () { return ST ? ST.cap : null; } };
   var QUICK = [0.1, 1, 5, 25, 100], MORE = [0.1, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000], SAID_MS = 1700, TAU = Math.PI * 2;
   /* the owner's picture, colour for colour */
   var INK = { red: '#c31e3c', black: '#000000', white: '#ffffff', frame: '#606060', label: '#455a64', green: '#1f7a4a', box: '#fbf8f0' };
@@ -527,6 +527,8 @@
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
   /* the profit above which the bets down are owed by hand on the big table (null: none of them can win that much) */
+  /* the largest stake of the chips down now that is paid in full at the cap (the same layout, scaled down) */
+  function fullPay6(oa) { var mx = profits().max, t = BigInt(totalC()) * 10000n; return oa != null && mx > 0n ? t * oa / mx : null; }
   function overOwed() { var oa = bigOn() ? owedAbove() : null; return oa != null && P.bets.length && profits().max > oa ? oa : null; }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function busy() { return !!SPIN && SPIN.phase !== 'said'; }
@@ -652,7 +654,7 @@
     var pay = K.floor6(s.pay6), net = cents(pay - s.usd), n = s.number;
     K.payDemo(GS, s.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(s.usd, minChip()))) GS.say(GS.refillWords(), true, 6000);
-    var res = words(s, pay, net); if (s.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(s, pay, net); if (s.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
     var R = P.res = { number: n, wins: s.wins, pay: pay, net: net, words: res, cut: s.cut, gameId: s.gameId, usd: s.usd, at: perf(), mult: s.usd > 0 ? from6(s.rule6) / s.usd : 0, marks: true };
     setTimeout(function () { if (P.res === R && R.marks) { R.marks = false; paintAll(); } }, 3400);
     P.said = perf();
@@ -664,7 +666,7 @@
     if (P.res.mult >= 10 && net > 0) {
       var lv = K.bigLevel(P.res.mult), wr = el.wheel.getBoundingClientRect();
       K.burst(wr.left + wr.width / 2, wr.top + wr.height * 0.45, lv);
-      K.bigCard(el.board, '+' + usd(cents(net + (s.cut ? s.cut.owed : 0))), s.closed ? 'everything in the house' : numWords(n) + (s.bets.length === 1 ? ' · ' + PAYS[s.bets[0].kind] + ' to 1' : ''), lv, 2600);
+      K.bigCard(el.board, '+' + usd(cents(net + (s.cut ? s.cut.owed : 0))), s.closed ? (ST && ST.capped ? 'the most a win pays now' : 'everything in the house') : numWords(n) + (s.bets.length === 1 ? ' · ' + PAYS[s.bets[0].kind] + ' to 1' : ''), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
@@ -695,7 +697,7 @@
     paintList(); paintLast();
   }
   function onSettled(m, raw) {
-    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();      /* (the kit's own word that the house was emptied) */
+    if (bigOn() && (K.emptied(GS, P, UNIT, m) || K.capSaid(GS, P, UNIT, m))) paintAll();      /* (the kit's own word: the house was emptied, or a win was paid the cap) */
     var s = SPIN && SPIN.gameId === m.gameId ? SPIN : null, r = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (s) { s.serverSeed = m.serverSeed; s.chainCut = chain; if (m.payCap != null && s.cap6 == null) s.cap6 = m.payCap; }
@@ -778,17 +780,21 @@
     else if (sp && sp.phase !== 'said') { text = 'No more bets: the ball is rolling.'; cls = 'is-ok'; }
     else if (R && R.cut) { text = window.innerWidth < 375 ? R.words.short : R.words.say; cls = 'is-won'; owe = true; }
     else if (R && (sp || perf() - R.at < 60000)) {
-      text = R.words.say; cls = R.net > 0 ? 'is-won' + (R.mult >= 10 ? ' is-big' : '') : 'is-ok'; share = R.net > 0 && R.mult >= 5;
-      if (R.mult >= 10 && R.net > 0 && !R.words.closed) text = LAB(R.number) + ': you win ' + usd(R.net) + '.';
+      /* (the large one-line win is for the short sentence only: a win the limit cut is said in its whole sentence, which
+         wraps like any other line and never runs off the screen) */
+      var bigLine = R.mult >= 10 && R.net > 0 && !K.wasCut(R);
+      text = R.words.say; cls = R.net > 0 ? 'is-won' + (bigLine ? ' is-big' : '') : 'is-ok'; share = R.net > 0 && paidMult(R) >= 5;
+      if (bigLine) text = LAB(R.number) + ': you win ' + usd(R.net) + '.';
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
     /* (the big table, on a phone: the bets down could win more than the contract pays now: the one plain line, over the key) */
-    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc); cls = 'is-cap'; }
+    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped); cls = 'is-cap'; }
     else if (n) {
-      var pr = profits(), t = totalC() / 100, b0 = P.bets[0];
-      text = n === 1 ? [h('b', null, usdShort(t)), ' on ' + sayName(b0.kind, b0.spot) + ' pays ' + PAYS[b0.kind] + ' to 1: it can win ', h('b', null, usdShort(from6(pr.max))), '.']
-        : [h('b', null, usdShort(t)), ' on ' + n + ' bets. The most it can win is ', h('b', null, usdShort(from6(pr.max))), '.'];
+      /* (the big table: what the bets can win is never said above what the table pays now) */
+      var pr = profits(), t = totalC() / 100, b0 = P.bets[0], oa = bigOn() ? owedAbove() : null, can6 = K.capped6(pr.max, oa), now = can6 !== pr.max ? ' right now.' : '.';
+      text = n === 1 ? [h('b', null, usdShort(t)), ' on ' + sayName(b0.kind, b0.spot) + ' pays ' + PAYS[b0.kind] + ' to 1: it can win ', h('b', null, usdShort(U.floorCents(from6(can6)))), now]
+        : [h('b', null, usdShort(t)), ' on ' + n + ' bets. The most it can win is ', h('b', null, usdShort(U.floorCents(from6(can6)))), now];
       cls = 'is-ok';
     }
     else if ((text = GS.setupWords())) cls = 'is-ok';
@@ -799,18 +805,22 @@
     el.say.className = 'sm-say gm-say ' + cls + (owe ? ' is-owed' : '');
     show(el.share, share && !owe && !!window.ConfettiShare);
     show(el.owe, owe);
+    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
   }
   /* your bets as tags by the thumb, the newest first: a press takes one off */
   var TAGS = new WeakMap();
   function paintSlip() {
     var box = el.tags, R = marks(), lock = busy(), list = P.bets.slice().reverse();
+    /* a spin the table's limit cut: its winning tags share out the profit that was PAID (by what each won in the rules),
+       so no tag ever shows a bigger win than the one paid */
+    var paid = R && K.wasCut(R) ? K.paidShares(P.bets.filter(function (b) { return R.wins[b.kind + ':' + b.spot] != null; }).map(function (b) { var kk = b.kind + ':' + b.spot; return { k: kk, w: Math.round((R.wins[kk] - b.c / 100) * 100) }; }), R.net) : null;
     if (!list.length) {
       box.textContent = '';
       add(box, h('span', null, P.last && P.last.length ? 'The table is clear.' : 'Your bets show here.'));
     } else {
       Array.prototype.slice.call(box.children).forEach(function (n) { if (!n._bet || list.indexOf(n._bet) < 0) box.removeChild(n); });
       list.forEach(function (b, i) {
-        var n = TAGS.get(b), k = b.kind + ':' + b.spot, sig = b.c + '|' + (R ? (R.wins[k] != null ? 'w' : 'l') : '');
+        var n = TAGS.get(b), k = b.kind + ':' + b.spot, sig = b.c + '|' + (R ? (R.wins[k] != null ? 'w' : 'l') : '') + (paid ? '|p' + (paid[k] || 0) : '');
         if (!n) {
           n = btn('rl-tag' + (b.isNew ? ' is-new' : ''), null, function () { takeOff(b); });
           n._bet = b; TAGS.set(b, n); b.isNew = false;
@@ -818,7 +828,7 @@
         if (n._sig !== sig) {
           n._sig = sig; n.textContent = '';
           var won = R && R.wins[k] != null;
-          add(n, [h('b', b.kind === 1 ? colorCls(b.spot).trim() : '', tagName(b.kind, b.spot)), h('i', null, won ? '+' + usdShort(cents(R.wins[k] - b.c / 100)) : usdShort(b.c / 100)), R ? null : h('em', null, '×')]);
+          add(n, [h('b', b.kind === 1 ? colorCls(b.spot).trim() : '', tagName(b.kind, b.spot)), h('i', null, won ? '+' + usdShort(paid ? (paid[k] || 0) / 100 : cents(R.wins[k] - b.c / 100)) : usdShort(b.c / 100)), R ? null : h('em', null, '×')]);
           n.classList.toggle('is-won', !!won); n.classList.toggle('is-lost', !!R && !won);
           n.setAttribute('aria-label', usdShort(b.c / 100) + ' on ' + sayName(b.kind, b.spot) + '. Take it off');
         }
@@ -856,7 +866,7 @@
        table one plain line when the bets down could win more than the contract pays now) */
     el.cap.textContent = '';
     var oc = beside() ? overOwed() : null;
-    if (oc != null) add(el.cap, K.owedAboveNodes(oc));
+    if (oc != null) add(el.cap, K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped));
     show(el.cap, oc != null);
     /* one line from the live table: what a spin may stake and what the house covers now */
     var lk = [s.maxBet, s.room, s.cap, S.minBet, bigOn()].join('|');
@@ -1210,7 +1220,7 @@
       var dl = h('dl', 'gm-cmp');
       r.bets.forEach(function (b) {
         var won = M.rlCovers(b.kind, b.spot, n), ret = b.c / 100 * (1 + PAYS[b.kind]);
-        add(dl, [h('dt', null, usdShort(b.c / 100) + ' on ' + sayName(b.kind, b.spot)), h('dd', won ? 'is-yes' : '', won ? 'pays ' + PAYS[b.kind] + ' to 1: ' + usd(ret) + ' back' : 'lost')]);
+        add(dl, [h('dt', null, usdShort(b.c / 100) + ' on ' + sayName(b.kind, b.spot)), h('dd', won ? 'is-yes' : '', won ? 'pays ' + PAYS[b.kind] + ' to 1: ' + usd(ret) + ' back' + (mine && !r.cut ? ' by the rules' : '') : 'lost')]);
       });
       add(dl, [h('dt', null, ''), h('dd', payOk ? 'is-yes' : 'is-no', payOk ? '✓ ' + usd(r.pay) + ' paid' + (owedNow ? ', ' + usd(owedNow) + ' owed by hand' : '') + ': the same' : '✗ the sum pays ' + usd(from6(c.payout)))]);
       add(box, h('div', 'gm-fairrow', [h('span', null, 'Your bets'), dl]));
@@ -1223,7 +1233,8 @@
       h('li', null, 'One American wheel of 38 numbers: 1 to 36, half red and half black, and two green ones, 0 and 00. Every number is as likely as any other.'),
       h('li', null, 'A bet wins when the ball lands on a number it covers, and pays as if there were 36 numbers: a bet on n numbers pays 36 / n − 1 to 1. 0 and 00 are what the house keeps: 2 parts in 38 of every bet (5.26%), the same on all of them but one, the top line (0, 00, 1, 2, 3), which pays 6 to 1 and keeps 3 parts in 38 (7.89%).'),
       h('li', null, 'A spin carries up to ' + (ST ? ST.maxChips : 20) + ' bets, ' + (ST && ST.maxBet != null ? usdShort(from6(ST.maxBet)) : '$1,000') + ' in all at most. 0 and 00 are neither red nor black, even nor odd, low nor high: every bet down the left and under the columns loses on them.'),
-      bigOn() && owedAbove() != null ? h('li', null, 'A spin takes any bets up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' in all, whatever they could win. A win is paid at once in full while the house holds it (it holds ' + usdShort(U.floorCents(from6(owedAbove()))) + ' now); a win bigger than that is paid with everything in the house, and the table closes.')
+      bigOn() && ST.capped ? h('li', null, K.capRule('A spin takes any bets up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' in all, whatever they could win.', ST))
+      : bigOn() && owedAbove() != null ? h('li', null, 'A spin takes any bets up to ' + (ST.maxBet != null ? usdShort(from6(ST.maxBet)) : 'the most') + ' in all, whatever they could win. A win is paid at once in full while the house holds it (it holds ' + usdShort(U.floorCents(from6(owedAbove()))) + ' now); a win bigger than that is paid with everything in the house, and the table closes.')
       : ST && ST.cap != null ? h('li', null, 'The table’s limit: one spin can win ' + usdShort(U.floorCents(from6(ST.cap))) + ' at most. Bets that could win more together are not taken (a number takes up to ' + usd(U.floorCents(from6(ST.cap / 35n))) + '), so every win is paid in full, at once: nothing is ever cut, and nothing is owed afterwards.') : null
     ])]);
     var tb = h('table', 'gm-tbl rl-paytbl');
@@ -1282,10 +1293,12 @@
     if (!freeCommit() || GS.S.netDown || SPIN) return;
     spin();
   }
+  /* (a win the big table's limit cut is shared at what was PAID: the payout over the bets, never the rules' multiple) */
+  function paidMult(R) { return K.wasCut(R) && R.usd > 0 ? R.pay / R.usd : R.mult; }
   function shareWin() {
     var R = P.res;
     if (!R || !(R.net > 0) || !window.ConfettiShare) return;
-    window.ConfettiShare.open({ sym: 'ROULETTE', side: 'long', sideWord: numWords(R.number), lev: Math.round(R.mult * 100) / 100, margin: R.usd, pnl: R.net, account: GS.S.demo ? '' : GS.S.account,
+    window.ConfettiShare.open({ sym: 'ROULETTE', side: 'long', sideWord: numWords(R.number), lev: Math.round(paidMult(R) * 100) / 100, margin: R.usd, pnl: R.net, account: GS.S.demo ? '' : GS.S.account,
       lines: ['Roulette', 'An American wheel: 0 and 00.', 'Fully onchain on hyperliquid'] }, { key: 'roulette:' + R.gameId + ':' + R.usd, title: 'Share your win' });
   }
   function onFrame(m, raw) {
@@ -1351,7 +1364,7 @@
     WH.cv = el.cv;
     el.cv.parentNode.insertBefore(WH.box, el.cv); WH.box.appendChild(WH.bw); WH.box.appendChild(WH.spinEl); WH.box.appendChild(el.cv); WH.box.appendChild(WH.hubEl);
     GS = GSM.create({
-      game: 'roulette', big: 'roulette2', prefix: 'rl', name: 'Roulette', page: 'roulette.html', unit: 'spin', units: 'spins', choice: 'bet',
+      game: 'roulette', cap: 'roulette3', big: 'roulette2', prefix: 'rl', name: 'Roulette', page: 'roulette.html', unit: 'spin', units: 'spins', choice: 'bet',
       amount: function () { return totalC() > 0 ? totalC() / 100 : P.chip; }, onFrame: onFrame, onChange: paintAll,
       onStart: function () { OWED.restore(history, revive); layout(); paintAll(); paintList(); paintLast(); },
       openFair: function () { openFair(''); }, onResize: onResize,

@@ -133,16 +133,91 @@
     if (R && String(R.gameId) === String(m.gameId) && R.words && !R.words.closed) { var w = owedBig(o, R.words.small || '', m.gameId, R.pay, null, R.net); w.small = R.words.small; R.words = w; }
     return true;
   }
+  /* a settle frame that says a capped table's win was paid the cap (the kit's `cut`): a result said before it came, in
+     other words, is said again in the capped ones (paid, and the most a win pays right now) */
+  function capSaid(GS, P, o, m) {
+    if (!m || m.cut !== true || !(o && typeof o.capped === 'function' && o.capped())) return false;
+    var R = P && P.res;
+    if (R && String(R.gameId) === String(m.gameId) && R.words && !R.words.capCut) {
+      var pay = m.payout != null ? Number(m.payout) / 1e6 : R.pay, net = Math.floor((pay - (R.usd || 0)) * 100 + 1e-6) / 100;
+      var w = owedBig(o, R.words.small || '', m.gameId, pay, null, net); w.small = R.words.small; R.words = w; R.pay = pay; R.net = net;
+    }
+    return true;
+  }
   /* the big table: a win bigger than the house is paid with everything in the house, and the table closes (nothing owed) */
   function owedBig(o, what, gameId, pay, cut, net) {
-    void o; void gameId; void pay; void cut;
+    void gameId; void cut;
+    /* the capped tables (the owner 2026-11-30: "make it so they cant win more than 5000", "i cant get drained"): a win above
+       the cap of the moment is paid the cap; the table stays open; nothing is owed */
+    var stc = o && o.GS && o.GS.S && o.GS.S.status;
+    if ((stc && stc.cappedWin) || (o && typeof o.capped === 'function' && o.capped())) {
+      var paid = money2(pay), most = money2(net), w0 = what ? what + '. ' : '';
+      return { say: w0 + 'Paid ' + paid + ' (the ' + most + ' most a win pays right now).', short: 'Paid ' + paid + ' (the ' + most + ' most a win pays right now).',
+        line: (what ? what + ': ' : '') + 'paid ' + paid + ' (the ' + most + ' most a win pays right now).', key: 'You win ' + usdShort(net), net: net, small: what || '', owed: 0, closed: false, capCut: true };
+    }
     var w = what ? what + '. ' : '', a = money2(net);
     return { say: w + 'You win ' + a + ': everything in the house. This table is closed.', short: 'You win ' + a + '. This table is closed.',
       line: (what ? what + ': ' : '') + 'won ' + a + ', everything in the house; the table closed.', key: 'You win ' + usdShort(net), net: net, small: what || '', owed: 0, closed: true };
   }
+  /* a result the big table's limit cut (the cap of the moment, or everything in the house). From then on NOTHING on the
+     page may show a bigger win than the one that was paid: not a chip, not a side's key, not a card's second line */
+  function wasCut(R) { return !!(R && R.words && (R.words.capCut || R.words.closed)); }
+  /* ... so its winners show the profit that was PAID, shared out by what each won in the rules (in cents; the largest
+     takes the odd cent). list: [{ k, w }] with w the rules' own profit of that winner in cents; net: the profit paid, in
+     dollars. One winner shows all of it. */
+  function paidShares(list, net) {
+    var tot = 0, out = {}, n = Math.max(0, Math.round(net * 100)), given = 0, top = null;
+    list.forEach(function (x) { if (x.w > 0) { tot += x.w; if (!top || x.w > top.w) top = x; } });
+    list.forEach(function (x) { var v = tot > 0 && x.w > 0 ? Math.floor(n * x.w / tot) : 0; out[x.k] = v; given += v; });
+    if (top) out[top.k] += n - given;
+    return out;
+  }
+  /* a figure that is still to be won on a capped table (a cash-out as it runs up, winnings set aside, "it can win"):
+     never more than the cap pays. v6: the rules' own profit; cap6: the cap of the game (null: no cap, the figure as is) */
+  function capped6(v6, cap6) { return cap6 != null && v6 > cap6 ? cap6 : v6; }
+  /* THE CAPPED RESULT IN THE BAR. The whole sentence where it takes two lines at most; else the short one (what happened
+     is on the table already: the number, the tiles, the dice, the reels); else that, a size down. So it never runs past
+     the screen and never grows the bar over the table, on any screen, with any amounts. Called last in a page's
+     paintSay, when the Share key beside the line is shown or hidden: the line's own width is final then. */
+  function sayLines(node) {
+    var r = document.createRange(), tops = {}, q, i;
+    r.selectNodeContents(node); q = r.getClientRects();
+    for (i = 0; i < q.length; i++) if (q[i].width > 0.5) tops[Math.round(q[i].top / 4)] = 1;
+    return Object.keys(tops).length;
+  }
+  function fitCapLine(node, R) {
+    if (!node) return;
+    var on = wasCut(R) && !node.hidden && !!R.words.short && node.textContent === R.words.say;
+    if (!on) { if (node.style.fontSize) node.style.fontSize = ''; return; }
+    var key = R.words.say + '|' + window.innerWidth + '|' + node.clientWidth, c = node._capFit, mode = 0;
+    node.style.fontSize = '';
+    if (c && c.key === key) mode = c.mode;
+    else {
+      if (sayLines(node) > 2) { mode = 1; node.textContent = R.words.short; if (sayLines(node) > 2) mode = 2; }
+      node._capFit = { key: key, mode: mode };
+    }
+    if (mode >= 1 && node.textContent !== R.words.short) node.textContent = R.words.short;
+    if (mode === 2) node.style.fontSize = '13px';
+  }
+  /* the capped tables' rule, for "The rules, as the contract has them" (st: the page's limits: owedAbove is the cap of
+     the moment, winCap and shareBps its two settings; lead: the page's own first sentence, what a bet may be) */
+  function capRule(lead, st, stakeWord) {
+    var now = st && st.owedAbove != null ? money2(from6(st.owedAbove)) : null, top = st && st.winCap != null && st.winCap > 0n ? usdShort(from6(st.winCap)) : null;
+    var share = st && st.shareBps ? (st.shareBps === 2500 ? 'a quarter' : st.shareBps === 5000 ? 'half' : (st.shareBps / 100) + '%') : null;
+    return (lead ? lead + ' ' : '') + 'A win’s profit is paid up to the most a win pays at that moment' + (now ? ': ' + now + ' right now' : '')
+      + (top && share ? ' (' + top + ', or ' + share + ' of what the house holds when that is less)' : '') + '. A bigger win is paid that much on top of your ' + (stakeWord || 'stake') + ': that is its whole payout. The table stays open.';
+  }
 
   /* the one line before the press on a big table, when the bets could win more than the contract pays now */
-  function owedAboveNodes(oa6) { void oa6; return ['A win this big pays everything in the house and closes this table.']; }
+  function owedAboveNodes(oa6, full6, capped) {
+    if (!capped) return ['A win this big pays everything in the house and closes this table.'];
+    /* the capped tables: the cap of the moment, and (so nobody stakes big on a long shot by accident) the largest stake
+       of this very bet that is paid in full */
+    var out = ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(oa6)))), ' right now.'];      /* (to the cent below: never above what is paid) */
+    if (full6 != null && full6 >= 10000n) out.push(' Paid in full up to ', h('b', null, usdShort(Math.floor(from6(full6) * 100 + 1e-6) / 100)), ' on this bet.');
+    else if (full6 != null) out.push(' Every win of this bet is cut to it.');
+    return out;
+  }
   /* the table's limit, said before the press, where a win can be bigger than it (what: the wins that can, in words) */
   function capNodes(o, cap6, what) {
     return ['This table pays up to ', h('b', null, usdShort(from6(cap6))), ' on one ' + o.unit + '. A bigger win' + (what ? ' ' + what : '') + ' is paid by confetti directly.'];
@@ -153,6 +228,14 @@
   function fairCapRows(o, box, r, mine, openOwed) {
     if (r.capUsd == null) return;
     var GS = o.GS;
+    /* (a big table's record, the capped win or the whole house: nothing was ever owed for it. Its limit is said, and a
+       win it cut is said as it was paid: no owed row, no message, no record to read on the chain) */
+    var owedRec = !!(r.cut || r.chainCut);
+    if (mine && !owedRec) {
+      add(box, h('div', 'gm-fairrow', [h('span', null, 'The most this ' + o.unit + ' could be paid'), h('b', null, usdShort(U.floorCents(r.capUsd)) + ' of profit'),
+        h('i', null, 'Fixed ' + o.fixed + '. By the rules this ' + o.unit + ' won ' + usdShort(U.floorCents(mine.rule)) + ' of profit: it was paid ' + usdShort(U.floorCents(mine.paid)) + ', the most a win paid then. That is its whole payout.')]));
+      return;
+    }
     add(box, h('div', 'gm-fairrow', [h('span', null, 'The table’s limit for this ' + o.unit), h('b', null, usdShort(r.capUsd) + ' of profit'),
       h('i', null, mine ? 'Fixed ' + o.fixed + '. This ' + o.unit + ' won more: the table paid the limit, and the rest is owed by hand.' : 'Fixed ' + o.fixed + '. This ' + o.unit + ' was within it: paid in full by the table.')]));
     if (!mine) return;
@@ -426,7 +509,7 @@
 
   window.ConfettiGames2Kit = {
     X_URL: X_URL, X_NAME: X_NAME, from6: from6, to6: to6, cents: cents, floor6: floor6, usd6: usd6, payDemo: payDemo,
-    Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, emptied: emptied, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
+    Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, emptied: emptied, capSaid: capSaid, wasCut: wasCut, fitCapLine: fitCapLine, paidShares: paidShares, capped6: capped6, capRule: capRule, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
     burst: burst, bigLevel: bigLevel, bigCard: bigCard, countUp: countUp, buzz: buzz, Amount: Amount,
     fairSeeds: fairSeeds, fairNav: fairNav, fairLinks: fairLinks, chance: chance, paintRows: paintRows, paintLive: paintLive, chipWord: chipWord, xs: xs, xsBig: xsBig,
     refusedCommon: refusedCommon, refusedActCommon: refusedActCommon, fitPhone: fitPhone, formHeight: formHeight, more: more, tokens: tokens

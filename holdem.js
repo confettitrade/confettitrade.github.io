@@ -33,6 +33,9 @@
   /* the third contract (holdem3): the whole bankroll is the limit; a win bigger than it is paid all of it and the table
      closes (the owner, 2026-11-30: "once its out its done and you shut it off"); nothing is ever owed */
   function wholeBank() { var st = GS && GS.S.status; return !!(st && st.wholeBank); }
+  /* the fourth contract (holdem4: a capped win, the owner 2026-11-30 "make it so they cant win more than 5000", "i cant get
+     drained"): a win's profit is paid up to the cap of the moment, min(winCap, a quarter of what is free); nothing owed */
+  function cappedWin() { var st = GS && GS.S.status; return !!(st && st.cappedWin); }
   function bankNow() { var st = GS && GS.S.status; return st && st.limitNow != null ? st.limitNow : capNow(); }
   /* a hand's own limit: the one it opened with (the opened frame), else the one its bet was signed with */
   function capOf(g) { return g ? (g.capOpen6 != null ? g.capOpen6 : g.payCap6 != null ? g.payCap6 : null) : null; }
@@ -49,6 +52,15 @@
   function ante6Of(usdV) { return BigInt(Math.round((usdV > 0 ? usdV : 0) * 1e6)); }
   /* the table's limit at the ante in the box, said: '' when no win at this ante can be bigger than the limit */
   function capNodes() {
+    if (cappedWin()) {
+      var c6 = bankNow(); if (c6 == null || !(P.usd > 0)) return null;
+      var ov = G.hmRowsOver(ante6Of(P.usd), c6); if (!ov.length) return null;
+      var best = ov.reduce(function (m, r) { return r.beat > m ? r.beat : m; }, 0n), full = best > 0n ? ante6Of(P.usd) * c6 / best : null;
+      var outK = ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(c6)))), ' right now.'];      /* (to the cent below: never above what is paid) */
+      if (full != null && full >= 10000n) outK.push(' Paid in full up to ', h('b', null, usdShort(Math.floor(from6(full) * 100 + 1e-6) / 100)), ' ante on this hand.');
+      else if (full != null) outK.push(' Every win of this hand is cut to it.');
+      return outK;
+    }
     if (wholeBank()) { var b6w = bankNow(); if (b6w == null || !(P.usd > 0) || !G.hmRowsOver(ante6Of(P.usd), b6w).length) return null; return ['A win this big pays everything in the house and closes this table.']; }
     var cap6 = capNow(); if (cap6 == null || !(P.usd > 0)) return null;
     var over = G.hmRowsOver(ante6Of(P.usd), cap6); if (!over.length) return null;
@@ -219,16 +231,20 @@
     /* the capped table: the rules' payout cut to the hand's own limit, worked out here too; a hand it cut is said with
        both numbers (what the table paid, what confetti owes by hand) */
     var cap6 = g.result.payCap != null ? g.result.payCap : capOf(g), c = r && cap6 != null ? G.hmCap(r.payout, g.ante6, cap6) : null;
-    if (wholeBank()) { g.closed = !!(c && c.cut) || g.result.emptied === true; c = c && c.cut ? c : null; }
+    /* (what this page works out is paid, the hand's limit and all: the one sum the server's payout is held against) */
+    var myPay = c ? c.payout : r ? r.payout : null;
+    if (cappedWin()) { g.capCut = !!(c && c.cut) || g.result.cut === true || (r != null && from6(r.payout) > pay + 0.000001); c = null; }
+    else if (wholeBank()) { g.closed = !!(c && c.cut) || g.result.emptied === true; c = c && c.cut ? c : null; }
     else if (c && c.cut) g.cut = { rule: from6(c.ruleProfit), paid: from6(c.paidProfit), owed: from6(c.shortfall), cap: from6(cap6) };
     g.capUsd = cap6 != null ? from6(cap6) : null;
-    var net = cents(pay - from6(g.held6));
+    /* (a hand paid the cap: the cap of the moment can end in a part of a cent; its win is said to the cent below) */
+    var net = g.capCut ? U.floorCents(Math.max(0, pay - from6(g.held6))) : cents(pay - from6(g.held6));
     g.res = say(r, pay, net);
     if (g.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed) */
     GS.demoMove(pay);
     if (GS.S.demo && GS.demoRefill(3 * P.usd)) GS.say(GS.refillWords(), true, 6000);
     if (!GS.S.demo) GS.readSoon();
-    if (r && g.result.payout != null && (c ? c.payout : r.payout) !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
+    if (r && g.result.payout != null && myPay !== g.result.payout) GS.say('The server pays ' + usd(pay) + ' for that hand: Fair? shows the check.', false, 9000);
     P.last = { at: perf(), net: net, pay: pay, usd: g.usd, gameId: g.gameId, res: g.res, row: r ? r.anteRow : -1, cat: r ? r.you.cat : -1, cut: g.cut };
     record(g, r, pay, net);
     if (r) showFive(r.outcome === 'lose' ? 'd' : 'p', true);
@@ -255,6 +271,12 @@
   }
   function say(r, pay, net) {
     var g = GAME, ante = usdShort(g.usd), out, short, line = net > 0 ? 'You won ' + usd(net) + '.' : net < 0 ? 'The dealer took ' + usd(-net) + '.' : 'Push: your ' + usdShort(3 * g.usd) + ' came back.';
+    /* the fourth table: a win above the cap of the moment is paid the cap; the table stays open; nothing is owed */
+    if (r && g.capCut) {
+      var nmk = r.you.name.split(',')[0], paidK = usd(U.floorCents(pay)), mostK = usd(net);
+      return { say: nmk + '. Paid ' + paidK + ' (the ' + mostK + ' most a win pays right now).', short: nmk + '. Paid ' + paidK + ' (the ' + mostK + ' most a win pays right now).',
+        line: nmk + ': paid ' + paidK + ' (the ' + mostK + ' most a win pays right now).', key: 'You win ' + usdShort(net), net: net, small: nmk, closed: false, capCut: true };
+    }
     /* the third table: a win that took everything in the house, said with what was paid; the table is closed */
     if (r && g.closed) {
       var nmc = r.you.name.split(',')[0];
@@ -550,6 +572,7 @@
     else if (g && (g.phase === 'choice' || (g.phase === 'acting' && g.pend))) { var you = G.best(myCards().concat(boardCards())); text = 'You have ' + lower(you) + '.'; cls = 'is-ok'; }
     else if (g && g.called) { text = 'The turn, the river, then the dealer\'s cards.'; cls = 'is-ok'; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
+    else if (!g && P.last && P.last.res && P.last.res.capCut && perf() - P.last.at < 60000) { text = narrow() ? P.last.res.short : P.last.res.say; cls = 'is-won'; }      /* (a hand paid the cap: said a while after the hand) */
     else if (!g && P.last && P.last.res && P.last.cut) { text = narrow() ? P.last.res.short : P.last.res.say; cls = 'is-won'; owe = true; }      /* (a hand the limit cut: what is owed and what to do, with its key, until the next deal) */
     /* games3, on a phone: the table's limit at this ante, over the key the player presses (on a big screen it is under
        the ante, beside the key: hmCap) */
@@ -647,16 +670,21 @@
     add(sh.body, h('p', 'sm-fine', 'When your hand beats a dealer who qualifies, or the dealer does not qualify, your ante wins by your hand:'));
     /* the capped table (games3): a third column, the most each row wins at this ante (beating a dealer who qualifies:
        the ante by the table and the call 1 to 1), and the rows over the table's limit marked */
-    var cap6 = capNow(), a6 = ante6Of(P.usd > 0 ? P.usd : 10), wins = cap6 != null ? G.hmRowWins(a6) : null, over = cap6 != null ? G.hmRowsOver(a6, cap6) : [];
+    /* (the table with a capped win: its limit is the most a win pays at the moment, and a row over it is shown as it
+       is PAID: that much, marked) */
+    var capK = cappedWin(), cap6 = capK ? bankNow() : capNow(), a6 = ante6Of(P.usd > 0 ? P.usd : 10), wins = cap6 != null ? G.hmRowWins(a6) : null, over = cap6 != null ? G.hmRowsOver(a6, cap6) : [];
     var tb = h('table', 'gm-tbl' + (wins ? ' hm-pays' : ''));
     add(tb, h('tr', null, [h('th', null, 'Your hand'), h('th', 'n', 'The ante wins'), wins ? h('th', 'n', 'At ' + usdShort(from6(a6))) : null]));
     G.ANTE_TABLE.forEach(function (r, i) {
       var isOver = wins && wins[i].beat > cap6, cell = null;
-      if (wins) cell = h('td', 'n', isOver ? [h('b', null, usdShort(from6(wins[i].beat))), h('i', 'hm-over', wholeBank() ? 'takes the house' : 'over the limit')] : usdShort(from6(wins[i].beat)));
+      if (wins) cell = h('td', 'n', isOver ? [h('b', null, usdShort(capK ? U.floorCents(from6(cap6)) : from6(wins[i].beat))), h('i', 'hm-over', capK ? 'the most now' : wholeBank() ? 'takes the house' : 'over the limit')] : usdShort(from6(wins[i].beat)));
       add(tb, h('tr', (i === row ? 'is-paid' : '') + (isOver ? ' is-over' : '') || null, [h('td', null, r[2] + (i === row ? ' · this hand' : '')), h('td', 'n', MULT_WORD[r[1]]), cell]));
     });
     add(sh.body, tb);
-    if (cap6 != null && wholeBank()) add(sh.body, h('p', 'sm-fine hm-paysnote', over.length
+    if (cap6 != null && capK) add(sh.body, h('p', 'sm-fine hm-paysnote', over.length
+      ? ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(cap6)))), ' right now. At a ' + usdShort(from6(a6)) + ' ante the rows marked win more by the rules: each is paid ' + usdShort(U.floorCents(from6(cap6))) + ' on top of your stakes, and that is its whole payout. The table stays open.']
+      : ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(cap6)))), ' right now: at a ' + usdShort(from6(a6)) + ' ante every win is within it, paid in full.']));
+    else if (cap6 != null && wholeBank()) add(sh.body, h('p', 'sm-fine hm-paysnote', over.length
       ? ['The house holds ', h('b', null, usdShort(from6(bankNow() != null ? bankNow() : cap6))), ' now. At a ' + usdShort(from6(a6)) + ' ante the rows marked can win more: such a win is paid everything in the house, and the table closes.']
       : ['The house holds ', h('b', null, usdShort(from6(bankNow() != null ? bankNow() : cap6))), ' now: at a ' + usdShort(from6(a6)) + ' ante every win is paid in full.']));
     else if (cap6 != null) {
@@ -702,7 +730,7 @@
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The server\'s number'), h('code', null, r.serverSeed)]));
       var cmp = h('dl', 'gm-cmp', [h('dt', null, 'Yours'), h('dd', null, cardsText(nine.slice(0, 2))), h('dt', null, 'The dealer\'s'), h('dd', null, cardsText(nine.slice(2, 4))), h('dt', null, 'The board'), h('dd', null, cardsText(nine.slice(4, 9))),
         h('dt', null, 'You saw'), h('dd', null, cardsText(seen.slice(0, 2)) + ' | ' + cardsText(seen.slice(2, 4)) + ' | ' + cardsText(seen.slice(4, 9))),
-        h('dt', null, ''), h('dd', same && payOk ? 'is-yes' : 'is-no', same ? (payOk ? '✓ the same cards, and the same ' + usd(r.pay) + ' paid' + (cc && cc.cut ? ' by the table' : '') : '✗ the same cards, but the sum pays ' + usd(from6(paySum))) : '✗ not the same cards')]);
+        h('dt', null, ''), h('dd', same && payOk ? 'is-yes' : 'is-no', same ? (payOk ? '✓ the same cards, and the same ' + usd(U.floorCents(r.pay)) + ' paid' + (cc && cc.cut && (r.chainCut || r.cut) ? ' by the table' : '') : '✗ the same cards, but the sum pays ' + usd(from6(paySum))) : '✗ not the same cards')]);
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The shuffle'), h('i', null, 'Draw k is keccak256(the server\'s number, yours, the hand\'s number ' + r.gameId + ', k). The deck is shuffled card by card (Fisher-Yates), one draw for each of its 51 swaps; then yours are its first two, the dealer\'s the next two, then the flop, the turn and the river.' + (r.called ? '' : ' You folded: the rest of the deal is here all the same.')), cmp]));
       add(sh.body, box);
       var nav = h('div', 'gm-fairnav'), older = btn(null, '‹ Older hand', function () { FAIR.id = done[i + 1].gameId; fillFair(); sh.body.scrollTop = 0; }), newer = btn(null, 'Newer hand ›', function () { FAIR.id = done[i - 1].gameId; fillFair(); sh.body.scrollTop = 0; });
@@ -716,9 +744,10 @@
       h('li', null, 'The dealer qualifies with a pair of fours or better. If he does not, the ante wins by the ante table and the call comes back. If he does and you win, the ante wins by the table and the call 1 to 1. A tie gives both back; his win takes both.'),
       h('li', null, 'The ante table: royal flush 100 to 1, straight flush 20 to 1, four of a kind 10 to 1, full house 3 to 1, flush 2 to 1, anything else 1 to 1. No side bets.'),
       /* games3: the table's limit, and the game as it is with it */
+      cappedWin() ? h('li', null, capRuleWords()) :
       capT != null && wholeBank() ? h('li', null, 'A win is paid in full while the house holds it (it holds ' + usdShort(from6(bankNow() != null ? bankNow() : capT)) + ' now); a win bigger than that is paid everything in the house, and the table closes. Nothing is cut from your stakes, a fold or a tie.') :
       capT != null ? h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(capT)) + ' of profit on one hand (a hand keeps the limit it was dealt with). A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your stakes, a fold, a tie or a smaller win.') : null,
-      h('li', null, capT != null && !wholeBank() ? edgeWords(capT) : 'What these rules give the house, played well: ' + EDGE.holdem + '.')
+      h('li', null, capT != null && !wholeBank() && !cappedWin() ? edgeWords(capT) : 'What these rules give the house, played well: ' + EDGE.holdem + '.')
     ])]));
     add(sh.body, h('p', 'sm-fine gm-limit', 'The honest limit: nobody can change a hand\'s cards after you bet, and anyone can check every hand. The game server knows the cards before they are shown, as a dealer\'s deck does; the dealer makes no decisions at all, so that knowledge decides nothing.'));
     var links = h('p', 'sm-fine gm-how-links');
@@ -726,11 +755,26 @@
     var v = h('a', null, 'Test the sums'); v.href = 'games_vectors.html'; v.target = '_blank'; v.rel = 'noopener'; add(links, v);
     add(sh.body, links);
   }
+  /* the rule of the table with a capped win, for "The rules, as the contract has them": the most a win pays at the
+     moment, its two settings, and what a bigger win gets */
+  function capRuleWords() {
+    var st = GS && GS.S.status, now = bankNow(), top = st && st.winCap != null && st.winCap > 0n ? usdShort(from6(st.winCap)) : null;
+    var share = st && st.shareBps ? (st.shareBps === 2500 ? 'a quarter' : st.shareBps === 5000 ? 'half' : (st.shareBps / 100) + '%') : null;
+    return 'A win’s profit is paid up to the most a win pays at that moment' + (now != null ? ': ' + usd(U.floorCents(from6(now))) + ' right now' : '') + (top && share ? ' (' + top + ', or ' + share + ' of what the house holds when that is less)' : '')
+      + '. A bigger win is paid that much on top of your stakes: that is its whole payout. The table stays open. Nothing is cut from your stakes, a fold, a tie or a smaller win.';
+  }
   var EDGE = { holdem: '2.16% of the ante' };      /* the kit's REPORT.md: 2,000,000 simulated hands and 20,000 through the contract, best fold-or-call play */
 
   /* ---- Fair? on the capped table (games3) ---- */
   /* the hand's limit, and a hand it cut: the rules' profit, what the table paid, what is owed, and the chain's own record */
   function fairLimit(box, r, cc) {
+    /* (a hand of the table with a capped win, or of the one that pays the whole house: no record of anything more
+       exists for it. Its limit is said, and a win it cut is said as it was paid) */
+    if (cc && cc.cut && !(r.chainCut || r.cut)) {
+      add(box, h('div', 'gm-fairrow', [h('span', null, 'The most this hand could be paid'), h('b', null, usdShort(U.floorCents(r.capUsd)) + ' of profit'),
+        h('i', null, 'Fixed when the hand was dealt. By the rules this hand won ' + usdShort(from6(cc.ruleProfit)) + ' of profit: it was paid ' + usdShort(U.floorCents(from6(cc.paidProfit))) + ', the most a win paid then. That is its whole payout.')]));
+      return;
+    }
     add(box, h('div', 'gm-fairrow', [h('span', null, 'The table’s limit for this hand'), h('b', null, usdShort(r.capUsd) + ' of profit'),
       h('i', null, cc && cc.cut ? 'Fixed when the hand was dealt. This hand won more: the table paid the limit, and the rest is owed by hand.' : 'Fixed when the hand was dealt. This hand was within it: paid in full by the table.')]));
     if (!(cc && cc.cut)) return;
@@ -910,7 +954,7 @@
       game: 'holdem', prefix: 'hm', name: 'Hold’em', page: 'holdem.html', unit: 'hand', units: 'hands', choice: 'call',
       /* games3: the capped contract (config.json contracts.holdem2) first, the first contract (contracts.holdem) else; the
          messages the capped table's own (with the limit in the bet) once the server says the table has a limit */
-      addrKeys: ['holdem3', 'holdem2', 'holdem'], msgGame: function () { return wholeBank() ? 'holdem3' : capNow() != null ? 'holdem2' : 'holdem'; },
+      addrKeys: ['holdem4', 'holdem3', 'holdem2', 'holdem'], msgGame: function () { return cappedWin() ? 'holdem4' : wholeBank() ? 'holdem3' : capNow() != null ? 'holdem2' : 'holdem'; },
       amount: function () { return P.usd * 3; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { Owed.restore(); paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: fitTable,
       onAccount: function () { history = []; Owed.restore(); paintList(); },
       needWords: function (amount, need, holds) { return 'A hand needs ' + usdShort(need) + ' in your wallet: the ' + usdShort(amount) + ' ante and a ' + usdShort(2 * amount) + ' call. ' + holds + '.'; },

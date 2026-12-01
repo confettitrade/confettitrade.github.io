@@ -600,7 +600,8 @@
          names one (contracts.holdem2, the capped contract, once the lead fills it in; else contracts.holdem), and the
          status frame's contract decides between them (followContract) */
       var keys = o.addrKeys || [game];
-      if (o.big && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.big])) { keys = [o.big]; NETG = o.big; }
+      if (o.cap && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.cap])) { keys = [o.cap]; NETG = o.cap; }
+      else if (o.big && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.big])) { keys = [o.big]; NETG = o.big; }
       S.addrs = keys.map(function (k) { return cfg && cfg.contracts && isAddr(cfg.contracts[k]) ? cfg.contracts[k].toLowerCase() : ''; }).filter(Boolean);
       S.addr = S.addrs.length ? S.addrs[0] : '';
       if (S.addr && E) { try { S.addr = E.getAddress(S.addr.toLowerCase()); } catch (e) { S.addr = ''; } }

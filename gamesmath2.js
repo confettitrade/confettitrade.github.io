@@ -96,6 +96,11 @@
     var m = MSG2[g], n = { name: m.name + '2', betType: m.betType, types: m.types };
     if (m.actType) n.actType = m.actType;
     MSG2[g + '2'] = n;
+    /* (the capped five, the owner 2026-11-30 "make it so they cant win more than 5000": the same messages again under
+       their own names: ConfettiRoulette3 .. ConfettiCraps3) */
+    var n3 = { name: m.name + '3', betType: m.betType, types: m.types };
+    if (m.actType) n3.actType = m.actType;
+    MSG2[g + '3'] = n3;
   });
   Object.keys(MSG2).forEach(function (g) {
     var m = MSG2[g];
@@ -901,7 +906,9 @@
        with everything in the house and the table closes (the owner, 2026-11-30: "once its out its done and you shut it
        off"): owedAbove is that line, the house's bankroll; nothing is ever owed) */
     o.big = m.bigBets === true;
-    o.owedAbove = o.big ? (big(m.bankroll) != null ? big(m.bankroll) : big(m.limitNow) != null ? big(m.limitNow) : o.cap) : null;      /* (the server's whole free bankroll: its limitNow on these tables) */
+    o.capped = m.cappedWin === true;
+    o.winCap = o.capped ? big(m.winCap) : null; o.shareBps = o.capped ? Number(m.shareBps) || 0 : 0;      /* (the cap's two settings, for the rules' own words) */
+    o.owedAbove = o.capped ? (big(m.capNow) != null ? big(m.capNow) : big(m.limitNow) != null ? big(m.limitNow) : o.cap) : o.big ? (big(m.bankroll) != null ? big(m.bankroll) : big(m.limitNow) != null ? big(m.limitNow) : o.cap) : null;      /* (the server's whole free bankroll: its limitNow on these tables) */
     if (game === 'roulette') {
       o.maxChips = Number(m.maxChips) || RL.MAX_CHIPS; o.maxChip = {};
       if (m.maxChip && typeof m.maxChip === 'object') Object.keys(m.maxChip).forEach(function (k) { o.maxChip[k] = big(m.maxChip[k]); });

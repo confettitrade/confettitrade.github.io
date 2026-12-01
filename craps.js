@@ -23,7 +23,7 @@
   var h = U.h, add = U.add, btn = U.btn, txt = U.txt, show = U.show, usd = U.usd, usdShort = U.usdShort, perf = U.perf, lsGet = U.lsGet, lsSet = U.lsSet, reduced = U.reduced;
   var from6 = K.from6, cents = K.cents;
   var LS = { amt: 'confetti.craps.amount', chip: 'confetti.craps.chip', last: 'confetti.craps.last' };
-  var UNIT = { game: 'craps', name: 'craps', unit: 'round', Unit: 'Round', units: 'rounds', fixed: 'when the round was opened', GS: null, cap: function () { return ST ? ST.cap : null; } };
+  var UNIT = { game: 'craps', name: 'craps', unit: 'round', Unit: 'Round', units: 'rounds', fixed: 'when the round was opened', GS: null, capped: function () { return !!(ST && ST.capped); }, cap: function () { return ST ? ST.cap : null; } };
   var CLOCK_SHOW = 20000, SAID_MS = 1700;
   var NUMBER = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
   var PAYS = { 4: '9 to 5', 10: '9 to 5', 5: '7 to 5', 9: '7 to 5', 6: '7 to 6', 8: '7 to 6' };
@@ -213,11 +213,26 @@
   /* a pause the Skip key ends at once */
   function sleep(g, ms) { if (!(ms > 0)) return Promise.resolve(); return new Promise(function (res) { var t = setTimeout(done, ms); function done() { clearTimeout(t); if (g.wake === done) g.wake = null; res(); } g.wake = done; }); }
   /* what a roll decided, said: on the keys, in the line under the dice, and in money over the key */
-  function rollWords(r) {
+  /* THE BIG TABLE, WHILE A ROUND RUNS. What comes back is the table money left and the winnings, and the round's profit
+     is paid up to its limit (the one the round opened with). So of the winnings, what counts is the limit and whatever
+     the round has lost: no figure of the winnings, the running one or a roll's own, is ever shown above that. */
+  function roundLimit(g) {
+    if (!bigOn() || !g) return null;
+    var c = g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null;
+    return c != null ? c : ST && ST.owedAbove != null ? ST.owedAbove : null;
+  }
+  function wonPaid(g, free, standing, won) {
+    var c = roundLimit(g);
+    if (c == null || g.stake6 == null) return won;
+    var lost = g.stake6 - free - standing, most = c + (lost > 0n ? lost : 0n);
+    return won > most ? most : won;
+  }
+  /* (paid: on a roll whose winnings the limit cut, the cents of each winner that count, by its place in r.decided) */
+  function rollWords(r, paid) {
     var out = [];
-    r.decided.forEach(function (d) {
+    r.decided.forEach(function (d, i) {
       var n = betName(d.kind, d.number, true), many = /odds/i.test(n);      /* ("the odds win", "the pass line wins") */
-      if (d.outcome === 'win') out.push({ t: n + (many ? ' win ' : ' wins ') + usd(K.floor6(d.won)), v: d.won, k: 1 });
+      if (d.outcome === 'win') { var pc = paid ? paid[i] || 0 : null; out.push({ t: n + (many ? ' win' : ' wins') + (pc == null ? ' ' + usd(K.floor6(d.won)) : pc > 0 ? ' ' + usd(pc / 100) : ''), v: d.won, k: 1 }); }
       else if (d.outcome === 'lose') out.push({ t: n + (many ? ' lose ' : ' loses ') + u6(d.amount), v: d.amount, k: -1 });
       else if (d.outcome === 'push') out.push({ t: n + (many ? ' are a push' : ' is a push'), v: 0n, k: 0 });
       else if (d.outcome === 'moved') out.push({ t: n + ' goes to the ' + d.to, v: 0n, k: 0 });
@@ -247,12 +262,21 @@
       if (d.kind === CR.COME && d.number) P.flash[CR.PLACE + ':' + d.number] = P.flash[CR.PLACE + ':' + d.number] || cls;       /* (a come bet lies on its number's key) */
       if (d.kind === CR.DCOME && d.number) P.flash[CR.PLACE + ':' + d.number] = P.flash[CR.PLACE + ':' + d.number] || cls;
     });
-    var parts = rollWords(r), won = r.decided.reduce(function (a, d) { return a + d.won; }, 0n), lost = r.decided.reduce(function (a, d) { return a + (d.outcome === 'lose' ? d.amount : 0n); }, 0n);
+    var won = r.decided.reduce(function (a, d) { return a + d.won; }, 0n), lost = r.decided.reduce(function (a, d) { return a + (d.outcome === 'lose' ? d.amount : 0n); }, 0n);
+    /* (the big table: how much of this roll's winnings counts toward what the round is paid; less than they are, and the
+       winners are said at what counts, with the one line of the limit) */
+    var lim = roundLimit(g), paidMap = null;
+    if (lim != null && won > 0n) {
+      var cr = g.cr, after = wonPaid(g, cr.free, cr.standing(), cr.won), lostB = g.stake6 - cr.free - cr.standing() - lost, mostB = lim + (lostB > 0n ? lostB : 0n), wonB = cr.won - won, inc = after - (wonB > mostB ? mostB : wonB);
+      if (inc < 0n) inc = 0n;
+      if (inc < won) paidMap = K.paidShares(r.decided.map(function (d, i) { return { k: i, w: d.outcome === 'win' ? Number(d.won / 10000n) : 0 }; }), K.floor6(inc));
+    }
+    var parts = rollWords(r, paidMap);
     /* the line names the most money first: what won when the roll won more than it lost, else what lost */
     var lead = won > lost ? 1 : -1;
     parts = parts.map(function (x, i) { x.i = i; return x; }).sort(function (a, b) { var ga = a.k === lead ? 0 : a.k === -lead ? 1 : 2, gb = b.k === lead ? 0 : b.k === -lead ? 1 : 2; return ga - gb || (b.v > a.v ? 1 : b.v < a.v ? -1 : a.i - b.i); });
     var words = parts.map(function (x) { return x.t; });
-    P.lastRoll = { state: stateOf(g, r), words: words, won: won, lost: lost, at: perf(), total: r.total };
+    P.lastRoll = { state: stateOf(g, r), words: words, won: won, lost: lost, at: perf(), total: r.total, cut: !!paidMap };
     P.stateNew = true;
     live(P.lastRoll.state + ' ' + words.join('. '));
     if (won > 0n) K.buzz(0);
@@ -273,7 +297,7 @@
     K.payDemo(GS, g.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(A.usd, minBet()))) GS.say(GS.refillWords(), true, 6000);
     if (m.payout != null && m.payout !== g.pay6) GS.say('The server pays ' + usd(from6(m.payout)) + ' for that round: Fair? shows the check.', false, 9000);
-    var res = words(g, pay, net); if (g.closed) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(g, pay, net); if (g.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
     P.res = { gameId: g.gameId, pay: pay, net: net, usd: g.usd, outcome: g.outcome, words: res, cut: g.cut, at: perf(), rolls: g.rolls.length };
     record(g, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
@@ -282,7 +306,7 @@
     if ((net > 0 || owed) && cents(net + owed) >= g.usd) {
       var lv = K.bigLevel(10 * cents(net + owed) / g.usd), sr = el.tray.getBoundingClientRect();
       K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.6, lv);
-      K.bigCard(el.stage, '+' + usd(cents(net + owed)), g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), lv, 2600);
+      K.bigCard(el.stage, '+' + usd(cents(net + owed)), res.capCut ? 'the most a win pays now' : res.closed ? 'everything in the house' : g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
@@ -319,7 +343,7 @@
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (g) { g.serverSeed = m.serverSeed; g.chainCut = chain; }
     if (rec) { rec.serverSeed = m.serverSeed; if (chain) rec.chainCut = chain; rec.v++; OWED.update(rec); if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === rec.gameId) fillFair(); paintList(); }
-    if (bigOn() && K.emptied(GS, P, UNIT, m)) paintAll();
+    if (bigOn() && (K.emptied(GS, P, UNIT, m) || K.capSaid(GS, P, UNIT, m))) paintAll();
   }
   function onRefused(m) {
     var g = GAME;
@@ -393,8 +417,9 @@
   function overCap(usdV) {
     var cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, a = usdV == null ? A.usd : usdV;
     if (cap6 == null || !(a > 0)) return null;
-    if (M.crMaxProfit(b6(a), ST && ST.maxRolls) <= cap6) return null;
-    return { cap6: cap6, what: '' };
+    var most = M.crMaxProfit(b6(a), ST && ST.maxRolls);
+    if (most <= cap6) return null;
+    return { cap6: cap6, what: '', full6: most > 0n ? b6(a) * cap6 / most : null };
   }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function chipWhy(v) {
@@ -442,13 +467,19 @@
     else if (R && R.cut && (!g || g.over) && perf() - R.at < 120000) { text = window.innerWidth < 375 ? R.words.short : R.words.say; cls = 'is-won'; owe = true; }
     else if (R && (!g || g.over) && perf() - R.at < 60000) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.net >= R.usd; }
     else if (g && !g.over) {
+      /* (the big table, a round whose winnings are over what it is paid: the one line of the limit, with the roll's words) */
+      var lim = roundLimit(g), capN = lim != null && g.cr.won > wonPaid(g, g.cr.free, g.cr.standing(), g.cr.won) ? K.owedAboveNodes(lim, null, !!(ST && ST.capped)) : null;
       if (g.phase === 'sent' || g.phase === 'open') { text = 'Your table money goes in, and the dice come out.'; cls = 'is-ok'; }
-      else if (L && perf() - L.at < 30000 && L.words.length) { text = L.words.slice(0, 3).join('. ') + (L.words.length > 3 ? ', and ' + (L.words.length - 3) + ' more.' : '.'); cls = L.won > L.lost ? 'is-won' : 'is-ok'; }
+      else if (L && perf() - L.at < 30000 && L.words.length) {
+        text = L.words.slice(0, 3).join('. ') + (L.words.length > 3 ? ', and ' + (L.words.length - 3) + ' more.' : '.'); cls = L.won > L.lost ? 'is-won' : 'is-ok';
+        if (capN) { text = [text + ' '].concat(capN); cls = 'is-cap'; }
+      }
+      else if (capN) { text = capN; cls = 'is-cap'; }
       else if (L && perf() - L.at < 30000) { text = 'Nothing on the table was decided.'; cls = 'is-ok'; }
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
+    else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate()) { text = P.pend.length ? '' : ['Press ', h('b', null, 'Pass line'), ' to put ' + usdShort(P.chip) + ' on it: you win when the dice do.']; cls = 'is-ok'; }
@@ -459,6 +490,7 @@
     if (clock) paintClock();
     show(el.share, share && !owe && !!window.ConfettiShare);
     show(el.owe, owe);
+    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
   }
   function paintClock() {
     var g = GAME, left = g && g.deadline ? Math.max(0, g.deadline - GS.serverNow()) : 0;
@@ -489,7 +521,8 @@
     if (g) {
       var onT = t.standing() + pendTotal();
       /* (a place bet's winnings can end in a part of a cent, 7 to 6 on $5: said to the cent below) */
-      add(el.money, ['Free ', h('b', null, usd(K.floor6(t.free - (g.over ? 0n : pendTotal())))), ' · on the table ', h('b', null, usd(K.floor6(g.over ? 0n : onT))), ' · won ', h('b', t.won > 0n ? 'is-up' : null, usd(K.floor6(t.won)))]);
+      var wonS = g.over ? t.won : wonPaid(g, t.free, t.standing(), t.won);      /* (the big table: never above what the round is paid) */
+      add(el.money, ['Free ', h('b', null, usd(K.floor6(t.free - (g.over ? 0n : pendTotal())))), ' · on the table ', h('b', null, usd(K.floor6(g.over ? 0n : onT))), ' · won ', h('b', wonS > 0n ? 'is-up' : null, usd(K.floor6(wonS)))]);
     } else if (A.usd > 0) add(el.money, P.pend.length ? ['You bring ', h('b', null, usdShort(A.usd)), ' of table money · ', h('b', null, u6(pendTotal())), ' on the table'] : ['You bring ', h('b', null, usdShort(A.usd)), ' of table money.']);
   }
   /* every bet's key: what lies on it (what was pressed since the last roll underlined), quiet when it cannot be made */
@@ -559,7 +592,7 @@
     A.paint(lock, top != null && top >= minBet() ? U.floorCents(top) : null);
     el.amt.classList.toggle('is-bad', !!(A.touched && !lock && !(A.usd > 0)));
     el.cap.textContent = '';
-    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6) : K.capNodes(UNIT, oc.cap6, oc.what));
+    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what));
     show(el.cap, !!oc);
     var lk = [s.maxBet, most, S.minBet].join('|');
     if (lk !== P.lineKey) {
@@ -709,7 +742,8 @@
     add(ul, h('li', null, 'When the pass line is decided the round ends and place bets come back. If come or don’t come bets still lie on numbers when the point is made, the dice roll on by themselves until each is decided. A round has 60 rolls at most; after the last, everything on the table comes back.'));
     add(ul, h('li', null, 'A round left alone for 90 seconds is rolled to its end with the bets as they stand.'));
     add(ul, h('li', null, 'What the house keeps: 1.41% of a pass line or come bet, 1.36% of don’t pass or don’t come, nothing of the odds, 1.52% / 4.00% / 6.67% of a place bet on 6 or 8 / 5 or 9 / 4 or 10, 2.78% of the field.'));
-    if (bigOn() && ST.owedAbove != null) add(ul, h('li', null, 'A win is paid in full while the house holds it (it holds ' + usdShort(from6(ST.owedAbove)) + ' now); a win bigger than that is paid everything in the house, and the table closes. Nothing is cut from your table money.'));
+    if (bigOn() && ST.capped) add(ul, h('li', null, K.capRule('', ST, 'table money') + ' Nothing is cut from your table money.'));
+    else if (bigOn() && ST.owedAbove != null) add(ul, h('li', null, 'A win is paid in full while the house holds it (it holds ' + usdShort(from6(ST.owedAbove)) + ' now); a win bigger than that is paid everything in the house, and the table closes. Nothing is cut from your table money.'));
     else if (ST && ST.cap != null) add(ul, h('li', null, 'The table’s limit: the contract pays up to ' + usdShort(from6(ST.cap)) + ' of profit on one round (a round keeps the limit it opened with)' + (ST.fullX100 ? ', and takes only as much table money as it can pay ' + (ST.fullX100 / 100) + ' times over in full' : '') + '. A bigger win is owed in full: the contract records it for good, and confetti pays it directly. Nothing is cut from your table money or a smaller win.'));
     add(rules, [h('h3', null, 'The rules, as the contract has them'), ul]);
     add(sh.body, rules);
@@ -784,7 +818,7 @@
     var c0 = Number(lsGet(LS.chip)); if (c0 === 1 || c0 === 5 || c0 === 25 || c0 === 100) P.chip = c0;
     try { var l = JSON.parse(lsGet(LS.last) || 'null'); if (Array.isArray(l)) P.last = l.filter(function (w) { return w && (w.kind === CR.PASS || w.kind === CR.DONT || w.kind === CR.FIELD); }).map(function (w) { return { kind: Number(w.kind), number: 0, amount: BigInt(w.amount) }; }); } catch (e) { P.last = null; }
     GS = GSM.create({
-      game: 'craps', big: 'craps2', prefix: 'cp', name: 'Craps', page: 'craps.html', unit: 'round', units: 'rounds', choice: 'roll',
+      game: 'craps', cap: 'craps3', big: 'craps2', prefix: 'cp', name: 'Craps', page: 'craps.html', unit: 'round', units: 'rounds', choice: 'roll',
       amount: function () { return A ? A.usd : 50; }, onFrame: onFrame, onChange: paintAll, onStart: function () { OWED.restore(history, revive); paintAll(); paintList(); }, openFair: function () { openFair(''); }, onResize: function () { fitRest(); K.more(el.root, el.main); },
       onAccount: function () { history = []; OWED.restore(history, revive); paintList(); }, heldWord: 'round',
       heldWords: 'A round holds its table money while it is played; what is left of it comes back with what you win.'
