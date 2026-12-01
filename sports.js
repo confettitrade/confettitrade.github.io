@@ -128,7 +128,7 @@
     var ws = null, tries = 0, timer = 0;
     function open() {
       try { ws = new WebSocket('wss://' + S.host + '/sports/ws'); } catch (e) { retry(); return; }
-      ws.onopen = function () { tries = 0; S.netDown = false; hello(); clearInterval(timer); timer = setInterval(function () { if (!document.hidden) send({ t: 'ping', id: Date.now() }); }, 15000); paint(); };
+      ws.onopen = function () { tries = 0; S.netDown = false; hello(); if (PLACE.left > 0) { PLACE.lost = true; setTimeout(askMine, 3000); setTimeout(askMine, 9000); } clearInterval(timer); timer = setInterval(function () { if (!document.hidden) send({ t: 'ping', id: Date.now() }); }, 15000); paint(); };
       ws.onmessage = function (m) { var f = null; try { f = JSON.parse(m.data); } catch (e) { f = null; } if (f && f.t) frame(f); };
       ws.onclose = function () { retry(); };
       ws.onerror = function () { try { ws.close(); } catch (e) { /* closing */ } };
@@ -140,18 +140,22 @@
     open();
     return { send: send, hello: hello };
   }
-  function send(m) { return !!(NET && NET.send(m)); }
+  /* false only when the live socket is not open (the demo book always takes a frame) */
+  function send(m) { return !!NET && NET.send(m) !== false; }
 
   /* ==== every frame, from either book ==== */
   function frame(m) {
+    /* the book's clock against this device's (board, status and pong frames carry serverMs): a quote's deadline is on
+       the book's clock, and a device whose own clock runs fast or slow must not find every quote too old */
+    if (m.serverMs != null && isFinite(Number(m.serverMs))) S.clockMs = Number(m.serverMs) - Date.now();
     if (m.t === 'board') { takeBoard(m); }
     else if (m.t === 'book') { S.book = m; }
     else if (m.t === 'odds') { var e = ev(m.eventId); if (e) { e.markets = m.markets || e.markets; e.open = !!m.open; prune(); requote(); } }
     else if (m.t === 'score') { var e2 = ev(m.eventId); if (e2) { e2.status = m.status || e2.status; e2.score = m.score || e2.score; } }
     else if (m.t === 'status') { S.feedOk = m.feedOk !== false; }
-    else if (m.t === 'mybets') { if (!S.account || String(m.player).toLowerCase() === S.account.toLowerCase() || S.demo) { S.bets = m.bets || []; S.betsFor = m.player; fetchUnknown(); } }
+    else if (m.t === 'mybets') { if (!S.account || String(m.player).toLowerCase() === S.account.toLowerCase() || S.demo) { S.bets = m.bets || []; S.betsFor = m.player; fetchUnknown(); reconcile(); } }
     else if (m.t === 'quote') { takeQuote(m); }
-    else if (m.t === 'accepted') { if (PLACE.q[m.qid]) { S.busy = 'Placing your bet…'; } }
+    else if (m.t === 'accepted') { if (PLACE.q[m.qid]) { S.busy = 'Placing your bet…'; armWatch(); } }
     else if (m.t === 'placed') { placed(m); }
     else if (m.t === 'refused') { refused(m); }
     else if (m.t === 'settled') { settled(m); }
@@ -253,9 +257,10 @@
     if (why && why.cap) { S.stake = String(why.cap); lsSet(LS.stake, S.stake); requote(); paint(); return; }
     if (why) return;
     var g = gate(); if (g) { press(g.act); return; }
-    var bets = slipBets(), now = Math.floor(Date.now() / 1000), stale = false;
-    /* a quote is good about 20 s on the book's own clock: one older than 12 s here, or past its deadline, is asked again */
-    bets.forEach(function (picks) { var q = quoteFor(picks); if (!q || q.payout == null || q.deadline - 3 < now || Date.now() - (q.got || 0) > 12000) stale = true; });
+    var bets = slipBets(), now = Math.floor((Date.now() + (S.clockMs || 0)) / 1000), stale = false;
+    /* the book honours a quote 10 s (SPORTSBOOK_QUOTE_TTL_S): one older than 8 s here, or within 3 s of its deadline on the
+       book's own clock, is asked again */
+    bets.forEach(function (picks) { var q = quoteFor(picks); if (!q || q.payout == null || q.deadline - 3 < now || Date.now() - (q.got || 0) > 8000) stale = true; });
     if (stale) {
       if (PLACE.retry) { PLACE.retry = 0; S.busy = ''; say('The book did not answer with a price. Try again in a moment.'); paint(); return; }
       S.picks.forEach(function (x) { x.moved = false; });
@@ -271,24 +276,63 @@
     }
     PLACE.retry = 0;
     S.busy = 'Placing your bet…'; say('');
-    PLACE.q = {}; PLACE.left = bets.length; PLACE.okN = 0; PLACE.picks = S.picks.slice(); PLACE.payTotal = 0;
+    PLACE.q = {}; PLACE.left = bets.length; PLACE.okN = 0; PLACE.picks = S.picks.slice(); PLACE.payTotal = 0; PLACE.lost = false;
+    var known = {}; S.bets.forEach(function (b) { known[String(b.betId)] = 1; });
     bets.forEach(function (picks) {
       var q = quoteFor(picks), nonce = nextNonce(), player = (me() || '').toLowerCase();
       var v = { player: player, stake: q.stake, legs: q.legs.map(function (l) { return { eventId: l.eventId, startsAt: String(l.startsAt), market: l.market, side: l.side, line: l.line, oddsE6: l.oddsE6 }; }), deadline: String(q.deadline), nonce: nonce };
-      PLACE.q[q.qid] = { picks: picks, payout: q.payout };
+      PLACE.q[q.qid] = { picks: picks, payout: q.payout, sent: { stake: String(q.stake), legs: q.legs, at: now, known: known } };
       /* the player rides in the frame too: the service reads it there (INTERFACE.md 4.1 leaves it out of the list) */
-      send({ t: 'bet', qid: q.qid, nonce: nonce, player: player, stake: q.stake, legs: q.legs, deadline: q.deadline, sig: signBet(v) });
+      if (!send({ t: 'bet', qid: q.qid, nonce: nonce, player: player, stake: q.stake, legs: q.legs, deadline: q.deadline, sig: signBet(v) })) { delete PLACE.q[q.qid]; PLACE.left--; }
     });
+    /* the connection was down at the press: nothing went, and the key says so at once */
+    if (PLACE.left <= 0) { S.busy = ''; say('The book is out of reach for a moment. Nothing was sent. Try again.'); }
+    else armWatch();
     paint();
+  }
+  /* A bet whose answer never comes (the connection dropped while it was on its way) must not leave the key on
+     "Placing your bet…" for good. After 25 s the key comes back with a word to look in My bets first (a bet is dead
+     by then if it is not on the chain: its price lasts 10 s). From then on, or from the moment the connection came
+     back, a bet found in the player's own list (reconcile, on every list the book sends: same stake, same picks at the
+     same prices, placed after it was sent, not one already listed) leaves the slip exactly as a placed one does. */
+  var WATCH = 0;
+  function armWatch() { clearTimeout(WATCH); WATCH = setTimeout(unstick, 25000); }
+  function askMine() { if (PLACE.left > 0 && (S.account || S.demo)) send({ t: 'mybets', player: (me() || '').toLowerCase() }); }
+  function unstick() {
+    if (PLACE.left <= 0 || S.busy !== 'Placing your bet…') return;
+    PLACE.lost = true;
+    S.busy = ''; say('The book has not confirmed that bet. Look in My bets before you place it again.');
+    askMine(); paint();
+  }
+  function sameLegs(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (String(a[i].eventId).toLowerCase() !== String(b[i].eventId).toLowerCase() || Number(a[i].market) !== Number(b[i].market) || Number(a[i].side) !== Number(b[i].side) || Number(a[i].line) !== Number(b[i].line) || Number(a[i].oddsE6) !== Number(b[i].oddsE6)) return false;
+    }
+    return true;
+  }
+  function reconcile() {
+    if (PLACE.left <= 0 || !PLACE.lost) return;      /* only for a bet whose answer is overdue, or whose connection dropped */
+    Object.keys(PLACE.q).forEach(function (qid) {
+      var p = PLACE.q[qid], hit = null; if (!p || !p.sent) return;
+      S.bets.forEach(function (b) {
+        if (hit || p.sent.known[String(b.betId)] || String(b.stake) !== p.sent.stake || Number(b.placedAt) < p.sent.at - 3) return;
+        if (sameLegs(b.legs, p.sent.legs)) hit = b;
+      });
+      if (!hit) return;
+      if (S.say && /has not confirmed/.test(S.say.text)) say('');
+      placed({ qid: qid, stake: hit.stake, payout: hit.payout });
+    });
   }
   function placed(m) {
     var p = PLACE.q[m.qid]; if (!p) return;
     delete PLACE.q[m.qid]; PLACE.left--; PLACE.okN++; PLACE.payTotal += from6(m.payout || 0);
-    var keys = p.picks.map(function (x) { return x.id; });
-    S.picks = S.picks.filter(function (x) { return keys.indexOf(x.id) < 0; });
+    /* only the very picks that went into this bet leave the slip: the "placed" word can come after the player has
+       tapped the same price again for a new bet, and that new pick (a new object, same id) must stay */
+    S.picks = S.picks.filter(function (x) { return p.picks.indexOf(x) < 0; });
     spent(from6(m.stake));
     if (PLACE.left <= 0) {
-      S.busy = ''; openSlip(false);
+      S.busy = ''; clearTimeout(WATCH); if (!S.picks.length) openSlip(false);
       toast(PLACE.okN > 1 ? PLACE.okN + ' bets placed' : 'Bet placed');
       if (S.account || S.demo) send({ t: 'mybets', player: (me() || '').toLowerCase() });
       readSoon();
@@ -679,7 +723,9 @@
   /* the page opens where the games are: until the player picks a tab, a thin Today (fewer than 3 games with prices)
      gives way to Upcoming when Upcoming has some (late at night Today is empty and nothing could be tapped) */
   function pickTab() {
-    if (S.tabChosen || S.tab !== 'today' || !S.ready || S.view !== 'list') return;
+    if (S.tabChosen || S.tabAuto || !S.ready) return;
+    S.tabAuto = true;                 /* once: the tab never changes by itself under someone reading it */
+    if (S.tab !== 'today') return;
     var t = 0, l = 0;
     Object.keys(S.events).forEach(function (k) { var e = S.events[k]; if (!priced(e)) return; if (dayOf(e) === 'today') t++; else l++; });
     if (t < 3 && l > 0) S.tab = 'later';
