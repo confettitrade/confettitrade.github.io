@@ -61,7 +61,7 @@
   var S = {
     cfg: null, demo: true, soon: false, addr: '', api: '', host: '', ready: false, netDown: false,
     account: null, eth: null, walletName: '', chainOk: true, bal: null, allowance: 0, sess: null, key: null, hype: null, readErr: false,
-    board: null, events: {}, sports: [], book: null, feedOk: true, bets: [], betsFor: '',
+    board: null, events: {}, sports: [], book: null, feedOk: true, bets: [], betsFor: '', pending: [],
     tab: 'today', sport: 'all', fmt: lsGet(LS.fmt) === 'dec' ? 'dec' : 'us', view: 'list', game: null,
     picks: [], kind: 'single', stake: lsGet(LS.stake) || '10', quotes: {}, qseq: 0, busy: '', say: null, slipOn: false
   };
@@ -153,9 +153,9 @@
     else if (m.t === 'odds') { var e = ev(m.eventId); if (e) { e.markets = m.markets || e.markets; e.open = !!m.open; prune(); requote(); } }
     else if (m.t === 'score') { var e2 = ev(m.eventId); if (e2) { e2.status = m.status || e2.status; e2.score = m.score || e2.score; } }
     else if (m.t === 'status') { S.feedOk = m.feedOk !== false; }
-    else if (m.t === 'mybets') { if (!S.account || String(m.player).toLowerCase() === S.account.toLowerCase() || S.demo) { S.bets = m.bets || []; S.betsFor = m.player; fetchUnknown(); reconcile(); } }
+    else if (m.t === 'mybets') { if (!S.account || String(m.player).toLowerCase() === S.account.toLowerCase() || S.demo) { S.bets = m.bets || []; S.betsFor = m.player; fetchUnknown(); reconcile(); seePending(m.pending); } }
     else if (m.t === 'quote') { takeQuote(m); }
-    else if (m.t === 'accepted') { if (PLACE.q[m.qid]) { S.busy = 'Placing your bet…'; armWatch(); } }
+    else if (m.t === 'accepted') { if (flightOf(m) != null) { S.busy = 'Placing your bet…'; armWatch(); } }
     else if (m.t === 'placed') { placed(m); }
     else if (m.t === 'refused') { refused(m); }
     else if (m.t === 'settled') { settled(m); }
@@ -203,6 +203,8 @@
       /* the price the book gives now: the slip shows it */
       (m.legs || []).forEach(function (l) { S.picks.forEach(function (p) { if (String(p.eventId).toLowerCase() === String(l.eventId).toLowerCase() && p.market === l.market && p.side === l.side) { if (p.oddsE6 !== l.oddsE6 || p.line !== l.line) p.moved = true; p.oddsE6 = l.oddsE6; p.line = l.line; } }); });
     });
+    /* a press that is waiting for this price goes on as soon as every bet of the slip has its own */
+    if (S.busy === 'Getting the price…' && S.picks.length && slipBets().every(function (picks) { var q = quoteFor(picks); return !!q && !q.waiting && q.payout != null; })) setTimeout(afterPrice, 0);
   }
   function quoteRefused(m) {
     var hit = false;
@@ -239,7 +241,18 @@
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
   /* ==== placing ==== */
-  var PLACE = { q: {}, left: 0, okN: 0 };
+  var PLACE = { q: {}, left: 0, okN: 0 }, DONE = {};
+  /* THE BET ON ITS WAY THAT A FRAME IS ABOUT: BY THE BET'S NONCE when the frame carries one. Two tabs of one wallet
+     count the same q1, q2, ..., and after a dropped connection the book hands each of them the wallet's kept answers:
+     a qid is then no proof that an answer is this page's; a nonce is one bet's alone. Only a frame with no nonce is
+     matched by this page's own qid. Returns the key of PLACE.q, or null: not a bet this page has on its way. */
+  function hasNonce(m) { return !!m && m.nonce != null && m.nonce !== ''; }
+  /* a nonce is a number, whatever its text ("01" is 1): one name for it here */
+  function nk(x) { var s = String(x).trim(); return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s; }
+  function flightOf(m) {
+    if (hasNonce(m)) { var n = nk(m.nonce), hit = null; Object.keys(PLACE.q).forEach(function (k) { if (PLACE.q[k].nonce === n) hit = k; }); return hit; }
+    return m && m.qid != null && PLACE.q[m.qid] ? String(m.qid) : null;
+  }
   function nextNonce() { var who = (me() || '').toLowerCase(), last = Number(lsGet(LS.nonce + who) || 0), n = Math.max(Date.now(), last + 1); lsSet(LS.nonce + who, String(n)); return String(n); }
   function me() { return S.demo && !S.account ? DEMO_ME : S.account; }
   var TYPES = {
@@ -252,36 +265,35 @@
     var d = E.TypedDataEncoder.hash(dom, TYPES, v);
     return S.key.signingKey.sign(d).serialized;
   }
-  function place() {
+  /* `again`: the same press going on by itself with the price it asked for (afterPrice); never a second asking */
+  function place(again) {
     var why = slipWhy();
-    if (why && why.cap) { S.stake = String(why.cap); lsSet(LS.stake, S.stake); requote(); paint(); return; }
-    if (why) return;
+    if (why && why.cap && !again) { S.stake = String(why.cap); lsSet(LS.stake, S.stake); requote(); paint(); return; }
+    if (why) { if (again) paint(); return; }
     var g = gate(); if (g) { press(g.act); return; }
     var bets = slipBets(), now = Math.floor((Date.now() + (S.clockMs || 0)) / 1000), stale = false;
-    /* the book honours a quote 10 s (SPORTSBOOK_QUOTE_TTL_S): one older than 8 s here, or within 3 s of its deadline on the
-       book's own clock, is asked again */
-    bets.forEach(function (picks) { var q = quoteFor(picks); if (!q || q.payout == null || q.deadline - 3 < now || Date.now() - (q.got || 0) > 8000) stale = true; });
+    /* a price is asked again when it is older here than the book honours one less two seconds (the book frame's
+       quoteTtlS when it carries it; else 8 s: the book honours 10), or when fewer than `margin` seconds are left on its
+       deadline by the book's own clock: the book turns away a bet with less than 3 s left (its sendMarginS, read from
+       the frame when it is there) and counts in whole seconds, so one more second is kept for the way there */
+    var ageMs = quoteAgeMs(), margin = sendMargin() + 1;
+    bets.forEach(function (picks) { var q = quoteFor(picks); if (!q || q.payout == null || q.deadline - margin < now || Date.now() - (q.got || 0) > ageMs) stale = true; });
     if (stale) {
-      if (PLACE.retry) { PLACE.retry = 0; S.busy = ''; say('The book did not answer with a price. Try again in a moment.'); paint(); return; }
+      if (again) { S.busy = ''; say('The book did not answer with a price. Try again in a moment.'); paint(); return; }
       S.picks.forEach(function (x) { x.moved = false; });
-      S.busy = 'Getting the price…'; PLACE.retry = 1; quoteAll(); paint();
-      /* the fresh price, then the same press goes on by itself, unless the price moved: then the player sees it first */
-      setTimeout(function () {
-        if (S.busy !== 'Getting the price…') return;
-        S.busy = '';
-        if (S.picks.some(function (x) { return x.moved; })) { PLACE.retry = 0; say('The price moved. Check the new price and place it again.'); paint(); return; }
-        place();
-      }, 1500);
+      S.busy = 'Getting the price…'; quoteAll(); paint();
+      /* the fresh price, then the same press goes on by itself: as soon as every bet of the slip has its price
+         (takeQuote), 1.5 s at most; unless the price moved: then the player sees it first */
+      clearTimeout(PLACE.gt); PLACE.gt = setTimeout(afterPrice, 1500);
       return;
     }
-    PLACE.retry = 0;
     S.busy = 'Placing your bet…'; say('');
     PLACE.q = {}; PLACE.left = bets.length; PLACE.okN = 0; PLACE.picks = S.picks.slice(); PLACE.payTotal = 0; PLACE.lost = false;
     var known = {}; S.bets.forEach(function (b) { known[String(b.betId)] = 1; });
     bets.forEach(function (picks) {
       var q = quoteFor(picks), nonce = nextNonce(), player = (me() || '').toLowerCase();
       var v = { player: player, stake: q.stake, legs: q.legs.map(function (l) { return { eventId: l.eventId, startsAt: String(l.startsAt), market: l.market, side: l.side, line: l.line, oddsE6: l.oddsE6 }; }), deadline: String(q.deadline), nonce: nonce };
-      PLACE.q[q.qid] = { picks: picks, payout: q.payout, sent: { stake: String(q.stake), legs: q.legs, at: now, known: known } };
+      PLACE.q[q.qid] = { picks: picks, payout: q.payout, nonce: nk(nonce), sent: { stake: String(q.stake), legs: q.legs, at: now, known: known } };
       /* the player rides in the frame too: the service reads it there (INTERFACE.md 4.1 leaves it out of the list) */
       if (!send({ t: 'bet', qid: q.qid, nonce: nonce, player: player, stake: q.stake, legs: q.legs, deadline: q.deadline, sig: signBet(v) })) { delete PLACE.q[q.qid]; PLACE.left--; }
     });
@@ -297,12 +309,20 @@
      same prices, placed after it was sent, not one already listed) leaves the slip exactly as a placed one does. */
   var WATCH = 0;
   function armWatch() { clearTimeout(WATCH); WATCH = setTimeout(unstick, 25000); }
-  function askMine() { if (PLACE.left > 0 && (S.account || S.demo)) send({ t: 'mybets', player: (me() || '').toLowerCase() }); }
+  function askList() { return (S.account || S.demo) ? send({ t: 'mybets', player: (me() || '').toLowerCase() }) : false; }
+  function askMine() { return PLACE.left > 0 && askList(); }
+  /* 25 s with no answer: the book is asked for the player's list first (a bet found there is placed; one the book
+     says is still on its way keeps the key and starts the watch again: seePending). Only when neither comes back in
+     2.5 s, or the book is out of reach, does the key come back with the word to look in My bets. */
   function unstick() {
     if (PLACE.left <= 0 || S.busy !== 'Placing your bet…') return;
     PLACE.lost = true;
+    if (askMine()) { clearTimeout(WATCH); WATCH = setTimeout(giveUp, 2500); } else giveUp();
+  }
+  function giveUp() {
+    if (PLACE.left <= 0 || S.busy !== 'Placing your bet…') return;
     S.busy = ''; say('The book has not confirmed that bet. Look in My bets before you place it again.');
-    askMine(); paint();
+    paint();
   }
   function sameLegs(a, b) {
     if (!a || !b || a.length !== b.length) return false;
@@ -312,11 +332,14 @@
     return true;
   }
   function reconcile() {
-    if (PLACE.left <= 0 || !PLACE.lost) return;      /* only for a bet whose answer is overdue, or whose connection dropped */
+    if (PLACE.left <= 0) return;
     Object.keys(PLACE.q).forEach(function (qid) {
       var p = PLACE.q[qid], hit = null; if (!p || !p.sent) return;
       S.bets.forEach(function (b) {
-        if (hit || p.sent.known[String(b.betId)] || String(b.stake) !== p.sent.stake || Number(b.placedAt) < p.sent.at - 3) return;
+        if (hit) return;
+        if (hasNonce(b)) { if (nk(b.nonce) === p.nonce) hit = b; return; }     /* the list names each bet's nonce: exact, at any time */
+        /* a list without nonces: only for a bet whose answer is overdue or whose connection dropped, and by what the bet is */
+        if (!PLACE.lost || p.sent.known[String(b.betId)] || String(b.stake) !== p.sent.stake || Number(b.placedAt) < p.sent.at - 3) return;
         if (sameLegs(b.legs, p.sent.legs)) hit = b;
       });
       if (!hit) return;
@@ -324,9 +347,45 @@
       placed({ qid: qid, stake: hit.stake, payout: hit.payout });
     });
   }
+  function afterPrice() {
+    clearTimeout(PLACE.gt);
+    if (S.busy !== 'Getting the price…') return;
+    S.busy = '';
+    if (S.picks.some(function (x) { return x.moved; })) { say('The price moved. Check the new price and place it again.'); paint(); return; }
+    place(true);
+  }
+  function quoteAgeMs() { var t = S.book ? Number(S.book.quoteTtlS) : NaN; return isFinite(t) && t > 2 ? (t - 2) * 1000 : 8000; }
+  function sendMargin() { var t = S.book ? Number(S.book.sendMarginS) : NaN; return isFinite(t) && t >= 0 && t <= 30 ? t : 3; }
+  /* the wallet's bets still on their way, by the book's own word (the new service's list carries `pending`): one this
+     page sent (matched by its nonce) keeps the key on "Placing your bet…" and the watch starts again; none of them is
+     ever a new bet here (My bets shows them as on their way) */
+  function seePending(list) {
+    var mine = false, all = [];
+    (Array.isArray(list) ? list : []).forEach(function (x) { if (!x || typeof x !== 'object' || !hasNonce(x)) return; all.push(x); if (flightOf({ nonce: x.nonce }) != null) mine = true; });
+    S.pending = all;
+    if (mine) { S.busy = 'Placing your bet…'; if (S.say && /has not confirmed/.test(S.say.text)) say(''); armWatch(); }
+  }
+  function dropPending(nonce) { if (nonce != null && S.pending && S.pending.length) S.pending = S.pending.filter(function (x) { return nk(x.nonce) !== nk(nonce); }); }
   function placed(m) {
-    var p = PLACE.q[m.qid]; if (!p) return;
-    delete PLACE.q[m.qid]; PLACE.left--; PLACE.okN++; PLACE.payTotal += from6(m.payout || 0);
+    var k = flightOf(m);
+    if (k == null) {
+      /* not a bet this page has on its way: another page's bet of this wallet, or an answer said a second time. Nothing
+         changes here; another page's bet shows in My bets (the list is asked once for it) */
+      if (!hasNonce(m)) return;
+      var n = nk(m.nonce), was = DONE[n];
+      if (!was) { DONE[n] = 1; dropPending(n); askList(); return; }
+      /* the one answer that is not the same answer again: a bet of this page the book called not placed, and now
+         says is on the book after all. The player is told, and its picks leave the slip when they are still in it
+         and no other bet of this page is on its way with them */
+      if (was !== 1 && was.picks) {
+        DONE[n] = 1; dropPending(n);
+        if (PLACE.left <= 0 && S.busy !== 'Placing your bet…') { S.picks = S.picks.filter(function (x) { return was.picks.indexOf(x) < 0; }); say(''); if (!S.picks.length) openSlip(false); }
+        spent(from6(m.stake)); toast('Bet placed'); askList(); readSoon();
+      }
+      return;
+    }
+    var p = PLACE.q[k];
+    delete PLACE.q[k]; if (p.nonce) { DONE[p.nonce] = 1; dropPending(p.nonce); } PLACE.left--; PLACE.okN++; PLACE.payTotal += from6(m.payout || 0);
     /* only the very picks that went into this bet leave the slip: the "placed" word can come after the player has
        tapped the same price again for a new bet, and that new pick (a new object, same id) must stay */
     S.picks = S.picks.filter(function (x) { return p.picks.indexOf(x) < 0; });
@@ -334,20 +393,25 @@
     if (PLACE.left <= 0) {
       S.busy = ''; clearTimeout(WATCH); if (!S.picks.length) openSlip(false);
       toast(PLACE.okN > 1 ? PLACE.okN + ' bets placed' : 'Bet placed');
-      if (S.account || S.demo) send({ t: 'mybets', player: (me() || '').toLowerCase() });
+      askList();
       readSoon();
     }
   }
   function refused(m) {
-    if (PLACE.q[m.qid]) {
-      delete PLACE.q[m.qid]; PLACE.left--;
-      if (Number(m.code) === 3 && m.legs) { takeQuote({ qid: m.qid, legs: m.legs, payout: null }); say('The price moved. Check the new price and place it again.'); requote(); }
+    var k = flightOf(m);
+    if (k != null) {
+      var p = PLACE.q[k];
+      delete PLACE.q[k]; if (p.nonce) { DONE[p.nonce] = { picks: p.picks }; dropPending(p.nonce); } PLACE.left--;
+      if (Number(m.code) === 3 && m.legs) { takeQuote({ qid: k, legs: m.legs, payout: null }); say('The price moved. Check the new price and place it again.'); requote(); }
       else if (Number(m.code) === 12) { say('That price was a moment old. Here it is again: place it once more.'); requote(); }
       else if (Number(m.code) === 5 || Number(m.code) === 8) { S.sess = null; say('This device’s set-up has run out. One sheet sets it up again.'); }
       else say(capital(m.why || 'that bet was not taken') + '.' + (m.maxStake != null && (Number(m.code) === 2 || Number(m.code) === 9 || Number(m.code) === 10) ? ' The most it can take now is ' + usd(from6(m.maxStake)) + '.' : ''));
-      if (PLACE.left <= 0) { S.busy = ''; if (PLACE.okN) { toast(PLACE.okN > 1 ? PLACE.okN + ' bets placed' : 'Bet placed'); send({ t: 'mybets', player: (me() || '').toLowerCase() }); } }
+      if (PLACE.left <= 0) { S.busy = ''; clearTimeout(WATCH); if (PLACE.okN) { toast(PLACE.okN > 1 ? PLACE.okN + ' bets placed' : 'Bet placed'); askList(); } }
       return;
     }
+    /* a refusal that names a nonce is about a BET, and not one this page has on its way (another page's bet of this
+       wallet, or an answer said a second time): it is no word about the price on this slip, and nothing changes here */
+    if (hasNonce(m)) { var n = nk(m.nonce); if (!DONE[n]) { DONE[n] = 1; if (S.pending && S.pending.length) { dropPending(n); askList(); } } return; }
     quoteRefused(m);
   }
   function settled(m) {
@@ -412,7 +476,7 @@
   }
   var subscribed = [];
   function setAccount(eth, account) {
-    S.eth = eth; S.account = E ? E.getAddress(account) : String(account); S.walletName = GW.nameOf(eth); S.bal = null; S.allowance = 0; S.sess = null; S.hype = null; S.bets = []; S.fresh = null;
+    S.eth = eth; S.account = E ? E.getAddress(account) : String(account); S.walletName = GW.nameOf(eth); S.bal = null; S.allowance = 0; S.sess = null; S.hype = null; S.bets = []; S.pending = []; S.fresh = null;
     if (subscribed.indexOf(eth) < 0 && typeof eth.on === 'function') {
       subscribed.push(eth);
       eth.on('accountsChanged', function (a) { if (eth !== S.eth) return; if (!a || !a.length) disconnect(); else setAccount(eth, a[0]); });
@@ -429,7 +493,7 @@
       .then(function (r) { if (r) return setAccount(r.eth, r.account).then(function () { if (r.say && !S.chainOk) say(r.say); }); }, function (e) { say(e && e.plain ? e.message : describe(e)); })
       .then(function () { S.busy = ''; paint(); });
   }
-  function disconnect() { S.account = null; S.eth = null; S.bal = null; S.sess = null; S.key = null; S.bets = []; S.busy = ''; if (NET) NET.hello(); paint(); }
+  function disconnect() { S.account = null; S.eth = null; S.bal = null; S.sess = null; S.key = null; S.bets = []; S.pending = []; S.busy = ''; if (NET) NET.hello(); paint(); }
   function toChain() { S.busy = 'Switching to HyperEVM…'; paint(); GW.toChain(S.eth).then(function () { S.chainOk = true; }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.busy = ''; paint(); }); }
 
   /* the sheets (gamewallet.js's own, as the casino pages draw them) */
@@ -648,10 +712,12 @@
   function betsView() {
     if (!S.demo && !S.account) return '<p class="sb-empty">Connect a wallet to see its bets.</p><div style="max-width:320px;margin:0 auto"><button class="sb-k is-black sb-go" type="button" data-act="connect">Connect wallet</button></div>';
     var open = S.bets.filter(function (b) { return b.state === 'open'; }), done = S.bets.filter(function (b) { return b.state !== 'open'; });
-    if (!S.bets.length) return '<p class="sb-empty">No bets yet. Tap any price to start one.</p>';
+    /* bets the book says are still on their way (its list's `pending`): shown as that, never as a bet to place */
+    var way = (S.pending || []).map(function (x) { return { state: 'pending', stake: x.stake, legs: x.legs || [], payout: null }; });
+    if (!S.bets.length && !way.length) return '<p class="sb-empty">No bets yet. Tap any price to start one.</p>';
     var ex = String((S.cfg && S.cfg.explorerUrl) || 'https://hyperevmscan.io').replace(/\/$/, '');
     function one(b) {
-      var tag = { open: ['is-open', 'Open'], won: ['is-won', 'Won'], lost: ['is-lost', 'Lost'], push: ['is-back', 'Money back'], void: ['is-back', 'Money back'] }[b.state] || ['is-open', b.state];
+      var tag = { pending: ['is-open', 'On its way'], open: ['is-open', 'Open'], won: ['is-won', 'Won'], lost: ['is-lost', 'Lost'], push: ['is-back', 'Money back'], void: ['is-back', 'Money back'] }[b.state] || ['is-open', b.state];
       var legs = b.legs || [], st = from6(b.stake), kind = legs.length > 1 ? 'Parlay, ' + legs.length + ' picks' : 'Single';
       var lis = legs.map(function (l) {
         var e = ev(l.eventId), sub = e ? title(e) : '';
@@ -661,14 +727,15 @@
         return '<li>' + esc(legLabel(l)) + ' <small>' + oddsText(l.oddsE6) + '</small>' + esc(oc) + '<br><small>' + esc(sub) + '</small></li>';
       }).join('');
       var res;
-      if (b.state === 'open') res = '<div class="sb-res">Pays ' + usdDown(from6(b.payout)) + ' if it wins.</div>';
+      if (b.state === 'pending') res = '<div class="sb-res">On its way to the book. It shows under Open once it is in.</div>';
+      else if (b.state === 'open') res = '<div class="sb-res">Pays ' + usdDown(from6(b.payout)) + ' if it wins.</div>';
       else if (b.state === 'won') res = '<div class="sb-res is-won">Won. Paid ' + usdDown(from6(b.paid)) + '.' + (b.settleTx && !S.demo ? ' <a href="' + ex + '/tx/' + esc(b.settleTx) + '" target="_blank" rel="noopener">On chain</a>' : '') + '</div>';
       else if (b.state === 'lost') res = '<div class="sb-res is-lost">Lost.' + (b.settleTx && !S.demo ? ' <a href="' + ex + '/tx/' + esc(b.settleTx) + '" target="_blank" rel="noopener">On chain</a>' : '') + '</div>';
       else if (b.state === 'void') res = '<div class="sb-res is-lost">Game not played. Your ' + usd(from6(b.paid || b.stake)) + ' came back.</div>';
       else res = '<div class="sb-res is-lost">A push. Your ' + usd(from6(b.paid || b.stake)) + ' came back.</div>';
       return '<article class="sb-bet"><div class="sb-bet-h"><b>' + kind + ' · ' + usd(st) + '</b><span class="sb-tag ' + tag[0] + '">' + tag[1] + '</span></div><ul>' + lis + '</ul>' + res + '</article>';
     }
-    return (open.length ? '<div class="sb-day">Open</div>' + open.map(one).join('') : '') + (done.length ? '<div class="sb-day">Settled</div>' + done.map(one).join('') : '');
+    return (way.length ? '<div class="sb-day">On its way</div>' + way.map(one).join('') : '') + (open.length ? '<div class="sb-day">Open</div>' + open.map(one).join('') : '') + (done.length ? '<div class="sb-day">Settled</div>' + done.map(one).join('') : '');
   }
 
   /* the slip */
@@ -699,7 +766,9 @@
       else if (g && stakeNum()) label = g.label;
       else label = 'Place bet';
       var dis = !!S.busy || (why && !why.cap) || !stakeNum();
-      var sayTxt = S.say ? S.say.text : why ? why.why : '';
+      /* (while this page's own bet is on its way the book may say it is closed for a moment: it is that very bet's
+         transaction it waits for, and the slip does not call the book closed under "Placing your bet…") */
+      var sayTxt = S.say ? S.say.text : why && !(why.closed && S.busy === 'Placing your bet…') ? why.why : '';
       foot.innerHTML = '<p class="sb-note' + (S.say && !S.say.ok ? ' is-bad' : '') + '" role="status">' + esc(sayTxt) + '</p>' +
         '<div class="sb-pays"><small>Pays</small><b id="sbPays">' + usdDown(paysNow()) + '</b></div><button class="sb-k is-black sb-go" type="button" id="sbPlace"' + (dis ? ' disabled' : '') + '>' + esc(label) + '</button>';
     }
@@ -901,7 +970,7 @@
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (el.view) fitNames(); });
     /* live scores and clocks: a light redraw every few seconds keeps the times right */
-    setInterval(function () { if (!document.hidden) { DRAWN = ''; paint(); } }, 30000);
+    setInterval(function () { if (!document.hidden) { if (S.pending && S.pending.length) askList(); DRAWN = ''; paint(); } }, 30000);
     fetch('config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); }).then(start, function () { start(null); });
   }
   window.__sb = { S: S, paint: paint, openSlip: openSlip, frame: frame };
