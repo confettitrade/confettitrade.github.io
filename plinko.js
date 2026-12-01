@@ -83,6 +83,15 @@
     if (f && f.tagName === 'INPUT' && f.type !== 'range' && el.form.contains(f)) return;      /* (the keyboard is up: the board stays as it is; the rows' slider brings none) */
     [el.chips, el.ballChips, el.pick, el.riskKeys].forEach(function (n) { if (n.style.marginTop) n.style.marginTop = ''; });      /* (the bigger boards' gap at the bar, below: measured without it) */
     if (window.innerWidth >= 1280) { if (st.style.height) st.style.height = ''; if (el.form.style.marginTop) el.form.style.marginTop = ''; return; }      /* (beside the board there) */
+    /* (the bet settings in their sheet, behind the Place bet key: the board has all the room over the bar) */
+    if (el.form.closest('.bs-sheet')) {
+      if (el.form.style.marginTop) el.form.style.marginTop = '';
+      var bvh = window.visualViewport ? window.visualViewport.height : window.innerHeight, bcta = el.cta.offsetHeight, bsr = st.getBoundingClientRect();
+      var bwant = Math.round(Math.max(220, Math.min(560, bvh - bcta - 12 - bsr.top - el.main.scrollTop)));
+      if (Math.abs(st.offsetHeight - bwant) > 1) st.style.height = bwant + 'px';
+      placeLines();
+      return;
+    }
     var sr = st.getBoundingClientRect(), pk = el.pick.getBoundingClientRect(), sayr = el.say.parentNode, minH = parseFloat(getComputedStyle(sayr).minHeight) || 0;
     var ctaBase = el.cta.offsetHeight - Math.max(0, sayr.offsetHeight - minH);        /* (the bar with its line at one line: a long line never resizes the board) */
     var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight, rootTop = el.root.getBoundingClientRect().top;

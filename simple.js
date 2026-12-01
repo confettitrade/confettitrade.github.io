@@ -452,6 +452,7 @@
       /* money back for stakers (fetti.js): the same key as on a phone */
       DK.R.fx = fxShow(w, st) ? fxCard() : null; if (DK.R.fx) add(scroll, h('div', 'sm-sec', DK.R.fx.n));
       add(scroll, h('div', 'sm-sec', gamesCard()));
+      add(scroll, h('div', 'sm-sec', sportsSection()));
       /* money still on the earlier version (v5 only): one key to the page that closes it out */
       var o4d = old4Card(); if (o4d) add(scroll, h('div', 'sm-sec', o4d));
 
@@ -1082,6 +1083,7 @@
     }
     R.fx = fxShow(w, st) ? fxCard() : null; if (R.fx) add(main, R.fx.n);
     add(main, gamesCard());
+    add(main, sportsSection());
     var o4 = old4Card(); if (o4) add(main, o4);
     if (p) { R.pend = noteCard(); R.pend.n.addEventListener('click', () => { openAdd(); }); add(main, R.pend.n); }
     if (S.res) {
@@ -1215,13 +1217,23 @@
         var a = c && c.contracts ? String(c.contracts.sportsbook || '') : '';
         SPORTS.on = /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a);
         if (!SPORTS.on) return;
-        /* a front page already drawn gets its card now */
-        Array.prototype.forEach.call(document.querySelectorAll('.sm-games'), (g) => { if (!g.querySelector('.sm-sports-note')) g.appendChild(sportsCard()); });
+        /* a front page already drawn shows its section now */
+        Array.prototype.forEach.call(document.querySelectorAll('.sm-sports'), (g) => { g.hidden = false; });
       }).catch(() => { /* no card */ });
     }
     return SPORTS.on;
   }
-  function sportsCard() { var c = gameCard('sports', 'SPORTS', 'Bet on the games', 'sports.html'); c.classList.add('sm-sports-note'); return c; }
+  /* the sportsbook has a section of its own, under the games, with one wide card bigger than a game's (the owner, 2026-12-01:
+     "make sports betting a seperate button from the other games that is bigger and in a new second that says sports betting") */
+  function sportsSection() {
+    var pic = h('span', 'sm-flip-coin');
+    pic.innerHTML = GAME_PIC.sports;
+    var card = btn('sm-note sm-flip-note sm-sports-card', [pic, h('span', 'sm-t', [h('b', null, 'BET ON THE GAMES'), h('i', null, 'NFL, NBA, NHL, college football, soccer and UFC')]), h('span', 'sm-chev', '›')], () => { location.href = 'sports.html'; });
+    var sec = h('section', 'sm-sports', [h('h2', 'sm-label', 'Sports betting'), card]);
+    sec.setAttribute('aria-label', 'Sports betting');
+    sec.hidden = !sportsOn();
+    return sec;
+  }
   function gameCard(key, name, words, href) {
     var pic = h('span', 'sm-flip-coin');
     pic.innerHTML = GAME_PIC[key];
@@ -1233,9 +1245,7 @@
       gameCard('plinko', 'PLINKO', 'Drop a ball', 'plinko.html'), gameCard('blackjack', 'BLACKJACK', 'Get to 21', 'blackjack.html'),
       gameCard('holdem', 'HOLD\u2019EM', 'Beat the dealer', 'holdem.html'), gameCard('roulette', 'ROULETTE', 'Pick a number', 'roulette.html'),
       gameCard('baccarat', 'BACCARAT', 'Nearer nine wins', 'baccarat.html'), gameCard('slots', 'SLOTS', 'Three machines', 'slots.html'),
-      gameCard('mines', 'MINES', 'Dodge the mines', 'mines.html'), gameCard('craps', 'CRAPS', 'Roll the dice', 'craps.html'),
-      /* the sportsbook (sports.html): only once config.json names its contract (until then that page is a labelled demo) */
-      sportsOn() ? sportsCard() : null
+      gameCard('mines', 'MINES', 'Dodge the mines', 'mines.html'), gameCard('craps', 'CRAPS', 'Roll the dice', 'craps.html')
     ]);
   }
   function noteCard() {
@@ -1377,9 +1387,10 @@
     var games = h('div', 'sm-menu-games');
     games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
     [['Coin flip', 'flip.html'], ['Crash', 'crash.html'], ['Plinko', 'plinko.html'], ['Blackjack', 'blackjack.html'], ['Hold\u2019em', 'holdem.html'], ['Roulette', 'roulette.html'], ['Baccarat', 'baccarat.html'], ['Slots', 'slots.html'], ['Mines', 'mines.html'], ['Craps', 'craps.html']]
-      .concat(sportsOn() ? [['Sports', 'sports.html']] : [])
       .forEach((g) => { add(games, item(g[0], '', null, g[1])); });
     add(list, games);
+    /* the sportsbook: a line of its own, apart from the games */
+    if (sportsOn()) add(list, item('Sports betting', 'NFL, NBA, NHL and more', null, 'sports.html'));
     var F = fx();
     if (F && w.account && F.drawOn()) add(list, item('Weekly draw', fxDrawHint(w), () => { openDraw(); }));
     if (F && F.tableHref()) add(list, item('FETTI table', 'stake FETTI, win FETTI', null, F.tableHref()));

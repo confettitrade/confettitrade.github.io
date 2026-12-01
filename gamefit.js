@@ -53,7 +53,8 @@
       var limit = (ctaFixed ? cr.top : vh) - 6;
       var sr = s.getBoundingClientRect(), fr = Q.form.getBoundingClientRect();
       var beside = fr.top < sr.bottom - 4 && fr.left >= sr.right - 4;          /* the amount in a column beside the picture */
-      var bottom = Math.max(lowest(s, st), beside ? sr.bottom + st : lowest(Q.form, st));
+      var inSheet = !!Q.form.closest('.bs-sheet');      /* (the settings in the Place bet sheet: only the picture counts) */
+      var bottom = Math.max(lowest(s, st), beside || inSheet ? (inSheet ? -Infinity : sr.bottom + st) : lowest(Q.form, st));
       var over = bottom - limit, H = s.offsetHeight;
       if (over > 0.5 && H > 40) {
         /* (a key drawn in the picture never under 32 px: the smallest one sets how far the picture may shrink) */

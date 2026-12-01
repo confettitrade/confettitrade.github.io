@@ -1,0 +1,40 @@
+/* confetti games: the Place bet key and its sheet (betsheet.js). Only where a game's bet settings do not fit on the
+   screen: the page says so with .bs-on on its root. Everything else on the page is as it was. */
+.bs-open { display: none; }
+.bs-on.bs-idle .bs-open { display: inline-flex; align-items: center; justify-content: center; width: 100%; }
+.bs-on.bs-idle [data-bs-go] { display: none !important; }
+
+.bs-veil {
+  position: fixed; inset: 0; z-index: 60; background: rgba(42, 37, 32, 0.38);
+  animation: bs-fade 160ms ease-out both;
+}
+.bs-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px;
+  max-height: calc(var(--bs-vh, 100vh) - 24px); display: flex; flex-direction: column;
+  background: var(--page); color: var(--ink); border-top: 1px solid var(--rule-strong);
+  border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px -12px rgba(42, 37, 32, 0.35);
+  animation: bs-rise 200ms cubic-bezier(.2, .8, .2, 1) both; transition: transform 120ms ease-out;
+  overscroll-behavior: contain;
+}
+.bs-veil[hidden], .bs-sheet[hidden] { display: none; }
+.bs-grab { display: flex; justify-content: center; padding: 8px 0 2px; touch-action: none; }
+.bs-grab i { width: 40px; height: 4px; border-radius: 2px; background: var(--rule-strong); }
+.bs-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 0 var(--sm-pad, 16px) 4px; touch-action: none;
+}
+.bs-head .sm-label { margin: 0; }
+.bs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px var(--sm-pad, 16px) 8px; }
+/* (the settings as the page draws them, at the sheet's width: no margins the board once put on them) */
+.bs-body > * { margin-top: 0 !important; }
+.bs-body [style*="margin-top"] { margin-top: 0 !important; }
+.bs-foot {
+  flex: none; padding: 8px var(--sm-pad, 16px) calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule); background: var(--page);
+}
+.bs-foot .bs-go { width: 100%; min-height: 52px; }
+
+.bs-shown .gm-main, .bs-shown .cr-main, .bs-shown .fl-main { overflow: hidden; }
+@keyframes bs-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes bs-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bs-sheet, .bs-veil { animation: none; } }
