@@ -633,6 +633,8 @@
     var stake6 = BigInt(Math.round(P.usd * 1e6)), nonce = GS.nextNonce(), seed = GS.playerSeed(), commit = freeCommit(), who = GS.me();
     if (!commit) return null;
     var bet = { player: who, stake: stake6, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, nonce: nonce };
+    /* (the third contract: the limit the page shows, signed with the ball, in the contract's order) */
+    if (BIG.whole) { var pc = GS.S.status && GS.S.status.payCap != null ? BigInt(GS.S.status.payCap) : 0n; bet = { player: who, stake: stake6, payCap: pc, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, nonce: nonce }; }
     bet.sig = GS.sign('bet', bet);
     var b = { id: ++P.seq, nonce: String(nonce), gameId: '', stake6: stake6, usd: P.usd, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, ink: INKS[P.seq % INKS.length],
       state: 'wait', born: perf(), landed: false, paid: false, big: BIG.on, run: run || null, fast: !!(run && run.fast) };
@@ -766,6 +768,8 @@
     if (b) b.serverSeed = m.serverSeed;
     if (r) { r.serverSeed = m.serverSeed; if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === r.nonce) fillFair(); }
     /* a payout the page did not work out the same way is said at once (it never happens when the seeds are honest) */
+    /* (the third contract: a win the cap cut is paid the cap; the result says so, once) */
+    if (m.winCapped && b) { b.payout6 = m.payout; var won = from6(m.payout) - b.usd; GS.say('Paid ' + usd(from6(m.payout)) + ' (the ' + usd(U.floorCents(won)) + ' most a ball wins).', true, 12000); return; }
     if (b && b.payout6 != null && m.payout != null && m.payout !== b.payout6) GS.say('The server paid ' + usd(from6(m.payout)) + ' for that ball: Fair? shows the check.', false, 9000);
   }
   function onRefused(m) {
@@ -879,6 +883,15 @@
      cover right now; 'none' not even the least ball fits now. */
   function limits(rows, risk) {
     var S = GS.S, st = S.status, f = S.fit && S.fit.tables, top = G.plinkoTable(rows, risk)[0], fit6 = null;
+    /* the third contract (a capped win): a ball up to maxBet whatever it could win; none while the table is closed.
+       `cap` is the most a ball wins right now (the status frame's limitNow: min of the win cap and a share of what the
+       house holds) */
+    if (BIG.whole) {
+      var cap = st && st.limitNow != null ? U.floorCents(from6(BigInt(st.limitNow))) : null, mb = S.maxBet != null ? S.maxBet : null;
+      if (mb == null) return null;
+      if (S.paused) return { most: 0, why: 'none', top: top, x: xw(top), cap: cap };
+      return { most: U.floorCents(mb), why: 'bet', top: top, x: xw(top), cap: cap };
+    }
     var maxBet6 = S.maxBet != null ? BigInt(Math.round(S.maxBet * 1e6)) : null, maxWin6 = S.maxWin != null ? BigInt(Math.round(S.maxWin * 1e6)) : null;
     if (f && f[rows] && f[rows][risk] != null) fit6 = f[rows][risk];
     else if (st && st.maxStakes && st.maxStakes[rows] && st.maxStakes[rows][risk] != null) { try { fit6 = BigInt(st.maxStakes[rows][risk]); } catch (e) { fit6 = null; } }
@@ -890,6 +903,7 @@
   /* the words for a limit, the same wherever it is said (a quiet key pressed, a typed amount, a refusal) */
   /* (short: they are said over the key, where two lines is the most; the line under the form says the rest) */
   function limitWords(L) {
+    if (BIG.whole) return L.why === 'none' ? 'This table is closed for now.' : 'A ball may be ' + usd(L.most) + ' at most.';
     if (BIG.on) {      /* (the bigger boards: full pay, so what sets the most is said by name) */
       if (L.why === 'none') return 'This board takes no ball right now: its edge pays ' + L.x + ', more than the house\'s bankroll covers.';
       if (L.why === 'bet') return 'A ball may be ' + usd(L.most) + ' at most.';
@@ -1002,7 +1016,11 @@
       P.lineKey = lk;
       el.line.textContent = '';
       add(el.line, ['Most balls land near ', h('b', null, xs(mid)), '. The edges pay ', h('b', null, xw(top))]);
-      if (BIG.on && L) {
+      if (BIG.whole && L) {
+        /* the third contract: a ball up to maxBet; the one line when this ball's edge could win more than the house */
+        if (L.why === 'bet') add(el.line, ['. A ball may be ', h('b', null, usdShort(L.most)), ' at most.']);
+        if (L.cap != null && P.usd * (top / 100) - P.usd > L.cap + 1e-9) add(el.line, [' Wins are paid up to ', h('b', null, usd(L.cap)), ' a ball right now.']);
+      } else if (BIG.on && L) {
         /* the bigger boards: every ball is paid in full, so the line says what sets the most by name */
         if (L.why === 'bet') add(el.line, ['. A ball may be ', h('b', null, usdShort(L.most)), ' at most.']);
         else if (L.why === 'win') add(el.line, [', and one ball may win ', h('b', null, usdShort(S.maxWin)), ' at most: ', h('b', null, usd(L.most)), ' a ball here.']);
@@ -1087,7 +1105,7 @@
       h('li', null, 'A ball falls through ' + (BIG.on ? 'any number of rows from 8 to 24' : '8, 12 or 16 rows') + ' of pegs and bounces left or right at each one. The slot it lands in pays its multiplier times the amount.'),
       h('li', null, 'Low, medium and high risk are three tables. High pays far more at the edges and less in the middle.'),
       h('li', null, 'Every table pays back ' + (G.plinkoReturn(P.rows, P.risk) * 100).toFixed(2) + '% of what is staked over many balls: the house keeps the rest (' + (100 - G.plinkoReturn(P.rows, P.risk) * 100).toFixed(2) + '% on this one).')
-    ].concat(BIG.on ? [h('li', null, 'Every ball is paid in full. A ball is taken only when the win of its edge slot fits what the house holds, so a board with a bigger edge takes a smaller ball.')] : []))]);
+    ].concat(BIG.whole ? [h('li', null, 'A ball up to the most is taken on any board. A win is paid up to the most a ball wins right now: $5,000, or a quarter of what the house holds when that is less.')] : BIG.on ? [h('li', null, 'Every ball is paid in full. A ball is taken only when the win of its edge slot fits what the house holds, so a board with a bigger edge takes a smaller ball.')] : []))]);
     var tb = h('table', 'gm-tbl'), head = h('tr', null, [h('th', null, 'Slot'), h('th', 'n', 'Pays'), h('th', 'n', 'Chance')]);
     add(tb, head);
     for (k = 0; k <= Math.floor(P.rows / 2); k++) add(tb, h('tr', null, [h('td', null, k === P.rows / 2 ? 'The middle' : k === (P.rows - 1) / 2 ? 'The two in the middle' : k === 0 ? 'The two edges' : IN[k] + ' in from the edges'), h('td', 'n', xw(t[k])), h('td', 'n', chance(G.slotChance(P.rows, k) * (k === P.rows / 2 ? 1 : 2)))]));
@@ -1159,9 +1177,11 @@
   /* which contract the page plays: the bigger boards' (the demo, and config.json contracts.plinko2 when it is the one in
      use) or the first. True when it changed. */
   function applyMode() {
-    var S = GS.S, c = S.cfg && S.cfg.contracts, big = !!(S.demo || (c && U.isAddr(c.plinko2) && S.addr && S.addr.toLowerCase() === c.plinko2.toLowerCase()));
-    if (BIG.set && big === BIG.on) return false;
-    BIG.set = true; BIG.on = big;
+    var S = GS.S, c = S.cfg && S.cfg.contracts, at = S.addr ? S.addr.toLowerCase() : '';
+    var whole = !!(!S.demo && c && U.isAddr(c.plinko3) && at === c.plinko3.toLowerCase());
+    var big = !!(S.demo || whole || (c && U.isAddr(c.plinko2) && at === c.plinko2.toLowerCase()));
+    if (BIG.set && big === BIG.on && whole === !!BIG.whole) return false;
+    BIG.set = true; BIG.on = big; BIG.whole = whole;
     G.plinkoUse(big ? 2 : 1);
     el.root.classList.toggle('is-big', big);
     el.slide.hidden = !big; el.how.hidden = !big;
@@ -1290,7 +1310,7 @@
       game: 'plinko', prefix: 'pl', name: 'Plinko', page: 'plinko.html', unit: 'ball', units: 'balls', choice: 'drop',
       /* the bigger boards' contract (config.json contracts.plinko2) first, the first contract (contracts.plinko) else;
          the status frame's contract decides between them (gamesession.js followContract), as for hold'em's two */
-      addrKeys: ['plinko2', 'plinko'], msgGame: function () { return BIG.on ? 'plinko2' : 'plinko'; },
+      addrKeys: ['plinko3', 'plinko2', 'plinko'], msgGame: function () { return BIG.whole ? 'plinko3' : BIG.on ? 'plinko2' : 'plinko'; },
       amount: function () { return P.usd; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { applyMode(); paintAll(); paintList(); fit(); }, openFair: function () { openFair(''); }, onResize: fit,
       onAccount: function () { history = []; paintList(); }
     });

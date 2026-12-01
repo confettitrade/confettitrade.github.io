@@ -107,6 +107,11 @@
     .pl-tally { top: -5px; }
     .pl-tally dt { font-size: 10px; line-height: 14px; } .pl-tally dd { font-size: 12px; line-height: 14px; }
   }
+  /* phones: the settings sheet's two small keys made finger-sized (the Most key, At once / In a row) */
+  @media (max-width: 767px) {
+    :is(.sm-root, .sm-sheet) .pl-how button { height: 44px; font-size: 14px; }
+    :is(.sm-root, .sm-sheet) #plMost { height: 44px; padding: 0 12px; font-size: 14px; }
+  }
 }
 @media screen and (min-width: 641px) {
   .pl-tally { left: 2px; right: 2px; top: 2px; }

@@ -21256,8 +21256,143 @@
 }
 </script>
   <!-- plinko2:end -->
+  <script type="application/json" id="gvPlinko3">{
+  "$comment": "Plinko3 (contracts/src/games/Plinko3.sol): plinko2's boards, big balls, a capped win. eip712: the Bet a session key signs (plinko2's ball with payCap, the win cap the page showed: two figures of it), the domain ('ConfettiPlinko3', '1'), one signed example and the same ball's plinko2 digest (another message). capped: worked payouts, micro-USDC strings: winCap = min(5,000, 25% of free); paid = stake + min(the table's profit, winCap).",
+  "eip712": {
+    "chainId": 999,
+    "contract": "0x0000000000000000000000000000000000c0f00c",
+    "sessionKeyAddress": "0xB8513d2442d431412A8f2BDe1da6cf1841fe53a8",
+    "sessionKeyPrivateKeyIsKeccakOf": "confetti games vectors: a session key",
+    "domain": {
+      "name": "ConfettiPlinko3",
+      "version": "1",
+      "chainId": 999,
+      "verifyingContract": "0x0000000000000000000000000000000000c0f00c",
+      "separator": "0x58f0cedc4d7069c30b4c7a78e04d5ba5e0f38662212ef6fd2aabcd67889adbd2"
+    },
+    "typeString": "Bet(address player,uint256 stake,uint256 payCap,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)",
+    "typeHash": "0x7ac2fec3cba0157afc14891b792d3feeb8215aebce62f05cd2bf45c9adb7b09b",
+    "example": {
+      "kind": "Bet",
+      "value": {
+        "player": "0x00000000000000000000000000000000000a11ce",
+        "stake": "5000000000",
+        "payCap": "710000000",
+        "rows": 24,
+        "risk": 2,
+        "commit": "0x3490d9103335de37245e8d5eb9d09feca8828814286ff1311f8cf69620f75fe8",
+        "playerSeed": "0x01caaf65ea055d54701e9e1ca64a3465142b8eb71a6ec979dab4a103f52b117a",
+        "nonce": "33"
+      },
+      "digest": "0xd03e9dc9651c001cebb4ccc5565cfd3e634730efa19900d18e9ad9124b126e7d",
+      "sig": "0x0f563f2ddadac6f4acaf14c25197b404d43aed5afb3d7557f2fa55b03b1d443e55d4196ca847ada36054bae214b5fa8ac3a63c8b3dd505ce7e4fbae7f6ffdd031b"
+    },
+    "sameBallDigestForPlinko2": {
+      "verifyingContract": "0x0000000000000000000000000000000000c0f00b",
+      "digest": "0x350917f68a311c111ba1c0e9906aafe900bcd6ea2da0d1f672fc97a9630b7291"
+    }
+  },
+  "capped": [
+    {
+      "name": "the middle of the 1,000x board (0.2x): no profit, nothing to cap",
+      "stake": "5000000000",
+      "rows": 24,
+      "risk": 2,
+      "slot": 12,
+      "free": "2877000000",
+      "serverSeed": "0x2cd960c08dc91000bd5cdf8b4b57b030938a1369f06c6db3aa7168f9852801f3",
+      "playerSeed": "0xbed2ae6360b2e4ad419819432a65c512dd3c90d2298ddc44e0831cf5bf24b20f",
+      "multX100": 20,
+      "winCap": "719250000",
+      "rule": "1000000000",
+      "paid": "1000000000",
+      "capped": false,
+      "freeAfter": "6877000000"
+    },
+    {
+      "name": "the edge of the 1,000x board, 5 USDC at a 2,877 bank: the cap is a quarter of the bank",
+      "stake": "5000000",
+      "rows": 24,
+      "risk": 2,
+      "slot": 0,
+      "free": "2877000000",
+      "serverSeed": "0x9430a793cc819f7b1839e6b208be4b873fab46b53d68c4ef5d43392608d689b2",
+      "playerSeed": "0xf8ae2af9fb68af2e13351f3039ad2435f4afcb51143986cd0b75d895c1338b3a",
+      "multX100": 100000,
+      "winCap": "719250000",
+      "rule": "5000000000",
+      "paid": "724250000",
+      "capped": true,
+      "freeAfter": "2157750000"
+    },
+    {
+      "name": "the edge of 16 rows high, 1 USDC at a 2,877 bank: 799 of profit, over the 719.25 cap",
+      "stake": "1000000",
+      "rows": 16,
+      "risk": 2,
+      "slot": 0,
+      "free": "2877000000",
+      "serverSeed": "0x85530addb196c988634e7ea2b62f0753f30abf6f8f021313c763d125c036be35",
+      "playerSeed": "0x6f54deaad957bd1ec952a09bffd7c40c6655ea1a753ac90369466338e75be942",
+      "multX100": 80000,
+      "winCap": "719250000",
+      "rule": "800000000",
+      "paid": "720250000",
+      "capped": true,
+      "freeAfter": "2157750000"
+    },
+    {
+      "name": "the edge of the 1,000x board, 10 USDC at a 40,000 bank: 9,990 of profit, capped at 5,000",
+      "stake": "10000000",
+      "rows": 24,
+      "risk": 2,
+      "slot": 0,
+      "free": "40000000000",
+      "serverSeed": "0xc23b5723e507d754d3f25fdf44f134bbfc4074c1595c3a795378fe49500a6b2b",
+      "playerSeed": "0x066b4025c0e3d38df6aabc90ca78cb6330413607cc44ca138c8be7da7a08e07e",
+      "multX100": 100000,
+      "winCap": "5000000000",
+      "rule": "10000000000",
+      "paid": "5010000000",
+      "capped": true,
+      "freeAfter": "35000000000"
+    },
+    {
+      "name": "a 5,000 ball on 8 rows low at its edge (5.23x) at a 100,000 bank: 21,150 of profit, capped at 5,000",
+      "stake": "5000000000",
+      "rows": 8,
+      "risk": 0,
+      "slot": 0,
+      "free": "100000000000",
+      "serverSeed": "0xb2f19c4bfde723c7da166d59164ba4af5142e64394718c9bf595b4deeb0f2c1b",
+      "playerSeed": "0x384b2b74f7d7c31bab76e19350f926e1226ab5b07c4441c55173ee69e4ccf989",
+      "multX100": 523,
+      "winCap": "5000000000",
+      "rule": "26150000000",
+      "paid": "10000000000",
+      "capped": true,
+      "freeAfter": "95000000000"
+    },
+    {
+      "name": "a 100 ball on 8 rows low two in (1.34x) at a 2,877 bank: 34 of profit, paid in full",
+      "stake": "100000000",
+      "rows": 8,
+      "risk": 0,
+      "slot": 2,
+      "free": "2877000000",
+      "serverSeed": "0xc0c169c25a2e7107536e17b1963b479d1ed401667332b82efa6eadd8a8715e4c",
+      "playerSeed": "0x4b453d51fb7d276ec42329ffd15ebdfdd29de96e81924df9eb762a09bc690de1",
+      "multX100": 134,
+      "winCap": "719250000",
+      "rule": "134000000",
+      "paid": "134000000",
+      "capped": false,
+      "freeAfter": "2843000000"
+    }
+  ]
+}</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="gamesmath.js?v=big1"></script>
+  <script src="gamesmath.js?v=p3a"></script>
   <script>
 /* the check of gamesmath.js against the kit's vectors: one row per worked case. Inlined into games_vectors.html by
    make_vectors_page.js, and run as is by node for a quick look. */
@@ -21429,6 +21564,28 @@ function gvPlinko2(G, K, row, section, E) {
     });
   } finally { G.plinkoUse(was); }
 }
+function gvPlinko3(G, K, row, section, E) {
+  /* the third plinko contract (Plinko3: plinko2's boards on the whole-bank rule): its signed ball (plinko2's with payCap,
+     under its own domain) and worked whole-bank payouts: paid = min(the rules, the stake + everything free) */
+  var RISK = ['Low', 'Medium', 'High'];
+  section('Plinko, big balls (plinko3): the signed ball (EIP-712)');
+  var X = K.eip712, D = X.domain, sep = G.domainSeparator('plinko3', D.chainId, D.verifyingContract);
+  row(sep === D.separator && G.MSG.plinko3.name === D.name && D.version === '1', 'plinko3: the domain (' + D.name + ', version ' + D.version + ', chain ' + D.chainId + ', at its own address)');
+  row(G.MSG.plinko3.bet === X.typeString && '0x' + G.MSG.plinko3.tBet === X.typeHash, 'plinko3: ' + X.typeString);
+  var v = {}; Object.keys(X.example.value).forEach(function (k) { v[k] = X.example.value[k]; }); v.stake = BigInt(v.stake); v.payCap = BigInt(v.payCap); v.nonce = BigInt(v.nonce);
+  var dg = G.betDigest('plinko3', sep, v), signer = '';
+  if (E && E.recoverAddress) { try { signer = E.recoverAddress(dg, X.example.sig); } catch (e) { signer = ''; } }
+  row(dg === X.example.digest && (!E || signer.toLowerCase() === X.sessionKeyAddress.toLowerCase()), 'plinko3 Bet (' + v.rows + ' rows, ' + RISK[v.risk].toLowerCase() + ', the limit shown ' + (Number(v.payCap) / 1e6).toLocaleString('en-US') + '): the digest ' + dg.slice(0, 14) + '…' + (E ? ', signed by the session key' : ''));
+  row(X.sameBallDigestForPlinko2.digest !== dg, 'the same ball for plinko2 is another message: a ball is good on one contract only');
+  section('Plinko, big balls (plinko3): a ball is paid its stake and its win up to the cap of its turn: min(5,000, a quarter of what is free)');
+  K.capped.forEach(function (c) {
+    var mult = G.plinko2Table(c.rows, c.risk)[c.slot], stake = BigInt(c.stake), free = BigInt(c.free), rule = stake * BigInt(mult) / 100n;
+    var cap = free * 2500n / 10000n; if (cap > 5000000000n) cap = 5000000000n;
+    var paid = rule > stake + cap ? stake + cap : rule, h0 = G.plinko2Hash(c.serverSeed, c.playerSeed), slot = G.plinkoSlot(h0, c.rows);
+    row(mult === c.multX100 && slot === c.slot && String(cap) === c.winCap && String(rule) === c.rule && String(paid) === c.paid && (rule !== paid) === c.capped,
+      c.name + ': paid ' + (Number(paid) / 1e6).toLocaleString('en-US') + (c.capped ? ' (the cap ' + (Number(cap) / 1e6).toLocaleString('en-US') + ')' : ''));
+  });
+}
 (function () {
   'use strict';
   var G = window.ConfettiGamesMath, out = document.getElementById('gvOut'), sum = document.getElementById('gvSum'), pass = 0, fail = 0, list = null, K = null;
@@ -21438,6 +21595,7 @@ function gvPlinko2(G, K, row, section, E) {
   if (!G || !K) { sum.textContent = 'The check could not start: ' + (!G ? 'gamesmath.js did not load.' : 'the vectors could not be read.'); sum.className = 'cv-sum is-bad'; return; }
   try { gvCheck(G, K, row, section, window.ethers || null); } catch (e) { section('The check stopped'); row(false, String(e && e.message || e)); }
   try { var K2 = JSON.parse(document.getElementById('gvPlinko2').textContent); gvPlinko2(G, K2, row, section, window.ethers || null); } catch (e) { section('The bigger plinko boards: the check stopped'); row(false, String(e && e.message || e)); }
+  try { var K3 = JSON.parse(document.getElementById('gvPlinko3').textContent); gvPlinko3(G, K3, row, section, window.ethers || null); } catch (e) { section('Plinko, big balls: the check stopped'); row(false, String(e && e.message || e)); }
   sum.textContent = fail ? fail + ' of ' + (pass + fail) + ' rows FAIL' : 'All ' + pass + ' rows PASS' + (window.ethers ? '' : ' (the signatures were not checked: the signing library did not load)');
   if (fail) sum.className = 'cv-sum is-bad';
   document.title = (fail ? 'FAIL ' + fail : 'PASS ' + pass) + ' · games vectors';

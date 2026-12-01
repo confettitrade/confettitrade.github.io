@@ -109,6 +109,9 @@
     /* the second plinko contract (the bigger boards: 8 to 24 rows): the same domain name at its own address, the same
        bet (plinko-big) */
     plinko2: { name: 'ConfettiPlinko', bet: 'Bet(address player,uint256 stake,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] },
+    /* the third plinko contract (Plinko3: plinko2's boards, the whole bankroll is the limit, nothing ever owed): its
+       ball carries payCap, the limit the page showed (two figures of everything free), under its own name */
+    plinko3: { name: 'ConfettiPlinko3', bet: 'Bet(address player,uint256 stake,uint256 payCap,uint8 rows,uint8 risk,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'stake', 'payCap', 'rows', 'risk', 'commit', 'playerSeed', 'nonce'] },
     /* the third (Holdem3: the whole bankroll is the limit, nothing ever owed): holdem2's messages under its own name */
     holdem3: { name: 'ConfettiHoldem3', bet: 'Bet(address player,uint256 ante,uint256 payCap,bytes32 commit,bytes32 playerSeed,uint64 nonce)', betFields: ['player', 'ante', 'payCap', 'commit', 'playerSeed', 'nonce'],
       act: 'Action(uint256 gameId,uint8 step,uint8 kind)' }
@@ -582,7 +585,7 @@
             {ruleProfit, paidProfit, shortfall}; with none of them a frame reads exactly as before) */
         case 'status': return { t: 'status', paused: !!m.paused, minBet: b6(m.minBet), maxBet: b6(m.maxBet), maxWin: b6(m.maxWin), decisionMs: Number(m.decisionMs) || 90000,
           refundDelayS: Number(m.refundDelayS) || 600, notice: typeof m.notice === 'string' ? m.notice.slice(0, 160) : '', contract: m.contract || '', tables: m.tables || null,
-          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap), wholeBank: m.wholeBank === true, limitNow: b6(m.limitNow),
+          maxStakes: m.maxStakes || null, maxUnits: Number(m.maxUnits) || 4, maxAnte: b6(m.maxAnte), fitNow: readFit(game, m), tablePayCap: b6(m.tablePayCap), wholeBank: m.wholeBank === true, limitNow: b6(m.limitNow), payCap: b6(m.payCap),
           /* (plinko-big: the second plinko contract says so, with the most balls of one burst, the most one player may
               have waiting for the chain, and how many commits he is kept; without them a frame reads as before) */
           second: !!m.second, maxBatch: Number(m.maxBatch) || 0, maxBalls: Number(m.maxBalls) || 0, commitsKept: Number(m.commits) || 0 };
@@ -593,7 +596,7 @@
         case 'draw': return { t: 'draw', raw: m };
         case 'turn': return { t: 'turn', gameId: String(m.gameId), step: Number(m.step) || 0, hand: Number(m.hand) || 0, can: Array.isArray(m.can) ? m.can.map(String) : [], deadline: Number(m.deadlineMs) || 0 };
         case 'result': return { t: 'result', gameId: String(m.gameId), payout: b6(m.payout), outcome: String(m.outcome || ''), abandoned: !!m.abandoned, raw: m, payCap: b6(m.payCap), rulePayout: b6(m.rulePayout), capped: readCut(m.capped), emptied: m.emptied === true };
-        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '', payCap: b6(m.payCap), capped: readCut(m.capped), emptied: m.emptied === true, rulePayout: b6(m.rulePayout) };
+        case 'settled': return { t: 'settled', gameId: String(m.gameId), payout: b6(m.payout), serverSeed: hex32(m.serverSeed), tx: m.tx || '', payCap: b6(m.payCap), capped: readCut(m.capped), emptied: m.emptied === true, winCapped: m.winCapped === true, rulePayout: b6(m.rulePayout) };
         case 'refunding': return { t: 'refunding', gameId: String(m.gameId), at: Number(m.refundAtMs) || 0 };
         case 'refunded': return { t: 'refunded', gameId: String(m.gameId), tx: m.tx || '' };
         case 'game': return { t: 'game', gameId: String(m.gameId), stake: b6(m.stake != null ? m.stake : m.ante), held: b6(m.held), units: Number(m.units) || 1, cards: Array.isArray(m.cards) ? m.cards : [],
@@ -606,10 +609,11 @@
   };
   var WIRE = {
     plinko: {
-      bet: function (b) { return { t: 'bet', game: 'plinko', player: b.player, stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; },
+      /* (the third contract: the limit the player was shown, signed with the ball) */
+      bet: function (b) { var f = { t: 'bet', game: 'plinko', player: b.player, stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; if (b.payCap != null) f.payCap = s6(b.payCap); return f; },
       /* a burst (the second plinko contract only): several balls in one frame, at most the status frame's maxBatch, each
          its own signed bet with its own commit and nonce; they go on chain together, each answered by its nonce */
-      bets: function (player, list) { return { t: 'bets', game: 'plinko', player: player, balls: list.map(function (b) { return { stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; }) }; },
+      bets: function (player, list) { return { t: 'bets', game: 'plinko', player: player, balls: list.map(function (b) { var f = { stake: s6(b.stake), rows: b.rows, risk: b.risk, commit: b.commit, playerSeed: b.playerSeed, nonce: String(b.nonce), sig: b.sig }; if (b.payCap != null) f.payCap = s6(b.payCap); return f; }) }; },
       /* the whole path in one frame */
       draw: function (m) { return { gameId: String(m.gameId), rows: Number(m.rows), risk: Number(m.risk), pathBits: m.pathBits != null ? Number(m.pathBits) : null, path: String(m.path || ''), slot: Number(m.slot), x100: Number(m.multX100) }; },
       mkDraw: function (gameId, rows, risk, r) { return { t: 'draw', game: 'plinko', gameId: String(gameId), i: 0, rows: rows, risk: risk, path: r.path, pathBits: r.pathBits, slot: r.slot, multX100: r.x100 }; }
