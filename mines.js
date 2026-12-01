@@ -37,12 +37,8 @@
      it and the rest is owed by the owner, by hand */
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
-  /* the profit above which this game (or the stake typed, at rest) is owed by hand, when its best run can win more */
-  function fullPay6(oa) {
-    var g = GAME, live = g && !g.over && g.stake6 != null, stake6 = live ? g.stake6 : A && A.usd > 0 ? b6(A.usd) : null, m = live ? g.m : P.m;
-    if (oa == null || stake6 == null) return null;
-    var mx = M.mnPay(stake6, m, TILES - m) - stake6; return mx > 0n ? stake6 * oa / mx : null;
-  }
+  /* the most a win pays, when this game's (or, at rest, the typed stake's) best run can win more: null when it cannot.
+     Said in ONE sentence here: the "Pays up to" box over the board carries the multiple and the amount */
   function overOwed() {
     if (!bigOn()) return null;
     var g = GAME, live = g && !g.over && g.stake6 != null, oa = live && g.cap6 != null ? g.cap6 : owedAbove();
@@ -446,7 +442,7 @@
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
     else if (!beside() && (oc = reachNow())) { text = reachNodes(oc); cls = 'is-cap'; }
     /* (the big table, on a phone: this stake's best run can win more than the contract pays now: the one plain line) */
-    else if (!beside() && !playing() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped); cls = 'is-cap'; }
+    else if (!beside() && !playing() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, null, ST && ST.capped); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate() && A.usd > 0) { text = [h('b', null, usdShort(A.usd)), ' with ', h('b', null, minesWord(P.m)), ': a first safe tile pays ' + xw(paidX100(M.mnX100(P.m, 1), s6now(), null)) + '.']; cls = 'is-ok'; }
@@ -520,7 +516,7 @@
     el.cap.textContent = '';
     if (oc) add(el.cap, reachNodes(oc));
     var oo = beside() && !oc ? overOwed() : null;
-    if (oo != null) add(el.cap, K.owedAboveNodes(oo, fullPay6(oo), ST && ST.capped));
+    if (oo != null) add(el.cap, K.owedAboveNodes(oo, null, ST && ST.capped));
     show(el.cap, !!oc || oo != null);
     /* (while a game runs the form is that game's: its own limit, the one it opened with) */
     var gl = GAME && !GAME.over ? GAME : null, rc = A.usd > 0 ? reachNow() : null, s6 = s6now(), lim = limitOf(gl), capd = !rc && s6 > 0n && overLimit(M.mnPay(s6, P.m, TILES - P.m), s6, gl);

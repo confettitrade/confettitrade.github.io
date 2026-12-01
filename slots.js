@@ -494,7 +494,7 @@
     if (most <= cap6) return null;
     var top = a * topX100(m) / 100, what = '';
     if (cents(top - a) > from6(cap6)) what = '(' + NUMW[m.reels].toLowerCase() + ' ' + symName(P.mi, m.top, m.reels) + (m.lines.length > 1 ? ' on a line' : '') + ' pay ' + usdShort(cents(top)) + ')';
-    return { cap6: cap6, what: what, full6: most > 0n ? b6(a) * cap6 / most : null };
+    return { cap6: cap6, what: what };
   }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function chipWhy(v) {
@@ -541,7 +541,7 @@
     else if (R && (PULL || perf() - R.at < 60000)) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.mult >= 5; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    else if (!beside() && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
+    else if (!beside() && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'prize' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate() && A.usd > 0) {
@@ -608,7 +608,7 @@
     el.stop.disabled = lock;
     if (!P.stopTyped && document.activeElement !== el.stop) { var d = stopAt(); el.stop.value = d > 0 ? (Math.abs(d - Math.round(d)) < 0.005 ? String(Math.round(d)) : d.toFixed(2)) : ''; }
     el.cap.textContent = '';
-    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what));
+    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'prize' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what));
     show(el.cap, !!oc);
     var lk = [s.maxBet, most, S.minBet, P.mi, m.lines.length].join('|');
     if (lk !== P.lineKey) {

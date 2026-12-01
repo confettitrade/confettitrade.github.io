@@ -39,7 +39,6 @@
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
   /* the profit above which the bets down are owed by hand on the big table (null: none of them can win that much) */
-  function fullPay6(oa) { var mx = M.bcProfits(bets6(P.bets)).max, t = BigInt(totalC()) * 10000n; return oa != null && mx > 0n ? t * oa / mx : null; }
   function overOwed() { var oa = bigOn() ? owedAbove() : null; return oa != null && totalC() > 0 && M.bcProfits(bets6(P.bets)).max > oa ? oa : null; }
   function minBet() { return GS.S.minBet > 0 ? GS.S.minBet : 0.1; }
   function busy() { return !!ROUND && ROUND.phase !== 'said'; }
@@ -348,7 +347,8 @@
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
     /* (the big table, on a phone: the bets down could win more than the contract pays now: the one plain line, over the key) */
-    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped); cls = 'is-cap'; }
+    /* (the Clear key stays beside it: the bets down must always be takable back) */
+    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, { win6: M.bcProfits(bets6(P.bets)).max }, ST && ST.capped); cls = 'is-cap'; clear = true; }
     /* (no line of the limit here: the bets on the table cannot win more than it, canAdd saw to that) */
     else if (n) {
       /* (the big table: what the bets can win is never said above what the table pays now) */
@@ -408,7 +408,7 @@
        table one plain line when the bets down could win more than the contract pays now) */
     el.cap.textContent = '';
     var oc = beside() ? overOwed() : null;
-    if (oc != null) add(el.cap, K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped));
+    if (oc != null) add(el.cap, K.owedAboveNodes(oc, { win6: M.bcProfits(bets6(P.bets)).max }, ST && ST.capped));
     show(el.cap, oc != null);
     var lk = [s.maxBet, s.room, s.cap, S.minBet, bigOn()].join('|');
     if (lk !== P.lineKey) {

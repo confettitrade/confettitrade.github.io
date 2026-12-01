@@ -175,29 +175,34 @@
   /* a figure that is still to be won on a capped table (a cash-out as it runs up, winnings set aside, "it can win"):
      never more than the cap pays. v6: the rules' own profit; cap6: the cap of the game (null: no cap, the figure as is) */
   function capped6(v6, cap6) { return cap6 != null && v6 > cap6 ? cap6 : v6; }
-  /* THE CAPPED RESULT IN THE BAR. The whole sentence where it takes two lines at most; else the short one (what happened
-     is on the table already: the number, the tiles, the dice, the reels); else that, a size down. So it never runs past
-     the screen and never grows the bar over the table, on any screen, with any amounts. Called last in a page's
-     paintSay, when the Share key beside the line is shown or hidden: the line's own width is final then. */
+  /* THE CAPPED TABLES' LINES IN THE BAR: TWO LINES AT MOST. The capped result: the whole sentence where it takes two
+     lines; else the short one (what happened is on the table already: the number, the tiles, the dice, the reels);
+     else that, a size down. The limit's own line before a bet (class is-cap: "Wins are paid up to $X right now. This
+     bet could win $W: it would pay $X."): as it is where it takes two lines, else a size or two down. So neither runs
+     past the screen nor grows the bar over the table, on any screen, with any amounts. Called last in a page's
+     paintSay, when the keys beside the line are shown or hidden: the line's own width is final then. */
   function sayLines(node) {
     var r = document.createRange(), tops = {}, q, i;
     r.selectNodeContents(node); q = r.getClientRects();
     for (i = 0; i < q.length; i++) if (q[i].width > 0.5) tops[Math.round(q[i].top / 4)] = 1;
     return Object.keys(tops).length;
   }
+  var SAY_STEPS = ['14px', '13px', '12px', '11px'];      /* (the line a size down at a time: 11 is the smallest type the pages use) */
   function fitCapLine(node, R) {
     if (!node) return;
-    var on = wasCut(R) && !node.hidden && !!R.words.short && node.textContent === R.words.say;
-    if (!on) { if (node.style.fontSize) node.style.fontSize = ''; return; }
-    var key = R.words.say + '|' + window.innerWidth + '|' + node.clientWidth, c = node._capFit, mode = 0;
+    var res = wasCut(R) && !node.hidden && !!R.words.short && node.textContent === R.words.say;
+    var lim = !res && !node.hidden && node.classList.contains('is-cap') && !!node.textContent;
+    if (!res && !lim) { if (node.style.fontSize) node.style.fontSize = ''; return; }
+    var key = node.textContent + '|' + window.innerWidth + '|' + node.clientWidth, c = node._capFit, short = false, size = '', i;
     node.style.fontSize = '';
-    if (c && c.key === key) mode = c.mode;
+    if (c && c.key === key) { short = c.short; size = c.size; }
     else {
-      if (sayLines(node) > 2) { mode = 1; node.textContent = R.words.short; if (sayLines(node) > 2) mode = 2; }
-      node._capFit = { key: key, mode: mode };
+      if (res && sayLines(node) > 2) { short = true; node.textContent = R.words.short; }
+      for (i = 0; i < SAY_STEPS.length && sayLines(node) > 2; i++) { size = SAY_STEPS[i]; node.style.fontSize = size; }
+      node._capFit = { key: key, short: short, size: size };
     }
-    if (mode >= 1 && node.textContent !== R.words.short) node.textContent = R.words.short;
-    if (mode === 2) node.style.fontSize = '13px';
+    if (short && node.textContent !== R.words.short) node.textContent = R.words.short;
+    node.style.fontSize = size;
   }
   /* the capped tables' rule, for "The rules, as the contract has them" (st: the page's limits: owedAbove is the cap of
      the moment, winCap and shareBps its two settings; lead: the page's own first sentence, what a bet may be) */
@@ -208,14 +213,18 @@
       + (top && share ? ' (' + top + ', or ' + share + ' of what the house holds when that is less)' : '') + '. A bigger win is paid that much on top of your ' + (stakeWord || 'stake') + ': that is its whole payout. The table stays open.';
   }
 
-  /* the one line before the press on a big table, when the bets could win more than the contract pays now */
-  function owedAboveNodes(oa6, full6, capped) {
+  /* the one line before the press on a big table, when the bets could win more than the contract pays now.
+     The capped tables: the cap of the moment, to the cent below (never above what is paid), and then what it means
+     for THIS bet in plain words (2026-12-01: "Paid in full up to $0.33 on this bet" read as "bet more than 33 cents
+     and you are cut"). more:
+       { win6 }  the bet's own largest win (roulette's layout, baccarat's sides): "This bet could win $W: it would pay $X."
+       { word }  'prize' (slots) or 'win' (craps): "A bigger prize pays $X."
+       nothing   the one sentence (mines, whose "Pays up to" box carries the rest; a game or round that is running) */
+  function owedAboveNodes(oa6, more, capped) {
     if (!capped) return ['A win this big pays everything in the house and closes this table.'];
-    /* the capped tables: the cap of the moment, and (so nobody stakes big on a long shot by accident) the largest stake
-       of this very bet that is paid in full */
-    var out = ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(oa6)))), ' right now.'];      /* (to the cent below: never above what is paid) */
-    if (full6 != null && full6 >= 10000n) out.push(' Paid in full up to ', h('b', null, usdShort(Math.floor(from6(full6) * 100 + 1e-6) / 100)), ' on this bet.');
-    else if (full6 != null) out.push(' Every win of this bet is cut to it.');
+    var x = U.floorCents(from6(oa6)), out = ['Wins are paid up to ', h('b', null, usdShort(x)), ' right now.'];
+    if (more && more.win6 != null) out.push(' This bet could win ', h('b', null, money2(from6(more.win6))), ': it would pay ', h('b', null, money2(x)), '.');
+    else if (more && more.word) out.push(' A bigger ' + more.word + ' pays ', h('b', null, money2(x)), '.');
     return out;
   }
   /* the table's limit, said before the press, where a win can be bigger than it (what: the wins that can, in words) */

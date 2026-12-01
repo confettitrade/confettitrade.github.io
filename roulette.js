@@ -527,8 +527,6 @@
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
   /* the profit above which the bets down are owed by hand on the big table (null: none of them can win that much) */
-  /* the largest stake of the chips down now that is paid in full at the cap (the same layout, scaled down) */
-  function fullPay6(oa) { var mx = profits().max, t = BigInt(totalC()) * 10000n; return oa != null && mx > 0n ? t * oa / mx : null; }
   function overOwed() { var oa = bigOn() ? owedAbove() : null; return oa != null && P.bets.length && profits().max > oa ? oa : null; }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function busy() { return !!SPIN && SPIN.phase !== 'said'; }
@@ -789,7 +787,7 @@
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
     /* (the big table, on a phone: the bets down could win more than the contract pays now: the one plain line, over the key) */
-    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped); cls = 'is-cap'; }
+    else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, { win6: profits().max }, ST && ST.capped); cls = 'is-cap'; }
     else if (n) {
       /* (the big table: what the bets can win is never said above what the table pays now) */
       var pr = profits(), t = totalC() / 100, b0 = P.bets[0], oa = bigOn() ? owedAbove() : null, can6 = K.capped6(pr.max, oa), now = can6 !== pr.max ? ' right now.' : '.';
@@ -866,7 +864,7 @@
        table one plain line when the bets down could win more than the contract pays now) */
     el.cap.textContent = '';
     var oc = beside() ? overOwed() : null;
-    if (oc != null) add(el.cap, K.owedAboveNodes(oc, fullPay6(oc), ST && ST.capped));
+    if (oc != null) add(el.cap, K.owedAboveNodes(oc, { win6: profits().max }, ST && ST.capped));
     show(el.cap, oc != null);
     /* one line from the live table: what a spin may stake and what the house covers now */
     var lk = [s.maxBet, s.room, s.cap, S.minBet, bigOn()].join('|');

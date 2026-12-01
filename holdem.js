@@ -55,11 +55,9 @@
     if (cappedWin()) {
       var c6 = bankNow(); if (c6 == null || !(P.usd > 0)) return null;
       var ov = G.hmRowsOver(ante6Of(P.usd), c6); if (!ov.length) return null;
-      var best = ov.reduce(function (m, r) { return r.beat > m ? r.beat : m; }, 0n), full = best > 0n ? ante6Of(P.usd) * c6 / best : null;
-      var outK = ['Wins are paid up to ', h('b', null, usdShort(U.floorCents(from6(c6)))), ' right now.'];      /* (to the cent below: never above what is paid) */
-      if (full != null && full >= 10000n) outK.push(' Paid in full up to ', h('b', null, usdShort(Math.floor(from6(full) * 100 + 1e-6) / 100)), ' ante on this hand.');
-      else if (full != null) outK.push(' Every win of this hand is cut to it.');
-      return outK;
+      /* (the cap of the moment to the cent below, never above what is paid; then what it means, in plain words) */
+      var xK = U.floorCents(from6(c6));
+      return ['Wins are paid up to ', h('b', null, usdShort(xK)), ' right now. A bigger win pays ', h('b', null, usd(xK)), '.'];
     }
     if (wholeBank()) { var b6w = bankNow(); if (b6w == null || !(P.usd > 0) || !G.hmRowsOver(ante6Of(P.usd), b6w).length) return null; return ['A win this big pays everything in the house and closes this table.']; }
     var cap6 = capNow(); if (cap6 == null || !(P.usd > 0)) return null;

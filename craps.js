@@ -419,7 +419,7 @@
     if (cap6 == null || !(a > 0)) return null;
     var most = M.crMaxProfit(b6(a), ST && ST.maxRolls);
     if (most <= cap6) return null;
-    return { cap6: cap6, what: '', full6: most > 0n ? b6(a) * cap6 / most : null };
+    return { cap6: cap6, what: '' };
   }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function chipWhy(v) {
@@ -472,14 +472,15 @@
       if (g.phase === 'sent' || g.phase === 'open') { text = 'Your table money goes in, and the dice come out.'; cls = 'is-ok'; }
       else if (L && perf() - L.at < 30000 && L.words.length) {
         text = L.words.slice(0, 3).join('. ') + (L.words.length > 3 ? ', and ' + (L.words.length - 3) + ' more.' : '.'); cls = L.won > L.lost ? 'is-won' : 'is-ok';
-        if (capN) { text = [text + ' '].concat(capN); cls = 'is-cap'; }
+        /* (with the limit's line: the roll's first words and how many more, so the two together stay two lines) */
+        if (capN) { text = [L.words[0] + (L.words.length > 1 ? ', and ' + (L.words.length - 1) + ' more. ' : '. ')].concat(capN); cls = 'is-cap'; }
       }
       else if (capN) { text = capN; cls = 'is-cap'; }
       else if (L && perf() - L.at < 30000) { text = 'Nothing on the table was decided.'; cls = 'is-ok'; }
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
     else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
+    else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'win' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     else if (S.booted && !GS.gate()) { text = P.pend.length ? '' : ['Press ', h('b', null, 'Pass line'), ' to put ' + usdShort(P.chip) + ' on it: you win when the dice do.']; cls = 'is-ok'; }
@@ -592,7 +593,7 @@
     A.paint(lock, top != null && top >= minBet() ? U.floorCents(top) : null);
     el.amt.classList.toggle('is-bad', !!(A.touched && !lock && !(A.usd > 0)));
     el.cap.textContent = '';
-    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6, oc.full6, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what));
+    if (oc) add(el.cap, bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'win' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what));
     show(el.cap, !!oc);
     var lk = [s.maxBet, most, S.minBet].join('|');
     if (lk !== P.lineKey) {
