@@ -1224,13 +1224,14 @@
     return SPORTS.on;
   }
   /* the sportsbook has a section of its own, under the games, with one wide card bigger than a game's (the owner, 2026-12-01:
-     "make sports betting a seperate button from the other games that is bigger and in a new second that says sports betting") */
+     "make sports betting a seperate button from the other games that is bigger and in a new second that says sports betting";
+     then "ake it labelled sportsbook") */
   function sportsSection() {
     var pic = h('span', 'sm-flip-coin');
     pic.innerHTML = GAME_PIC.sports;
     var card = btn('sm-note sm-flip-note sm-sports-card', [pic, h('span', 'sm-t', [h('b', null, 'BET ON THE GAMES'), h('i', null, 'NFL, NBA, NHL, college football, soccer and UFC')]), h('span', 'sm-chev', '›')], () => { location.href = 'sports.html'; });
-    var sec = h('section', 'sm-sports', [h('h2', 'sm-label', 'Sports betting'), card]);
-    sec.setAttribute('aria-label', 'Sports betting');
+    var sec = h('section', 'sm-sports', [h('h2', 'sm-label', 'Sportsbook'), card]);
+    sec.setAttribute('aria-label', 'Sportsbook');
     sec.hidden = !sportsOn();
     return sec;
   }
@@ -1390,7 +1391,7 @@
       .forEach((g) => { add(games, item(g[0], '', null, g[1])); });
     add(list, games);
     /* the sportsbook: a line of its own, apart from the games */
-    if (sportsOn()) add(list, item('Sports betting', 'NFL, NBA, NHL and more', null, 'sports.html'));
+    if (sportsOn()) add(list, item('Sportsbook', 'NFL, NBA, NHL and more', null, 'sports.html'));
     var F = fx();
     if (F && w.account && F.drawOn()) add(list, item('Weekly draw', fxDrawHint(w), () => { openDraw(); }));
     if (F && F.tableHref()) add(list, item('FETTI table', 'stake FETTI, win FETTI', null, F.tableHref()));
