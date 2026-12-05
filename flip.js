@@ -1131,6 +1131,9 @@
       readGame().then(function () { S.readErr = false; paint(); }, function () { S.readErr = true; paint(); });
       readFeed().then(paintFeed);
       setTimeout(autoConnect, 250);
+      /* [front door] flip.html?add=1, the front page's Add money key: once the wallet connected before is back (autoConnect), the Add money
+         sheet opens as if its key had been pressed. No wallet back within a few seconds: nothing opens. */
+      if (q && q.get('add') === '1') { var addTries = 0, addWait = setInterval(function () { if (S.account) { clearInterval(addWait); openAdd(); } else if (++addTries > 20) clearInterval(addWait); }, 300); }
       setInterval(tick, 10000);
       setInterval(function () { if (S.pending) paint(); }, 30000);
     }

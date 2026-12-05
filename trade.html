@@ -2,6 +2,8 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
+  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
+  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.blockfront.network wss://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://dln.debridge.finance https://api.relay.link https://mainnet.base.org https://arb1.arbitrum.io https://ethereum-rpc.publicnode.com https://solana-rpc.publicnode.com https://mempool.space https://api.trongrid.io; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — trade</title>
@@ -27,6 +29,16 @@
   <style>
     /* Page-specific rules only. Tokens and components come from paper.css?v=closex1. */
     .trade-main { padding-top: var(--gap); padding-bottom: 32px; }
+
+    /* [front door] Simple's top bar: the Entrance key (simple.js paintTop, .sm-back-key). Under 820 px the bar has no room for the
+       logo, 'Main entrance', the House, the money, the wallet and Menu in one row: the key takes the logo's place and says
+       'Entrance', as simple.css already does under 560 px. */
+    @media (max-width: 819px) {
+      #smRoot > .sm-top a.sm-back-key { margin-left: -2px; }
+      #smRoot > .sm-top a.sm-back-key + .sm-logo { display: none; }
+      #smRoot > .sm-top a.sm-back-key .sm-back-long { display: none; }
+      #smRoot > .sm-top a.sm-back-key .sm-back-short { display: inline; }
+    }
 
     /* The lowered-leverage box over OPEN (fitLeverage / renderLevFit): what changed, why, and YES */
     .lev-fit { position: relative; padding: 10px 34px 10px 12px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
@@ -1468,7 +1480,7 @@
   <script src="settle.js?v=one1" defer></script>
   <script src="fetti.js?v=one1" defer></script>
   <script src="verify.js?v=verify2" defer></script>
-  <script src="simple.js?v=sbook1" async></script>
+  <script src="simple.js?v=door1" async></script>
   <script src="trade.js?v=verify1" defer></script>
   <script src="points.js?v=one1" defer></script>
 </body>

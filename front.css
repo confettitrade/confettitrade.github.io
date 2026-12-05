@@ -1,0 +1,143 @@
+/* ==========================================================================
+   confetti_  —  front.css
+   The front page (index.html: pick where to go) and the casino floor
+   (casino.html: the ten games and the sportsbook). Both stand in Simple's
+   shell (simple.css .sm-root: its paper, its tokens, its keys, its top bar,
+   its sheets) the way the game pages do; this file adds only what those two
+   pages have of their own. Every rule hangs on an .fd- class.
+   One spacing scale, Simple's: 4 8 12 16 24 32.
+   ========================================================================== */
+
+@media screen {
+
+  /* ---- the shell: Simple's, with one column that scrolls ------------------- */
+  body.fd-page { margin: 0; overflow: hidden; background-color: var(--page); }
+  .sm-root.fd-root { display: flex; }
+  .fd-root [hidden] { display: none !important; }
+  .fd-main {
+    flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; padding: 0 var(--sm-pad) calc(28px + env(safe-area-inset-bottom));
+  }
+  .fd-wrap { max-width: 1180px; margin: 0 auto; }
+  /* the top bar's keys keep to the page's column */
+  .sm-root.fd-root > .sm-top { width: 100%; }
+  /* the casino floor's Entrance key stands first, then the logo (on the game pages the logo gives way on a phone;
+     here there is room for both from 360 px up) */
+  .sm-root.fd-root > .sm-top a.sm-back-key { order: 0; margin: 0 0 0 -2px; }
+  .sm-root.fd-root > .sm-top a.sm-back-key + .sm-logo { order: 1; display: inline-flex; margin-right: auto; margin-left: 4px; }
+  .sm-root.fd-root > .sm-top a.sm-back-key ~ .sm-top-r { order: 2; }
+
+  /* a link inside a sentence: not a key (Simple makes every link in its shell a key) */
+  .sm-root.fd-root a.fd-plain, .sm-root.fd-root a.fd-plain:active, .sm-root.fd-root a.fd-plain:focus-visible {
+    background: none; border: 0; border-radius: 2px; box-shadow: none; transform: none; transition: none;
+    color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong);
+    -webkit-user-select: auto; user-select: auto;
+  }
+  .sm-root.fd-root a.fd-plain:focus-visible { box-shadow: var(--focus); }
+
+  /* ---- the opening ---------------------------------------------------------- */
+  .fd-hero { padding: 28px 0 8px; }
+  .fd-kicker { margin: 0 0 10px; }
+  .fd-kicker span { text-transform: none; letter-spacing: 0.02em; }      /* the address as it is written */
+  .fd-h1 { margin: 0; font-family: var(--font-brand); font-weight: 700; font-size: 40px; line-height: 1.02; letter-spacing: -0.02em; color: var(--ink); }
+  .fd-lede { margin: 12px 0 18px; font-size: 17px; line-height: 1.45; color: var(--ink); max-width: 34em; }
+  .fd-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-bottom: 4px; }
+  /* the page's one filled key, and the paper keys beside it: Simple's .sm-btn, as wide as its words */
+  .fd-root .fd-cta .sm-btn { width: auto; height: 54px; padding: 0 22px; font-size: 17px; white-space: nowrap; }
+  .fd-root .fd-cta .sm-btn.is-ghost { height: 50px; padding: 0 18px; font-size: 16px; }
+  .fd-root .fd-cta .sm-btn::before, .fd-root .fd-cta .sm-btn::after { content: none; }
+  .sm-root.fd-root a.fd-quiet { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--ink-muted); }
+  .fd-say { min-height: 20px; margin: 10px 0 0; }
+  .fd-say:empty { display: none; }
+  .fd-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+  .fd-facts li { padding: 7px 11px; font-size: 13px; font-weight: 500; line-height: 1; border: 1px dashed var(--sm-edge); border-radius: 999px; color: var(--ink); background: rgba(250, 246, 237, 0.6); }
+
+  /* signed in: the wallet's money, big */
+  .fd-bal { display: block; font-family: var(--font-ui); font-weight: 800; font-size: 56px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; min-height: 56px; color: var(--ink); }
+  .fd-bal.is-long { font-size: 44px; }
+  .fd-bal.is-longer { font-size: 34px; }
+  .fd-balsub { display: block; margin: 6px 0 16px; font-size: 16px; line-height: 1.4; min-height: 22px; color: var(--ink-muted); }
+
+  /* which opening shows: the visitor's, the wallet's, or (for the blink in which a wallet is asked) neither */
+  .fd-root[data-state="out"] .fd-in, .fd-root[data-state="in"] .fd-out, .fd-root[data-state="wait"] .fd-in { display: none; }
+  .fd-root[data-state="wait"] .fd-out { visibility: hidden; }
+
+  /* ---- section labels: Simple's .sm-label ----------------------------------- */
+  .fd-label { margin: 30px 0 12px; }
+
+  /* ---- the three doors ------------------------------------------------------ */
+  .fd-doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 5px; }
+  .fd-door {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 104px;
+    padding: 16px 16px 18px; text-align: left; color: var(--ink);
+  }
+  :is(.sm-root, .sm-sheet) a.fd-door { --k-r: 16px; --k-lip: 4px; --k-blur: 16px; }
+  .sm-root.fd-root a.fd-door.is-perps { --k-face: #fbf3df; }
+  .sm-root.fd-root a.fd-door.is-casino { --k-face: var(--raised); }
+  /* not open yet: the same card laid flat on the paper, so nothing looks pressable that is not */
+  .fd-door.is-soon { background: #f6efe0; border: 1px solid var(--rule-strong); border-radius: 16px; }
+  .fd-door .fd-ic { width: 64px; height: 64px; display: grid; place-items: center; }
+  .fd-door .fd-ic svg { display: block; width: 60px; height: 60px; }
+  .fd-door b { display: block; font-family: var(--font-brand); font-weight: 700; font-size: 24px; line-height: 1.05; letter-spacing: -0.01em; }
+  .fd-door .fd-s { display: block; margin-top: 6px; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--ink-muted); }
+  .fd-door .fd-pill { display: inline-block; margin-top: 9px; padding: 5px 9px; font-size: 12px; font-weight: 600; line-height: 1; border-radius: 999px; border: 1px solid var(--sm-edge); background: var(--page); color: var(--ink); }
+  .fd-door .fd-go { font-size: 26px; font-weight: 600; line-height: 1; color: var(--ink-muted); }
+
+  /* ---- how it works: three steps on one card (information: flat) ------------- */
+  .fd-how { padding: 16px; background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 16px; }
+  .fd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+  .fd-steps li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .fd-steps .fd-n { width: 36px; height: 36px; display: grid; place-items: center; font-family: var(--font-brand); font-weight: 700; font-size: 17px; line-height: 1; color: var(--page); background: var(--ink); border-radius: 10px; }
+  .fd-steps b { display: block; font-size: 17px; font-weight: 600; line-height: 1.2; }
+  .fd-steps i { display: block; margin-top: 4px; font-style: normal; font-size: 15px; line-height: 1.4; color: var(--ink-muted); }
+
+  /* ---- the foot ---------------------------------------------------------------- */
+  .fd-foot { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.4; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 0 16px; }
+  .fd-foot > span { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-height: 44px; }
+  .sm-root.fd-root .fd-foot a.fd-plain { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* ---- the casino floor --------------------------------------------------------- */
+  .fd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 26px 0 4px; }
+  .fd-w { font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--ink-muted); }
+  .fd-w b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fd-root .sm-games { margin-top: 0; padding-bottom: 4px; }
+  .fd-root .sm-games > a.sm-note { color: var(--ink); min-height: 60px; }
+  .fd-root .sm-sports { margin-top: 30px; }
+  .fd-root .sm-sports > .sm-label { margin: 0 0 12px; }
+  .fd-root .sm-sports a.sm-sports-card { color: var(--ink); }
+
+  /* ---- the menu's rows are links here ------------------------------------------- */
+  .sm-sheet.fd-menu .sm-menu a[aria-current="page"] i { color: var(--ink); }
+}
+
+/* a small phone: the headline steps down so it stays on one line */
+@media screen and (max-width: 374px) {
+  .fd-h1 { font-size: 36px; }
+  .fd-bal { font-size: 48px; }
+  .fd-door { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; padding: 14px 14px 16px; }
+  .fd-door .fd-ic { width: 56px; height: 56px; }
+  .fd-door .fd-ic svg { width: 54px; height: 54px; }
+}
+
+/* wide: the doors side by side, the steps in a row */
+@media screen and (min-width: 900px) {
+  .fd-main { padding: 0 32px 40px; }
+  .fd-wrap { max-width: 1116px; }
+  .sm-root.fd-root > .sm-top { max-width: 1180px; padding-left: 32px; padding-right: 32px; }
+  .fd-hero { padding: 56px 0 6px; }
+  .fd-h1 { font-size: 64px; }
+  .fd-lede { font-size: 19px; }
+  .fd-doors { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .fd-door { grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; min-height: 232px; padding: 22px; }
+  .fd-door b { font-size: 30px; }
+  .fd-door .fd-go { display: none; }
+  .fd-how { padding: 22px; }
+  .fd-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .fd-head .fd-h1 { font-size: 56px; }
+  .fd-root .sm-games { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+  .fd-root .sm-sports { max-width: 560px; }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  .fd-root a.fd-door { transition: none; }
+}

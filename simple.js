@@ -451,8 +451,7 @@
 
       /* money back for stakers (fetti.js): the same key as on a phone */
       DK.R.fx = fxShow(w, st) ? fxCard() : null; if (DK.R.fx) add(scroll, h('div', 'sm-sec', DK.R.fx.n));
-      add(scroll, h('div', 'sm-sec', gamesCard()));
-      add(scroll, h('div', 'sm-sec', sportsSection()));
+      /* [front door] the games and the sportsbook left this panel for the casino floor (casino.html) */
       /* money still on the earlier version (v5 only): one key to the page that closes it out */
       var o4d = old4Card(); if (o4d) add(scroll, h('div', 'sm-sec', o4d));
 
@@ -1012,7 +1011,14 @@
           rightItems.push(R.menu);
         }
       }
-      add(el.top, [left, h('span', 'sm-top-r', rightItems)]);
+      /* [front door] the key back to the front page (index.html), the game pages' own back key (.sm-back-key): beside the logo on a
+         wide screen, in the logo's place on a phone. Not on a phone's coin screen, whose own Back leads to Home first. */
+      var ent = null;
+      if (left.classList.contains('sm-logo')) {
+        ent = h('a', 'sm-chip sm-back-key', h('span', null, [h('i', 'sm-back-arr', '←'), h('b', 'sm-back-long', 'Main entrance'), h('b', 'sm-back-short', 'Entrance')]));
+        ent.href = 'index.html'; ent.setAttribute('aria-label', 'Back to the main entrance');
+      }
+      add(el.top, [ent, left, h('span', 'sm-top-r', rightItems)]);
     }
     /* Update house chip value */
     if (R.house) {
@@ -1082,8 +1088,7 @@
       add(main, h('div', 'sm-links', [btn('sm-link', 'Add money', () => { openAdd(); }), a.available > 0 ? btn('sm-link', 'Withdraw', withdraw) : null]));
     }
     R.fx = fxShow(w, st) ? fxCard() : null; if (R.fx) add(main, R.fx.n);
-    add(main, gamesCard());
-    add(main, sportsSection());
+    /* [front door] the games and the sportsbook left Home for the casino floor (casino.html) */
     var o4 = old4Card(); if (o4) add(main, o4);
     if (p) { R.pend = noteCard(); R.pend.n.addEventListener('click', () => { openAdd(); }); add(main, R.pend.n); }
     if (S.res) {

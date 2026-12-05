@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
+  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — mines</title>
@@ -29,7 +31,7 @@
        next pick and the cash-out in sight, and fills in every number. -->
   <div class="sm-root gm-root mn-root" id="mnRoot">
     <header class="sm-top has-menu">
-      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
       <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
       <span class="sm-top-r">
         <button class="sm-chip sm-who-key" id="mnWho" type="button" hidden><span><i class="sm-dot"></i><span id="mnWhoAddr"></span></span></button>

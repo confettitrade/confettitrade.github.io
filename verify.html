@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
+<style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Verify a trade · confetti</title>
 <meta name="description" content="Check any confetti trade yourself: its record signed by Blockfront, compared with a second node, with links to the chain.">
@@ -24,7 +26,7 @@
 </head>
 <body>
 <main>
-  <div class="top"><a class="back" href="./">&larr; Exchange</a></div>
+  <div class="top"><a class="back" href="trade.html">&larr; Exchange</a></div>
   <h1>Verify a trade</h1>
   <p class="sub">Paste a confetti trade's transaction. Your browser asks Blockfront for its record, checks Blockfront's signature, and compares it with Hyperliquid's own public node.</p>
   <form id="f"><input id="tx" placeholder="0x… transaction" autocomplete="off" spellcheck="false" aria-label="Transaction"><button class="go" type="submit">Check</button></form>

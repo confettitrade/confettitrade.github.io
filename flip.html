@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
+  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — coin flip</title>
@@ -26,7 +28,7 @@
   <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. flip.js fills in every number. -->
   <div class="sm-root fl-root" id="flRoot">
     <header class="sm-top has-menu">
-      <a class="sm-chip sm-back-key" href="trade.html" aria-label="Back to exchange"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to exchange</b><b class="sm-back-short">Exchange</b></span></a>
+      <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
       <a class="sm-logo" href="trade.html" aria-label="confetti_: back to trading">confetti<i>_</i></a>
       <span class="sm-top-r">
         <button class="sm-chip sm-who-key" id="flWho" type="button" hidden><span><i class="sm-dot"></i><span id="flWhoAddr"></span></span></button>
@@ -134,7 +136,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
-  <script src="flip.js?v=fit1" defer></script>
+  <script src="flip.js?v=door1" defer></script>
   <script src="betsheet.js?v=sheet1" defer></script>
 </body>
 </html>
