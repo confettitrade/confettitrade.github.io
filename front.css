@@ -50,7 +50,9 @@
   .fd-say { min-height: 20px; margin: 10px 0 0; }
   .fd-say:empty { display: none; }
   .fd-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
-  .fd-facts li { padding: 7px 11px; font-size: 13px; font-weight: 500; line-height: 1; border: 1px dashed var(--sm-edge); border-radius: 999px; color: var(--ink); background: rgba(250, 246, 237, 0.6); }
+  .fd-facts { gap: 6px 18px; }
+  .fd-facts li { position: relative; padding: 0 0 0 20px; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--ink-2, var(--ink)); cursor: default; }
+  .fd-facts li::before { content: ""; position: absolute; left: 2px; top: 3px; width: 10px; height: 5px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); opacity: .7; }
 
   /* signed in: the wallet's money, big */
   .fd-bal { display: block; font-family: var(--font-ui); font-weight: 800; font-size: 56px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; min-height: 56px; color: var(--ink); }
