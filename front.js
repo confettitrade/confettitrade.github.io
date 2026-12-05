@@ -63,6 +63,7 @@
      SIGN_IN: the one piece to replace when account sign-in (passkey / email) arrives.
      Today: a wallet, through gamewallet.js. The rest of this file knows only these four calls and the shape
      { account: '0x…', name: 'MetaMask', say: '' } (say: plain words when something needs telling).
+       SIGN_IN.provider()          the wallet itself, for Add money (addmoney.js asks it for HyperEVM and the HYPE swap)
        SIGN_IN.ready(cfg)          once, with config.json
        SIGN_IN.restore()        -> Promise<who | null>   quietly, nothing opens
        SIGN_IN.signIn(o)        -> Promise<who | null>   a press; o.always: offer the choice again; o.onStep(words)
@@ -93,11 +94,12 @@
         o = o || {};
         if (!GW) return Promise.reject(Object.assign(new Error('The wallet part of this page did not load. Reload the page.'), { plain: true }));
         return GW.connect({
-          always: !!o.always, note: 'Pick the wallet to sign in with. It is the one you trade and play from.',
+          always: !!o.always, note: o.note || 'Pick the wallet to sign in with. It is the one you trade and play from.',
           onStep: function (step, name) { if (o.onStep) o.onStep(step === 'chain' ? 'Switching to HyperEVM…' : 'Confirm in ' + name + '…'); }
         }).then(take);
       },
       signOut: function () { eth = null; },
+      provider: function () { return eth; },
       onChange: function (fn) { changed = fn; }
     };
   })();
@@ -134,25 +136,58 @@
 
   /* ---- who is here ---- */
   function setWho(who) {
-    if (who && S.who && who.account.toLowerCase() === S.who.account.toLowerCase()) { S.who.name = who.name; paint(); return; }
+    if (who && S.who && who.account.toLowerCase() === S.who.account.toLowerCase()) { S.who.name = who.name; addUse(); paint(); return; }
     S.who = who; S.bal = null; S.balFor = ''; S.balErr = false;
+    addUse();
     paint();
     if (who) readBalance();
   }
   function say(text) { txt(el.say, text || ''); txt(el.sayIn, text || ''); }
-  function signIn(always) {
-    if (S.busy) return;
+  /* resolves with who signed in, or null (closed, refused: the words are on the page) */
+  function signIn(always, note) {
+    if (S.busy) return Promise.resolve(null);
     say('');
     S.busy = 'Opening…'; paint();
-    SIGN_IN.signIn({ always: !!always, onStep: function (words) { S.busy = words; paint(); } }).then(function (who) {
+    return SIGN_IN.signIn({ always: !!always, note: note, onStep: function (words) { S.busy = words; paint(); } }).then(function (who) {
       S.busy = '';
       if (who) { setWho(who); if (who.say) say(who.say); } else paint();
+      return who || null;
     }, function (e) {
       S.busy = ''; paint();
       say(e && e.plain ? e.message : 'The wallet did not connect. Try again.');
+      return null;
     });
   }
   function signOut() { SIGN_IN.signOut(); say(''); setWho(null); }
+
+  /* ---- Add money: the coin list opens right here (addmoney.js), each coin with an address made for this wallet.
+     Without addmoney.js or ethers the key goes on to the coin flip page's own sheet, as it did before. ---- */
+  var ADD_NOTE = 'Your add-money address is made for your wallet, so sign in first.';
+  function addApi() { return window.ConfettiAdd && window.ConfettiAdd.ok() ? window.ConfettiAdd : null; }
+  function addWith() { return S.who ? { account: S.who.account, eth: SIGN_IN.provider(), cfg: S.cfg, onDone: addDone } : null; }
+  function addUse() { var A = addApi(); if (A) A.use(addWith()); }
+  function addDone(words) { say(words || ''); readBalance(); }
+  function openAdd() {
+    var A = addApi(), o = addWith();
+    if (A && o && A.open(o)) return;
+    location.href = 'flip.html?add=1';
+  }
+  /* the wallet chooser goes back one step in the history as it closes: the add sheet opens once that has happened */
+  function afterSheets(fn) {
+    var st = null;
+    try { st = history.state; } catch (e) { st = null; }
+    if (!(st && st.gwSheet)) { setTimeout(fn, 0); return; }
+    var done = false, t = 0, go = function () { if (done) return; done = true; window.removeEventListener('popstate', go); clearTimeout(t); setTimeout(fn, 30); };
+    t = setTimeout(go, 700);
+    window.addEventListener('popstate', go);
+  }
+  /* a visitor's Add money: sign in first (the address is made for the wallet), then the coin list */
+  function addPress() {
+    if (S.busy) return;
+    if (S.who) { openAdd(); return; }
+    signIn(false, ADD_NOTE).then(function (who) { if (!who) return; if (!who.say) say(''); afterSheets(openAdd); });
+    if (S.busy) say('Sign in first: the address is made for your wallet.');
+  }
 
   /* ---- paint ---- */
   function paint() {
@@ -163,6 +198,7 @@
       txt(el.signIn, S.busy || 'Sign in');
       el.signIn.disabled = !!S.busy; el.signIn.classList.toggle('is-busy', !!S.busy);
     }
+    if (el.addOut) el.addOut.disabled = !!S.busy;
     if (el.bal) {
       txt(el.bal, bal);
       if (PAGE === 'front') el.bal.className = 'fd-bal' + (bal.length > 13 ? ' is-longer' : bal.length > 10 ? ' is-long' : '');
@@ -227,10 +263,13 @@
     PAGE = el.root.getAttribute('data-page') || '';
     if (PAGE === 'front' && oldLinks()) return;
     captureRef();
-    ['menu:fdMenu', 'signIn:fdSignIn', 'say:fdSay', 'sayIn:fdSayIn', 'addr:fdAddr', 'bal:fdBal', 'balSub:fdBalSub', 'copy:fdCopy', 'where:fdWhere', 'w:fdW', 'sports:fdSports']
+    ['menu:fdMenu', 'signIn:fdSignIn', 'say:fdSay', 'sayIn:fdSayIn', 'addr:fdAddr', 'bal:fdBal', 'balSub:fdBalSub', 'copy:fdCopy', 'where:fdWhere', 'w:fdW', 'sports:fdSports', 'add:fdAdd', 'addOut:fdAddOut']
       .forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
     if (el.menu) el.menu.addEventListener('click', openMenu);
     if (el.signIn) el.signIn.addEventListener('click', function () { signIn(false); });
+    if (el.addOut) el.addOut.addEventListener('click', addPress);
+    /* the wallet's Add money: the sheet here once the page has its config; until then (or without addmoney.js) the link stands */
+    if (el.add) el.add.addEventListener('click', function (ev) { if (!addApi() || !S.cfg || !S.who) return; ev.preventDefault(); openAdd(); });
     if (el.copy) el.copy.addEventListener('click', function () { if (S.who && GW) GW.copyText(S.who.account, el.copy); });
     /* a browser that may hold a connected wallet: the opening waits a blink for it instead of showing "Sign in" and jumping */
     if (PAGE === 'front' && SIGN_IN.ok() && (lsGet('confetti.wallet') || window.ethereum)) {
