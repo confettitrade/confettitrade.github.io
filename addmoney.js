@@ -156,6 +156,9 @@
     tron: { chain: 728126428, coin: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', dep: 'TXtEs6t2oUWQsNos7m68gbHdE9Q5n6x2oN', sym: 'USDT', name: 'Tron', dec: 6, show: 2, min: 10, eta: 'a minute or two', ok: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ },
     eth8453: evmK(8453, ZERO, 'ETH', 'Base', 18, 5, 'about a minute'), eth42161: evmK(42161, ZERO, 'ETH', 'Arbitrum', 18, 5, 'about a minute'), eth1: evmK(1, ZERO, 'ETH', 'Ethereum', 18, 5, 'a few minutes'),
     usdt42161: evmK(42161, '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9', 'USDT', 'Arbitrum', 6, 2, 'about a minute'), usdt1: evmK(1, '0xdac17f958d2ee523a2206206994597c13d831ec7', 'USDT', 'Ethereum', 6, 2, 'a few minutes'),
+    /* USDC by address (the owner, 2026-12-05): Circle's own USDC on each network, the same kind of order as USDT on Arbitrum */
+    usdc42161: evmK(42161, '0xaf88d065e77c8cc2239327c5edb3a432268e5831', 'USDC', 'Arbitrum', 6, 2, 'about a minute'), usdc8453: evmK(8453, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', 'USDC', 'Base', 6, 2, 'about a minute'),
+    usdc1: evmK(1, '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', 'USDC', 'Ethereum', 6, 2, 'a few minutes'),
     hype: evmK(999, ZERO, 'HYPE', 'HyperEVM', 18, 3, 'about a minute')
   };
   /* Deposit addresses only (the owner, 2026-12-05): the list shows the ways that give an address. The one way that is
@@ -166,7 +169,7 @@
      Before them, USDC that is on HyperEVM already (the owner, the same day: "it doesnt say what to do if you already
      have usdc on hype"): nothing to swap, so its view is the wallet's own address. */
   var TILES = [
-    { id: 'usdc', title: 'USDC', sub: 'Already on HyperEVM? Send it straight in.', kinds: [], own: true },
+    { id: 'usdc', title: 'USDC', sub: 'HyperEVM, Arbitrum, Base, Ethereum', kinds: ['usdc42161', 'usdc8453', 'usdc1'], own: true },
     { id: 'btc', title: 'Bitcoin', sub: 'Bitcoin network', kinds: ['btc'] },
     { id: 'usdt', title: 'USDT', sub: 'Tron, Arbitrum, Ethereum', kinds: ['tron', 'usdt42161', 'usdt1'] },
     { id: 'eth', title: 'ETH', sub: 'Base, Arbitrum, Ethereum', kinds: ['eth8453', 'eth42161', 'eth1'] },
@@ -223,7 +226,7 @@
   function readPx() {
     if (ADD.px && Date.now() - ADD.pxAt < 30000) return Promise.resolve(ADD.px);
     return getJson(S.cfg.hyperliquidInfoUrl || 'https://api.hyperliquid.xyz/info', { type: 'allMids' }).then(function (j) {
-      var p = { BTC: Number(j.BTC), ETH: Number(j.ETH), HYPE: Number(j.HYPE), USDT: 1 };
+      var p = { BTC: Number(j.BTC), ETH: Number(j.ETH), HYPE: Number(j.HYPE), USDT: 1, USDC: 1 };
       if (!(p.BTC > 0 && p.ETH > 0 && p.HYPE > 0)) throw new Error('prices');
       ADD.px = p; ADD.pxAt = Date.now(); return p;
     });
@@ -433,7 +436,7 @@
     var grid = h('div', 'am-tiles'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', 'Coins');
     TILES.forEach(function (t) {
       add(grid, btn('am-tile' + (t.own ? ' is-wide' : ''), [coinMark(t.id), h('span', null, [h('b', null, t.title), h('i', null, t.sub)])],
-        function () { if (t.own) go('own'); else if (t.kinds.length === 1) go('coin', t.kinds[0]); else go('net', t.id); }));
+        function () { if (t.kinds.length === 1 && !t.own) go('coin', t.kinds[0]); else go('net', t.id); }));
     });
     add(sh.body, [h('p', 'am-ask', 'What are you sending?'), r.lead, grid]);
     if (r.hype) add(sh.body, [h('div', 'sm-label am-group', 'From this wallet'), r.hype.n]);
@@ -478,7 +481,7 @@
       h('div', 'sm-payrow', [h('div', 'sm-label', 'Your wallet address, on HyperEVM'), r.cAddr]), h('div', 'sm-addr', a), r.qr,
       h('p', 'sm-fine am-own-note', 'Already in this wallet? Then it is ready to play as it is.'),
       h('p', 'sm-fine am-own-note', 'In your Hyperliquid trading balance? Move it to HyperEVM there first. It arrives at the same address it left from.'),
-      h('div', 'sm-links', [backLink()])]);
+      h('div', 'sm-links', [backLink('‹ Other networks', 'net', 'usdc')])]);
     r.go = btn('sm-btn is-primary', 'Copy address', function () { copyText(a, r.go); });
     add(sh.foot, r.go);
   }
@@ -488,6 +491,7 @@
     var sh = ADD.sh, r = ADD.R, t = tileOf(ADD.tile);
     txt(sh.title, 'Send ' + t.title);
     var list = h('div', 'sm-ways'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', 'Networks');
+    if (t.own) add(list, netRow('HyperEVM', 'Already there? Straight to your wallet', function () { go('own'); }));
     t.kinds.forEach(function (kind) {
       var k = AK[kind];
       add(list, netRow(k.name, (STD[kind] ? STD[kind] + ' · ' : '') + k.eta, function () { go('coin', kind); }));
