@@ -147,6 +147,9 @@
     usdt42161: evmK(42161, '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9', 'USDT', 'Arbitrum', 6, 2, 'about a minute'), usdt1: evmK(1, '0xdac17f958d2ee523a2206206994597c13d831ec7', 'USDT', 'Ethereum', 6, 2, 'a few minutes'),
     hype: evmK(999, ZERO, 'HYPE', 'HyperEVM', 18, 3, 'about a minute')
   };
+  /* Deposit addresses only (the owner, 2026-12-05): the list shows the ways that give an address. The one way that is
+     a swap confirmed in this wallet ("HYPE in this wallet") is off the list; true puts it back. */
+  var OWN_HYPE_ROW = false;
   /* the list, in its order. ic: the two or three letters on the row's coin */
   var COINS = [
     { kind: 'btc', title: 'Bitcoin', sub: 'From any Bitcoin wallet or exchange', ic: 'BTC' },
@@ -378,13 +381,14 @@
     var sh = ADD.sh, r = ADD.R;
     txt(sh.title, 'Add money');
     r.lead = h('p', 'sm-fine am-lead', '');
-    r.hype = coinRow('HYPE', 'HYPE in this wallet', '', function () { if (hypeSpare() === 0n) return; go('hype'); });
+    r.hype = OWN_HYPE_ROW ? coinRow('HYPE', 'HYPE in this wallet', '', function () { if (hypeSpare() === 0n) return; go('hype'); }) : null;
     var list = h('div', 'sm-ways'); list.setAttribute('aria-label', 'Coins');
     COINS.forEach(function (c) {
       var k = AK[c.kind];
       add(list, coinRow(c.ic, c.title, (c.sub ? c.sub + ' · ' : '') + 'from ' + usdShort(k.min) + ' · ' + k.eta, function () { go('coin', c.kind); }).n);
     });
-    add(sh.body, [r.lead, h('div', 'sm-label am-group', 'Send from an exchange or any wallet'), list, h('div', 'sm-label am-group', 'From this wallet'), r.hype.n]);
+    add(sh.body, [r.lead, h('div', 'sm-label am-group', 'Send from an exchange or any wallet'), list]);
+    if (r.hype) add(sh.body, [h('div', 'sm-label am-group', 'From this wallet'), r.hype.n]);
     r.close = btn('sm-btn is-ghost', 'Close', function () { sh.close(); });
     add(sh.foot, r.close);
   }
@@ -392,6 +396,7 @@
     var r = ADD.R; if (!r || !r.lead) return;
     var spare = hypeSpare(), off = spare === 0n;
     txt(r.lead, 'Pick a coin. You get an address made for your wallet ' + short(S.account) + '. What you send there lands as USDC, ready to play.');
+    if (!r.hype) return;
     r.hype.n.classList.toggle('is-off', off); r.hype.n.disabled = off;
     txt(r.hype.sub, S.hype == null ? 'One confirmation' : off ? 'This wallet has none to spare' : 'You hold ' + hypeText(S.hype) + ' HYPE. One confirmation.');
   }
