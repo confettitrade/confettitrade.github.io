@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How confetti poker deals</title>
+<meta name="description" content="How a hand is dealt at confetti poker: several dealers lock the deck together, players' seeds decide the deal, your device checks every card, and every hand settles on chain.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: plain, confident, the house's own paper-and-ink hand; facts only.
+   IDEA: a house rule card printed for a card room, the kind pinned beside a real table.
+   PICTURE: three dealers' locks closing over one deck, your seed choosing two cards, the pieces landing on your device.
+   COLOUR and TYPE: cream paper, near-black ink, the card red as the one accent; wide heavy Archivo for titles, Inter for text.
+   LAYOUT: title and picture as one first screen, then numbered steps in cards, a table for what goes wrong, guarantees last. */
+:root{color-scheme:light dark;--bg:light-dark(#f3ead7,#17140f);--card:light-dark(#fbf6ea,#221e17);--ink:light-dark(#1f1b16,#f3ead7);--soft:light-dark(#6b6052,#b9ad99);--line:light-dark(#d8ccb4,#3a342a);--red:light-dark(#b0303a,#e2636c);--felt:light-dark(#e6d9bc,#2c271f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(5vw,16px)}
+h1,h2,.brand{font-family:Archivo,Inter,system-ui,sans-serif;font-stretch:125%;font-weight:800;letter-spacing:-.01em;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,52px);margin:0 0 16px}
+h2{font-size:clamp(24px,3vw,32px);margin:0 0 14px}
+.brand{font-size:22px;padding:22px 0 0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);align-items:center;padding:clamp(24px,5vw,56px) 0 clamp(20px,4vw,40px)}
+.lede{font-size:18px;max-width:34em;margin:0 0 18px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.pills li{border:1.5px solid var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600;background:var(--card)}
+.fig{background:var(--felt);border:2px solid var(--ink);border-radius:28px;box-shadow:0 6px 0 var(--ink);padding:10px}
+.fig svg{display:block;width:100%;height:auto}
+.fig text{font:600 13px Inter,system-ui,sans-serif;fill:var(--ink)}
+.fig .t{font:800 15px Archivo,Inter,sans-serif;font-stretch:125%}
+.nav{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 0 4px;border-top:1.5px solid var(--line);font-size:15px}
+.nav a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:8px 0}
+section{padding:clamp(26px,4vw,48px) 0;border-top:1.5px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;counter-reset:s;margin:0;padding:0;list-style:none}
+.steps li{background:var(--card);border:1.5px solid var(--ink);border-radius:18px;padding:16px 18px 16px 58px;position:relative;box-shadow:0 3px 0 var(--ink)}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:16px;top:15px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font:800 14px/28px Archivo,sans-serif;text-align:center}
+.steps b{display:block;margin-bottom:2px}
+p.note{color:var(--soft);font-size:15px;max-width:42em}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1.5px solid var(--ink);border-radius:18px;overflow:hidden;display:table}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+th{font-weight:600;background:var(--felt)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;width:32%}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.who div{background:var(--card);border:1.5px solid var(--ink);border-radius:18px;padding:16px 18px}
+.who h3{margin:0 0 6px;font-size:17px}
+.who p{margin:0 0 6px}.who p.no{color:var(--soft);font-size:15px;margin:0}
+.ok{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:8px}
+.ok li{padding-left:30px;position:relative}
+.ok li::before{content:"";position:absolute;left:4px;top:.45em;width:12px;height:7px;border-left:3px solid var(--red);border-bottom:3px solid var(--red);transform:rotate(-45deg)}
+.launch{background:var(--ink);color:var(--bg);border-radius:18px;padding:16px 20px;font-weight:600;max-width:46em}
+footer{padding:28px 0 40px;color:var(--soft);font-size:14px;border-top:1.5px solid var(--line)}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}td:first-child{width:auto}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:4px 14px}}
+@media(prefers-reduced-motion:no-preference){.lock{animation:drop 1.2s ease-out both}.lock:nth-of-type(2){animation-delay:.25s}.lock:nth-of-type(3){animation-delay:.5s}@keyframes drop{from{transform:translateY(-14px);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">confetti_</div>
+
+  <div class="hero">
+    <div>
+      <h1>How a poker hand is dealt</h1>
+      <p class="lede">Several dealers lock the deck together, so no single machine can open a card. Your own seed decides which cards you get, your device checks every card you see, and every hand settles on chain.</p>
+      <ul class="pills"><li>Locked by every dealer</li><li>Seeds pick the deal</li><li>Checked on your device</li><li>Settled on chain</li></ul>
+    </div>
+    <div class="fig" aria-label="Three dealers each lock the deck; your seed picks two cards; pieces from every dealer open them on your device">
+      <svg viewBox="0 0 520 330" role="img">
+        <defs>
+          <g id="card"><rect width="34" height="48" rx="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/></g>
+          <g id="lock"><rect x="-15" y="0" width="30" height="24" rx="5" fill="var(--ink)"/><path d="M-9 0v-8a9 9 0 0 1 18 0v8" fill="none" stroke="var(--ink)" stroke-width="4"/></g>
+        </defs>
+        <text x="20" y="34" class="t">1 · Every dealer locks</text>
+        <g class="lock" transform="translate(70 66)"><use href="#lock"/></g>
+        <g class="lock" transform="translate(130 66)"><use href="#lock"/></g>
+        <g class="lock" transform="translate(190 66)"><use href="#lock"/></g>
+        <text x="40" y="118">Dealer A · B · C</text>
+        <g transform="translate(60 140)">
+          <use href="#card" x="0"/><use href="#card" x="12" y="-4"/><use href="#card" x="24" y="-8"/><use href="#card" x="36" y="-12"/><use href="#card" x="48" y="-16"/><use href="#card" x="60" y="-20"/><use href="#card" x="72" y="-24"/>
+        </g>
+        <text x="40" y="214">52 cards, shuffled in turn</text>
+        <text x="40" y="232" fill="var(--soft)" style="fill:var(--soft)">each shuffle proved</text>
+        <path d="M230 160 C 270 160 270 160 300 160" stroke="var(--ink)" stroke-width="2.5" fill="none" stroke-dasharray="5 5"/>
+        <text x="300" y="34" class="t">2 · Your seed picks</text>
+        <circle cx="352" cy="78" r="22" fill="var(--red)"/><text x="336" y="83" style="fill:#fff;font-weight:800">seed</text>
+        <path d="M352 104 L352 140" stroke="var(--ink)" stroke-width="2.5"/>
+        <g transform="translate(318 146)"><use href="#card"/><use href="#card" x="40"/></g>
+        <text x="300" y="214" class="t">3 · Pieces open them</text>
+        <g transform="translate(320 232)">
+          <rect width="120" height="80" rx="14" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/>
+          <g transform="translate(20 14)"><rect width="32" height="46" rx="5" fill="#fff" stroke="var(--ink)" stroke-width="2"/><text x="6" y="20" style="font:800 16px Archivo,sans-serif">A</text><text x="8" y="38" style="fill:var(--ink)">♠</text></g>
+          <g transform="translate(62 14)"><rect width="32" height="46" rx="5" fill="#fff" stroke="var(--ink)" stroke-width="2"/><text x="7" y="20" style="font:800 16px Archivo,sans-serif;fill:#b0303a">K</text><text x="9" y="38" style="fill:#b0303a">♥</text></g>
+        </g>
+        <text x="456" y="264">your</text><text x="456" y="282">device</text><text x="456" y="300" style="fill:var(--soft)">checks all</text>
+      </svg>
+    </div>
+  </div>
+
+  <nav class="nav" aria-label="Sections"><a href="#who">Who takes part</a><a href="#deck">The deck</a><a href="#deal">The deal-in</a><a href="#open">Opening cards</a><a href="#play">Betting and settling</a><a href="#wrong">If something goes wrong</a><a href="#promise">What it guarantees</a></nav>
+
+  <section id="who">
+    <h2>Who takes part</h2>
+    <div class="who">
+      <div><h3>Players</h3><p>Sit with USDC, add a seed to every hand, and sign every action with a seat key kept in the browser.</p><p class="no">Can never move another player's chips or see another player's cards.</p></div>
+      <div><h3>Dealers, two to five</h3><p>Staked Blockfront operators who also post a USDC bond at the table. They shuffle, lock and give the pieces that open cards.</p><p class="no">Can never open a card alone or choose who gets which card.</p></div>
+      <div><h3>Table server</h3><p>Runs the lobby and the clock, and passes messages and pieces between dealers and players.</p><p class="no">Can never open a wrapped hole card, move chips or change a signed action.</p></div>
+      <div><h3>Table contract</h3><p>Holds the money, replays every hand by the poker rules, checks proofs when asked, and pays out.</p><p class="no">Cannot act on its own or be upgraded.</p></div>
+    </div>
+  </section>
+
+  <section id="deck">
+    <h2>Before the hand: the deck</h2>
+    <p class="note">The next deck is made while the current hand is played, so play never waits for it.</p>
+    <ol class="steps">
+      <li><b>Keys</b>Each dealer holds a secret key and registered its public key on chain with a proof that it really holds the secret, so no dealer can pick a key that cancels the others out.</li>
+      <li><b>The lock</b>The table's lock is the sum of every dealer's key. A card locked under it opens only with a piece from every dealer.</li>
+      <li><b>The shuffle</b>Dealers take turns. Each re-locks all 52 cards with fresh randomness and puts them in a new order only it knows, so the next dealer cannot follow any card.</li>
+      <li><b>The proof</b>Every shuffle comes with a proof that it is the same 52 cards, re-locked and reordered, without revealing the order. The other dealers check it before going on.</li>
+      <li><b>The fingerprint</b>Every dealer signs the finished deck's fingerprint, and it is recorded on chain before the hand begins.</li>
+    </ol>
+    <p class="note">After the last shuffle, nobody knows the order of the deck. Folded cards stay unknown for good.</p>
+  </section>
+
+  <section id="deal">
+    <h2>Sitting down and the deal-in</h2>
+    <ol class="steps">
+      <li><b>Sit</b>Connect your wallet, sign once to start a playing session, and buy in with one USDC signature. Buy-in is 40 to 100 big blinds.</li>
+      <li><b>Your seed chain</b>At sit-down your browser makes a chain of secret seeds and commits only to its end. Each hand uses the next seed, fixed before that hand's deck existed.</li>
+      <li><b>The deal-in</b>Before each hand every seated player signs the table, the hand number, the deck's fingerprint, the line-up and their seed.</li>
+      <li><b>Who gets which card</b>The deal comes from the deck's fingerprint and every player's seed together. Neither the dealers nor the players can steer a card to anyone.</li>
+      <li><b>Your one-hand key</b>Your browser signs a fresh key for the hand, with a proof it holds the secret, so dealers can wrap your hole cards for you alone.</li>
+    </ol>
+  </section>
+
+  <section id="open">
+    <h2>Opening cards</h2>
+    <ol class="steps">
+      <li><b>Your hole cards</b>Each dealer wraps its piece of your card under your one-hand key, with a proof and its signature. Only you can unwrap it.</li>
+      <li><b>Through the table</b>The table server relays the wrapped pieces. It cannot open them.</li>
+      <li><b>On your device</b>Your browser checks every proof, joins the pieces and shows the card, in a few hundredths of a second.</li>
+      <li><b>The board</b>When a street is due, every dealer publishes its piece with a proof, and the cards appear for everyone at once.</li>
+      <li><b>A false piece</b>A piece whose proof fails is signed evidence. It slashes that dealer, and the reporter shares the penalty.</li>
+    </ol>
+  </section>
+
+  <section id="play">
+    <h2>Betting and settling</h2>
+    <ol class="steps">
+      <li><b>The game</b>No-limit hold'em, six seats, at $0.50/$1, $1/$2, $5/$10 and $25/$50.</li>
+      <li><b>Signed actions</b>Every action is signed by your seat key over a running fingerprint of the whole hand so far, so it fits only one history.</li>
+      <li><b>Your numbers</b>Your browser works out the pot, the amount to call and the raise limits itself.</li>
+      <li><b>The clock</b>20 seconds to act and a 60-second time bank. A time-out is announced on chain, and you get 30 seconds to answer through the table or straight from your wallet.</li>
+      <li><b>Showdown</b>Dealers open the hands still in. Folded hands are never opened.</li>
+      <li><b>Settle</b>Anyone can send the settle. The contract needs the dealers' signatures over the same history, replays every action by the rules, and pays the pot and side pots. Every hand can be re-checked from the chain.</li>
+    </ol>
+  </section>
+
+  <section id="wrong">
+    <h2>If something goes wrong</h2>
+    <table class="stack">
+      <thead><tr><th>Problem</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>A dealer holds back a piece</td><td>Anyone can demand it on chain. The dealer has 60 seconds to post it, checked by the contract. If it does not, the hand is void, every chip goes back, and that dealer pays the players in the hand from its bond.</td></tr>
+        <tr><td>A false piece or shuffle</td><td>The signed piece or shuffle is the evidence. Anyone can prove it on chain and the dealer is slashed.</td></tr>
+        <tr><td>A false demand</td><td>The person demanding pays the fee and gas. A demand counts only on the history the dealers signed for that hand.</td></tr>
+        <tr><td>Not enough dealers online</td><td>No new hand starts. You can always leave with your stack, with nobody's help.</td></tr>
+        <tr><td>The table server goes silent</td><td>You can still leave from your wallet and answer a time-out on chain.</td></tr>
+      </tbody>
+    </table>
+    <p class="note">A dealer that stalls pays twice the pot, shared by the players still in, so stalling to rescue a friend's losing hand always costs more than it saves.</p>
+  </section>
+
+  <section id="promise">
+    <h2>What it guarantees</h2>
+    <p>As long as at least one dealer of the table keeps its key to itself:</p>
+    <ul class="ok">
+      <li>No card is seen before it is opened. All the dealers but one together still cannot open a single card.</li>
+      <li>The deck is 52 different cards in an order nobody chose.</li>
+      <li>Nobody can aim a card at a player: the players' seeds decide the deal.</li>
+      <li>Every card you see is checked by your own device against the dealers' keys.</li>
+      <li>Chips move only by the contract's replay of signed actions, and you can always leave with your stack.</li>
+    </ul>
+    <p class="launch">At launch, both dealers are run by confetti. New independent dealers join over time, and every hand shows on chain who dealt it.</p>
+  </section>
+
+  <footer>confetti_ poker · Every hand is settled on chain and can be checked after it is played.</footer>
+</div>
+</body>
+</html>
