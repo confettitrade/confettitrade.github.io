@@ -1,5 +1,6 @@
 /* confetti_ — addmoney.js
-   Add money, as a sheet any page can open: a list of coins, and for each one an address made for the visitor's wallet.
+   Add money, as a sheet any page can open: four coins, the network of the coin where it has more than one, and then an
+   address made for the visitor's wallet.
    What is paid there arrives as USDC in their own wallet on HyperEVM. Used by the front page (front.js).
 
    The module is the coin flip page's own "Add money (live)" (flip.js), carried over whole with its checks, and laid out as a list:
@@ -51,7 +52,17 @@
       + '.am-sheet .sm-pick{min-height:60px}.am-sheet .am-go{flex:none;font-size:22px;color:var(--ink-muted)}'
       + '.am-sheet .am-lead{margin:0 0 6px}.am-sheet .am-group{margin-top:16px}'
       + '.am-sheet .am-ic{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;letter-spacing:-.02em;border:2px solid var(--ink);background:var(--raised)}'
-      + '.am-sheet .sm-addr{font-size:16px}.am-sheet .am-wait{min-height:120px;display:grid;place-items:center;color:var(--ink-muted);font-size:16px}';
+      + '.am-sheet .sm-addr{font-size:16px}.am-sheet .am-wait{min-height:120px;display:grid;place-items:center;color:var(--ink-muted);font-size:16px}'
+      + '.am-sheet .am-ask{margin:2px 0 0;font-size:18px;font-weight:600;line-height:1.3;color:var(--ink)}'
+      + '.am-sheet .am-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}'
+      + '.am-sheet .am-tile{--k-r:14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px;min-height:128px;padding:14px 14px 13px;text-align:left}'
+      + '.am-sheet .am-tile b{display:block;font-size:20px;font-weight:700;line-height:1.2}.am-sheet .am-tile i{display:block;margin-top:2px;font-style:normal;font-size:14px;line-height:1.3;color:var(--ink-muted)}'
+      + '.am-sheet .am-coin{flex:none;display:block;width:48px;height:48px}'
+      + '@media (max-width:480px){.am-sheet .am-tile i{min-height:2.6em}}'
+      + '.am-sheet .sm-ways+.sm-fine{margin-top:14px}'
+      + '.am-sheet .am-tile.is-wide{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;min-height:0}.am-sheet .am-tile.is-wide i{min-height:0}'
+      + '.am-sheet .am-own-note{margin-top:14px}.am-sheet .am-own-note+.am-own-note{margin-top:6px}'
+      + '.am-sheet .am-only{margin:10px 0 0;font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}';
     document.head.appendChild(st);
   }
 
@@ -150,20 +161,24 @@
   /* Deposit addresses only (the owner, 2026-12-05): the list shows the ways that give an address. The one way that is
      a swap confirmed in this wallet ("HYPE in this wallet") is off the list; true puts it back. */
   var OWN_HYPE_ROW = false;
-  /* the list, in its order. ic: the two or three letters on the row's coin */
-  var COINS = [
-    { kind: 'btc', title: 'Bitcoin', sub: 'From any Bitcoin wallet or exchange', ic: 'BTC' },
-    { kind: 'tron', title: 'USDT on Tron', sub: 'TRC-20', ic: 'USDT' },
-    { kind: 'usdt42161', title: 'USDT on Arbitrum', ic: 'USDT' },
-    { kind: 'usdt1', title: 'USDT on Ethereum', sub: 'ERC-20', ic: 'USDT' },
-    { kind: 'eth8453', title: 'ETH on Base', ic: 'ETH' },
-    { kind: 'eth42161', title: 'ETH on Arbitrum', ic: 'ETH' },
-    { kind: 'eth1', title: 'ETH on Ethereum', ic: 'ETH' },
-    { kind: 'hype', title: 'HYPE from an exchange', sub: 'or from another wallet, on HyperEVM', ic: 'HYPE' }
+  /* The list is four coins (the owner, 2026-12-05, on the list of eight rows: "this actually looks very convulated").
+     A coin with one network goes straight to its address; USDT and ETH ask the network first. kinds: the ways of AK.
+     Before them, USDC that is on HyperEVM already (the owner, the same day: "it doesnt say what to do if you already
+     have usdc on hype"): nothing to swap, so its view is the wallet's own address. */
+  var TILES = [
+    { id: 'usdc', title: 'USDC', sub: 'Already on HyperEVM? Send it straight in.', kinds: [], own: true },
+    { id: 'btc', title: 'Bitcoin', sub: 'Bitcoin network', kinds: ['btc'] },
+    { id: 'usdt', title: 'USDT', sub: 'Tron, Arbitrum, Ethereum', kinds: ['tron', 'usdt42161', 'usdt1'] },
+    { id: 'eth', title: 'ETH', sub: 'Base, Arbitrum, Ethereum', kinds: ['eth8453', 'eth42161', 'eth1'] },
+    { id: 'hype', title: 'HYPE', sub: 'HyperEVM', kinds: ['hype'] }
   ];
+  var STD = { tron: 'TRC-20', usdt1: 'ERC-20' };                 /* the name an exchange shows beside the network */
+  function tileOf(id) { for (var i = 0; i < TILES.length; i++) if (TILES[i].id === id) return TILES[i]; return null; }
+  function tileOfKind(kind) { for (var i = 0; i < TILES.length; i++) if (TILES[i].kinds.indexOf(kind) >= 0) return TILES[i]; return null; }
   var ADD_CHIPS = [10, 25, 50, 100];
-  /* view: list | coin (an address way) | hype (HYPE in this wallet) | pay (an address to pay, waiting) */
-  var ADD = { sh: null, R: null, view: 'list', kind: '', typed: '25', refund: { tron: '', btc: '' }, q: null, err: '', busy: '', pend: null, px: null, pxAt: 0, seq: 0, qt: 0, tt: 0 };
+  /* view: list (USDC, and the four coins) | own (USDC on HyperEVM: the wallet's own address) | net (the networks of one coin) | coin (an address way)
+     | hype (HYPE in this wallet) | pay (an address to pay, waiting) */
+  var ADD = { sh: null, R: null, view: 'list', kind: '', tile: '', typed: '25', refund: { tron: '', btc: '' }, q: null, err: '', busy: '', pend: null, px: null, pxAt: 0, seq: 0, qt: 0, tt: 0 };
   function lowS(x) { return String(x || '').toLowerCase(); }
   function getJson(url, body) {
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
@@ -351,8 +366,10 @@
   /* ---- the sheet's views ---- */
   function go(view, kind) {
     clearTimeout(ADD.qt); ADD.seq++; ADD.q = null; ADD.err = ''; ADD.busy = '';
-    ADD.view = view; ADD.kind = kind || '';
+    ADD.view = view;
+    if (view === 'net') { ADD.tile = kind || ''; ADD.kind = ''; } else ADD.kind = kind || '';
     paintAdd();
+    if (view === 'own') { OWN.base = null; ownWatch(); } else ownStop();
     if (view === 'coin' && refundOk(ADD.kind) && ADD.kind !== 'btc') scheduleQuote(0);
     if (view === 'hype') scheduleQuote(0);
     if (view === 'pay') trackAdd();
@@ -361,6 +378,8 @@
     var sh = ADD.sh; sh.body.textContent = ''; sh.foot.textContent = ''; ADD.R = {};
     if (ADD.view === 'pay' && ADD.pend) buildPay();
     else if (ADD.view === 'coin' && AK[ADD.kind]) buildCoin();
+    else if (ADD.view === 'net' && tileOf(ADD.tile)) buildNet();
+    else if (ADD.view === 'own') buildOwn();
     else if (ADD.view === 'hype') buildHype();
     else { ADD.view = 'list'; buildList(); }
     fillView();
@@ -370,24 +389,53 @@
     if (!ADD.sh || !ADD.R) return;
     if (ADD.view === 'list') fillList(); else if (ADD.view === 'coin') fillCoin(); else if (ADD.view === 'hype') fillHype(); else if (ADD.view === 'pay') fillPay();
   }
-  function backLink(words) { return btn('sm-link', words || '‹ All coins', function () { go('list'); }); }
+  function backLink(words, view, arg) { return btn('sm-link', words || '‹ All coins', function () { go(view || 'list', arg); }); }
+  /* a coin, drawn: an inked coin with its sign. Drawn here (no image file, no outside art) in the page's own ink. */
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, at) { var n = document.createElementNS(SVGNS, tag), k; for (k in at) n.setAttribute(k, at[k]); return n; }
+  function coinMark(id) {
+    var INK = '#2a2520', line = { fill: 'none', stroke: INK, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    var s = sv('svg', { viewBox: '0 0 48 48', 'class': 'am-coin', 'aria-hidden': 'true', focusable: 'false' });
+    function ln(d, w) { var a = { d: d, 'stroke-width': w }, k; for (k in line) a[k] = line[k]; return sv('path', a); }
+    s.appendChild(sv('circle', { cx: 24, cy: 24, r: 21.5, fill: ({ usdc: '#a9c8f3', btc: '#f4c478', usdt: '#9fd9bc', eth: '#c5cbf0', hype: '#b3ecd8' })[id] || '#faf6ed', stroke: INK, 'stroke-width': 2.5 }));
+    if (id === 'btc') {
+      var g = sv('g', { transform: 'rotate(12 24 24)' });
+      g.appendChild(ln('M18 14.5v19M18 14.5h6.8a4.6 4.6 0 0 1 0 9.2H18M18 23.7h8a4.9 4.9 0 0 1 0 9.8h-8M21 11v3.5M26 11v3.5M21 33.5V37M26 33.5V37', 3));
+      s.appendChild(g);
+    } else if (id === 'usdt') {
+      s.appendChild(ln('M15 15h18M24 15v20.5', 3.6));
+      s.appendChild(sv('ellipse', { cx: 24, cy: 22.2, rx: 10.5, ry: 3, fill: 'none', stroke: INK, 'stroke-width': 2.2 }));
+    } else if (id === 'eth') {
+      s.appendChild(sv('path', { d: 'M24 8.5 14 24.5l10 5.3z', fill: INK, opacity: 0.55 }));
+      s.appendChild(sv('path', { d: 'M24 8.5 34 24.5l-10 5.3z', fill: INK }));
+      s.appendChild(sv('path', { d: 'M14 27.6 24 39.5V33z', fill: INK, opacity: 0.55 }));
+      s.appendChild(sv('path', { d: 'M34 27.6 24 39.5V33z', fill: INK }));
+    } else if (id === 'hype') {
+      s.appendChild(sv('path', { d: 'M10.5 24c0-7.5 8.8-8.6 13.5-2.6 4.7-6 13.5-4.9 13.5 2.6s-8.8 8.6-13.5 2.6c-4.7 6-13.5 4.9-13.5-2.6z', fill: INK }));
+    } else if (id === 'usdc') {
+      s.appendChild(ln('M28.6 19.6c-.4-2.2-2.2-3.4-4.6-3.4-2.7 0-4.6 1.4-4.6 3.6 0 2.3 1.9 3.1 4.6 3.8 2.9.8 4.9 1.7 4.9 4.2 0 2.3-2 3.8-4.9 3.8-2.6 0-4.5-1.3-4.9-3.6M24 13.2v3M24 31.6v3', 2.8));
+      s.appendChild(ln('M16.6 12.8a12.6 12.6 0 0 0 0 22.4M31.4 12.8a12.6 12.6 0 0 1 0 22.4', 2.2));
+    }
+    return s;
+  }
+  function netRow(title, sub, fn) { return btn('sm-pick', [h('span', 'sm-t', [h('b', null, title), h('i', null, sub || '')]), h('span', 'am-go', '›')], fn); }
   function coinRow(ic, title, sub, fn) {
     var i = h('i', null, sub || ''), b = btn('sm-pick', [h('span', 'am-ic', ic), h('span', 'sm-t', [h('b', null, title), i]), h('span', 'am-go', '›')], fn);
     return { n: b, sub: i };
   }
 
-  /* the list: every coin, each one press from its address */
+  /* the list: four coins. One press to a coin's address, or to its networks where it has more than one */
   function buildList() {
     var sh = ADD.sh, r = ADD.R;
     txt(sh.title, 'Add money');
     r.lead = h('p', 'sm-fine am-lead', '');
     r.hype = OWN_HYPE_ROW ? coinRow('HYPE', 'HYPE in this wallet', '', function () { if (hypeSpare() === 0n) return; go('hype'); }) : null;
-    var list = h('div', 'sm-ways'); list.setAttribute('aria-label', 'Coins');
-    COINS.forEach(function (c) {
-      var k = AK[c.kind];
-      add(list, coinRow(c.ic, c.title, (c.sub ? c.sub + ' · ' : '') + 'from ' + usdShort(k.min) + ' · ' + k.eta, function () { go('coin', c.kind); }).n);
+    var grid = h('div', 'am-tiles'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', 'Coins');
+    TILES.forEach(function (t) {
+      add(grid, btn('am-tile' + (t.own ? ' is-wide' : ''), [coinMark(t.id), h('span', null, [h('b', null, t.title), h('i', null, t.sub)])],
+        function () { if (t.own) go('own'); else if (t.kinds.length === 1) go('coin', t.kinds[0]); else go('net', t.id); }));
     });
-    add(sh.body, [r.lead, h('div', 'sm-label am-group', 'Send from an exchange or any wallet'), list]);
+    add(sh.body, [h('p', 'am-ask', 'What are you sending?'), r.lead, grid]);
     if (r.hype) add(sh.body, [h('div', 'sm-label am-group', 'From this wallet'), r.hype.n]);
     r.close = btn('sm-btn is-ghost', 'Close', function () { sh.close(); });
     add(sh.foot, r.close);
@@ -395,10 +443,60 @@
   function fillList() {
     var r = ADD.R; if (!r || !r.lead) return;
     var spare = hypeSpare(), off = spare === 0n;
-    txt(r.lead, 'Pick a coin. You get an address made for your wallet ' + short(S.account) + '. What you send there lands as USDC, ready to play.');
+    txt(r.lead, 'It lands as USDC in your wallet, ready to play.');
     if (!r.hype) return;
     r.hype.n.classList.toggle('is-off', off); r.hype.n.disabled = off;
     txt(r.hype.sub, S.hype == null ? 'One confirmation' : off ? 'This wallet has none to spare' : 'You hold ' + hypeText(S.hype) + ' HYPE. One confirmation.');
+  }
+
+  /* USDC that is on HyperEVM already: nothing to swap and no order. The wallet's own address, and a look at the wallet
+     every few seconds while this view is open: when its dollars rise, the sheet says so and closes, as a payment does. */
+  var OWN = { t: 0, base: null };
+  function ownStop() { clearTimeout(OWN.t); OWN.t = 0; OWN.base = null; }
+  function ownWatch() {
+    clearTimeout(OWN.t);
+    if (ADD.view !== 'own' || !ADD.sh || !ADD.sh.isOpen || !S.account) { ownStop(); return; }
+    var acct = S.account, again = function () { OWN.t = setTimeout(ownWatch, 5000); };
+    if (document.hidden) { again(); return; }
+    readWallet().then(function () {
+      if (ADD.view !== 'own' || acct !== S.account || !ADD.sh.isOpen) { ownStop(); return; }
+      if (S.bal != null) {
+        if (OWN.base == null || S.bal < OWN.base) OWN.base = S.bal;
+        else if (S.bal - OWN.base >= 0.01) { var got = Math.round((S.bal - OWN.base) * 100) / 100; ownStop(); addDone(usd(got) + ' is in your wallet. Ready to play.', true); return; }
+      }
+      again();
+    });
+  }
+  function buildOwn() {
+    var sh = ADD.sh, r = ADD.R, a = S.account;
+    txt(sh.title, 'Send USDC');
+    r.cAddr = btn('sm-copy', 'Copy', function () { copyText(a, r.cAddr); }); r.cAddr.setAttribute('aria-label', 'Copy the address');
+    r.qr = h('canvas', 'sm-qr'); r.qr.setAttribute('role', 'img'); r.qr.setAttribute('aria-label', 'QR code of the address');
+    drawQr(r.qr, a);
+    add(sh.body, [h('p', 'am-ask', 'Already have USDC on HyperEVM?'),
+      h('p', 'sm-fine am-lead', 'Send it straight to your wallet. Nothing is swapped, and this page shows it when it lands.'),
+      h('div', 'sm-payrow', [h('div', 'sm-label', 'Your wallet address, on HyperEVM'), r.cAddr]), h('div', 'sm-addr', a), r.qr,
+      h('p', 'sm-fine am-own-note', 'Already in this wallet? Then it is ready to play as it is.'),
+      h('p', 'sm-fine am-own-note', 'In your Hyperliquid trading balance? Move it to HyperEVM there first. It arrives at the same address it left from.'),
+      h('div', 'sm-links', [backLink()])]);
+    r.go = btn('sm-btn is-primary', 'Copy address', function () { copyText(a, r.go); });
+    add(sh.foot, r.go);
+  }
+
+  /* the networks of one coin: the one the visitor sends on. One press from its address */
+  function buildNet() {
+    var sh = ADD.sh, r = ADD.R, t = tileOf(ADD.tile);
+    txt(sh.title, 'Send ' + t.title);
+    var list = h('div', 'sm-ways'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', 'Networks');
+    t.kinds.forEach(function (kind) {
+      var k = AK[kind];
+      add(list, netRow(k.name, (STD[kind] ? STD[kind] + ' · ' : '') + k.eta, function () { go('coin', kind); }));
+    });
+    add(sh.body, [h('p', 'am-ask', 'Which network are you sending on?'), list,
+      h('p', 'sm-fine', 'Pick the same network in the app or exchange you send from. ' + t.title + ' sent on another network can be lost.'),
+      h('div', 'sm-links', [backLink()])]);
+    r.close = btn('sm-btn is-ghost', 'Close', function () { sh.close(); });
+    add(sh.foot, r.close);
   }
 
   /* one coin: its address, made for this wallet (Tron, and Bitcoin from an exchange, ask for a refund address first) */
@@ -418,7 +516,9 @@
     r.sum = h('div', 'sm-sum', [h('div', 'sm-sumrow', [h('span', null, 'The least'), h('span', null, usdShort(k.min) + ' of ' + k.sym)]), h('div', 'sm-sumrow', [h('span', null, 'Ready in'), h('span', null, k.eta + ' after you pay')]),
       h('div', 'sm-sumrow', [h('span', null, 'Lands as'), h('span', 'is-go', 'USDC in ' + short(S.account))])]);
     r.fine = h('p', 'sm-fine', 'The address is made for your wallet ' + short(S.account) + ', so only you get what is sent there.');
-    add(sh.body, [r.wait, r.sum, r.fine, h('div', 'sm-links', [backLink()])]);
+    var tl = tileOfKind(kind), many = tl && tl.kinds.length > 1;
+    /* a way that asks a refund address first shows only that question: the facts are on the address's own view */
+    add(sh.body, [r.wait, r.ref ? null : r.sum, r.ref ? null : r.fine, h('div', 'sm-links', [many ? backLink('‹ Other networks', 'net', tl.id) : backLink()])]);
     r.say = h('p', 'sm-say', ''); r.say.setAttribute('role', 'status');
     r.go = btn('sm-btn is-primary', '', function () { if (ADD.busy) return; ADD.err = ''; scheduleQuote(0); });
     add(sh.foot, [r.say, r.go]);
@@ -427,8 +527,8 @@
     var r = ADD.R, k = ADD.kind; if (!r || !r.go || ADD.view !== 'coin') return;
     var refOk = refundOk(k), busy = ADD.busy === 'quote';
     if (r.ref) r.ref.classList.toggle('is-bad', !!refundOf(k) && !refOk);
-    txt(r.wait, busy ? 'Making your address…' : ADD.err ? '' : r.ref ? 'Your address shows here.' : '');
-    show(r.wait, busy || !!r.ref && !ADD.err);
+    txt(r.wait, busy ? 'Making your address…' : '');
+    show(r.wait, busy);
     var label, dis = false;
     if (busy) { label = 'One moment…'; dis = true; }
     else if (!refOk) { label = refundOf(k) ? 'Check the refund address' : 'Type your refund address'; dis = true; }
@@ -518,6 +618,13 @@
     var m = Math.pow(10, k.show), v = Math.ceil(k.min / px * m) / m;
     return v.toFixed(k.show).replace(/\.?0+$/, '');
   }
+  /* what may be sent to an address, said right under it: the wrong coin or the wrong network does not arrive */
+  function onlyLine(kind) {
+    var k = AK[kind];
+    if (kind === 'hype') return 'Send HYPE on HyperEVM only. HYPE sent on Hyperliquid\'s own network does not arrive here.';
+    if (kind === 'btc') return 'Send only Bitcoin to this address.';
+    return 'Send only ' + k.sym + ' on ' + k.name + ' to this address.';
+  }
   function buildPay() {
     var sh = ADD.sh, r = ADD.R, p = ADD.pend, k = AK[p.kind], box = h('div', 'sm-steps is-tight');
     txt(sh.title, 'Send ' + (k.sym === 'BTC' ? 'Bitcoin' : k.sym) + (k.sym === 'HYPE' || k.sym === 'BTC' ? '' : ' on ' + k.name));
@@ -530,7 +637,7 @@
     r.s = [step(box), step(box), step(box)];
     r.fine = h('p', 'sm-fine', '');
     r.stop = btn('sm-link', 'Cancel: I have not paid', function () { dropPend(); go('list'); });
-    add(sh.body, [h('div', 'sm-payrow', [h('div', 'sm-label', 'Your ' + k.sym + ' address' + (k.sym === 'BTC' ? '' : ', on ' + k.name)), r.cAddr]), h('div', 'sm-addr', p.addr), r.qr, r.sum,
+    add(sh.body, [h('div', 'sm-payrow', [h('div', 'sm-label', 'Your ' + k.sym + ' address' + (k.sym === 'BTC' ? '' : ', on ' + k.name)), r.cAddr]), h('div', 'sm-addr', p.addr), h('p', 'am-only', onlyLine(p.kind)), r.qr, r.sum,
       h('div', 'sm-label am-group', 'What happens'), box, r.fine, h('div', 'sm-links', [r.stop])]);
     r.go = btn('sm-btn is-primary', 'Copy address', function () { copyText(p.addr, r.go); });
     add(sh.foot, r.go);
