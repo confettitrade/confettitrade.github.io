@@ -846,6 +846,9 @@
         continue;
       }
       var name = nameOf(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
+      /* the owner, 2026-12-06: 'if someone is sitting out, they shouldnt look like they are sitting at a spot': a seat sitting out
+         and not in the hand is not drawn at all (it is not free either: no Sit key there); its player sees their own seat */
+      if (!dealt && sn.out) continue;
       var stack = dealt ? (end ? end.stacks[i] : st.stack[i]) : big(sn.stack);
       var words = dealt && !end && allIn(i) ? 'All in' : usd(stack);
       var cls = 'pk-seat' + (hv[0] === 'r' ? ' pk-ar' : '') + (hv[0] === 'c' ? ' pk-ac' : '');
