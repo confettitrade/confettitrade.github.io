@@ -369,6 +369,7 @@
       .on('replaced', mine(function () { S.conn = 'replaced'; dropPending(); closeAll(); render(); }))
       .on('chain_only', mine(function (c) { S.chainOnly = { index: c.index }; render(); }))
       .on('hand_end', mine(onHandEnd)).on('settled', mine(onSettled)).on('hand_skipped', mine(onSkipped)).on('unseated', mine(onUnseated))
+      .on('cashed_out', mine(function (m) { notice('You left the table', 'You left the table, so your ' + usd(big(m.amount || '0')) + ' went back to your wallet.'); readBalance(); }))
       .on('shown', mine(onShown))                    /* a seat's cards shown after the hand: the library checked them first */
       .on('seated', mine(function () { saveStore(); render(); })).on('reseeded', mine(saveStore))
       .on('close', mine(function () { if (S.conn === 'on') { S.conn = 're'; render(); } }))
@@ -439,6 +440,7 @@
         if (!S.priv && S.acct && p.sittings.has(S.table)) p.request({ t: 'private_info', table: S.table }).then(function (r) { S.priv = { table: S.table, locked: !!r.locked, host: r.host }; S.privCode = r.code; render(); }, function () {});
       });
       readBalance(); render(); findOrphan(p); readOwn();
+      if (autocashHere() && p.sittings.has(S.table)) p.request({ t: 'held_leave', table: S.table }).then(function (r) { S.autoOn = !!r.held; render(); }, function () {});
       if (!again && S.play && !sitting() && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
     });
   }
@@ -672,6 +674,12 @@
     saveStore(); readBalance(); render();
   }
   /* SHOWN AFTER THE HAND: drawn face up at that seat with a small "shown" until the next deal, and kept in the history */
+  /* ---- auto cash-out: the held leave (server: hold_leave), the goodbye (bye) ---- */
+  function autocashHere() { return !!(S.poker && S.poker.autocash !== false && S.conf && S.conf.autocash === true && S.player && S.player.holdLeave); }
+  function holdLeave(p, table) {
+    return p.holdLeave(table).then(function () { S.autoOn = true; render(); }, function () { S.autoOn = false; render(); }); /* (declined: the seat plays on as ever) */
+  }
+  window.addEventListener('pagehide', function () { if (S.player && S.player.bye && sitting()) S.player.bye(S.table); });
   function onShown(s) {
     if (s.table !== S.table) return;
     S.shows = S.shows || {};
@@ -1083,6 +1091,11 @@
       sig = 'check' + end.handId;
       kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand\u2019s fairness', function () { openCheck(S.hist[0]); }))];
     }
+    else if (me >= 0 && ms && !S.leaving && S.autoOn === false && autocashHere() && !inMine && !end && !(big(ms.stack) < bb())) {
+      sig = 'autooff' + (S.autoBusy ? 'b' : '');
+      var ak2 = key('pk-quiet' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Turn on auto cash-out', function () { S.autoBusy = true; paintAct(); holdLeave(S.player, S.table).then(function () { S.autoBusy = false; render(); }); });
+      kids = [line('Auto cash-out is off for this seat.'), h('div', 'pk-act-b pk-k1', ak2)];
+    }
     else if (me >= 0 && ms && !S.leaving) {
       var broke = big(ms.stack) < bb() && !inMine;
       if (broke && S.topupPending) { sig = 'toppingup'; kids = [line('Your top-up of ' + usd(S.topupPending) + ' arrives after this hand')]; }
@@ -1093,11 +1106,14 @@
       } else if (ms.out) {
         sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
         var bk = key('pk-dark' + (S.backBusy ? ' is-busy' : ''), S.backBusy ? (S.backIn > 3000 ? 'Back in ' + mmss(S.backIn) : 'One moment…') : 'I’m back', imBack); bk.disabled = S.backBusy;
-        kids = [h('div', 'pk-act-b pk-k1', bk)];
+        kids = [line('You are sitting out. The table deals you in again when you press I’m back.'), h('div', 'pk-act-b pk-k1', bk)];
       } else if (!inMine && !end) {
-        var ready = S.snap.seats.filter(function (s) { return !s.free && !s.out && !s.leaving && big(s.stack) >= bb(); }).length;
-        sig = 'wait' + (ready > 1);
-        kids = [line(ready > 1 ? 'You are in the next hand' : 'Waiting for another player')];
+        /* a seat whose player is not connected deals nothing: say so (the owner: 'poker doesnt seem to be working') */
+        var seated = S.snap.seats.filter(function (s) { return !s.free && !s.out && !s.leaving && big(s.stack) >= bb(); });
+        var ready = seated.filter(function (s) { return s.online !== false; }).length, away = seated.length - ready;
+        sig = 'wait' + (ready > 1) + away;
+        var outs = S.snap.seats.filter(function (s) { return !s.free && s.out && !s.leaving && s.seat !== ms.seat; });
+        kids = [line(ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
       }
     }
     else if (S.sitBusy) { sig = 'sit' + S.sitBusy; kids = [line(S.sitBusy)]; }
@@ -1178,6 +1194,7 @@
   /* fit the stage to the room there is */
   function fit() {
     var w = el.fit.clientWidth, hh = el.fit.clientHeight, big2 = wide();
+    if (!big2) hh -= 56;                 /* phone: the Invite / Cash out keys get their own strip under the table, never over the seats */
     var s = big2 ? Math.min(1, w / 1320, hh / 648) : Math.min(1, w / 390, (hh + 6) / 606);
     el.stage.style.setProperty('--pk-s', Math.max(0.5, s).toFixed(4));
     if (S.wasWide !== big2) { S.wasWide = big2; }
@@ -1312,6 +1329,11 @@
         }).then(function (sit) {
           if (S.player !== p) return;
           saveStore(); S.play = false; S.pick = -1;
+          /* AUTO CASH-OUT: one more signature (no gas): a leave the table keeps and uses only when you go */
+          if (autocashHere()) { step('Confirm in ' + name + '…'); say('One more signature, no gas: cash me out automatically if I leave.'); return holdLeave(p, sit.table).then(function () { return sit; }); }
+          return sit;
+        }).then(function (sit) {
+          if (!sit || S.player !== p) return;
           if (sit.table !== S.table) { p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(sit.table); }
           else setTable(S.table);                       /* (the address says this table, and a private table's code) */
         });
@@ -1645,7 +1667,7 @@
     var lis = words.map(function (w) { var li = h('li', null, w); add(steps, li); return li; });
     add(sh.body, [verdict, steps, hands]);
     if (rec.board && rec.board.length) add(hands, cardsRow('Board', rec.board, ''));
-    if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (big(rec.delta) > 0n ? 'won ' + usd(rec.delta) : big(rec.delta) < 0n ? 'lost ' + usd(-big(rec.delta)) : 'even')));
+    if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) { var tie = !!rec.mine && (rec.shown || []).some(function (x) { return x.name === rec.mine; }), dl = big(rec.delta); add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (tie ? 'split pot' + (dl < 0n ? ' · your share of the rake ' + usd(-dl) : dl > 0n ? ' · won ' + usd(dl) : '') : dl > 0n ? 'won ' + usd(dl) : dl < 0n ? 'lost ' + usd(-dl) : 'even'))); }
     (rec.shown || []).forEach(function (s2) { add(hands, cardsRow(s2.who, s2.cards, s2.name)); });
     (rec.vol || []).forEach(function (v) { add(hands, cardsRow(v.who, v.cards, 'shown by the player after the hand')); });
     if (rec.dealers && rec.dealers.length) add(hands, h('p', 'pk-sub', PK.dealtBy(rec.dealers, S.poker) + '.'));

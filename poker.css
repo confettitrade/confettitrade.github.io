@@ -568,3 +568,13 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-trow.pk-priv .pk-t i { display: none; }
 .pk-trow.pk-priv .pk-go { height: 34px; }
 @media (max-width: 480px) { .pk-one .pk-play .pk-go { display: none; } .pk-one .pk-play .pk-t b { font-size: 18px; } }
+
+/* two columns: a room without the group word above it keeps that word's space, so the two columns' rows line up */
+@media (min-width: 900px) {
+  .pk-stakes .pk-label { height: 20px; margin: 18px 0 9px; }
+  .pk-stakes section:not(:has(> .pk-label)) { padding-top: 47px; }
+  .pk-stakes section[hidden] { display: none; }
+}
+
+/* phone: the two keys sit low in their strip under the table (the stage is fitted 56px shorter) */
+@media (max-width: 899px) { .pk-invitekey, .pk-cashkey { bottom: 4px; height: 38px; font-size: 14px; padding: 0 12px; } }

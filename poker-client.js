@@ -5138,6 +5138,16 @@ class Player {
     return out;
   }
 
+  async holdLeave(table, days = 7) {
+    if (!this.config || this.config.autocash !== true) throw Object.assign(new Error('no auto cash-out here'), { code: 'autocash_off' });
+    const s = await this.read.sessions(this.address);
+    const msg = { player: this.address, table: str(table), to: this.address, nonce: str(s.sigNonce), deadline: str(this.now() + days * 86400) };
+    const sig = (await this.ownSign(E.leaveDigest(this.domain, msg), 'Leave', this.domain, msg)).sig;
+    return this.request({ t: 'hold_leave', table: Number(table), msg, sig });
+  }
+
+  bye(table) { this.send({ t: 'bye', table: Number(table) }); }
+
 
   async chainNow() {
     if (this.o.chainTime) return Number(await this.o.chainTime());
@@ -5741,9 +5751,9 @@ class Player {
 
   async readTableAt(table, handId) {
     let st = null;
-    const end = Date.now() + 12000;
+    const end = Date.now() + 6000;
     for (let i = 1; Date.now() < end; i++) {
-      try { st = await this.read.getTable(table); if (st.table.handId >= handId) return st; } catch (e) { st = st || null; }
+      try { st = await this.read.getTable(table); if (st.table.handId !== handId - 1) return st; } catch (e) { st = null; }
       await nap(300 * i);
     }
     return st;

@@ -71,6 +71,7 @@
     });
     if (!out.levels.length) out.open = false;
     out.private = p.private !== false;                /* the owner's switch: "private": false = no private games on the pages */
+    out.autocash = p.autocash !== false;              /* the owner's switch: "autocash": false = no auto cash-out on the pages */
     out.chat = p.chat !== false;                     /* the owner's switch: "chat": false in config.json = no chat anywhere */
     /* confetti names: ONE service for every room and page (the first room's server unless config.json names another) */
     out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : '';
