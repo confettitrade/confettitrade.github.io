@@ -226,6 +226,31 @@
     txt(el.bal, known ? usd(S.bal) : '$—');
     txt(el.signIn, S.busy || 'Sign in');
     el.signIn.disabled = !!S.busy;
+    paintWithdraw();
+  }
+  /* the owner, 2026-12-06: 'and then a withdraw button on the main poker page': what this wallet has on tables, back
+     to the wallet from here (it opens that table's Cash out); with nothing on a table it says where the money is */
+  function onTables() {
+    var out = [];
+    S.lv.forEach(function (l) { (l.seats || []).forEach(function (s) { out.push({ level: l.level, table: s.table, stack: BigInt(s.stack || '0') }); }); });
+    return out;
+  }
+  function paintWithdraw() {
+    if (!el.w || !el.w.parentNode) return;
+    var k = document.getElementById('pkWd');
+    if (!k) {
+      k = h('button', 'pk-key pk-wd', 'Withdraw'); k.id = 'pkWd'; k.type = 'button';
+      k.addEventListener('click', function () {
+        var seats = onTables();
+        if (seats.length) { location.href = 'poker-table.html?s=' + encodeURIComponent(seats[0].level.id) + '&t=' + seats[0].table + '&cash=1'; return; }
+        txt(el.say, 'Nothing to withdraw: you have no money on a table.' + (S.bal != null ? ' Your ' + usd(S.bal) + ' is already in your wallet.' : ' Your money is already in your wallet.'));
+      });
+      el.w.parentNode.insertBefore(k, el.w.nextSibling);
+    }
+    k.hidden = !S.who;
+    var total = onTables().reduce(function (t, s) { return t + s.stack; }, 0n), w = total > 0n ? 'Withdraw ' + usd(total) : 'Withdraw';
+    if (k.textContent !== w) k.textContent = w;
+    k.classList.toggle('pk-dark', total > 0n);
   }
   function readBalance() {
     var who = S.who, lv = S.lv.filter(function (l) { return l.conf; })[0];
@@ -239,7 +264,7 @@
     var who = S.who;
     S.lv.forEach(function (l) {
       if (!who) { l.mine = []; return; }
-      getJson(l.level.http + '/player/' + who.account).then(function (p) { l.mine = (p.seats || []).map(function (s) { return s.table; }); paintLevel(l); }, function () { /* the list stands without it */ });
+      getJson(l.level.http + '/player/' + who.account).then(function (p) { l.mine = (p.seats || []).map(function (s) { return s.table; }); l.seats = (p.seats || []).filter(function (s) { return !s.leaving; }); paintLevel(l); paintWallet(); }, function () { /* the list stands without it */ });
     });
   }
   function setWho(who) {
@@ -247,7 +272,7 @@
     S.who = who;
     if (!same) { S.bal = null; S.balFor = ''; }
     paintWallet();
-    if (who) { readBalance(); readSeats(); } else S.lv.forEach(function (l) { l.mine = []; paintLevel(l); });
+    if (who) { readBalance(); readSeats(); } else S.lv.forEach(function (l) { l.mine = []; l.seats = []; paintLevel(l); });
   }
   function signIn() {
     if (S.busy) return;

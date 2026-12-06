@@ -1354,6 +1354,7 @@
       el.fit.appendChild(k);
     }
     k.hidden = !on;
+    if (on && S.cashAsk) { S.cashAsk = false; setTimeout(openLeave, 350); }
     if (on) { var w = 'Cash out ' + usd(liveStack()); if (k.textContent !== w) k.textContent = w; }
   }
   function openMenu() {
@@ -1753,6 +1754,7 @@
     S.level = S.poker.levels.filter(function (l) { return l.id === sid; })[0] || S.poker.levels[0];
     S.table = Number(q.get('t')) > 0 ? Number(q.get('t')) : 0;
     S.play = q.get('play') === '1' || !S.table;
+    S.cashAsk = q.get('cash') === '1';      /* from the lobby's Withdraw key: open Cash out once the seat is known */
     /* a private game: the link's code (k), or a host starting one (private=new) */
     S.privCode = /^[A-Za-z0-9_-]{16,64}$/.test(q.get('k') || '') ? q.get('k') : '';
     S.privNew = q.get('private') === 'new' && !S.privCode;

@@ -555,3 +555,8 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-cashkey[hidden] { display: none; }
 .pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-cashkey { right: 16px; top: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
+
+/* the lobby's Withdraw key, beside the wallet line */
+.pk-wd { height: 36px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 10px; font: 600 14px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.pk-wd[hidden] { display: none; }
+.pk-pagehead .pk-w { margin-left: auto; }
