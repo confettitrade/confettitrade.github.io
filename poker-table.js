@@ -956,7 +956,7 @@
     }
     else if (end && end.settled && S.hist.length && S.hist[0].handId === end.handId) {
       sig = 'check' + end.handId;
-      kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Check this hand', function () { openCheck(S.hist[0]); }))];
+      kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand', function () { openCheck(S.hist[0]); }))];
     }
     else if (me >= 0 && ms && !S.leaving) {
       var broke = big(ms.stack) < bb() && !inMine;
@@ -1190,7 +1190,7 @@
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
-    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Check this hand', go(function () { openCheck(S.hist[0] || null); }))]);
+    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand', go(function () { openCheck(S.hist[0] || null); }))]);
     if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
     if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
@@ -1430,10 +1430,10 @@
     return h('div', 'pk-hrow', [h('i', /^0x/.test(label) ? 'pk-raw' : null, label), box, h('em', null, note || '')]);
   }
   function openCheck(rec) {
-    var sh = sheetOf('check', 'Check this hand');
-    if (!rec) { add(sh.body, h('p', 'pk-empty', 'No finished hand to check yet. Play or watch one, then open this again.')); sh.open(); return; }
+    var sh = sheetOf('check', 'Verify this hand');
+    if (!rec) { add(sh.body, h('p', 'pk-empty', 'No finished hand to verify yet. Play or watch one, then open this again.')); sh.open(); return; }
     add(sh.body, h('p', 'pk-sub', PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + ' · pot ' + usd(rec.pot)));
-    var verdict = h('p', 'pk-verdict', 'Checking…'), steps = h('ul', 'pk-steps'), hands = h('div', 'pk-hands');
+    var verdict = h('p', 'pk-verdict', 'Verifying…'), steps = h('ul', 'pk-steps'), hands = h('div', 'pk-hands');
     var words = ['It was settled on chain.', 'Its deck was locked on chain by this table\u2019s dealers before the first card was dealt.', 'Every card this page was shown was opened from every dealer\u2019s part, each checked against that dealer\u2019s key.', 'The pot was paid as the rules say.'];
     var lis = words.map(function (w) { var li = h('li', null, w); add(steps, li); return li; });
     add(sh.body, [verdict, steps, hands]);
@@ -1447,10 +1447,10 @@
     });
     /* the whole deck: every dealer's shuffle proof, checked here (seconds; never during play) */
     var auditLi = null;
-    if (rec.deckKey && S.player && S.player.auditDeck) add(sh.foot, btn('sm-btn', 'Check the whole deck', function (ev) {
+    if (rec.deckKey && S.player && S.player.auditDeck) add(sh.foot, btn('sm-btn', 'Verify the whole deck', function (ev) {
       var b = ev.currentTarget; b.disabled = true;
-      if (!auditLi) { auditLi = h('li', null, 'Every dealer\u2019s shuffle of this deck is checked…'); add(steps, auditLi); }
-      S.player.auditDeck(rec.table, rec.handId).then(function () { auditLi.className = 'is-ok'; txt(auditLi, 'Every dealer\u2019s shuffle of this deck checks out.'); }, function (e) {
+      if (!auditLi) { auditLi = h('li', null, 'Every dealer\u2019s shuffle of this deck is being verified…'); add(steps, auditLi); }
+      S.player.auditDeck(rec.table, rec.handId).then(function () { auditLi.className = 'is-ok'; txt(auditLi, 'Every dealer\u2019s shuffle of this deck is verified.'); }, function (e) {
         auditLi.className = e && e.code === 'FalseShuffle' ? 'is-bad' : ''; txt(auditLi, e && e.code === 'FalseShuffle' ? 'A dealer\u2019s shuffle of this deck does not check out.' : 'The deck could not be fetched just now. Try again in a moment.'); b.disabled = false;
       });
     }));
@@ -1478,7 +1478,7 @@
         paid = !!onChain && onChain.deltas.length === res.deltas.length && onChain.deltas.every(function (d, i) { return big(d) === res.deltas[i]; }) && (rec.delta == null || rec.me < 0 || res.deltas[rec.me] === big(rec.delta));
       } catch (e) { paid = false; }
       all = mark(3, paid, 'The pot was not paid as the rules say.') && all;
-      txt(verdict, all ? 'This hand checks out' : 'This hand does not check out'); verdict.classList.toggle('is-bad', !all);
+      txt(verdict, all ? 'This hand is verified' : 'This hand did not verify'); verdict.classList.toggle('is-bad', !all);
     }).catch(function () {
       txt(verdict, 'The chain did not answer'); lis.forEach(function (li) { li.className = ''; });
       add(sh.body, h('p', 'pk-sub', 'Nothing could be compared just now. Open this again in a moment.'));
@@ -1519,7 +1519,7 @@
       return;
     }
     var sh = sheetOf('alert', a.card ? 'A card did not match' : 'Something did not check out');
-    add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be checked by anyone.'
+    add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be verified by anyone.'
       : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you. You can leave the table and take your stack with you at any time.'));
     if (a.card) add(sh.foot, btn('sm-btn', 'Copy the proof', function (ev) { window.ConfettiGameWallet.copyText(JSON.stringify(a.proof, function (k, v2) { return typeof v2 === 'bigint' ? v2.toString() : v2; }), ev.currentTarget); }));
     if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Leave table', function () { sh.close(); setTimeout(openLeave, 180); }));
@@ -1530,7 +1530,7 @@
   function reportPiece(f, b) {
     if (!S.player) return;
     if (b) b.disabled = true;
-    S.player.reportFalsePiece(f).then(function () { if (b) { txt(b, 'Reported'); } notice('Report', 'The evidence is on chain. The dealers\u2019 book checked it and took the penalty.'); }, function (e) {
+    S.player.reportFalsePiece(f).then(function () { if (b) { txt(b, 'Reported'); } notice('Report', 'The evidence is on chain. The dealers\u2019 book verified it and took the penalty.'); }, function (e) {
       if (b) b.disabled = false;
       if (!WALLET.rejected(e)) notice('Report', e && e.code === 'no_wallet' ? 'Connect a wallet with a little HYPE for gas to send the report.' : plainError(e));
     });
