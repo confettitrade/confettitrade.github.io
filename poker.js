@@ -286,10 +286,10 @@
   }
   function openHow() {
     if (!GW) return;
-    var sh = (HOW || (HOW = sheet('How'))).set('Verifying a hand');
+    var sh = (HOW || (HOW = sheet('How'))).set('Verifying a hand\u2019s fairness');
     add(sh.body, [h('p', 'pk-sub', 'Every hand that is played is settled on HyperEVM, with the cards it was dealt and every bet in it.'),
       h('ul', 'pk-steps', [h('li', 'is-ok', 'The shuffle of a hand is locked before its first card is dealt.'), h('li', 'is-ok', 'When the hand is over the page deals that deck again and compares every card you were shown.'),
-        h('li', 'is-ok', 'At the table, open Menu and press Verify this hand to see it for any hand you played.')])]);
+        h('li', 'is-ok', 'At the table, open Menu and press Verify this hand\u2019s fairness to see it for any hand you played.')])]);
     add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
     sh.open();
   }

@@ -956,7 +956,7 @@
     }
     else if (end && end.settled && S.hist.length && S.hist[0].handId === end.handId) {
       sig = 'check' + end.handId;
-      kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand', function () { openCheck(S.hist[0]); }))];
+      kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand\u2019s fairness', function () { openCheck(S.hist[0]); }))];
     }
     else if (me >= 0 && ms && !S.leaving) {
       var broke = big(ms.stack) < bb() && !inMine;
@@ -1190,7 +1190,7 @@
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
-    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand', go(function () { openCheck(S.hist[0] || null); }))]);
+    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
     if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
     if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
@@ -1430,7 +1430,7 @@
     return h('div', 'pk-hrow', [h('i', /^0x/.test(label) ? 'pk-raw' : null, label), box, h('em', null, note || '')]);
   }
   function openCheck(rec) {
-    var sh = sheetOf('check', 'Verify this hand');
+    var sh = sheetOf('check', 'Verify this hand\u2019s fairness');
     if (!rec) { add(sh.body, h('p', 'pk-empty', 'No finished hand to verify yet. Play or watch one, then open this again.')); sh.open(); return; }
     add(sh.body, h('p', 'pk-sub', PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + ' · pot ' + usd(rec.pot)));
     var verdict = h('p', 'pk-verdict', 'Verifying…'), steps = h('ul', 'pk-steps'), hands = h('div', 'pk-hands');
