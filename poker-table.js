@@ -369,6 +369,7 @@
       .on('replaced', mine(function () { S.conn = 'replaced'; dropPending(); closeAll(); render(); }))
       .on('chain_only', mine(function (c) { S.chainOnly = { index: c.index }; render(); }))
       .on('hand_end', mine(onHandEnd)).on('settled', mine(onSettled)).on('hand_skipped', mine(onSkipped)).on('unseated', mine(onUnseated))
+      .on('shown', mine(onShown))                    /* a seat's cards shown after the hand: the library checked them first */
       .on('seated', mine(function () { saveStore(); render(); })).on('reseeded', mine(saveStore))
       .on('close', mine(function () { if (S.conn === 'on') { S.conn = 're'; render(); } }))
       .on('reconnected', mine(function () { afterConnect(p, true); }))
@@ -527,6 +528,7 @@
   function onHandStart(hand) {
     if (hand.table !== S.table) return;
     S.hand = hand; S.end = null; S.turn = null; S.notice = null; S.pre = ''; S.raise = null; S.lastAct = null; S.chainOnly = null; S.answer = ''; dropPending();
+    S.shows = {}; S.canShow = null; S.showBusy = false;      /* the cards shown after the hand before go with this deal */
     var v = hand.view;
     S.rec = { table: S.table, handId: Number(v.handId), commit: v.commit, sb: String(v.cfg.smallBlind), bb: String(v.cfg.bigBlind), rakeBps: String(v.cfg.rakeBps), rakeCap: String(v.cfg.rakeCap),
       seats: v.seats.map(function (s) { return { seat: s.seat, stack: String(s.stack), player: s.player || (seatOf(s.seat) || {}).player || '' }; }), button: v.button, me: hand.me,
@@ -597,7 +599,32 @@
       S.hist.unshift(rec); S.hist = S.hist.slice(0, 60); saveHist(); S.rec = null;
     }
     if (S.end && S.end.handId === r.handId) S.end.settled = true;
+    /* my cards were not turned over (I folded, or nobody called): I may show them until the next deal */
+    if (r.canShow && S.player && S.player.canShowCards && S.player.canShowCards(S.table)) S.canShow = { handId: r.handId };
     saveStore(); readBalance(); render();
+  }
+  /* SHOWN AFTER THE HAND: drawn face up at that seat with a small "shown" until the next deal, and kept in the history */
+  function onShown(s) {
+    if (s.table !== S.table) return;
+    S.shows = S.shows || {};
+    S.shows[s.seat] = { handId: s.handId, cards: s.cards.slice(), mine: !!s.mine };
+    if (s.mine) S.canShow = null;
+    var rec = S.hist.filter(function (x) { return x.handId === s.handId && x.table === s.table; })[0] || (S.rec && S.rec.handId === s.handId ? S.rec : null);
+    if (rec) {
+      var who = s.mine ? 'You' : short(((rec.seats || []).filter(function (x) { return x.seat === s.seat; })[0] || {}).player || seatName(s.seat));
+      rec.vol = (rec.vol || []).filter(function (x) { return x.seat !== s.seat; }).concat([{ seat: s.seat, who: who, cards: s.cards.slice(), mine: !!s.mine }]);
+      saveHist();
+    }
+    render();
+  }
+  function showCards() {
+    if (!S.player || S.showBusy) return;
+    S.showBusy = true; paintAct();
+    S.player.showCards(S.table).then(function () { S.showBusy = false; S.canShow = null; render(); }, function (e) {
+      S.showBusy = false;
+      if (e && e.code !== 'closed') S.canShow = null;     /* the next hand is dealt, or the table refused it: the key goes */
+      render();
+    });
   }
   function onSkipped(m) { if (m.table === S.table && S.hand && Number(S.hand.view.handId) === Number(m.handId)) { S.hand = null; S.turn = null; S.end = null; dropPending(); render(); } }
   function onUnseated(m) {
@@ -754,11 +781,15 @@
       item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br) {
         return function () { return [h('b', null, nm), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
       })(name, second, words, bar) });
+      var vol = S.shows && S.shows[seat];
+      if (vol && !dealt) drawVol(list, p, vol);               /* (the hand's picture is gone; the shown cards stay until the deal) */
       if (dealt) {
         var shown = hand.book.hole(i).indexOf(undefined) < 0;
         if (shown && !folded) {
           var five = end && end.fives[i] || null, wonIt = end && end.winners.indexOf(i) >= 0;
           item(list, 'shown' + p, 'pk-shown' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'], { cards: hand.book.hole(i).map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M', cls: five && wonIt && five.indexOf(c) < 0 ? 'pk-dim' : '' }; }) });
+        } else if (vol) {
+          drawVol(list, p, vol);
         } else if (!folded) {
           var hp = PLACE.hole('ph', p), hd = PLACE.hole('dk', p), rot = p === 1 ? 0 : 90 - (INNER[p] || ANG.ph[p]), rotd = p === 1 || p === 4 ? 0 : 90 - ANG.dk[p];
           item(list, 'hole' + p, 'pk-hole', hp, hd, ['c', 'm'], { vars: '--r:' + rot + 'deg;--R:' + rotd + 'deg;', cards: [{ c: -1, t: -7, ph: 'S', dk: 'S' }, { c: -1, t: 6, ph: 'S', dk: 'S' }], from: fromDealer(dp, hp, hd), rot: [rot, rotd], delay: ((seat - bSeat + 5) % 6) * 60 });
@@ -823,7 +854,7 @@
       }
       if (have) {
         var f5 = end && end.fives[mi] || null, won = end && end.winners.indexOf(mi) >= 0, up = function (c) { return won && (!f5 || f5.indexOf(c) >= 0) ? ' pk-up' : ''; };
-        item(list, 'mine', 'pk-mine' + (foldedMe ? ' is-folded' : ''), [195, 424], [660, 404], ['c', 't'], { from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
+        item(list, 'mine', 'pk-mine' + (foldedMe ? ' is-folded' : '') + (S.shows && S.shows[me] && S.shows[me].mine ? ' pk-vol' : ''), [195, 424], [660, 404], ['c', 't'], { from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
           cards: [{ c: hole[0], t: -4.5, ph: 'L', dk: 'L', cls: up(hole[0]).trim() }, { c: hole[1], t: 4, ph: 'L', dk: 'L', cls: 'pk-second' + up(hole[1]) }] });
       }
       if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + usdTrim(st.roundBet[mi]) + '</span>', enter: true });
@@ -849,6 +880,12 @@
     return at[0] < w + 3 / sc ? [w + 3 / sc, at[1]] : at;          /* (a right-hand corner: the label grows to the left) */
   }
   function seatName(seat) { var s = seatOf(seat); return s && s.player ? s.player : ''; }
+  /* a seat's cards shown by its player after the hand: face up where a showdown's would be, with a small "shown" (no hand
+     name: it is not part of the hand's result) */
+  function drawVol(list, p, vol) {
+    item(list, 'shown' + p, 'pk-shown pk-vol' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'],
+      { label: 'Cards shown by the player after the hand', cards: vol.cards.map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M' }; }) });
+  }
   /* the pot split when somebody is all in for less: numbers only */
   function sidePots(st) {
     if (!st.allIn) return '';
@@ -953,6 +990,14 @@
       sig = 'pre' + S.pre;
       var tog = function (id, words) { var b = btn(null, [h('u'), words], function () { S.pre = S.pre === id ? '' : id; paintAct(); }); b.setAttribute('aria-pressed', S.pre === id ? 'true' : 'false'); return b; };
       kids = [h('div', 'pk-act-b pk-pre', [tog('checkfold', 'Check / fold'), tog('callany', 'Call any bet')])];
+    }
+    else if (S.canShow && !inMine && S.player && S.player.canShowCards && S.player.canShowCards(S.table)) {
+      /* after the hand, my cards unseen: show them to the table (and verify the hand, as below, beside it) */
+      var canCheck = !!(end && end.settled && S.hist.length && S.hist[0].handId === end.handId);
+      sig = 'show' + S.canShow.handId + (S.showBusy ? 'b' : '') + (canCheck ? 'c' : '');
+      var sk = key('pk-quiet' + (S.showBusy ? ' is-busy' : ''), S.showBusy ? 'Showing…' : 'Show cards', showCards); sk.disabled = !!S.showBusy;
+      sk.setAttribute('aria-label', 'Show your two cards to the table');
+      kids = canCheck ? [h('div', 'pk-act-b pk-ks', [sk, key('pk-quiet', 'Verify this hand’s fairness', function () { openCheck(S.hist[0]); })])] : [h('div', 'pk-act-b pk-k1', sk)];
     }
     else if (end && end.settled && S.hist.length && S.hist[0].handId === end.handId) {
       sig = 'check' + end.handId;
@@ -1400,6 +1445,14 @@
     var d = big(rec.delta);
     return h('em', d > 0n ? 'is-up' : d < 0n ? 'is-dn' : 'is-flat', d > 0n ? '+' + usd(d) : d < 0n ? usd(d) : 'Even');
   }
+  /* the cards shown by players after the hand, in a hand's line of the history: who, and the two cards */
+  function volNode(rec) {
+    if (!rec.vol || !rec.vol.length) return null;
+    return h('u', 'pk-volh', rec.vol.map(function (v) {
+      var box = h('span', 'pk-cards'); v.cards.forEach(function (c) { box.appendChild(cardNode(c, { ph: 'S', dk: 'S' })); });
+      return h('span', null, [v.who + ' showed ', box]);
+    }));
+  }
   function openHistory() {
     var sh = sheetOf('hist', 'Hand history'), list = S.hist.slice(0, 20);
     if (!list.length) add(sh.body, h('p', 'pk-empty', 'No hands yet. They are listed here as they finish.'));
@@ -1407,7 +1460,7 @@
       add(sh.body, h('p', 'pk-sub', 'The last ' + (list.length === 1 ? 'hand' : list.length + ' hands') + ' at this stake, newest first.'));
       var box = h('div', 'pk-hist');
       list.forEach(function (rec) {
-        add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + usd(rec.pot)), h('i', null, PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : ''))]), resultNode(rec),
+        add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + usd(rec.pot)), h('i', null, PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : '')), volNode(rec)]), resultNode(rec),
           btn('sm-btn', 'Check', function () { sh.close(); setTimeout(function () { openCheck(rec); }, 180); })]));
       });
       add(sh.body, box);
@@ -1440,6 +1493,7 @@
     if (rec.board && rec.board.length) add(hands, cardsRow('Board', rec.board, ''));
     if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (big(rec.delta) > 0n ? 'won ' + usd(rec.delta) : big(rec.delta) < 0n ? 'lost ' + usd(-big(rec.delta)) : 'even')));
     (rec.shown || []).forEach(function (s2) { add(hands, cardsRow(s2.who, s2.cards, s2.name)); });
+    (rec.vol || []).forEach(function (v) { add(hands, cardsRow(v.who, v.cards, 'shown by the player after the hand')); });
     if (rec.dealers && rec.dealers.length) add(hands, h('p', 'pk-sub', PK.dealtBy(rec.dealers, S.poker) + '.'));
     /* a dealer's part that did not check: the evidence goes to the dealers' book with the player's own gas */
     (rec.falsePieces || []).forEach(function (f) {

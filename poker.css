@@ -243,6 +243,15 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-k3 { grid-template-columns: 1fr 1.32fr 1fr; }
 .pk-k2 { grid-template-columns: 1fr 1.32fr; }
 .pk-k1 { grid-template-columns: 1fr; }
+/* after a hand: Show cards beside the verify key (both fit at 320 px: the long label may take two lines) */
+.pk-ks { grid-template-columns: auto minmax(0, 1fr); }
+.pk-act-b.pk-ks .pk-key.pk-quiet { font-size: 15px; line-height: 1.15; white-space: normal; text-align: center; padding: 0 14px; }
+/* cards a player showed after the hand: a small plain "shown" under them (not a result) */
+.pk-vol::after { content: "shown"; position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); padding: 2px 6px; border-radius: 6px; background: rgba(12,10,8,.6); color: #efe6d2; font: 500 11px/1.1 var(--ui); letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
+.pk-volh { display: block; text-decoration: none; font: 400 13px/1.3 var(--ui); color: var(--soft); }
+.pk-volh > span { display: flex; align-items: center; gap: 6px; }
+.pk-volh .pk-cards { padding: 2px 0; }
+.pk-volh .pk-cards .pk-cd { --w: 22px; }
 .pk-pre { grid-template-columns: 1fr 1fr; align-items: end; }
 .pk-pre button { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 12px; background: transparent; font: 500 15px/1 var(--ui); color: var(--soft); white-space: nowrap; }
 .pk-pre button u { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--edge); border-radius: 5px; background: var(--card); }

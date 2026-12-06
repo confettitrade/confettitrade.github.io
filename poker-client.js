@@ -1,6 +1,6 @@
 /* confetti_ — poker-client.js
    The poker client library for a page: ops/poker/client/poker-client.browser.js of the game repository, copied as it is
-   (branch games/poker-launch, after commit c76259c, the fifth reading's fixes; made there by ops/poker/tools/build-client.js). Do not edit here: build it there
+   (branch games/poker-launch, after commit 8859cc2, a seat may show its cards after the hand). Do not edit here: build it there
    and copy it again. Global: ConfettiPoker. Phase 2: the dealers deal; the library checks every piece. */
 // confetti poker, the client library for a page. MADE BY ops/poker/tools/build-client.js: do not edit by hand.
 // Defines the global ConfettiPoker (the same object as require('ops/poker/client') in Node).
@@ -4789,6 +4789,7 @@ class Player {
     this.loginIds = new Set(); // the ids of the logins this page sent and has no answer to yet
     this.gate = null; // the connection's gate: nothing is handled before its login is answered
     this.stats = { dealIns: 0, played: 0, neverPlayed: 0, announcements: 0, settledOk: 0, falseCards: [], violations: [], falsePieces: [], opened: 0, voids: 0 };
+    this.ended = new Map(); // table -> the hand that ended there last (phase 2), until the next deal: for showing cards
     this.decks = new Map(); // table:handId -> the deck info of a hand this page followed (for auditDeck and a report)
     this.mute = false; // true: stop answering (the clock runs out)
     this.inbox = Promise.resolve();
@@ -5235,6 +5236,7 @@ class Player {
       case 'timeout_announced': this.onAnnounced(m); break;
       case 'hand_end': this.emit('hand_end', m); break;
       case 'settled': await this.onSettled(m); break;
+      case 'shown': this.onShown(m); break;
       case 'hand_skipped': await this.onSkipped(m); break;
       case 'unseated': await this.checkSeat(m.table); break;
       case 'reseed_needed': this.reseed(m.table).catch((e) => this.emit('error', e)); break;
@@ -5367,7 +5369,8 @@ class Player {
         if (!info || String(info.commit).toLowerCase() !== String(m.deck && m.deck.commit).toLowerCase()) info = await this.checkDeck(m.table, view.commit, m.deck);
       } catch (e) { this.violation('hand_start', 'the deck is not the one the chain names: ' + (e.code || e.message)); return; }
       const index = dealIndexes(view.commit, view.playerSeeds, m.table, Number(m.handId));
-      const p2 = { info, y: rec && rec.hole ? BigInt(rec.hole.y) : null, index, deckNo: m.deckNo, setId: m.setId, dealers: info.dealers };
+      const p2 = { info, y: rec && rec.hole ? BigInt(rec.hole.y) : null, holeKey: rec && rec.hole ? rec.hole.holeKey : null, index, deckNo: m.deckNo, setId: m.setId, dealers: info.dealers };
+      this.ended.delete(m.table); // (a show is for the hand before the next deal, and for none after it)
       const hand = { table: m.table, view, book: new PieceBook({ n: view.seats.length }), me: i, announced: null, acting: -1, p2 };
       this.hands.set(m.table, hand);
       this.decks.set(m.table + ':' + Number(m.handId), info);
@@ -5402,6 +5405,7 @@ class Player {
         return P2.openCard(hand.p2.info, this.bookDomain, m.locked[k], hand.p2.index[place], m.pieces.map((ps) => ps && ps[k]), hand.p2.y);
       });
       cards.forEach((c, k) => hand.book.add(2 * i + k, c));
+      hand.p2.hole = { locked: m.locked, pieces: m.pieces }; // (kept: what shows these cards to the table after the hand, if the player wants)
       this.stats.opened += 2;
       this.send({ t: 'hole_reply', table: m.table, handId: Number(m.handId), ok: true });
       this.emit('cards', { hand, message: { t: 'hole', table: m.table, handId: Number(m.handId), first: 2 * i, cards } });
@@ -5442,6 +5446,64 @@ class Player {
       if (e.code === 'FalsePiece' && e.evidence) { this.falsePiece(hand, e.evidence); return; }
       this.violation('open', e.message);
     }
+  }
+
+  /**
+   * SHOWING ONE'S CARDS AFTER THE HAND (phase 2; a courtesy beside the hand, never part of its settled record). True
+   * when this page held a seat in the hand that ended last at `table`, its two hole cards were not turned over by the
+   * hand itself (it folded, or took the pot uncontested), it has not shown them yet, the next hand is not dealt, and
+   * the server says it relays shows (`config.shows`; an older server does not, and nothing is offered).
+   */
+  canShowCards(table) {
+    const e = this.ended.get(Number(table));
+    return !!(e && e.mine && !e.shows.has(e.view.seats[e.me].seat) && this.config && this.config.shows === true);
+  }
+
+  /**
+   * Show my two hole cards of the hand that just ended at `table` to everyone at it. What is sent proves them (P2.checkShow):
+   * the hand's one-hand secret (it opens nothing but this seat's cards of this hand), the hole key as signed, and the
+   * locked cards with every dealer's piece. Resolves { table, handId, seat, cards } once the server took it.
+   */
+  async showCards(table) {
+    table = Number(table);
+    if (!this.canShowCards(table)) throw Object.assign(new Error('there are no cards of yours to show now'), { code: 'not_now' });
+    const e = this.ended.get(table);
+    const seat = e.view.seats[e.me].seat;
+    const h = e.p2.hole;
+    const show = {
+      t: 'show', table, handId: e.handId, seat, y: '0x' + e.p2.y.toString(16), holeKey: e.p2.holeKey,
+      locked: h.locked, pieces: [0, 1].map((k) => h.pieces.map((ps) => (ps ? ps[k] : null))),
+    };
+    await this.request(show);
+    const shown = this.onShown({ ...show, t: 'shown' });
+    return { table, handId: e.handId, seat, cards: shown ? shown.cards : null };
+  }
+
+  /**
+   * A seat's cards shown after the hand, relayed by the table: checked here (P2.checkShow, against the deck this page
+   * checked for that hand and the seat's key) before anything is drawn. A show that does not check is a violation, said
+   * as a false card is; one for a hand this page did not follow, or after the next deal, is not drawn (it cannot be checked).
+   */
+  onShown(m) {
+    if (!this.phase2) return null;
+    const e = this.ended.get(Number(m.table));
+    if (!e || e.handId !== Number(m.handId)) return null;
+    const seat = Number(m.seat);
+    if (e.shows.has(seat)) return e.shows.get(seat);
+    const i = e.view.seats.findIndex((s) => s.seat === seat);
+    if (i < 0) { this.violation('shown', 'cards shown for a seat that was not in hand ' + e.handId); return null; }
+    if (e.cards[2 * i] !== 255) return null; // (turned over by the hand itself already: nothing to show)
+    let cards;
+    try {
+      cards = P2.checkShow(m, { domain: this.domain, bookDomain: this.bookDomain, table: e.table, handId: e.handId, info: e.p2.info, index: e.p2.index, seats: e.view.seats });
+    } catch (err) {
+      this.violation('shown', 'the cards shown for seat ' + seat + ' after hand ' + e.handId + ' are not that seat\'s cards: ' + (err.code || err.message));
+      return null;
+    }
+    const out = { table: e.table, handId: e.handId, seat, index: i, cards, mine: i === e.me };
+    e.shows.set(seat, out);
+    this.emit('shown', out);
+    return out;
   }
 
   falsePiece(hand, evidence) {
@@ -5703,6 +5765,9 @@ class Player {
       const report = { table: m.table, handId: Number(m.handId), ok, tx: m.tx, cards, checked: { deck: true, cards: hand.book.known.size, wrong, missing }, deckKey: hand.p2.info.deckKey };
       if (!ok) this.violation('settled', 'the settle names cards this page did not open from the dealers\' pieces');
       else this.stats.settledOk += 1;
+      const unseen = hand.me >= 0 && cards[2 * hand.me] === 255 && cards[2 * hand.me + 1] === 255;
+      this.ended.set(m.table, { table: m.table, handId: Number(m.handId), view: v, p2: hand.p2, me: hand.me, cards, shows: new Map(), mine: unseen && hand.p2.y !== null && !!hand.p2.hole && !!hand.p2.holeKey });
+      report.canShow = this.canShowCards(m.table);
       if (v.over && cards.length === 2 * v.seats.length + 5) {
         const used = new Set(cards.filter((x) => x !== 255));
         let free = 0;
@@ -5947,6 +6012,36 @@ function openCard(info, bookDomain, locked, index, pieces, y) {
   return card;
 }
 
+/**
+ * A SEAT'S HOLE CARDS SHOWN BY ITS PLAYER AFTER THE HAND (a table courtesy, never part of the settled record), checked
+ * without taking anybody's word: the player gives away the hand's ONE-HAND SECRET `y` (it opens only what the dealers
+ * wrapped for this seat in this hand; the next hand has a key of its own), its hole key as it signed it, and the two
+ * locked cards with every dealer's wrapped piece, as its page received them. Anyone holding the hand's checked deck
+ * then opens the two cards exactly as the seat did: the hole key is signed by the seat's key for this table, hand and
+ * sitting; `y` is its secret; each locked card is the one the players' seeds chose for that seat's places and is in the
+ * deck's root; every piece's proof holds against its dealer's key on chain (and its signature is that dealer's).
+ *
+ * show: { seat, y: 0x hex, holeKey: { Y, r, vs, proof }, locked: [2 locked cards], pieces: [2: one piece a dealer] }.
+ * hand: { domain, bookDomain, table, handId, info (the hand's checked deck), index (deck index of each place),
+ * seats (the hand's seats in order: { seat, sitId, key }) }. Returns the two cards, or throws a DealError.
+ */
+function checkShow(show, hand) {
+  if (!show || typeof show !== 'object' || !show.holeKey || typeof show.holeKey !== 'object') throw new DealError('BadShow');
+  const i = hand.seats.findIndex((s) => Number(s.seat) === Number(show.seat));
+  if (i < 0) throw new DealError('NotInTheHand', show.seat);
+  if (typeof show.y !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(show.y)) throw new DealError('BadShow', 'y');
+  const Y = checkHoleKey(hand.domain, hand.table, hand.handId, hand.seats[i], show.holeKey);
+  const y = BigInt(show.y);
+  if (y === 0n || !M.mulG(y).equals(Y)) throw new DealError('NotTheHoleKey', show.seat);
+  if (!Array.isArray(show.locked) || show.locked.length !== 2 || !Array.isArray(show.pieces) || show.pieces.length !== 2) throw new DealError('BadShow', 'cards');
+  return [0, 1].map((k) => {
+    const place = 2 * i + k;
+    const c = show.locked[k];
+    if (!c || typeof c !== 'object' || Number(c.index) !== hand.index[place]) throw new DealError('WrongIndex', place);
+    return openCard(hand.info, hand.bookDomain, c, hand.index[place], show.pieces[k], y);
+  });
+}
+
 const xy = (hex) => { const b = fromHex(hex); return { x: toHex(b.subarray(0, 32)), y: toHex(b.subarray(32, 64)) }; };
 
 /** The argument of PokerDealers.proveBadPiece from a FalsePiece's evidence and the deck's info (with attestations). */
@@ -6009,7 +6104,7 @@ function lockedFrom(pkg, indexes) {
 }
 
 module.exports = {
-  DealError, checkDeckInfo, auditDeck, makeHoleKey, checkHoleKey, lockedOf, openCard, badPieceProof, demandOf, DEMAND_TYPE, DEMAND_DATA_TYPE,
+  DealError, checkDeckInfo, auditDeck, makeHoleKey, checkHoleKey, lockedOf, openCard, checkShow, badPieceProof, demandOf, DEMAND_TYPE, DEMAND_DATA_TYPE,
   clearOf, CLEAR_TYPE, lockedFrom,
   checkRecord: H2.checkRecord, factsOf: H2.factsOf, cardsOfSettle: H2.cardsOfSettle,
 };
