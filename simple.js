@@ -1261,7 +1261,7 @@
   }
   /* (cf_BFNEWS) the one small announcement, under the coins on Home (the owner, 2026-11-19: "a little announcment somwhere"): a slim
      paper card with the article's link, and a close that hides it for this browser (and for this visit where nothing can be kept). */
-  var NEWS_KEY = 'confetti.simple.bfnews', NEWS = { off: false };
+  var NEWS_KEY = 'confetti.simple.bfnews2', NEWS = { off: false };
   function newsCard() {
     if (NEWS.off || lsGet(NEWS_KEY) === '1') return null;
     var go = h('a', 'sm-news-go', 'Read about Blockfront ›'); go.href = 'blockfront.html';

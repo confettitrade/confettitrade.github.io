@@ -93,6 +93,19 @@
   .fd-steps b { display: block; font-size: 17px; font-weight: 600; line-height: 1.2; }
   .fd-steps i { display: block; margin-top: 4px; font-style: normal; font-size: 15px; line-height: 1.4; color: var(--ink-muted); }
 
+  /* ---- the Blockfront card (owner 2026-12-06: "theres no blockfront ads on confetti") ---- */
+  .sm-root.fd-root a.fd-bf, .fd-bf { display: grid; gap: 6px; margin: 22px 0 6px; padding: 18px 20px; border-radius: 16px; background: #2a2520; color: #f4ecd8; border: 0; box-shadow: 0 4px 0 #8a7f66; text-decoration: none; position: relative; overflow: hidden; }
+  .fd-bf::after { content: ""; position: absolute; right: -10px; top: -10px; width: 120px; height: 120px; background:
+    linear-gradient(35deg, transparent 46%, #b44855 46% 54%, transparent 54%) 14px 26px / 26px 11px no-repeat,
+    linear-gradient(-20deg, transparent 44%, #2e7a4c 44% 56%, transparent 56%) 60px 12px / 24px 10px no-repeat,
+    linear-gradient(70deg, transparent 44%, #e0a24f 44% 56%, transparent 56%) 80px 58px / 22px 10px no-repeat,
+    linear-gradient(10deg, transparent 44%, #e8dec8 44% 56%, transparent 56%) 36px 74px / 24px 9px no-repeat; opacity: .9; pointer-events: none; }
+  .fd-bf-k { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #e0a24f; }
+  .fd-bf-h { color: #f4ecd8; font-family: var(--font-brand); font-weight: 700; font-size: 20px; line-height: 1.15; letter-spacing: -.01em; padding-right: 70px; }
+  .fd-bf-s { font-size: 15px; line-height: 1.4; color: #cfc4ab; padding-right: 40px; }
+  .fd-bf-go { margin-top: 4px; font-size: 15px; font-weight: 600; color: #f4ecd8; }
+  .fd-bf:hover .fd-bf-go, .fd-bf:focus-visible .fd-bf-go { text-decoration: underline; }
+
   /* ---- the foot ---------------------------------------------------------------- */
   .fd-foot { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.4; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 0 16px; }
   .fd-foot > span { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-height: 44px; }
