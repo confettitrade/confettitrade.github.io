@@ -626,8 +626,8 @@
   function onlyLine(kind) {
     var k = AK[kind];
     if (kind === 'hype') return 'Send HYPE on HyperEVM only. HYPE sent on Hyperliquid\'s own network does not arrive here.';
-    if (kind === 'btc') return 'Send only Bitcoin to this address.';
-    return 'Send only ' + k.sym + ' on ' + k.name + ' to this address.';
+    if (kind === 'btc') return 'Send only Bitcoin to this address. Anything else sent here gets stuck.';
+    return 'Send only ' + k.sym + ' on ' + k.name + ' to this address. Any other coin or token sent here gets stuck.';
   }
   function buildPay() {
     var sh = ADD.sh, r = ADD.R, p = ADD.pend, k = AK[p.kind], box = h('div', 'sm-steps is-tight');
