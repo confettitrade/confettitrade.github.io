@@ -179,7 +179,7 @@
     var list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
     if (!list.length) return '';
     var house = poker && poker.house || [];
-    if (house.length && list.every(function (a) { return house.indexOf(a) >= 0; })) return 'Dealt by confetti\u2019s dealers today';
+    /* the owner, 2026-12-06, on the house line here: "this will freak people out don't": the lobby and the table say the count; who runs them is in the Dealers sheet */
     return 'Dealt by ' + list.length + ' dealers';
   }
   function houseDealt(dealers, poker) {
