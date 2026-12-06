@@ -180,7 +180,8 @@
     if (!list.length) return '';
     var house = poker && poker.house || [];
     /* the owner, 2026-12-06, on the house line here: "this will freak people out don't": the lobby and the table say the count; who runs them is in the Dealers sheet */
-    return 'Dealt by ' + list.length + ' dealers';
+    /* every dealer is an active Blockfront operator: the dealers' book takes no other (its registry check) */
+    return 'Dealt by ' + list.length + ' Blockfront operators';
   }
   function houseDealt(dealers, poker) {
     var house = poker && poker.house || [], list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
@@ -265,7 +266,10 @@
     });
     /* who deals these tables: the plain line, from the dealers each table names (the table's Menu lists them) */
     var sets = tables.map(function (t) { return dealtBy(t.dealers, S.poker); }).filter(Boolean);
-    if (sets.length && sets.every(function (x) { return x === sets[0]; })) add(box, h('p', 'pk-note pk-dealt', sets[0] + '.'));
+    if (sets.length && sets.every(function (x) { return x === sets[0]; })) {
+      var bf = h('a', 'pk-plain', 'Powered by Blockfront \u203a'); bf.href = 'blockfront.html';
+      add(box, h('p', 'pk-note pk-dealt', [sets[0] + '. ', bf]));
+    }
   }
   function readLevel(l) {
     getJson(l.level.http + '/lobby').then(function (lob) { l.lobby = lob; l.failed = false; paintLevel(l); }, function () { l.fails = (l.fails || 0) + 1; if (!l.lobby || l.fails > 2) { l.lobby = null; l.failed = true; paintLevel(l); } });
