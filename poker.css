@@ -530,3 +530,8 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-invite-link { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--paper); font: 500 13px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 .pk-privwords { color: var(--soft); }
 .pk-privcount { margin: 4px 2px 0; }
+
+/* the owner, 2026-12-06: "put the watch button next to the table": the key sits right after the table's name; the seats go to the right edge */
+.pk-trow:has(.pk-s) { grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
+.pk-trow:has(.pk-s) .pk-go { order: 2; }
+.pk-trow:has(.pk-s) .pk-s { order: 3; justify-self: end; }
