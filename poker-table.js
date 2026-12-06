@@ -1337,7 +1337,7 @@
   /* the owner, 2026-12-06: "put the invite button on the table in the corner" */
   function inviteKey() {
     if (!el.fit || document.getElementById('pkInvite')) return;
-    var k = h('button', 'pk-key pk-invitekey', '+ Invite'); k.id = 'pkInvite'; k.type = 'button';
+    var k = h('button', 'pk-key pk-invitekey', 'Invite a friend'); k.id = 'pkInvite'; k.type = 'button';
     k.setAttribute('aria-label', 'Invite a friend to this table');
     k.addEventListener('click', function () { if (S.priv && S.priv.table === S.table) openInvite(); else copyInvite(); });
     el.fit.appendChild(k);
