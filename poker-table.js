@@ -427,7 +427,17 @@
       if (S.player !== p) return;
       setTable(Number(t));
       S.conn = 'on';
-      if (!p.sittings.has(S.table)) p.watch(S.table).catch(function () { S.conn = 'down'; render(); });
+      var enter = S.privCode && S.table ? p.request({ t: 'private_join', table: S.table, code: S.privCode }).then(function (r) { S.priv = { table: S.table, locked: !!r.locked, host: r.host }; S.privBad = ''; }, function (e) { S.privBad = (e && e.code) || 'bad_code'; }) : Promise.resolve();
+      enter.then(function () {
+        if (S.player !== p) return;
+        if (S.privBad) { notice('This invite link does not open a table now', S.privBad === 'locked' ? 'The host closed this game to new players.' : 'The game may have ended, or the host made a new link. Ask for a new one.'); render(); return; }
+        chatJoin();
+        if (!p.sittings.has(S.table)) (S.privCode ? p.request({ t: 'watch', table: S.table, code: S.privCode }) : p.watch(S.table)).catch(function (e) { if (e && e.code === 'private') { notice('An invite-only table', 'Only people with its link can watch or sit here.'); } else S.conn = 'down'; render(); });
+        /* THE LANDING OF AN INVITE LINK: the sheet to sit at this private table, with the words on what private means */
+        if (S.priv && !p.sittings.has(S.table) && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
+        /* a seat at a private table (a reload): what the Invite key needs */
+        if (!S.priv && S.acct && p.sittings.has(S.table)) p.request({ t: 'private_info', table: S.table }).then(function (r) { S.priv = { table: S.table, locked: !!r.locked, host: r.host }; S.privCode = r.code; render(); }, function () {});
+      });
       readBalance(); render(); findOrphan(p); readOwn();
       if (!again && S.play && !sitting() && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
     });
@@ -495,7 +505,9 @@
   }
   function setTable(t) {
     if (S.table !== t) { S.table = t; S.snap = null; S.hand = null; S.turn = null; S.end = null; }
-    try { history.replaceState(history.state, '', 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + t); } catch (e) { /* the address stays */ }
+    /* (a private table keeps its code in the address: a reload enters it again) */
+    var k = S.priv && S.priv.table === t && S.privCode ? '&k=' + S.privCode : '';
+    try { history.replaceState(history.state, '', 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + t + k); } catch (e) { /* the address stays */ }
     paintName();
   }
   function paintName() {
@@ -510,8 +522,63 @@
     return PK.usdcOf(S.poker.rpc, S.conf.usdc, a).then(function (v) { if (S.acct === a) { S.bal = v; if (SHEETS.repaint) SHEETS.repaint(); } }, function () {});
   }
 
+  /* ---- chat: the table's room and the room for everyone (poker-chat.js draws it; every word is drawn as text) ---- */
+  var CHAT = null;
+  function chatServer() { return !!(S.poker && S.poker.chat !== false && S.player && S.player.config && S.player.config.chat === true && window.ConfettiChat); }
+  function chatRoom(r) { return r === 'all' ? 'all' : r === 'table:' + S.table ? 'table' : null; }
+  function chatWords(e) {
+    var c = e && e.code;
+    return c === 'too_many' ? cap(String(e.message || 'a short pause, then try again')) + '.' : c === 'repeat' ? 'You just said that.' : c === 'in_hand' ? 'Table chat opens again when this hand is over.'
+      : c === 'muted' ? 'This wallet cannot write here.' : c === 'chat_off' ? 'Chat is off.' : c === 'not_logged_in' ? 'Connect your wallet to write.' : 'Not sent. Try again.';
+  }
+  function chatSetup() {
+    if (CHAT || !window.ConfettiChat || !document.getElementById('pkChatKey')) return;
+    CHAT = window.ConfettiChat.panel({ key: document.getElementById('pkChatKey'), rooms: [{ id: 'table', name: 'Table' }, { id: 'all', name: 'Everyone' }], short: nameOf, addr: short,
+      me: function () { return S.acct && S.player && S.player.loggedIn ? S.acct : ''; },
+      /* a seat dealt into the hand in play writes to the table only when the hand is over (its cards could be told);
+         what it typed stays in the box until then. Everyone's room is never held */
+      canWrite: function (room) {
+        if (!S.acct || !S.player || !S.player.loggedIn) return 'Connect your wallet to write. Anyone can read.';
+        if (room === 'table' && S.hand && S.hand.me >= 0 && !S.end) return 'You are in this hand: table chat opens again when it is over. Everyone is open.';
+        return '';
+      },
+      send: function (room, text) { return S.player.request({ t: 'chat', room: room === 'all' ? 'all' : 'table:' + S.table, text: text }).then(null, function (e) { throw Object.assign(e || {}, { plain: chatWords(e) }); }); },
+      onOff: function () { render(); } });
+  }
+  function chatJoin() {
+    chatSetup();
+    if (!CHAT) return;
+    if (!chatServer() || !S.table) { CHAT.setServer(false); return; }
+    var p = S.player, t = S.table;
+    p.request({ t: 'chat_join', rooms: ['all', 'table:' + t] }).then(function (r) {
+      if (S.player !== p || S.table !== t) return;
+      var b = {}; Object.keys(r.backlog || {}).forEach(function (k) { var q = chatRoom(k); if (q) b[q] = r.backlog[k]; });
+      if (NAMES) Object.keys(b).forEach(function (k) { NAMES.want(b[k].map(function (x) { return x.from; })); });
+      CHAT.backlog(b); CHAT.setServer(true);
+    }, function () { CHAT.setServer(false); });
+  }
+  function onChat(m) {
+    if (!CHAT) return;
+    if (m.t === 'chat_state') { if (m.on && S.player && S.player.config) { S.player.config.chat = true; chatJoin(); } else CHAT.setServer(false); return; }
+    var q = chatRoom(m.room);
+    if (NAMES) NAMES.want([m.from]);
+    if (q) CHAT.receive({ id: m.id, room: q, from: m.from, seat: m.seat, text: m.text, at: m.at });
+  }
+  /* on a phone, while I am dealt in a hand, the panel ends above the board: the cards and the keys stay in sight */
+  function chatFit() {
+    if (!CHAT) return;
+    CHAT.refresh();
+    var box = CHAT.node, lim = '';
+    if (CHAT.isOpen && window.innerWidth < 900 && S.hand && S.hand.me >= 0 && !S.end && el.stage) {
+      var r = el.stage.getBoundingClientRect(), top = r.top + 222 * (r.width / 390), at = box.getBoundingClientRect().top || 60;
+      lim = Math.max(140, Math.round(top - at - 6)) + 'px';
+    }
+    if (box._lim !== lim) { box.style.maxHeight = lim; box._lim = lim; }
+  }
+
   /* ---- what the server says ---- */
   function onRaw(m) {
+    if (m.t === 'chat' || m.t === 'chat_state') { onChat(m); return; }
     if (m.t !== 'queued' && m.table !== undefined && Number(m.table) !== S.table) return;
     if (m.t === 'turn') { S.turn = { seat: m.seat, index: Number(m.index), handId: Number(m.handId), actUntil: m.actUntil, until: m.until, bankMs: m.bankMs }; S.notice = null; render(); }
     else if (m.t === 'queued') { if (S.onQueued) S.onQueued(); }
@@ -520,6 +587,7 @@
   function onTable(m) {
     if (m.table !== S.table) return;
     S.snap = m;
+    if (NAMES) NAMES.want(m.seats.map(function (s) { return s.player; }));
     /* a visitor looks from an open seat's side, so the "+" at the foot of the table is a seat that is free */
     if (mySeat() < 0 && S.pick < 0) { var free = m.seats.filter(function (s) { return s.free && !s.reserved; }); S.base = free.length ? free[0].seat : 0; }
     if (!m.hand && S.end && Date.now() - S.endAt > 6000) S.end = null;
@@ -585,7 +653,7 @@
       var rec = S.rec, book = {}; hand.book.known.forEach(function (card, place) { book[place] = card; });
       rec.known = book; rec.board = board.slice(); rec.hole = hand.me >= 0 ? hand.book.hole(hand.me) : []; rec.pot = String(end.pot); rec.delta = end.delta == null ? null : String(end.delta);
       rec.showdown = end.showdown; rec.wonShowdown = end.wonShowdown; rec.at = Date.now();
-      rec.shown = []; v.seats.forEach(function (s, q) { if (q !== hand.me && end.names[q]) rec.shown.push({ who: short(rec.seats[q].player), cards: hand.book.hole(q), name: end.names[q] }); });
+      rec.shown = []; v.seats.forEach(function (s, q) { if (q !== hand.me && end.names[q]) rec.shown.push({ who: who(rec.seats[q].player), cards: hand.book.hole(q), name: end.names[q] }); });
       rec.mine = hand.me >= 0 && end.names[hand.me] ? end.names[hand.me] : '';
       rec.won = hand.me >= 0 ? String(end.got[hand.me]) : '0';
     }
@@ -611,7 +679,7 @@
     if (s.mine) S.canShow = null;
     var rec = S.hist.filter(function (x) { return x.handId === s.handId && x.table === s.table; })[0] || (S.rec && S.rec.handId === s.handId ? S.rec : null);
     if (rec) {
-      var who = s.mine ? 'You' : short(((rec.seats || []).filter(function (x) { return x.seat === s.seat; })[0] || {}).player || seatName(s.seat));
+      var who = s.mine ? 'You' : nameOf(((rec.seats || []).filter(function (x) { return x.seat === s.seat; })[0] || {}).player || seatName(s.seat));
       rec.vol = (rec.vol || []).filter(function (x) { return x.seat !== s.seat; }).concat([{ seat: s.seat, who: who, cards: s.cards.slice(), mine: !!s.mine }]);
       saveHist();
     }
@@ -768,7 +836,7 @@
         if (canSit) (function (n) { o.on = function () { S.pick = n; openSit(); }; })(seat);
         continue;
       }
-      var name = short(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
+      var name = nameOf(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
       var stack = dealt ? (end ? end.stacks[i] : st.stack[i]) : big(sn.stack);
       var words = dealt && !end && allIn(i) ? 'All in' : usd(stack);
       var cls = 'pk-seat' + (hv[0] === 'r' ? ' pk-ar' : '') + (hv[0] === 'c' ? ' pk-ac' : '');
@@ -778,9 +846,9 @@
       else if (!dealt && sn.out) { cls += ' is-out'; second = 'out'; }
       else second = 'stack';
       if (turn) { cls += ' is-turn'; bar = clockBar(ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : ck.phase === 'notice' ? ' is-notice' : '', ck.total, ck.left); }
-      item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br) {
-        return function () { return [h('b', null, nm), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
-      })(name, second, words, bar) });
+      item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br, addr) {
+        return function () { return [nameNode(nm, addr), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
+      })(name, second, words, bar, sn.player) });
       var vol = S.shows && S.shows[seat];
       if (vol && !dealt) drawVol(list, p, vol);               /* (the hand's picture is gone; the shown cards stay until the deal) */
       if (dealt) {
@@ -810,9 +878,9 @@
            there are side pots, is one small line each, where the pot's number stood */
         var many = end.pots && end.pots.length > 1, lines = [];
         if (many) end.pots.forEach(function (pp) {
-          lines.push({ mine: pp.winners.indexOf(myIdx) >= 0, amount: pp.amount, who: pp.winners.map(function (q) { return q === myIdx ? 'you' : short(seatName(v.seats[q].seat)); }).join(' and '), name: end.names[pp.winners[0]] });
+          lines.push({ mine: pp.winners.indexOf(myIdx) >= 0, amount: pp.amount, who: pp.winners.map(function (q) { return q === myIdx ? 'you' : nameOf(seatName(v.seats[q].seat)); }).join(' and '), name: end.names[pp.winners[0]] });
         });
-        else end.winners.forEach(function (q) { if (q !== myIdx) lines.push({ amount: end.got[q], who: short(seatName(v.seats[q].seat)), name: end.names[q] || '' }); });
+        else end.winners.forEach(function (q) { if (q !== myIdx) lines.push({ amount: end.got[q], who: nameOf(seatName(v.seats[q].seat)), name: end.names[q] || '' }); });
         if (lines.length) item(list, 'pots', 'pk-pots', [195, 250], [660, 230], ['c', 'b'], { enter: true, sig: lines.map(function (l) { return l.mine + '|' + l.amount + '|' + l.who + '|' + l.name; }).join('/'), kids: (function (ls) {
           return function () {
             return ls.map(function (l) {
@@ -868,6 +936,7 @@
     sync(list);
     paintChrome();
     paintAct();
+    chatFit();
   }
   /* a piece of this file's own markup (the clock bar) as a node */
   function ownNode(html) { var t = document.createElement('span'); t.innerHTML = html; return t.firstChild; }
@@ -880,6 +949,16 @@
     return at[0] < w + 3 / sc ? [w + 3 / sc, at[1]] : at;          /* (a right-hand corner: the label grows to the left) */
   }
   function seatName(seat) { var s = seatOf(seat); return s && s.player ? s.player : ''; }
+  /* A WALLET'S NAME (confetti names) where it has one, else its short address: always words (textContent) */
+  var NAMES = null;
+  function nameOf(a) { var n = NAMES && a ? NAMES.peek(a) : ''; return n || short(a); }
+  function who(a) { return nameOf(a); }
+  /* a name on the table: the address under it (hover), and a tap copies it, for the chain knows addresses only */
+  function nameNode(nm, addr) {
+    var b = h('b', null, nm);
+    if (addr) { b.title = short(addr) + ' · ' + String(addr).toLowerCase(); }
+    return b;
+  }
   /* a seat's cards shown by its player after the hand: face up where a showdown's would be, with a small "shown" (no hand
      name: it is not part of the hand's result) */
   function drawVol(list, p, vol) {
@@ -1114,6 +1193,10 @@
     var c = e && e.code;
     if (WALLET.rejected(e)) return 'You closed the request. Nothing was signed.';
     if (e && e.plain) return e.message;
+    if (c === 'busy') return 'All tables are busy right now. Try again shortly.';
+    if (c === 'already_hosting') return 'You already host a private game at this stake.';
+    if (c === 'private' || c === 'bad_code') return 'This is an invite-only table: it needs its link.';
+    if (c === 'locked') return 'The host closed this game to new players.';
     if (c === 'wrong_account') return 'Your wallet answered with another account. Switch it back and try again.';
     if (c === 'unfunded') return 'This wallet holds less than the smallest buy-in.';
     if (c === 'no_seat') return 'That seat was just taken. Try again.';
@@ -1156,6 +1239,7 @@
     if (!S.conf || S.conn !== 'on' || sitting() || S.flow) return;
     var sh = sheetOf('sit', 'Sit down'), min = big(S.conf.minBuyIn), max = big(S.conf.maxBuyIn), busy = false;
     SHEETS.sitOpen = true; sh.onClose = function () { SHEETS.sitOpen = false; if (!busy) { S.pick = -1; } render(); };
+    if (S.privNew || (S.priv && S.priv.table === S.table)) add(sh.body, h('p', 'pk-sub pk-privwords', (S.privNew ? 'Your private game. ' : '') + PK.PRIVATE_WORDS));
     add(sh.body, h('p', 'pk-sub', (S.conf.tableChoice !== true || (S.play && S.pick < 0) ? PK.stakes(S.conf.smallBlind, S.conf.bigBlind) : tableTitle() + ' · ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind)) + ' · bring ' + usdTrim(min) + ' to ' + usdTrim(max)));
     var start = min + (max - min) * 7n / 12n; start = (start / 1000000n) * 1000000n;
     var go = btn('sm-btn is-primary', ''), walletB = h('b', null, '$—'), pick = amountPicker(min, max, start, function () { paint(); });
@@ -1182,6 +1266,7 @@
       /* where: the table and seat on screen when the level lets a table be chosen by hand; else the server seats (Play) */
       var choose = S.conf.tableChoice === true;
       var want = { seat: choose ? S.pick : -1, play: !choose || (S.play && S.pick < 0), table: S.table };
+      if (S.priv && S.priv.table === S.table) want = { seat: -1, play: false, table: S.table };      /* a private table: this one, by its code */
       Promise.resolve().then(function () {
         if (who && who.account === S.acct) return who;
         step('Opening your wallet…');
@@ -1213,11 +1298,21 @@
           var o = { permit: true };
           if (!want.play) { o.table = want.table; if (want.seat >= 0) o.seat = want.seat; }
           var t = setTimeout(function () { step('Taking your seat…'); say(''); }, 50);
-          return p.sit(amt, o).finally(function () { clearTimeout(t); });
+          /* a host: the server opens the private table now, at the sit (never at a mere press), and holds a seat there */
+          var opened = S.privNew && !want.play ? Promise.resolve() : S.privNew ? (step('Opening your table…'), p.request({ t: 'private_open' }).then(function (r) {
+            S.privNew = false; S.priv = { table: r.table, locked: false, host: S.acct }; S.privCode = r.code;
+            p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(r.table);
+            try { history.replaceState(history.state, '', 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + r.table + '&k=' + r.code); } catch (e) { /* the address stays */ }
+            o.table = r.table; o.seat = r.seat;
+          })) : Promise.resolve();
+          /* a guest: the code once more with this wallet signed in (the seat is held only for a wallet let in) */
+          if (!S.privNew && S.priv && S.priv.table === S.table && S.privCode) opened = opened.then(function () { return p.request({ t: 'private_join', table: S.table, code: S.privCode }); });
+          return opened.then(function () { return p.sit(amt, o); }).finally(function () { clearTimeout(t); });
         }).then(function (sit) {
           if (S.player !== p) return;
           saveStore(); S.play = false; S.pick = -1;
           if (sit.table !== S.table) { p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(sit.table); }
+          else setTable(S.table);                       /* (the address says this table, and a private table's code) */
         });
       }).then(function () {
         busy = false; S.flow = false; S.sitBusy = ''; go.classList.remove('is-busy'); sh.close(); readBalance(); render();
@@ -1238,11 +1333,44 @@
     add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
     if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
     if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
+    /* INVITE: a link to this very table (it opens it to watch; seats are given by the server, which may seat a friend at
+       another table of this stake: naming a table to sit at is the server's POKER_TABLE_CHOICE, off for public tables) */
+    if (S.priv && S.priv.table === S.table) add(list, btn(null, ['Invite', h('i', null, 'your private game\u2019s link')], go(openInvite)));
+    else if (S.table) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () {
+      var url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + S.table;
+      var done = function () { sh.close(); notice('Link copied', 'Your friend opens this table with it and can watch. Seats are given by the table: when they press Play they sit at a table of this stake with a free seat, often this one but not always.'); };
+      try { navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link', url); }); } catch (e) { window.prompt('Copy this link', url); }
+    }));
+    if (S.acct && NAMES) add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.acct) || 'not set')], go(function () { PK.openName(NAMES, S.acct, function () { render(); }); })));
+    if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
     if (seated) { add(list, h('hr')); add(list, btn(null, ['Leave table', h('i', null, 'you have ' + usd(liveStack()) + ' here')], go(openLeave))); }
     /* always there for a wallet with a seat: leaving needs nobody but the chain */
     if (S.acct && (seated || S.orphan || S.own)) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
     add(sh.body, list);
+    sh.open();
+  }
+  /* ---- a private game's link: copied by anyone let in; the host locks the game or makes a new link ---- */
+  function openInvite() {
+    var sh = sheetOf('invite', 'Invite to your private game'), p = S.player, say = sayOf(sh);
+    var linkOf = function (c) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + S.table + '&k=' + c; };
+    var box = h('p', 'pk-invite-link', S.privCode ? linkOf(S.privCode) : '…');
+    add(sh.body, [h('p', 'pk-sub', PK.PRIVATE_WORDS), box]);
+    var copy = btn('sm-btn is-primary', 'Copy the link', function () {
+      try { navigator.clipboard.writeText(box.textContent).then(function () { say('Copied. Send it to your friends.'); }, function () { say('Select the link above and copy it.'); }); } catch (e) { say('Select the link above and copy it.'); }
+    });
+    add(sh.foot, copy);
+    p.request({ t: 'private_info', table: S.table }).then(function (r) {
+      S.privCode = r.code; S.priv.locked = !!r.locked; S.priv.host = r.host; txt(box, linkOf(r.code));
+      if (r.host !== S.acct) return;
+      var lock = btn('sm-btn', r.locked ? 'Open the game to new players' : 'Lock the game (nobody new)', function () {
+        p.request({ t: 'private_lock', table: S.table, locked: !S.priv.locked }).then(function (x) { S.priv.locked = x.locked; txt(lock, x.locked ? 'Open the game to new players' : 'Lock the game (nobody new)'); say(x.locked ? 'Locked: nobody new can sit. Seats taken stay.' : 'Open again to people with the link.'); }, function (e) { say(plainError(e), true); });
+      });
+      var fresh = btn('sm-btn', 'Make a new link (the old one stops working)', function () {
+        p.request({ t: 'private_newcode', table: S.table }).then(function (x) { S.privCode = x.code; txt(box, linkOf(x.code)); say('A new link. The old one no longer opens this table; seats taken stay.'); }, function (e) { say(plainError(e), true); });
+      });
+      add(sh.foot, [lock, fresh]);
+    }, function (e) { say(plainError(e), true); });
     sh.open();
   }
   /* ---- who deals this table: the set the chain names (PokerTable2.dealersOf), each dealer's bond at the book ---- */
@@ -1600,8 +1728,13 @@
     S.level = S.poker.levels.filter(function (l) { return l.id === sid; })[0] || S.poker.levels[0];
     S.table = Number(q.get('t')) > 0 ? Number(q.get('t')) : 0;
     S.play = q.get('play') === '1' || !S.table;
+    /* a private game: the link's code (k), or a host starting one (private=new) */
+    S.privCode = /^[A-Za-z0-9_-]{16,64}$/.test(q.get('k') || '') ? q.get('k') : '';
+    S.privNew = q.get('private') === 'new' && !S.privCode;
+    if (S.privNew) S.play = true;
     S.rpc = P.rpcCaller(S.poker.rpc);
     loadHist(); applyLook();
+    if (window.ConfettiNames && S.poker.names) { NAMES = window.ConfettiNames.create({ url: S.poker.names, chainId: S.poker.chainId }); NAMES.onChange(function () { render(); if (CHAT) CHAT.redraw(); }); }
     el.stage.innerHTML = tableSvg('ph') + tableSvg('dk');
     el.menu.addEventListener('click', openMenu);
     window.addEventListener('resize', function () { fit(); render(); });

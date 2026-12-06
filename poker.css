@@ -487,3 +487,46 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .pk-mine.is-opening::after, .pk-opening u { animation: none; } }
 .pk-dealt { margin-top: 8px; }
 .pk-dealers li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+
+/* ---- chat (poker-chat.js): a panel under the top bar, never over the keys by the thumb; every word is text ---- */
+.pk-chatkey { position: relative; width: 44px; min-width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.pk-chat-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #b44855; box-shadow: 0 0 0 2px var(--paper); }
+.pk-chat { position: fixed; z-index: 40; left: 8px; right: 8px; top: 60px; max-height: min(46vh, 380px); display: flex; flex-direction: column; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 14px 30px -12px rgba(20,17,14,.55); overflow: hidden; }
+.pk-chat-h { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--line); }
+.pk-chat-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
+.pk-chat-tab, .pk-chat-off, .pk-chat-x, .pk-chat-send, .pk-chat-menu button { font: 600 15px/1 var(--ui); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 10px; min-height: 44px; padding: 0 12px; cursor: pointer; }
+.pk-chat-tab { position: relative; }
+.pk-chat-tab[aria-selected="true"] { background: var(--paper); border-color: var(--line2); }
+.pk-chat-tdot { position: absolute; top: 9px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #b44855; }
+.pk-chat-off { font-weight: 500; font-size: 14px; color: var(--soft); padding: 0 8px; }
+.pk-chat-x { width: 44px; padding: 0; font-size: 22px; font-weight: 400; }
+.pk-chat-note { margin: 0; padding: 6px 12px; font: 500 12.5px/1.3 var(--ui); color: var(--soft); background: var(--sunken); }
+.pk-chat-list { list-style: none; margin: 0; padding: 4px 8px; overflow-y: auto; flex: 1; min-height: 60px; overscroll-behavior: contain; }
+.pk-chat-list li { position: relative; padding: 3px 0; font: 400 15px/1.35 var(--ui); overflow-wrap: anywhere; word-break: break-word; }
+.pk-chat-list li.pk-chat-empty { color: var(--soft); padding: 10px 4px; }
+.pk-chat-who { font: 600 14px/1.35 var(--ui); color: var(--soft); background: none; border: 0; padding: 0 6px 0 0; min-height: 0; cursor: pointer; }
+.pk-chat-list li.is-me .pk-chat-who { color: var(--ink); }
+.pk-chat-seat { display: inline-block; margin-right: 6px; padding: 1px 5px; border-radius: 5px; font: 500 11px/1.3 var(--ui); background: var(--sunken); color: var(--soft); vertical-align: 1px; }
+.pk-chat-t { white-space: pre-wrap; }
+.pk-chat-menu { display: flex; gap: 6px; margin: 4px 0 2px; }
+.pk-chat-menu button { border-color: var(--line2); background: var(--paper); }
+.pk-chat-q { margin: 0; padding: 6px 12px 0; font: 400 13px/1.3 var(--ui); color: var(--soft); }
+.pk-chat-f { display: flex; gap: 6px; padding: 6px 8px 8px; }
+.pk-chat-f input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; font: 400 16px/1.2 var(--ui); color: var(--ink); background: var(--paper); border: 1px solid var(--line2); border-radius: 10px; }
+.pk-chat-f input:disabled { opacity: .55; }
+.pk-chat-send { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.pk-chat-send:disabled { opacity: .45; cursor: default; }
+.pk-chat button:focus-visible, .pk-chat input:focus-visible, .pk-chatkey:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (min-width: 900px) {
+  .pk-chat { left: auto; right: 16px; top: 72px; width: 360px; max-height: min(460px, calc(100vh - 220px)); }
+}
+/* ---- confetti names: the name sheet, the address under a name in chat ---- */
+.pk-name-in { display: block; width: 100%; box-sizing: border-box; min-height: 48px; margin: 6px 0 8px; padding: 0 14px; font: 500 18px/1.2 var(--ui); color: var(--ink); background: var(--paper); border: 1.5px solid var(--line2); border-radius: 12px; }
+.pk-name-in:focus-visible { outline: none; box-shadow: var(--focus); }
+.pk-chat-menu { flex-wrap: wrap; }
+.pk-chat-menu .pk-chat-addr { font-weight: 500; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+/* ---- private games ---- */
+.pk-invite-link { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--paper); font: 500 13px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.pk-privwords { color: var(--soft); }
+.pk-privcount { margin: 4px 2px 0; }

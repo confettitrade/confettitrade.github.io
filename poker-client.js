@@ -1,6 +1,6 @@
 /* confetti_ — poker-client.js
    The poker client library for a page: ops/poker/client/poker-client.browser.js of the game repository, copied as it is
-   (branch games/poker-launch, after commit 8859cc2, a seat may show its cards after the hand). Do not edit here: build it there
+   (branch games/poker-launch, after commit bedfaf8: show cards; notes left out of the browser file). Do not edit here: build it there
    and copy it again. Global: ConfettiPoker. Phase 2: the dealers deal; the library checks every piece. */
 // confetti poker, the client library for a page. MADE BY ops/poker/tools/build-client.js: do not edit by hand.
 // Defines the global ConfettiPoker (the same object as require('ops/poker/client') in Node).
@@ -5448,22 +5448,11 @@ class Player {
     }
   }
 
-  /**
-   * SHOWING ONE'S CARDS AFTER THE HAND (phase 2; a courtesy beside the hand, never part of its settled record). True
-   * when this page held a seat in the hand that ended last at `table`, its two hole cards were not turned over by the
-   * hand itself (it folded, or took the pot uncontested), it has not shown them yet, the next hand is not dealt, and
-   * the server says it relays shows (`config.shows`; an older server does not, and nothing is offered).
-   */
   canShowCards(table) {
     const e = this.ended.get(Number(table));
     return !!(e && e.mine && !e.shows.has(e.view.seats[e.me].seat) && this.config && this.config.shows === true);
   }
 
-  /**
-   * Show my two hole cards of the hand that just ended at `table` to everyone at it. What is sent proves them (P2.checkShow):
-   * the hand's one-hand secret (it opens nothing but this seat's cards of this hand), the hole key as signed, and the
-   * locked cards with every dealer's piece. Resolves { table, handId, seat, cards } once the server took it.
-   */
   async showCards(table) {
     table = Number(table);
     if (!this.canShowCards(table)) throw Object.assign(new Error('there are no cards of yours to show now'), { code: 'not_now' });
@@ -5479,11 +5468,6 @@ class Player {
     return { table, handId: e.handId, seat, cards: shown ? shown.cards : null };
   }
 
-  /**
-   * A seat's cards shown after the hand, relayed by the table: checked here (P2.checkShow, against the deck this page
-   * checked for that hand and the seat's key) before anything is drawn. A show that does not check is a violation, said
-   * as a false card is; one for a hand this page did not follow, or after the next deal, is not drawn (it cannot be checked).
-   */
   onShown(m) {
     if (!this.phase2) return null;
     const e = this.ended.get(Number(m.table));
@@ -6012,19 +5996,6 @@ function openCard(info, bookDomain, locked, index, pieces, y) {
   return card;
 }
 
-/**
- * A SEAT'S HOLE CARDS SHOWN BY ITS PLAYER AFTER THE HAND (a table courtesy, never part of the settled record), checked
- * without taking anybody's word: the player gives away the hand's ONE-HAND SECRET `y` (it opens only what the dealers
- * wrapped for this seat in this hand; the next hand has a key of its own), its hole key as it signed it, and the two
- * locked cards with every dealer's wrapped piece, as its page received them. Anyone holding the hand's checked deck
- * then opens the two cards exactly as the seat did: the hole key is signed by the seat's key for this table, hand and
- * sitting; `y` is its secret; each locked card is the one the players' seeds chose for that seat's places and is in the
- * deck's root; every piece's proof holds against its dealer's key on chain (and its signature is that dealer's).
- *
- * show: { seat, y: 0x hex, holeKey: { Y, r, vs, proof }, locked: [2 locked cards], pieces: [2: one piece a dealer] }.
- * hand: { domain, bookDomain, table, handId, info (the hand's checked deck), index (deck index of each place),
- * seats (the hand's seats in order: { seat, sitId, key }) }. Returns the two cards, or throws a DealError.
- */
 function checkShow(show, hand) {
   if (!show || typeof show !== 'object' || !show.holeKey || typeof show.holeKey !== 'object') throw new DealError('BadShow');
   const i = hand.seats.findIndex((s) => Number(s.seat) === Number(show.seat));

@@ -70,6 +70,10 @@
         operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '' });      /* (optional: the operator's address, pinned too when the settings name it) */
     });
     if (!out.levels.length) out.open = false;
+    out.private = p.private !== false;                /* the owner's switch: "private": false = no private games on the pages */
+    out.chat = p.chat !== false;                     /* the owner's switch: "chat": false in config.json = no chat anywhere */
+    /* confetti names: ONE service for every room and page (the first room's server unless config.json names another) */
+    out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : '';
     return out;
   }
   function loadConfig() {
@@ -187,7 +191,25 @@
     var house = poker && poker.house || [], list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
     return list.length > 0 && house.length > 0 && list.every(function (a) { return house.indexOf(a) >= 0; });
   }
+  /* "YOUR NAME": one display name per wallet for all of confetti (confetti-names.js), set by the wallet's own signature */
+  function openName(names, account, done) {
+    var sh = sheet('name').set('Your name'), cur = names.peek(account), input = h('input', 'pk-name-in'), say = h('p', 'pk-sheet-say');
+    input.type = 'text'; input.maxLength = 16; input.autocomplete = 'off'; input.spellcheck = false; input.value = cur; input.setAttribute('aria-label', 'Your name');
+    input.setAttribute('autocapitalize', 'off'); say.setAttribute('role', 'status');
+    add(sh.body, [h('p', 'pk-sub', window.ConfettiNames.RULE), input, h('p', 'pk-sub', 'Your wallet signs it: no transaction, no gas. Others see it in place of ' + short(account) + ', across confetti.')]);
+    var sign = function (typed) { return WALLET.toChain().then(function () { return WALLET.signTyped(typed); }); };
+    var save = btn('sm-btn is-primary', cur ? 'Change my name' : 'Save my name', function () {
+      save.disabled = true; say.classList.remove('is-bad'); txt(say, 'Sign it in your wallet…');
+      names.set(account, input.value.trim(), sign).then(function (r) { txt(say, 'Your name is ' + r.name + '.'); save.disabled = false; if (done) done(r); setTimeout(function () { sh.close(); }, 800); },
+        function (e) { save.disabled = false; say.classList.add('is-bad'); txt(say, WALLET.rejected(e) ? 'You closed the request. Nothing was signed.' : e && e.code && e.message ? e.message : 'That did not work: try again.'); });
+    });
+    input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') save.click(); });
+    add(sh.foot, [say, save]);
+    sh.open();
+    setTimeout(function () { input.focus(); }, 60);
+  }
   window.ConfettiPokerPage = {
+    openName: openName, PRIVATE_WORDS: "Invite-only table. Only people with your link can sit or watch. Like every hand, its hands are settled on chain, where anyone can look them up.",
     dealtBy: dealtBy, houseDealt: houseDealt,
     $: $, add: add, h: h, btn: btn, link: link, txt: txt, lsGet: lsGet, lsSet: lsSet, isAddr: isAddr, short: short, big: big,
     usd: usd, usdTrim: usdTrim, stakes: stakes, levelWord: levelWord, tableName: tableName,
@@ -264,6 +286,13 @@
       a.setAttribute('aria-label', tableName(lev, t.table) + ', ' + st + ', ' + t.seated + ' of 6 seated. ' + word);
       add(box, a);
     });
+    /* a private game at this stake: an invite-only table of its own (the server says whether it has them) */
+    if (S.poker.private && l.conf && l.conf.private === true) {
+      var pg = link('pk-key pk-trow pk-priv', [h('span', 'pk-t', [h('b', null, 'Private game'), h('i', null, 'Invite friends to a table of your own · ' + st)]), h('span', 'pk-go', 'Start')], href + '&private=new');
+      pg.setAttribute('aria-label', 'Start a private game at ' + st + ': an invite-only table');
+      add(box, pg);
+      if (lob.privateGames > 0) add(box, h('p', 'pk-sub pk-privcount', lob.privateGames === 1 ? '1 private game is being played.' : lob.privateGames + ' private games are being played.'));
+    }
     /* who deals these tables: the plain line, from the dealers each table names (the table's Menu lists them) */
     var sets = tables.map(function (t) { return dealtBy(t.dealers, S.poker); }).filter(Boolean);
     if (sets.length && sets.every(function (x) { return x === sets[0]; })) {
@@ -277,6 +306,19 @@
   }
 
   var MENU = null, HOW = null;
+  /* THE ROOM FOR EVERYONE, read here on a socket of its own (writing is at a table, where the page is signed in) */
+  var CHAT = null, NAMES = null;
+  function startChat() {
+    if (!S.poker.chat || !window.ConfettiChat || !$('pkChatKey') || !S.poker.levels.length) return;
+    CHAT = { server: false };
+    CHAT.panel = window.ConfettiChat.panel({ key: $('pkChatKey'), rooms: [{ id: 'all', name: 'Everyone' }], short: short, me: function () { return ''; },
+      canWrite: function () { return 'Open a table to write here. Anyone can read.'; }, send: function () { return Promise.reject({ plain: 'Open a table to write here.' }); } });
+    window.ConfettiChat.socket(S.poker.levels[0].ws, ['all'], function (m) {
+      if (m.t === 'chat_state') { CHAT.server = !!m.on; CHAT.panel.setServer(m.on); }
+      else if (m.t === 'chat_backlog') CHAT.panel.backlog(m.backlog);
+      else if (m.t === 'chat') CHAT.panel.receive(m);
+    });
+  }
   function openMenu() {
     if (!GW) return;
     var sh = (MENU || (MENU = sheet('Menu'))).set('Menu'), list = h('div', 'sm-menu');
@@ -284,6 +326,8 @@
     if (S.who) add(sh.body, h('p', 'pk-sub', S.who.name + ' · ' + S.who.account.slice(0, 6) + '…' + S.who.account.slice(-4)));
     else if (S.poker && S.poker.open) add(list, btn(null, ['Sign in', h('i', null, 'connect your wallet')], later(signIn)));
     PAGES.forEach(function (p) { add(list, link(null, [p[0], h('i', null, p[1] || '›')], p[2])); });
+    if (CHAT && CHAT.server) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.panel.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
+    if (S.who && NAMES) { if (NAMES.peek(S.who.account) === '') NAMES.want([S.who.account]); add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.who.account) || 'not set')], later(function () { openName(NAMES, S.who.account); }))); }
     if (S.who) { add(list, h('hr')); add(list, btn(null, ['Switch wallet', h('i', null, '›')], later(function () { WALLET.connect({ always: true }).catch(function () {}); }))); }
     add(sh.body, list);
     sh.open();
@@ -308,6 +352,8 @@
       paintWallet();
       return;
     }
+    startChat();
+    if (window.ConfettiNames && S.poker.names) NAMES = window.ConfettiNames.create({ url: S.poker.names, chainId: S.poker.chainId });
     S.lv = S.poker.levels.map(function (level) { var l = { level: level, lobby: null, conf: null, mine: [], box: h('section') }; add(el.stakes, l.box); paintLevel(l); return l; });
     WALLET.onChange(setWho);
     setTimeout(function () { WALLET.restore().then(function () { paintWallet(); }); }, 250);
