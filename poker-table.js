@@ -1327,6 +1327,21 @@
   }
 
   /* ---- the menu ---- */
+  /* the public table's invite: its link, copied (the Menu's row and the Invite key in the table's corner) */
+  function copyInvite() {
+    if (!S.table || !S.level) return;
+    var url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + S.table;
+    var done = function () { notice('Link copied', 'Your friend opens this table with it and can watch. Seats are given by the table: when they press Play they sit at a table of this stake with a free seat, often this one but not always.'); };
+    try { navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link', url); }); } catch (e) { window.prompt('Copy this link', url); }
+  }
+  /* the owner, 2026-12-06: "put the invite button on the table in the corner" */
+  function inviteKey() {
+    if (!el.fit || document.getElementById('pkInvite')) return;
+    var k = h('button', 'pk-key pk-invitekey', '+ Invite'); k.id = 'pkInvite'; k.type = 'button';
+    k.setAttribute('aria-label', 'Invite a friend to this table');
+    k.addEventListener('click', function () { if (S.priv && S.priv.table === S.table) openInvite(); else copyInvite(); });
+    el.fit.appendChild(k);
+  }
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
@@ -1336,11 +1351,7 @@
     /* INVITE: a link to this very table (it opens it to watch; seats are given by the server, which may seat a friend at
        another table of this stake: naming a table to sit at is the server's POKER_TABLE_CHOICE, off for public tables) */
     if (S.priv && S.priv.table === S.table) add(list, btn(null, ['Invite', h('i', null, 'your private game\u2019s link')], go(openInvite)));
-    else if (S.table) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () {
-      var url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + S.table;
-      var done = function () { sh.close(); notice('Link copied', 'Your friend opens this table with it and can watch. Seats are given by the table: when they press Play they sit at a table of this stake with a free seat, often this one but not always.'); };
-      try { navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link', url); }); } catch (e) { window.prompt('Copy this link', url); }
-    }));
+    else if (S.table) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () { sh.close(); copyInvite(); }));
     if (S.acct && NAMES) add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.acct) || 'not set')], go(function () { PK.openName(NAMES, S.acct, function () { render(); }); })));
     if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
@@ -1759,6 +1770,7 @@
   }
   function start() {
     ['stage:pkStage', 'fit:pkFit', 'act:pkAct', 'pill:pkPill', 'name:pkName', 'menu:pkMenu'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
+    inviteKey();
     PK.loadConfig().then(boot);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

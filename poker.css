@@ -544,3 +544,8 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-watch1 i { font: 500 13px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
 .pk-trow:has(.pk-s) { min-height: 52px; }
 @media (min-width: 900px) { .pk-watch1 { min-width: 120px; } .pk-watch1 b { font-size: 18px; } }
+
+/* the Invite key in the table's corner */
+.pk-invitekey { position: absolute; left: 8px; top: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; }
+.pk-invitekey:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (min-width: 900px) { .pk-invitekey { left: 16px; top: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
