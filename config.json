@@ -516,5 +516,19 @@
     }
   ],
   "v4DeployBlock": 48983821,
-  "triggersLive": false
+  "triggersLive": false,
+  "poker": {
+    "open": true,
+    "rpcUrl": "https://rpc.hyperliquid.xyz/evm",
+    "houseDealers": ["0x4015aE9856805B3f4D273F223a69e525A8fa47E0", "0x97D4cf0985Cd42476987dD16c08AfdfA1D4E74c7"],
+    "levels": [
+      {
+        "id": "micro",
+        "name": "",
+        "server": "https://play.confetti.trade/poker",
+        "contract": "0x0740df5b907f99fb431cffa030a06edcae0533d0",
+        "operator": "0x967b5a49488dbcf1b7d760318c037190a18db6dc"
+      }
+    ]
+  }
 }
