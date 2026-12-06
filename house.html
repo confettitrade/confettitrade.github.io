@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — house</title>
   <meta name="description" content="The Confetti house on HyperEVM: house cash, revenue pool, payout queue, open interest and limits by market, breaker and keeper, read live from chain.">
@@ -19,10 +19,7 @@
   <link rel="stylesheet" href="paper.css?v=mono1">
   <link rel="stylesheet" href="simple.css?v=pnlshare1">
   <link rel="stylesheet" href="points.css?v=phone2">
-  <script>
-    /* Cream look for this page */
-    document.documentElement.removeAttribute('data-theme');
-  </script>
+  <script src="theme-cream.js?v=harden1"></script>
 </head>
 <body class="tabs-page cream-page" data-page="house">
 
@@ -126,9 +123,9 @@
       <button class="ph-quiet ph-disc js-ph-disc" type="button">Disconnect</button>
     </div>
   </dialog>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="keeper.js?v=house1" defer></script>
   <script src="tabs.js?v=pins1" defer></script>
-  <script src="points.js?v=one1" defer></script>
+  <script src="points.js?v=harden1" defer></script>
 </body>
 </html>

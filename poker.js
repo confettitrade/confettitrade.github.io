@@ -1,0 +1,324 @@
+/* confetti_ — poker.js
+   The poker lobby (poker.html), and the few things the lobby and the table page (poker-table.js) both need
+   (window.ConfettiPokerPage): the page's settings, money as words, the wallet, the sheet, what a browser keeps.
+
+   Where the numbers come from:
+   - config.json's `poker` block names the stake levels: for each one the game server's address and its table contract.
+     Poker shows only while `poker.open` is true;
+   - each level's server says which tables it has and how many sit at each (GET /lobby), and its blinds and buy-in;
+   - the wallet's USDC is read from the chain (the page's own RPC, never the game server).
+   The lobby never sends anything: its keys are links to the table page. "Play $1 / $2" asks for a seat at an active
+   table that has one open (the server names the table and the seat when you sit; the lobby does not know which);
+   the list under it is every table, to watch, or to sit at when the level lets a table be chosen by hand.
+
+   What a browser keeps (STORE): the playing session's key and the sitting's secrets live in sessionStorage, which
+   belongs to ONE TAB and is gone when it closes; no other page of the site can read it from its own tab. A wallet
+   that comes back in a new tab or another browser finds its seat by the chain and takes its chips back with the
+   wallet's own signature (the table page says so). */
+(function () {
+  'use strict';
+  if (window.top !== window.self) return;      /* never inside another site's frame (poker-guard.js keeps the page blank) */
+
+  var GW = window.ConfettiGameWallet || null;
+  var OFFICIAL_RPC = 'https://rpc.hyperliquid.xyz/evm';
+  var PAPERS = ['Kraft', 'Manila', 'Linen', 'Vellum', 'Bond', 'Ledger', 'Laid', 'Wove', 'Cotton', 'Bristol', 'Onionskin', 'Parchment'];
+
+  /* ---- small things ---- */
+  function $(id) { return document.getElementById(id); }
+  function add(n, kids) {
+    (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
+    return n;
+  }
+  function h(tag, cls, kids) { var n = document.createElement(tag); if (cls) n.className = cls; if (kids != null) add(n, kids); return n; }
+  function btn(cls, kids, fn) { var b = h('button', cls, kids); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
+  function link(cls, kids, href) { var a = h('a', cls, kids); a.href = href; return a; }
+  function txt(n, s) { if (n && n.textContent !== s) n.textContent = s; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  function isAddr(a) { return /^0x[0-9a-fA-F]{40}$/.test(String(a || '')); }
+  function short(a) { a = String(a || ''); return a.slice(0, 4) + '…' + a.slice(-2); }
+  function big(v) { try { return BigInt(v); } catch (e) { return 0n; } }
+
+  /* six-decimal USDC as dollars and cents, cut (never rounded up). usd: $1,234.50; usdTrim: $8, $0.50, $1,000 */
+  function usd(units) {
+    units = big(units);
+    var neg = units < 0n; if (neg) units = -units;
+    var cents = units / 10000n, whole = (cents / 100n).toString(), c = (cents % 100n).toString();
+    return (neg ? '−' : '') + '$' + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + (c.length < 2 ? '0' + c : c);
+  }
+  function usdTrim(units) { var s = usd(units); return s.slice(-3) === '.00' ? s.slice(0, -3) : s; }
+  function stakes(sb, bb) { return usdTrim(sb) + ' / ' + usdTrim(bb); }
+  function levelWord(bb) { bb = big(bb); return bb <= 1000000n ? 'Micro' : bb <= 2000000n ? 'Low' : bb <= 10000000n ? 'Mid' : 'High'; }
+  function tableName(level, n) { return PAPERS[(2 * level.i + Number(n) - 1) % PAPERS.length]; }
+
+  /* ---- settings: config.json and its poker block ---- */
+  function origin(u) { try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; } catch (e) { return null; } }
+  function readPoker(cfg) {
+    var p = cfg && cfg.poker, out = { open: false, levels: [], rpc: '', explorer: '', chainId: 0, house: [] };
+    if (!p || typeof p !== 'object') return out;
+    out.open = p.open === true;
+    out.chainId = Number(cfg.chainId) || 0;
+    out.explorer = String(cfg.explorerUrl || '').replace(/\/$/, '');
+    /* the dealers confetti itself runs (their signer addresses): where a table's dealers are all of them, the page says so */
+    out.house = (Array.isArray(p.houseDealers) ? p.houseDealers : []).filter(isAddr).map(function (a) { return String(a).toLowerCase(); });
+    out.rpc = origin(p.rpcUrl) ? String(p.rpcUrl) : origin(cfg.rpcUrl) ? String(cfg.rpcUrl) : OFFICIAL_RPC;
+    (Array.isArray(p.levels) ? p.levels : []).forEach(function (l) {
+      var u = l && origin(l.server);
+      if (!u || !isAddr(l.contract) || /^0x0{40}$/.test(l.contract)) return;
+      var http = String(l.server).replace(/\/+$/, '');
+      out.levels.push({ i: out.levels.length, id: String(l.id || out.levels.length + 1), name: l.name ? String(l.name) : '', http: http, ws: http.replace(/^http/, 'ws'), contract: String(l.contract).toLowerCase(),
+        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '' });      /* (optional: the operator's address, pinned too when the settings name it) */
+    });
+    if (!out.levels.length) out.open = false;
+    return out;
+  }
+  function loadConfig() {
+    return fetch('config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); }).then(function (cfg) {
+      if (GW) GW.init(cfg);
+      return { cfg: cfg, poker: readPoker(cfg) };
+    }, function () { return { cfg: null, poker: readPoker(null) }; });
+  }
+  function getJson(url, ms) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 8000) : null;
+    return fetch(url, ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .finally(function () { if (timer) clearTimeout(timer); });
+  }
+  /* one eth_call word (a balance), from the page's own RPC */
+  function callWord(url, to, data) {
+    return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: to, data: data }, 'latest'] }) })
+      .then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); }).then(function (j) {
+        if (!j || j.error || !/^0x[0-9a-fA-F]{64}$/.test(String(j.result || ''))) throw new Error('rpc answer');
+        return BigInt(j.result);
+      });
+  }
+  function usdcOf(rpc, usdc, account) { return callWord(rpc, usdc, '0x70a08231' + '000000000000000000000000' + String(account).slice(2).toLowerCase()); }
+
+  /* ---- the wallet: the one the visitor uses on the rest of the site (gamewallet.js finds, connects and remembers it) ---- */
+  var WALLET = (function () {
+    var eth = null, who = null, changed = [], subscribed = [];
+    function tell() { changed.slice().forEach(function (f) { try { f(who); } catch (e) { /* a listener's own trouble */ } }); }
+    function watch(p) {
+      if (subscribed.indexOf(p) >= 0 || typeof p.on !== 'function') return;
+      subscribed.push(p);
+      p.on('accountsChanged', function (accounts) {
+        if (p !== eth) return;
+        if (!accounts || !accounts.length || !isAddr(accounts[0])) { eth = null; who = null; } else who = { account: accounts[0].toLowerCase(), name: GW.nameOf(p), eth: p };
+        tell();
+      });
+    }
+    function take(r) {
+      if (!r || !isAddr(r.account)) return null;
+      eth = r.eth; watch(eth);
+      who = { account: r.account.toLowerCase(), name: r.name || 'your wallet', eth: r.eth, say: r.say || '' };
+      tell();
+      return who;
+    }
+    return {
+      ok: function () { return !!GW; },
+      who: function () { return who; },
+      restore: function () { return GW ? GW.restore().then(take, function () { return null; }) : Promise.resolve(null); },
+      connect: function (o) {
+        o = o || {};
+        if (!GW) return Promise.reject(Object.assign(new Error('The wallet part of this page did not load. Reload the page.'), { plain: true }));
+        return GW.connect({ always: !!o.always, note: o.note || 'Pick the wallet to play from. It is the one you use on the rest of confetti.', onStep: o.onStep }).then(take);
+      },
+      /* the wallet on the right network (typed messages are signed for one chain) */
+      toChain: function () { return who && GW ? GW.toChain(who.eth) : Promise.resolve(); },
+      signTyped: function (typed) {
+        if (!who) return Promise.reject(new Error('no wallet'));
+        return who.eth.request({ method: 'eth_signTypedData_v4', params: [who.account, JSON.stringify(typed)] });
+      },
+      /* a transaction of the player's own (leaving or answering with no table to carry it): the wallet pays its gas */
+      send: function (to, data) {
+        if (!who) return Promise.reject(new Error('no wallet'));
+        return who.eth.request({ method: 'eth_sendTransaction', params: [{ from: who.account, to: to, data: data }] });
+      },
+      rejected: function (e) { return GW ? GW.rejected(e) : false; },
+      forget: function () { eth = null; who = null; tell(); },
+      onChange: function (fn) { changed.push(fn); }
+    };
+  })();
+
+  /* ---- what this TAB keeps for a wallet at one stake level: the playing session's key and the sitting's secrets.
+     sessionStorage: one tab's, gone when it closes, and it comes back after a reload of the same tab. (An earlier
+     build kept these in localStorage, which every page of the site can read: what it left there is moved here once
+     and taken away.) ---- */
+  function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function ssSet(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* storage blocked: the key lives as long as the page */ } }
+  function storeKey(poker, level, account) { return 'confetti.poker.' + poker.chainId + '.' + level.contract + '.' + String(account).toLowerCase(); }
+  var STORE = {
+    get: function (poker, level, account) {
+      var k = storeKey(poker, level, account), old = lsGet(k);
+      if (old != null) { if (ssGet(k) == null) ssSet(k, old); lsSet(k, null); }
+      try { return JSON.parse(ssGet(k) || 'null'); } catch (e) { return null; }
+    },
+    set: function (poker, level, account, v) { var k = storeKey(poker, level, account); lsSet(k, null); ssSet(k, v == null ? null : JSON.stringify(v)); },
+    last: function (poker, level, account) {
+      var k = 'confetti.poker.last.' + poker.chainId + '.' + level.contract;
+      if (account === undefined) { var a = lsGet(k); return isAddr(a) ? a.toLowerCase() : null; }
+      lsSet(k, account); return account;
+    }
+  };
+
+  /* ---- a sheet: gamewallet.js's (the site's own), drawn by poker.css ---- */
+  function sheet(name) {
+    var sh = GW.sheet(name, 'pk-sheet');
+    sh.set = function (title) { txt(sh.title, title); sh.body.textContent = ''; sh.foot.textContent = ''; sh.d.className = 'sm-sheet gw-sheet pk-sheet ' + lookClasses(); return sh; };
+    return sh;
+  }
+  /* the table look and the deck this browser chose (the classes a box wears) */
+  function look() { return lsGet('confetti.poker.look') === 'night' ? 'night' : 'coffee'; }
+  function deck() { return lsGet('confetti.poker.deck') === 'four' ? 'four' : 'two'; }
+  function lookClasses() { return 'pk-' + look() + ' pk-deck' + (deck() === 'four' ? '4' : '2'); }
+
+  /* the site's pages, for the lobby's Menu */
+  var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Casino', 'the ten games', 'casino.html'], ['Portfolio', 'your trades', 'portfolio.html'], ['$FETTI', '', 'confetti.html'], ['Docs', '', 'docs.html']];
+
+  /* WHO DEALS A TABLE, in plain words (never more than the set says): every dealer one of confetti's own, or a count */
+  function dealtBy(dealers, poker) {
+    var list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
+    if (!list.length) return '';
+    var house = poker && poker.house || [];
+    if (house.length && list.every(function (a) { return house.indexOf(a) >= 0; })) return 'Dealt by confetti\u2019s dealers today';
+    return 'Dealt by ' + list.length + ' dealers';
+  }
+  function houseDealt(dealers, poker) {
+    var house = poker && poker.house || [], list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
+    return list.length > 0 && house.length > 0 && list.every(function (a) { return house.indexOf(a) >= 0; });
+  }
+  window.ConfettiPokerPage = {
+    dealtBy: dealtBy, houseDealt: houseDealt,
+    $: $, add: add, h: h, btn: btn, link: link, txt: txt, lsGet: lsGet, lsSet: lsSet, isAddr: isAddr, short: short, big: big,
+    usd: usd, usdTrim: usdTrim, stakes: stakes, levelWord: levelWord, tableName: tableName,
+    loadConfig: loadConfig, getJson: getJson, usdcOf: usdcOf, WALLET: WALLET, STORE: STORE, sheet: sheet, look: look, deck: deck, lookClasses: lookClasses
+  };
+
+  /* ========================================= the lobby ========================================= */
+  var S = { poker: null, cfg: null, lv: [], who: null, bal: null, balFor: '', busy: '' };
+  var el = {};
+
+  function paintWallet() {
+    var who = S.who, known = !!who && S.bal != null && S.balFor === who.account;
+    el.w.hidden = !who; el.signIn.hidden = !!who || !S.poker || !S.poker.open;
+    txt(el.bal, known ? usd(S.bal) : '$—');
+    txt(el.signIn, S.busy || 'Sign in');
+    el.signIn.disabled = !!S.busy;
+  }
+  function readBalance() {
+    var who = S.who, lv = S.lv.filter(function (l) { return l.conf; })[0];
+    if (!who || !lv) return;
+    usdcOf(S.poker.rpc, lv.conf.usdc, who.account).then(function (v) {
+      if (!S.who || S.who.account !== who.account) return;
+      S.bal = v; S.balFor = who.account; paintWallet();
+    }, function () { /* the number already read stays; with none, the dash stays */ });
+  }
+  function readSeats() {
+    var who = S.who;
+    S.lv.forEach(function (l) {
+      if (!who) { l.mine = []; return; }
+      getJson(l.level.http + '/player/' + who.account).then(function (p) { l.mine = (p.seats || []).map(function (s) { return s.table; }); paintLevel(l); }, function () { /* the list stands without it */ });
+    });
+  }
+  function setWho(who) {
+    var same = who && S.who && who.account === S.who.account;
+    S.who = who;
+    if (!same) { S.bal = null; S.balFor = ''; }
+    paintWallet();
+    if (who) { readBalance(); readSeats(); } else S.lv.forEach(function (l) { l.mine = []; paintLevel(l); });
+  }
+  function signIn() {
+    if (S.busy) return;
+    txt(el.say, ''); S.busy = 'Opening…'; paintWallet();
+    WALLET.connect({ onStep: function (step, name) { S.busy = step === 'chain' ? 'Switching network…' : 'Confirm in ' + name + '…'; paintWallet(); } }).then(function (who) {
+      S.busy = ''; paintWallet();
+      if (who && who.say) txt(el.say, who.say);
+    }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet did not connect. Try again.'); });
+  }
+
+  function dots(n) { var d = h('span', 'pk-dots'); d.setAttribute('aria-hidden', 'true'); for (var i = 0; i < 6; i++) add(d, h('u', i < n ? 'on' : null)); return d; }
+  function paintLevel(l) {
+    var box = l.box, lob = l.lobby, lev = l.level;
+    box.textContent = '';
+    if (!lob) {
+      add(box, [h('h2', 'pk-label', lev.name || 'Tables'), h('p', 'pk-note', l.failed ? [h('b', null, 'These tables are not answering'), 'Trying again in a moment.'] : 'Looking for tables…')]);
+      return;
+    }
+    var st = stakes(lob.smallBlind, lob.bigBlind), buy = 'Buy in ' + usdTrim(lob.minBuyIn) + ' to ' + usdTrim(lob.maxBuyIn);
+    var href = 'poker-table.html?s=' + encodeURIComponent(lev.id);
+    add(box, h('h2', 'pk-label', lev.name || levelWord(lob.bigBlind)));
+    var tables = (lob.tables || []).filter(function (t) { return !t.closed; }).sort(function (a, b) { return a.table - b.table; });
+    var seatedHere = (l.mine || []).length > 0;
+    /* the main key: a seat at an active table that has one open (the server chooses the table when you sit) */
+    var play = link('pk-key pk-dark pk-play', [h('span', 'pk-t', [h('b', null, (seatedHere ? 'Back to your seat' : 'Play ' + st)), h('i', null, seatedHere ? tableName(lev, l.mine[0]) + ' · ' + st : buy)]), h('span', 'pk-go', '→')],
+      seatedHere ? href + '&t=' + l.mine[0] : href + '&play=1');
+    play.setAttribute('aria-label', seatedHere ? 'Back to your seat at ' + tableName(lev, l.mine[0]) : 'Play ' + st + ': sit at an active table with an open seat');
+    add(box, play);
+    tables.forEach(function (t) {
+      var full = t.free === 0, mine = (l.mine || []).indexOf(t.table) >= 0;
+      var word = mine ? 'Your seat' : full ? 'Full' : lob.tableChoice === false ? 'Watch' : 'Sit';
+      var a = link('pk-key pk-trow' + (full && !mine ? ' pk-full' : '') + (mine ? ' pk-mine' : ''), [
+        h('span', 'pk-t', [h('b', null, [st, h('em', null, tableName(lev, t.table))]), h('i', null, buy)]),
+        h('span', 'pk-s', [dots(t.seated), h('i', null, t.seated + ' of 6')]),
+        h('span', 'pk-go', word)], href + '&t=' + t.table);
+      a.setAttribute('aria-label', tableName(lev, t.table) + ', ' + st + ', ' + t.seated + ' of 6 seated. ' + word);
+      add(box, a);
+    });
+    /* who deals these tables: the plain line, from the dealers each table names (the table's Menu lists them) */
+    var sets = tables.map(function (t) { return dealtBy(t.dealers, S.poker); }).filter(Boolean);
+    if (sets.length && sets.every(function (x) { return x === sets[0]; })) add(box, h('p', 'pk-note pk-dealt', sets[0] + '.'));
+  }
+  function readLevel(l) {
+    getJson(l.level.http + '/lobby').then(function (lob) { l.lobby = lob; l.failed = false; paintLevel(l); }, function () { l.fails = (l.fails || 0) + 1; if (!l.lobby || l.fails > 2) { l.lobby = null; l.failed = true; paintLevel(l); } });
+    if (!l.conf) getJson(l.level.http + '/config').then(function (c) { if (String(c.contract).toLowerCase() === l.level.contract && isAddr(c.usdc)) { l.conf = c; readBalance(); } }, function () { /* asked again with the next round */ });
+  }
+
+  var MENU = null, HOW = null;
+  function openMenu() {
+    if (!GW) return;
+    var sh = (MENU || (MENU = sheet('Menu'))).set('Menu'), list = h('div', 'sm-menu');
+    function later(fn) { return function () { sh.close(); setTimeout(fn, 200); }; }
+    if (S.who) add(sh.body, h('p', 'pk-sub', S.who.name + ' · ' + S.who.account.slice(0, 6) + '…' + S.who.account.slice(-4)));
+    else if (S.poker && S.poker.open) add(list, btn(null, ['Sign in', h('i', null, 'connect your wallet')], later(signIn)));
+    PAGES.forEach(function (p) { add(list, link(null, [p[0], h('i', null, p[1] || '›')], p[2])); });
+    if (S.who) { add(list, h('hr')); add(list, btn(null, ['Switch wallet', h('i', null, '›')], later(function () { WALLET.connect({ always: true }).catch(function () {}); }))); }
+    add(sh.body, list);
+    sh.open();
+  }
+  function openHow() {
+    if (!GW) return;
+    var sh = (HOW || (HOW = sheet('How'))).set('Checking a hand');
+    add(sh.body, [h('p', 'pk-sub', 'Every hand that is played is settled on HyperEVM, with the cards it was dealt and every bet in it.'),
+      h('ul', 'pk-steps', [h('li', 'is-ok', 'The shuffle of a hand is locked before its first card is dealt.'), h('li', 'is-ok', 'When the hand is over the page deals that deck again and compares every card you were shown.'),
+        h('li', 'is-ok', 'At the table, open Menu and press Check this hand to see it for any hand you played.')])]);
+    add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
+    sh.open();
+  }
+
+  function startLobby(got) {
+    S.cfg = got.cfg; S.poker = got.poker;
+    el.menu.addEventListener('click', openMenu);
+    el.signIn.addEventListener('click', signIn);
+    el.how.addEventListener('click', function (ev) { ev.preventDefault(); openHow(); });
+    if (!S.poker.open) {
+      add(el.stakes, h('p', 'pk-note', [h('b', null, 'Opening soon'), 'The tables are not open yet. The casino and the trading screen are.']));
+      paintWallet();
+      return;
+    }
+    S.lv = S.poker.levels.map(function (level) { var l = { level: level, lobby: null, conf: null, mine: [], box: h('section') }; add(el.stakes, l.box); paintLevel(l); return l; });
+    WALLET.onChange(setWho);
+    setTimeout(function () { WALLET.restore().then(function () { paintWallet(); }); }, 250);
+    paintWallet();
+    function round() { if (document.hidden) return; S.lv.forEach(readLevel); if (S.who) { readBalance(); readSeats(); } }
+    round();
+    setInterval(round, 5000);
+    document.addEventListener('visibilitychange', round);
+    window.addEventListener('pageshow', function (ev) { if (ev.persisted) round(); });
+  }
+  function boot() {
+    el.root = $('pkLobby');
+    if (!el.root) return;                     /* the table page loads this file for the shared part only */
+    ['menu:pkMenu', 'signIn:pkSignIn', 'w:pkW', 'bal:pkBal', 'say:pkSay', 'stakes:pkStakes', 'how:pkHow'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
+    loadConfig().then(startLobby);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();

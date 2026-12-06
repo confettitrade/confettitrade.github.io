@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — casino</title>
   <meta name="description" content="The confetti_ casino floor: coin flip, crash, plinko, blackjack, hold’em, roulette, baccarat, slots, mines and craps, plus the sportsbook. USDC on HyperEVM, straight from your wallet.">

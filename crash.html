@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://*.confetti.trade wss://*.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — crash</title>
   <meta name="description" content="One round for everyone, one number climbing from 1.00x. Cash out before it crashes. USDC on HyperEVM, straight from your wallet.">
@@ -117,7 +117,7 @@
     </footer>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="crashmath.js?v=crash1" defer></script>

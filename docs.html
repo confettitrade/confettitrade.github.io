@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — docs</title>
   <meta name="description" content="What happened to Paper, what Confetti reads instead, and why it goes up.">
@@ -19,10 +19,7 @@
   <link rel="stylesheet" href="paper.css?v=mono1">
   <link rel="stylesheet" href="simple.css?v=pnlshare1">
   <link rel="stylesheet" href="points.css?v=phone2">
-  <script>
-    /* Cream look for this page */
-    document.documentElement.removeAttribute('data-theme');
-  </script>
+  <script src="theme-cream.js?v=harden1"></script>
   <style>
     /* ------------------------------------------------------------------
        docs.html only. Tokens and components come from paper.css?v=mono1.
@@ -568,97 +565,10 @@
     <a href="https://github.com/confettitrade" target="_blank" rel="noopener">github</a>
   </footer>
 
-  <script>
-    (function () {
-      /* ?ref=CODE on any page: kept for the trade page, which passes the referrer on the first fill. */
-      try {
-        var code = new URLSearchParams(location.search).get('ref');
-        if (code && /^[a-z0-9_]{3,16}$/.test(code.trim().toLowerCase())) localStorage.setItem('confetti.ref', code.trim().toLowerCase());
-      } catch (e) { /* storage blocked */ }
-      document.documentElement.setAttribute('data-theme', 'night');
-    })();
-  </script>
-  <script>
-    (function () {
-      /* the relay address, once config.json names one */
-      var el = document.getElementById('relayAddr');
-      if (!el || !window.fetch) return;
-      fetch('config.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (c) {
-        var a = (c.pointsRelay || '').trim();
-        if (!/^0x[0-9a-fA-F]{40}$/.test(a)) return;
-        var link = document.createElement('a');
-        link.href = (c.explorerUrl || 'https://hyperevmscan.io') + '/address/' + a + '#code';
-        link.target = '_blank'; link.rel = 'noopener';
-        link.textContent = a;
-        el.textContent = '';
-        el.appendChild(link);
-      }).catch(function () { /* leave the placeholder */ });
-    })();
-  </script>
-  <script>
-    (function () {
-      /* FILL TIMES PER COIN: how long a fill takes is each coin's own (its wait, set on the exchange, and a block). config.json
-         restates each market's wait (fastDelay); this writes them into "Each coin's wait" and the range into the sentence
-         above it. Without them the page keeps its general words: no time is typed into this page. */
-      var list = document.getElementById('fillWaits'), spans = document.querySelectorAll('.js-fill-range');
-      if (!window.fetch || (!list && !spans.length)) return;
-      function names(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
-      function secs(n) { return n + (n === 1 ? ' second' : ' seconds'); }
-      fetch('config.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (c) {
-        var by = {}, all = [];
-        (c.markets || []).forEach(function (m) {
-          var d = Math.round(Number(m.fastDelay));
-          if (!m.launch || !(d >= 1 && d <= 10)) return;
-          (by[d] = by[d] || []).push(m.symbol); all.push(d);
-        });
-        if (!all.length) return;
-        var lo = Math.min.apply(null, all) + 1, hi = Math.max.apply(null, all) + 1;
-        Array.prototype.forEach.call(spans, function (s) { s.textContent = 'about ' + (lo === hi ? secs(lo) : lo + ' to ' + secs(hi)); });
-        if (list) list.textContent = 'From the request to the fill: ' + Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (d) { return names(by[d]) + ' about ' + secs(d + 1); }).join('; ') + '.';
-      }).catch(function () { /* the general words stay */ });
-    })();
-  </script>
-  <script>
-    /* Header: load house LP and handle menu */
-    (function () {
-      var RPC = 'https://rpc.hyperliquid.xyz/evm';
-      var EX = '0xed8ee016b5684816cfff550f202e211db1d2cdd9';
-      function fmtK(n) { return n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? '$' + (n / 1e3).toFixed(0) + 'K' : '$' + Math.round(n); }
-      function loadHouse() {
-        fetch(RPC, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: EX, data: '0x27beb1ec' }, 'latest'] })
-        }).then(function (r) { return r.json(); }).then(function (j) {
-          if (j.result) {
-            var lp = parseInt(j.result, 16) / 1e6;
-            var b = document.querySelector('#houseChip b');
-            if (b) b.textContent = 'House ' + fmtK(lp);
-          }
-        }).catch(function () {});
-      }
-      var mb = document.getElementById('menuBtn');
-      if (mb) mb.addEventListener('click', function () { window.location.href = 'trade.html'; });
-      setTimeout(loadHouse, 100);
-    })();
-  </script>
-  <script>
-    (function () {
-      /* FETTI levels and money back (PLAN.md 3.5): these sections show while config.json says the program is on (fetti.moneyBack,
-         a v5 config); the weekly draw's and the FETTI table's only while their own switch is on too (fetti.draw.on, fetti.table.on).
-         Without config.json, or with a switch off, they stay hidden. */
-      var secs = document.querySelectorAll('[data-fx]');
-      if (!secs.length || !window.fetch) return;
-      fetch('config.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (c) {
-        var f = c && c.fetti || {}, on = Number(c.version) >= 5 && f.moneyBack === true;
-        Array.prototype.forEach.call(secs, function (n) {
-          var k = n.getAttribute('data-fx'), sw = k === 'draw' ? f.draw : k === 'table' ? f.table : null;
-          n.hidden = !(on && (!k || (sw && sw.on === true)));
-        });
-        if (on && location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t && !t.hidden && t.scrollIntoView) t.scrollIntoView(); }
-      }).catch(function () { /* hidden stays hidden */ });
-    })();
-  </script>
-  <script src="points.js?v=one1" defer></script>
+  <script src="docs-page.js?v=harden1"></script>
+  <script src="house-hdr.js?v=harden1"></script>
+  <script src="fetti-sections.js?v=harden1"></script>
+  <script src="points.js?v=harden1" defer></script>
   <script src="house-chip.js?v=ever1" defer></script>
 </body>
 </html>

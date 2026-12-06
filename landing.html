@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — up to 1000x meme coin perpetuals on HyperEVM</title>
   <meta name="description" content="Confetti: synthetic perpetuals on meme coins with up to 1000x leverage, fully onchain on Hyperliquid's HyperEVM.">
@@ -19,10 +19,7 @@
   <link rel="stylesheet" href="paper.css?v=mono1">
   <link rel="stylesheet" href="simple.css?v=pnlshare1">
   <link rel="stylesheet" href="points.css?v=phone2">
-  <script>
-    /* Cream look for this page */
-    document.documentElement.removeAttribute('data-theme');
-  </script>
+  <script src="theme-cream.js?v=harden1"></script>
 </head>
 <body class="landing cream-page">
 
@@ -246,30 +243,8 @@
   </div>
 
   <script src="landing.js?v=desk1" defer></script>
-  <script>
-    /* Header: load house LP and handle menu */
-    (function () {
-      var RPC = 'https://rpc.hyperliquid.xyz/evm';
-      var EX = '0xed8ee016b5684816cfff550f202e211db1d2cdd9';
-      function fmtK(n) { return n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? '$' + (n / 1e3).toFixed(0) + 'K' : '$' + Math.round(n); }
-      function loadHouse() {
-        fetch(RPC, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: EX, data: '0x27beb1ec' }, 'latest'] })
-        }).then(function (r) { return r.json(); }).then(function (j) {
-          if (j.result) {
-            var lp = parseInt(j.result, 16) / 1e6;
-            var b = document.querySelector('#houseChip b');
-            if (b) b.textContent = 'House ' + fmtK(lp);
-          }
-        }).catch(function () {});
-      }
-      var mb = document.getElementById('menuBtn');
-      if (mb) mb.addEventListener('click', function () { window.location.href = 'trade.html'; });
-      setTimeout(loadHouse, 100);
-    })();
-  </script>
-  <script src="points.js?v=one1" defer></script>
+  <script src="house-hdr.js?v=harden1"></script>
+  <script src="points.js?v=harden1" defer></script>
   <script src="house-chip.js?v=ever1" defer></script>
 </body>
 </html>

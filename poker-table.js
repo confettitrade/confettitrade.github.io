@@ -1,0 +1,1578 @@
+/* confetti_ — poker-table.js
+   The six-seat hold'em table (poker-table.html).
+
+   Who does what:
+   - poker-client.js (ConfettiPoker.Player) holds the whole conversation with the game server and checks it: it reads the
+     table from the chain by itself, checks every other player's part of a deal, every bet and every card it is shown,
+     and after each hand deals the deck again and compares. This file gives it a person (the keys) and draws what it says;
+   - the wallet is asked for three things only, each a signed message with no gas: starting a playing session (once),
+     the permit that brings chips to the table (a buy-in, a top-up), and leaving. Everything during play is signed by
+     the session's own key, made in this tab and kept in it (sessionStorage, confetti.poker.*: one tab's, gone when it
+     closes, back after a reload);
+   - poker.js (ConfettiPokerPage) has the settings, the wallet, the sheet and the money words.
+
+   What the game server is not believed about (the third attack reading):
+   - which table contract and chain this is: config.json says (the library is given that as its pin and refuses a
+     server that names anything else before it reads or signs anything); the blinds, the buy-in bounds and the money
+     token are read from that contract;
+   - the clock of a time-out notice: the page reads the chain's own block time, and looks at the chain for a notice
+     against its seat by itself whenever it is in a hand, whether or not the server says it is its turn;
+   - that it will answer: a player can leave, and later take the stack, with transactions of the wallet's own
+     ("Leave with your wallet" in Menu; the wallet then needs a little HYPE for gas), and can send the answer to a
+     time-out notice on chain from the wallet when the table does not take it ("Answer on chain").
+   One live connection plays a seat: a second tab with the same key takes over, and this one says so and waits.
+
+   The drawing: one stage laid out at a fixed size and fitted to the screen. Every piece is placed twice (a phone place
+   and a wide-screen place, as the approved mockups have them); the table, the deck and the chips are SVG made here. */
+(function () {
+  'use strict';
+
+  if (window.top !== window.self) return;      /* never inside another site's frame (poker-guard.js keeps the page blank) */
+  var PK = window.ConfettiPokerPage, P = window.ConfettiPoker;
+  if (!PK || !P || !document.getElementById('pkStage')) return;
+  var $ = PK.$, h = PK.h, add = PK.add, btn = PK.btn, txt = PK.txt, usd = PK.usd, usdTrim = PK.usdTrim, short = PK.short, big = PK.big;
+  var WALLET = PK.WALLET, STORE = PK.STORE, R = P.rules;
+  var f1 = function (n) { return (+n).toFixed(1); };
+  var reduced = function () { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+
+  /* =====================================================================================================================
+     THE DECK. Suits are the site's own ink shapes. Three tiers of face so a card is rich when large and still reads when
+     small: L (your cards, the wide board): corner index, pips, an ornamented ace, court medallions; M (the phone board):
+     a big index and one piece of art; S (tiny): the index only. The ink is currentColor: poker.css names each suit's.
+     ===================================================================================================================== */
+  var SUIT = {
+    s: 'M50 5C42 20 30 30 18 40 6 50 4 64 12 74 20 83 34 82 44 73 43 83 39 90 31 95L69 95C61 90 57 83 56 73 66 82 80 83 88 74 96 64 94 50 82 40 70 30 58 20 50 5Z',
+    h: 'M50 93C40 82 22 68 12 54 3 42 4 25 15 16 27 6 42 10 50 24 58 10 73 6 85 16 96 25 97 42 88 54 78 68 60 82 50 93Z',
+    d: 'M50 4C60 22 72 36 89 50 72 64 60 78 50 96 40 78 28 64 11 50 28 36 40 22 50 4Z',
+    c: 'M50 7a21 21 0 0 1 19.4 29.1 21 21 0 1 1 -11.8 35.2C59 81 63 88 70 95H30C37 88 41 81 42.4 71.3A21 21 0 1 1 30.6 36.1 21 21 0 0 1 50 7Z'
+  };
+  var CREAM = '#fdfaf3', INK = 'currentColor';
+  var RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUITS = ['s', 'h', 'd', 'c'];
+  var SUIT_NAME = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+  function pip(s, x, y, size, rot, fill) {
+    var k = size / 100;
+    return '<path d="' + SUIT[s] + '"' + (fill ? ' fill="' + fill + '"' : '') + ' transform="translate(' + (x - size / 2).toFixed(2) + ' ' + (y - size / 2).toFixed(2) + ')' + (rot ? ' rotate(180 ' + (size / 2) + ' ' + (size / 2) + ')' : '') + ' scale(' + k.toFixed(4) + ')"/>';
+  }
+  var LAYOUT = (function () {     /* [col, y, upside-down]; col: 0 left 1 centre 2 right */
+    var T = 33, B = 107, M = 70, a = 57.7, b = 82.3, L = [];
+    L[2] = [[1, T], [1, B, 1]]; L[3] = L[2].concat([[1, M]]);
+    L[4] = [[0, T], [2, T], [0, B, 1], [2, B, 1]]; L[5] = L[4].concat([[1, M]]);
+    L[6] = L[4].concat([[0, M], [2, M]]); L[7] = L[6].concat([[1, 50.5]]); L[8] = L[7].concat([[1, 89.5, 1]]);
+    L[9] = [[0, T], [2, T], [0, a], [2, a], [0, b, 1], [2, b, 1], [0, B, 1], [2, B, 1], [1, M]];
+    L[10] = L[9].slice(0, 8).concat([[1, 44], [1, 96, 1]]);
+    return L;
+  })();
+  function ornament(ch) {     /* above a court medallion: a crown, a diadem, a plume */
+    if (ch === 'K') return '<path d="M40.5 41.5L38.5 31.5 44.8 36.5 50 28.5 55.2 36.5 61.5 31.5 59.5 41.5Z"/><path d="M40 44.3h20" stroke="' + INK + '" stroke-width="1.2" stroke-linecap="round"/>';
+    if (ch === 'Q') return '<path d="M41 41.5Q50 30.5 59 41.5" fill="none" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/><circle cx="41" cy="34.2" r="1.9"/><circle cx="50" cy="29.8" r="2.3"/><circle cx="59" cy="34.2" r="1.9"/><path d="M40 44.3h20" stroke="' + INK + '" stroke-width="1.2" stroke-linecap="round"/>';
+    return '<path d="M50 28.5l3.3 6.2-3.3 6.2-3.3-6.2z"/><path d="M41 43.5q5.5-.6 7-6M59 43.5q-5.5-.6-7-6" fill="none" stroke="' + INK + '" stroke-width="1.3" stroke-linecap="round"/>';
+  }
+  function flecks(cx, cy, k) {     /* confetti on the ace: the house motif, five paper pieces */
+    var F = [[-7, -3, 30, '#fdfaf3'], [5, -8, -20, '#cf9a2e'], [8, 4, 55, '#fdfaf3'], [-3, 8, -40, '#fdfaf3'], [-1, -1, 10, '#cf9a2e']];
+    return F.map(function (p) { return '<rect x="' + f1(cx + p[0] * k - 2.6 * k) + '" y="' + f1(cy + p[1] * k - 1.1 * k) + '" width="' + f1(5.2 * k) + '" height="' + f1(2.2 * k) + '" rx="0.4" fill="' + p[3] + '" transform="rotate(' + p[2] + ' ' + f1(cx + p[0] * k) + ' ' + f1(cy + p[1] * k) + ')"/>'; }).join('');
+  }
+  function dotRing(cx, cy, r, n) {
+    var o = ''; for (var i = 0; i < n; i++) { var a = (i / n) * Math.PI * 2; o += '<circle cx="' + f1(cx + r * Math.cos(a)) + '" cy="' + f1(cy + r * Math.sin(a)) + '" r="0.95"/>'; }
+    return '<g>' + o + '</g>';
+  }
+  var FACES = {};
+  function face(ch, s, tier) {
+    var key = ch + s + tier; if (FACES[key]) return FACES[key];
+    var ten = ch === '10', court = ch === 'J' || ch === 'Q' || ch === 'K', ace = ch === 'A';
+    var o = '<g class="su-' + s + '" fill="' + INK + '"><rect x="3.6" y="3.6" width="92.8" height="132.8" rx="5.4" fill="none" stroke="' + INK + '" stroke-width="0.7" opacity="0.34"/>';
+    if (tier === 'L') {
+      var idx = '<text class="pk-cd-rank" x="' + (ten ? 6.5 : 8.5) + '" y="32" font-size="' + (ten ? 22.5 : 27) + '"' + (ten ? ' letter-spacing="-2.4"' : '') + '>' + ch + '</text>' + pip(s, ten ? 18 : 17.5, 44.5, 13.5);
+      o += idx + '<g transform="rotate(180 50 70)">' + idx + '</g>';
+      if (court) {
+        o += ornament(ch) + dotRing(50, 71, 28.2, 28)
+          + '<circle cx="50" cy="71" r="24.6" fill="none" stroke="' + INK + '" stroke-width="1"/><circle cx="50" cy="71" r="21.4"/>'
+          + '<text class="pk-cd-rank" x="50" y="80.8" font-size="27" text-anchor="middle" fill="' + CREAM + '">' + ch + '</text>'
+          + pip(s, 50, 109, 12.5) + '<path d="M33 109h9M58 109h9" stroke="' + INK + '" stroke-width="1" stroke-linecap="round"/>';
+      } else if (ace) {
+        o += dotRing(50, 70, 31.5, 30) + pip(s, 50, 70, 47) + flecks(50, s === 'h' ? 66 : 73, 0.95);
+      } else {
+        var X = [39, 50, 61];
+        LAYOUT[+ch].forEach(function (p) { o += pip(s, X[p[0]], p[1], +ch >= 9 ? 12.6 : 14.5, p[2]); });
+      }
+    } else if (tier === 'M') {
+      o += '<text class="pk-cd-rank" x="' + (ten ? 6 : 9) + '" y="46" font-size="' + (ten ? 37 : 45) + '"' + (ten ? ' letter-spacing="-4.2"' : ' letter-spacing="-1"') + '>' + ch + '</text>' + pip(s, 22.5, 62.5, 19);
+      if (court) o += '<circle cx="63" cy="99" r="27.6" fill="none" stroke="' + INK + '" stroke-width="1.3"/><circle cx="63" cy="99" r="23.6"/>' + pip(s, 63, 99, 27, 0, CREAM);
+      else if (ace) o += dotRing(63, 99, 30.5, 22) + pip(s, 63, 99, 46) + flecks(63, s === 'h' ? 95 : 102, 0.85);
+      else o += pip(s, 63, 99, 46);
+    } else {
+      o += '<text class="pk-cd-rank" x="' + (ten ? 6 : 10) + '" y="55" font-size="' + (ten ? 46 : 55) + '"' + (ten ? ' letter-spacing="-5"' : ' letter-spacing="-1.5"') + '>' + ch + '</text>' + pip(s, 62, 100, 47);
+    }
+    return (FACES[key] = o + '</g>');
+  }
+  /* the back: the site's red, a cream frame, a lattice of confetti pieces, the mark in the middle. Simpler when tiny */
+  var BACKS = {};
+  function backArt(small) {
+    if (BACKS[small]) return BACKS[small];
+    var o = '<rect x="0" y="0" width="100" height="140" rx="7" fill="#a33d4a"/><rect x="5.5" y="5.5" width="89" height="129" rx="4.2" fill="none" stroke="#fdfaf3" stroke-width="' + (small ? 2.6 : 1.5) + '"/>';
+    if (!small) o += '<rect x="9" y="9" width="82" height="122" rx="2.6" fill="none" stroke="#fdfaf3" stroke-width="0.5" opacity="0.7"/>';
+    var st = small ? 15 : 8.2, sz = small ? 5 : 2.7, x0 = small ? 20 : 17.2, y0 = small ? 17.5 : 16.6, r = 0;
+    for (var y = y0; y < 126; y += st / 2, r++) for (var x = x0 + (r % 2 ? st / 2 : 0); x < 86; x += st) {
+      var dx = x - 50, dy = y - 70; if (dx * dx + dy * dy < (small ? 23 * 23 : 19.5 * 19.5)) continue;
+      var k = (r * 7 + Math.round(x)) % 11;
+      o += '<rect x="' + f1(x - sz / 2) + '" y="' + f1(y - sz / 2) + '" width="' + sz + '" height="' + sz + '" fill="' + (k === 3 ? '#e2b458' : '#fdfaf3') + '" opacity="' + (k === 3 ? 1 : 0.86) + '" transform="rotate(45 ' + f1(x) + ' ' + f1(y) + ')"/>';
+    }
+    o += '<circle cx="50" cy="70" r="' + (small ? 17 : 14.5) + '" fill="#fdfaf3"/>';
+    if (!small) o += '<circle cx="50" cy="70" r="11.8" fill="none" stroke="#2a2520" stroke-width="0.7" stroke-dasharray="1.2 1.6"/><text class="pk-cd-mark" x="49.2" y="75" font-size="14.5" text-anchor="middle">c<tspan fill="#a33d4a">_</tspan></text>';
+    else o += '<circle cx="50" cy="70" r="8.5" fill="#a33d4a"/>';
+    return (BACKS[small] = o);
+  }
+  var svgOf = function (cls, inner) { return '<svg class="' + cls + '" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">' + inner + '</svg>'; };
+  var rankOf = function (c) { return RANKS[c % 13]; }, suitOf = function (c) { return SUITS[Math.floor(c / 13)]; };
+  /* a card as a node. c: 0..51, or -1 for a back. o: { t: tilt, cls, ph: tier on a phone, dk: tier on a wide screen } */
+  function cardNode(c, o) {
+    o = o || {};
+    var n = document.createElement('span');
+    if (c < 0) { n.className = 'pk-cd pk-back'; n.innerHTML = svgOf('pk-ph', backArt(o.ph !== 'L')) + svgOf('pk-dk', backArt(o.dk === 'S')); }
+    else {
+      n.className = 'pk-cd'; n.setAttribute('role', 'img'); n.setAttribute('aria-label', rankOf(c) + ' of ' + SUIT_NAME[suitOf(c)]);
+      n.innerHTML = svgOf('pk-ph', face(rankOf(c), suitOf(c), o.ph || 'M')) + svgOf('pk-dk', face(rankOf(c), suitOf(c), o.dk || 'L'));
+    }
+    if (o.t) n.style.setProperty('--t', o.t + 'deg');
+    return n;
+  }
+
+  /* CHIPS: a real disc seen three-quarter: a top face with edge inserts and an inlay ring, a side with thickness */
+  var CHIP = { r: ['#b8475a', '#8f3243'], g: ['#2f8052', '#1f5a39'], k: ['#3d362f', '#1c1917'], p: ['#fdfaf3', '#d9cdb0'], o: ['#cf9a2e', '#9a6d10'] };
+  var CHIPS = {};
+  function chips(cols) {       /* cols: bottom to top, e.g. 'rrg' */
+    if (CHIPS[cols]) return CHIPS[cols];
+    var rx = 12, ry = 7.2, t = 4.3, n = cols.length, W = 26, H = +(n * t + ry * 2 + 2.4).toFixed(1), o = '';
+    cols.split('').forEach(function (c, i) {
+      var y = H - 1.2 - ry - (i + 1) * t, f = CHIP[c], ins = c === 'p' ? '#2a2520' : '#fdfaf3';
+      o += '<path d="M1 ' + f1(y) + 'v' + t + 'a' + rx + ' ' + ry + ' 0 0 0 ' + (2 * rx) + ' 0v-' + t + '" fill="' + f[1] + '" stroke="#14110e" stroke-width="1.1" stroke-linejoin="round"/>';
+      [-8.6, -3.3, 3.3, 8.6].forEach(function (dx) {
+        var dy = ry * Math.sqrt(1 - (dx / rx) * (dx / rx));
+        o += '<rect x="' + f1(13 + dx - 1.25) + '" y="' + f1(y + dy + 0.7) + '" width="2.5" height="' + f1(t - 1.1) + '" fill="' + ins + '" opacity="0.92"/>';
+      });
+      o += '<ellipse cx="13" cy="' + f1(y) + '" rx="' + rx + '" ry="' + ry + '" fill="' + f[0] + '" stroke="#14110e" stroke-width="1.1"/>';
+      if (i === n - 1) {
+        o += '<ellipse cx="13" cy="' + f1(y) + '" rx="10.1" ry="5.8" fill="none" stroke="' + ins + '" stroke-width="2.3" stroke-dasharray="4.1 4.25" stroke-dashoffset="2" opacity="0.95"/>'
+          + '<ellipse cx="13" cy="' + f1(y) + '" rx="6.6" ry="3.7" fill="' + (c === 'p' ? '#f4ecd8' : f[1]) + '" stroke="' + ins + '" stroke-width="0.7" opacity="0.98"/>'
+          + '<ellipse cx="13" cy="' + f1(y) + '" rx="4.2" ry="2.2" fill="none" stroke="' + ins + '" stroke-width="0.6" stroke-dasharray="1.1 1.2" opacity="0.9"/>';
+      }
+    });
+    return (CHIPS[cols] = '<svg class="pk-chips" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + o + '</svg>');
+  }
+
+  /* =====================================================================================================================
+     THE TABLE, drawn: contact shadow, the rail's side, the padded rail with a light and a shade, a stitched seam, piping,
+     the cloth with a fine printed dot, the rail's shadow on the cloth, a printed betting line, a small crest, and a small
+     plaque set into the rail at each seat. Colours come from the look (poker.css variables): one drawing, two looks.
+     ===================================================================================================================== */
+  var GEO = {
+    ph: { W: 390, x: 34, y: 56, w: 322, h: 440, rail: 17, drop: 7, line: 15, tall: true },
+    dk: { W: 1320, x: 160, y: 64, w: 1000, h: 440, rail: 26, drop: 10, line: 22, tall: false }
+  };
+  var ANG = { ph: { 2: 233, 3: 127, 4: 90, 5: 53, 6: 307 }, dk: { 2: 219, 3: 141, 4: 90, 5: 39, 6: 321 } };
+  var R_ = { ph: 161, dk: 220 };
+  function pt(g, n, rho) {        /* a point at distance rho from the cap centre of place n, in stage px */
+    var G = GEO[g], r = R_[g], a = ANG[g][n] * Math.PI / 180, cx = G.x + G.w / 2, cy = G.y + G.h / 2;
+    if (G.tall) { var y0 = Math.sin(a) > 0 ? G.y + r : G.y + G.h - r; return [cx + rho * Math.cos(a), y0 - rho * Math.sin(a)]; }
+    if (n === 4) return [cx, G.y + r - rho];
+    var x0 = Math.cos(a) < 0 ? G.x + r : G.x + G.w - r; return [x0 + rho * Math.cos(a), cy - rho * Math.sin(a)];
+  }
+  function tableSvg(g, id) {
+    var G = GEO[g], r = R_[g], Pd = 34, w = G.w, hh = G.h, Rl = G.rail; id = g + (id || '');
+    var st = function (i, extra) { return '<rect x="' + i + '" y="' + i + '" width="' + (w - 2 * i) + '" height="' + (hh - 2 * i) + '" rx="' + (r - i) + '" ' + extra + '/>'; };
+    var o = '<defs>'
+      + '<filter id="pksh' + id + '" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="' + (g === 'ph' ? 9 : 13) + '"/></filter>'
+      + '<linearGradient id="pklt' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="hi"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" class="lo"/></linearGradient>'
+      + '<pattern id="pkdot' + id + '" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="0.62" class="cdot"/><circle cx="4.5" cy="4.5" r="0.62" class="cdot"/></pattern>'
+      + '<clipPath id="pkcl' + id + '">' + st(Rl, '') + '</clipPath></defs>';
+    o += '<rect class="shd soft" x="6" y="' + (G.drop + 16) + '" width="' + (w - 12) + '" height="' + hh + '" rx="' + r + '" filter="url(#pksh' + id + ')"/>';
+    o += '<rect class="shd" x="0" y="' + (G.drop + 3) + '" width="' + w + '" height="' + hh + '" rx="' + r + '" opacity="0.5"/>';
+    o += '<rect class="rside" x="0" y="' + G.drop + '" width="' + w + '" height="' + hh + '" rx="' + r + '" stroke-width="2"/>';
+    o += st(0, 'class="rail" stroke-width="2"');
+    o += st(Rl / 2, 'fill="none" stroke="url(#pklt' + id + ')" stroke-width="' + (Rl - 3) + '"');
+    o += st(2.6, 'class="redge" fill="none" stroke-width="1.1"');
+    o += st(Rl * 0.42, 'class="stitch" fill="none" stroke-width="' + (g === 'ph' ? 1.3 : 1.6) + '" stroke-dasharray="' + (g === 'ph' ? '5.2 3.6' : '7 4.6') + '" stroke-linecap="round"');
+    o += st(Rl - 3.2, 'class="piping" fill="none" stroke-width="' + (g === 'ph' ? 1.5 : 2) + '"');
+    [1, 2, 3, 4, 5, 6].forEach(function (n) {
+      var p, rot;
+      if (n === 1) { p = [G.x + w / 2, G.y + hh - Rl * 0.42]; rot = 0; } else { p = pt(g, n, r - Rl * 0.42); rot = 90 - ANG[g][n]; }
+      var pw = g === 'ph' ? 15 : 22, phh = g === 'ph' ? 6.4 : 9;
+      o += '<g transform="translate(' + f1(p[0] - G.x) + ' ' + f1(p[1] - G.y) + ') rotate(' + rot + ')"><rect class="pshade" x="' + (-pw / 2) + '" y="' + (-phh / 2 + 1.2) + '" width="' + pw + '" height="' + phh + '" rx="' + (phh / 2) + '"/><rect class="plaque" x="' + (-pw / 2) + '" y="' + (-phh / 2) + '" width="' + pw + '" height="' + phh + '" rx="' + (phh / 2) + '" stroke-width="1"/><path d="M' + (-pw / 2 + 3) + ' ' + (-phh / 2 + 1.8) + 'h' + (pw - 6) + '" stroke="#fff" stroke-opacity="0.55" stroke-width="0.8" stroke-linecap="round"/></g>';
+    });
+    o += st(Rl, 'class="cloth" stroke-width="1.6"');
+    o += st(Rl, 'fill="url(#pkdot' + id + ')"');
+    o += '<g clip-path="url(#pkcl' + id + ')"><rect class="in1" x="' + Rl + '" y="' + (Rl + 7) + '" width="' + (w - 2 * Rl) + '" height="' + (hh - 2 * Rl) + '" rx="' + (r - Rl) + '" fill="none" stroke-width="14"/>'
+      + '<rect class="in2" x="' + Rl + '" y="' + (Rl + 3) + '" width="' + (w - 2 * Rl) + '" height="' + (hh - 2 * Rl) + '" rx="' + (r - Rl) + '" fill="none" stroke-width="6"/></g>';
+    var L = Rl + G.line;
+    o += '<rect class="line2" x="' + L + '" y="' + (L + 1) + '" width="' + (w - 2 * L) + '" height="' + (hh - 2 * L) + '" rx="' + (r - L) + '" fill="none" stroke-width="1"/>';
+    o += st(L, 'class="line1" fill="none" stroke-width="' + (g === 'ph' ? 1.1 : 1.3) + '"');
+    var crest = function (cx, cy, k) {
+      return '<g class="crest" transform="translate(' + cx + ' ' + cy + ') scale(' + k + ')" fill="none" stroke-linecap="round"><circle r="13" stroke-width="1"/><circle r="10.4" stroke-width="0.6" stroke-dasharray="1 1.7"/>'
+        + '<path d="M-21 0h5M16 0h5" stroke-width="1"/><path class="cf" d="M-25.5 0l1.6-1.6 1.6 1.6-1.6 1.6zM22.3 0l1.6-1.6 1.6 1.6-1.6 1.6z" stroke="none"/>'
+        + '<text class="pk-cd-mark cf" x="-0.6" y="4.6" font-size="12.5" text-anchor="middle" stroke="none">c_</text></g>';
+    };
+    o += G.tall ? crest(w / 2, 124, 1) : crest(142, hh / 2, 1.25) + crest(w - 142, hh / 2, 1.25);
+    return '<svg class="pk-tbl pk-' + g + '" style="left:' + (G.x - Pd) + 'px;top:' + (G.y - Pd) + 'px" width="' + (w + 2 * Pd) + '" height="' + (hh + 2 * Pd + 30) + '" viewBox="' + (-Pd) + ' ' + (-Pd) + ' ' + (w + 2 * Pd) + ' ' + (hh + 2 * Pd + 30) + '" aria-hidden="true">' + o + '</svg>';
+  }
+
+  /* ---------- placing. Place 1 is the foot of the table (you, when seated); 2..6 go round clockwise ---------- */
+  var SIDE = { 2: ['r', 't'], 3: ['r', 'b'], 4: ['c', 'b'], 5: ['l', 'b'], 6: ['l', 't'] };     /* which corner of the label touches the rail */
+  var PLUS = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  var POT_AT = { ph: [195, 214], dk: [660, 186] }, POT_MID = { ph: [195, 236], dk: [660, 212] };
+  /* on a phone the two seats beside you keep their cards and bets clear of your own cards: a little further up the side */
+  var INNER = { 2: 207, 6: 333 };
+  function pin(g, n, rho) {
+    if (g !== 'ph' || !INNER[n]) return pt(g, n, rho);
+    var G = GEO.ph, a = INNER[n] * Math.PI / 180;
+    return [G.x + G.w / 2 + rho * Math.cos(a), G.y + G.h - R_.ph - rho * Math.sin(a)];
+  }
+  function tangent(g, n, d) { var a = ANG[g][n] * Math.PI / 180; return [d * Math.sin(a), d * Math.cos(a)]; }
+  var PLACE = {
+    label: function (g, n) { return n === 1 ? (g === 'ph' ? [195, 512] : [660, 522]) : pt(g, n, R_[g] + (g === 'ph' ? 7 : 10)); },
+    hole: function (g, n) { return n === 1 ? (g === 'ph' ? [195, 458] : [660, 452]) : pin(g, n, R_[g] - GEO[g].rail - (g === 'ph' ? 21 : 32)); },
+    /* a bet lies between its seat and the middle; the places are set by hand so two neighbours' bets never touch */
+    bet: function (g, n, me) {
+      if (g === 'ph') return n === 1 ? [195, me ? 378 : 408] : { 2: [108, 352], 3: [108, 184], 4: [195, 134], 5: [282, 184], 6: [282, 352] }[n];
+      return n === 1 ? (me ? [520, 392] : [660, 396]) : n === 4 ? [566, 158] : pt(g, n, R_[g] - GEO[g].rail - 96);
+    },
+    /* cards shown at the end. On a phone the two seats beside you show theirs small, out by the rail, clear of the pot line */
+    shown: function (g, n) {
+      if (g === 'ph' && n !== 1) return { 2: [90, 358], 3: [104, 156], 4: [195, 138], 5: [286, 156], 6: [300, 358] }[n];
+      if (g === 'dk' && n === 4) return [618, 168];                 /* (beside the dealer button's place, not on it) */
+      return n === 1 ? (g === 'ph' ? [195, 440] : [660, 430]) : pin(g, n, R_[g] - GEO[g].rail - (g === 'ph' ? 44 : 78));
+    },
+    dealer: function (g, n) {
+      if (n === 1) return g === 'ph' ? [283, 410] : [806, 436];
+      if (g === 'ph' && INNER[n]) return n === 2 ? [126, 408] : [264, 408];
+      var p = pt(g, n, R_[g] - GEO[g].rail - (g === 'ph' ? 24 : 34)), t = tangent(g, n, g === 'ph' ? 36 : 62);
+      return [p[0] + t[0], p[1] + t[1]];
+    },
+    win: function (g, n, me) { return me ? (g === 'ph' ? [195, 379] : [438, 432]) : PLACE.bet(g, n, false); }
+  };
+
+  /* =====================================================================================================================
+     STATE
+     ===================================================================================================================== */
+  var S = {
+    cfg: null, poker: null, level: null, rpc: null,
+    table: 0, play: false,                 /* the table on screen; play: the lobby's Play key brought us (the server names the table) */
+    acct: null,                            /* the wallet address this page plays for (lower case), or null: a visitor */
+    player: null, conn: 'connecting', offset: 0, quietUntil: 0,
+    conf: null,                            /* the level's settings, from the server's welcome (blinds, buy-in, clock) */
+    snap: null,                            /* the table as the server last said it */
+    hand: null, turn: null, notice: null, pending: null, end: null, endAt: 0,
+    pre: '', raise: null, pick: -1, sitBusy: '', backBusy: false, bustSeen: 0, leaving: false,
+    bal: null, hist: [], rec: null, alert: null, fromBlock: 0, lastPoll: 0,
+    chainOff: null, chainAt: 0,            /* the chain's clock against this machine's (ms), from the page's own reads of the latest block */
+    own: null, ownAt: 0,                   /* my seat as the CHAIN has it (needs no server): { table, seat, stack, leaving, exitAt } */
+    lastAct: null, chainOnly: null, answer: ''    /* my last answer at a spot, for sending it on chain when the table does not take it */
+  };
+  var el = {}, NODES = {}, SHEETS = {};
+
+  var now = function () { return Date.now() + S.offset; };
+  /* the chain's own time (ms): the latest block's, as this page read it itself. Never the game server's clock */
+  var chainNow = function () { return Date.now() + (S.chainOff == null ? 0 : S.chainOff); };
+  function noteChainTime(sec) {
+    var off = Number(sec) * 1000 - Date.now();
+    if (!isFinite(off)) return;
+    /* a block's time is never ahead of the chain's clock: of the readings of the last minute the latest-looking stands */
+    if (S.chainOff == null || off > S.chainOff || Date.now() - S.chainAt > 60000) { S.chainOff = off; S.chainAt = Date.now(); }
+  }
+  function readChainTime() { return S.rpc.chainTime().then(noteChainTime, function () {}); }
+  var hhmm = function (ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+  var hms = function (ms) { var x = Math.max(0, Math.ceil(ms / 1000)), hh = Math.floor(x / 3600), mm = Math.floor((x % 3600) / 60); return (hh ? hh + ':' + ('0' + mm).slice(-2) : String(mm)) + ':' + ('0' + (x % 60)).slice(-2); };
+  function sitting() { return S.player && S.acct ? S.player.sittings.get(S.table) || null : null; }
+  function mySeat() { var s = sitting(); return s ? s.seat : -1; }
+  function seatOf(n) { return S.snap && S.snap.seats ? S.snap.seats[n] : null; }
+  function mySnap() { var n = mySeat(); return n < 0 ? null : seatOf(n); }
+  function bb() { return S.conf ? big(S.conf.bigBlind) : 1000000n; }
+  function baseSeat() { var m = mySeat(); return m >= 0 ? m : (S.pick >= 0 ? S.pick : S.base || 0); }
+  function placeOf(seat) { return ((seat - baseSeat() + 6) % 6) + 1; }
+  function tableTitle() { return PK.tableName(S.level, S.table); }
+  function sumOf(a) { return a.reduce(function (x, y) { return x + y; }, 0n); }
+
+  /* ---- history (this browser tab): the hands this page saw end ---- */
+  var HKEY = function () { return 'confetti.poker.hands.' + S.poker.chainId + '.' + S.level.contract; };
+  function loadHist() { try { S.hist = JSON.parse(sessionStorage.getItem(HKEY()) || '[]') || []; } catch (e) { S.hist = []; } }
+  function saveHist() { try { sessionStorage.setItem(HKEY(), JSON.stringify(S.hist.slice(0, 60))); } catch (e) { /* storage blocked */ } }
+
+  /* ---- hand words ---- */
+  var VAL = { 14: 'ace', 13: 'king', 12: 'queen', 11: 'jack', 10: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' };
+  var pl = function (v) { return v === 6 ? 'sixes' : VAL[v] + 's'; };
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function handWords(score) {
+    var d = P.handrank.describe(score), r = d.ranks;
+    switch (d.category) {
+      case 8: return d.royal ? 'Royal flush' : 'Straight flush, ' + VAL[r[0]] + ' high';
+      case 7: return 'Four ' + pl(r[0]);
+      case 6: return 'Full house, ' + pl(r[0]) + ' over ' + pl(r[1]);
+      case 5: return 'Flush, ' + VAL[r[0]] + ' high';
+      case 4: return 'Straight, ' + VAL[r[0]] + ' high';
+      case 3: return 'Three ' + pl(r[0]);
+      case 2: return 'Two pair, ' + pl(r[0]) + ' and ' + pl(r[1]);
+      case 1: return 'Pair of ' + pl(r[0]);
+      default: return cap(VAL[r[0]]) + ' high';
+    }
+  }
+  /* the five cards that make the best hand of seven: [score, the five] */
+  function bestFive(seven) {
+    var best = -1, five = null;
+    for (var a = 0; a < 7; a++) for (var b = a + 1; b < 7; b++) {
+      var f = seven.filter(function (_, i) { return i !== a && i !== b; }), s = P.handrank.rank5Brute(f);
+      if (s > best) { best = s; five = f; }
+    }
+    return [best, five];
+  }
+
+  /* =====================================================================================================================
+     THE CONNECTION AND THE PLAYER
+     ===================================================================================================================== */
+  function signTyped(typed) { return WALLET.toChain().then(function () { return WALLET.signTyped(typed); }); }
+  /* a transaction of the player's own, waited for until the chain has it */
+  function sendTx(to, data) {
+    var who = WALLET.who();
+    if (!who || who.account !== S.acct) return Promise.reject(Object.assign(new Error('Connect the wallet you sat down with, then try again.'), { plain: true }));
+    return WALLET.toChain().then(function () { return WALLET.send(to, data); }).then(function (hash) {
+      if (!/^0x[0-9a-fA-F]{64}$/.test(String(hash))) throw new Error('no transaction');
+      return new Promise(function (resolve, reject) {
+        var tries = 0;
+        (function look() {
+          S.rpc.rpc('eth_getTransactionReceipt', [hash]).then(function (rc) {
+            if (rc && rc.status === '0x1') return resolve(rc);
+            if (rc) return reject(Object.assign(new Error('The chain did not take that. Nothing was paid out or changed.'), { plain: true }));
+            if (++tries > 90) return reject(Object.assign(new Error('The chain has not confirmed it yet. Look again in a moment.'), { plain: true }));
+            setTimeout(look, 1000);
+          }, function () { if (++tries > 90) reject(new Error('rpc')); else setTimeout(look, 1500); });
+        })();
+      });
+    });
+  }
+  function saveStore() {
+    if (!S.player || !S.acct) return;
+    STORE.set(S.poker, S.level, S.acct, { sessionKey: S.player.sessionKey, state: S.player.exportState() });
+    STORE.last(S.poker, S.level, S.acct);
+  }
+  function makePlayer(account) {
+    var kept = account ? STORE.get(S.poker, S.level, account) : null;
+    /* THE PIN: the contract and the chain are this site's own word (config.json), never the game server's */
+    var pin = { chainId: S.poker.chainId, contract: S.level.contract };
+    if (S.level.operator) pin.operator = S.level.operator;
+    var o = { url: S.level.ws, pin: pin, ethCall: S.rpc.ethCall, ethLogs: S.rpc.ethLogs, chainTime: S.rpc.chainTime, sendTransaction: sendTx, reconnect: true, reconnectMs: 1500, decide: decide, chainLength: 512 };
+    if (account) { o.address = account; o.signTyped = signTyped; if (kept && /^0x[0-9a-f]{64}$/.test(kept.sessionKey || '')) { o.sessionKey = kept.sessionKey; o.state = kept.state; } }
+    else o.ownKey = P.newKey();                       /* a visitor: a key that is nobody's, to look on with */
+    var p = new P.Player(o), inner = p.onMessage;
+    p.onMessage = function (m) { return inner.call(p, m).then(function () { if (S.player === p) onRaw(m); }); };
+    /* (the library swallows what a listener throws: a fault of this page's own is said on the console instead) */
+    var mine = function (fn) { return function (a) { if (S.player !== p) return; try { fn(a); } catch (e) { console.error('poker page: ' + (e && e.stack || e)); } }; };
+    p.on('table', mine(onTable)).on('hand_start', mine(onHandStart)).on('cards', mine(function () { render(); })).on('action', mine(onAction))
+      .on('announced', mine(function (a) { S.notice = { seat: mySeat(), index: a.message.index, until: Number(a.message.until) }; checkNotice(p, a.message); render(); }))
+      .on('signed', mine(saveStore))                 /* a deal-in was signed: written down before it leaves, so a reload never signs a second */
+      .on('replaced', mine(function () { S.conn = 'replaced'; dropPending(); closeAll(); render(); }))
+      .on('chain_only', mine(function (c) { S.chainOnly = { index: c.index }; render(); }))
+      .on('hand_end', mine(onHandEnd)).on('settled', mine(onSettled)).on('hand_skipped', mine(onSkipped)).on('unseated', mine(onUnseated))
+      .on('seated', mine(function () { saveStore(); render(); })).on('reseeded', mine(saveStore))
+      .on('close', mine(function () { if (S.conn === 'on') { S.conn = 're'; render(); } }))
+      .on('reconnected', mine(function () { afterConnect(p, true); }))
+      .on('violation', mine(onViolation)).on('false_card', mine(function (f) { S.alert = { card: true, proof: f.proof }; openAlert(); }))
+      /* the dealers deal: pieces still coming (a quiet spinner), a false piece (Report), a hand made void (paid from a bond) */
+      .on('dealing', mine(function (d) { if (Number(d.table) !== S.table) return; S.dealing = { handId: Number(d.handId), what: d.what, got: Number(d.got), of: Number(d.of) }; render(); }))
+      .on('false_piece', mine(function (f) { if (S.rec && S.rec.handId === f.handId) S.rec.falsePieces = (S.rec.falsePieces || []).concat([f]); S.alert = { piece: f }; openAlert(); }))
+      .on('stalled', mine(function (m) { if (Number(m.table) === S.table) { S.stalled = { handId: Number(m.handId), what: m.what }; render(); } }))
+      .on('stake_limit', mine(function (m) { if (Number(m.table) === S.table) { S.stakeOut = { handId: Number(m.handId), at: Date.now() }; render(); } }))
+      /* the missed-blind rule (server): a seat that sat out or is new waits to come in as the big blind; told once a sitting */
+      .on('blind_wait', mine(function (m) { if (Number(m.table) !== S.table || S.blindWaitTold === S.table) return; S.blindWaitTold = S.table; notice('You come in as the big blind', 'You sat out or are new at this table, so you are dealt again from the hand in which you post the big blind. Until then you sit the hands out; your chips stay yours.'); render(); }))
+      .on('unseated', mine(function () { S.blindWaitTold = null; }))
+      .on('void', mine(function (m) { if (Number(m.table) !== S.table) return; S.hand = null; S.turn = null; S.end = null; S.dealing = null; dropPending(); notice('This hand did not finish', 'A dealer did not give its part of a card in time. Every chip went back where it was before the hand, and the players still in were paid from that dealer\u2019s bond at this table.'); readBalance(); render(); }))
+      .on('error', mine(function () { /* an answer nobody waited for: nothing to show */ }));
+    return p;
+  }
+  /* (re)start for an account (null: a visitor). The old connection is closed; the table on screen stays */
+  function useAccount(account) {
+    if (S.player) { var old = S.player; S.player = null; old.close(); }
+    S.acct = account || null;
+    S.hand = null; S.turn = null; S.notice = null; S.end = null; S.snap = null; S.bal = null; S.topupPending = null; dropPending();
+    S.conn = 'connecting'; render();
+    var p = S.player = makePlayer(S.acct);
+    if (S.acct && !STORE.get(S.poker, S.level, S.acct)) saveStore();
+    return connect(p);
+  }
+  function connect(p) {
+    return p.connect().then(function () { return afterConnect(p, false); }, function (e) {
+      if (S.player !== p) return;
+      /* a server that is not the one this site names: nothing was read for it, nothing signed, and it is not tried again */
+      if (e && e.code === 'wrong_server') { S.conn = 'bad'; S.player = null; render(); return; }
+      try { if (p.ws) p.ws.close(); } catch (err) { /* closed */ }
+      S.conn = 'down'; render(); if (Date.now() - S.ownAt > 10000) readOwn();
+      return new Promise(function (r) { setTimeout(r, 3000); }).then(function () { if (S.player === p) return connect(p); });
+    });
+  }
+  function afterConnect(p, again) {
+    if (S.player !== p) return;
+    /* (the library has already refused a server that names another contract or chain than the pin; and what it calls
+       its settings are the chain's own figures for the blinds, the buy-in and the money token) */
+    if (String(p.domain.contract).toLowerCase() !== S.level.contract || Number(p.domain.chainId) !== S.poker.chainId) {
+      S.conn = 'bad'; S.player = null; p.close(); render(); return;
+    }
+    S.conf = p.config; S.quietUntil = Date.now() + 1500; readChainTime();
+    var t0 = Date.now();
+    p.request({ t: 'ping' }).then(function (m) { if (S.player === p && m.now) S.offset = Math.round(m.now - (t0 + Date.now()) / 2); }, function () {});
+    /* a seat this account already holds at this level is the table to show */
+    var held = S.acct ? Array.from(p.sittings.keys())[0] : undefined;
+    var pickTable = held !== undefined ? Promise.resolve(held) : S.table ? Promise.resolve(S.table) : PK.getJson(S.level.http + '/lobby').then(function (l) {
+      /* a table to look at while the sheet is open: the fullest with a seat (where a seat is given is the server's choice, made when you sit) */
+      var open = (l.tables || []).filter(function (t) { return !t.closed; }).sort(function (a, b) { return (b.free > 0) - (a.free > 0) || b.seated - a.seated || a.table - b.table; });
+      return (open[0] && open[0].table) || 1;
+    }, function () { return 1; });
+    return pickTable.then(function (t) {
+      if (S.player !== p) return;
+      setTable(Number(t));
+      S.conn = 'on';
+      if (!p.sittings.has(S.table)) p.watch(S.table).catch(function () { S.conn = 'down'; render(); });
+      readBalance(); render(); findOrphan(p); readOwn();
+      if (!again && S.play && !sitting() && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
+    });
+  }
+  /* a seat this wallet holds that this browser has no key for (it sat down in another browser, or its storage was
+     cleared): it cannot be played from here, and its chips can always be taken back with the wallet's own signature */
+  function findOrphan(p) {
+    S.orphan = null;
+    if (!S.acct) return;
+    PK.getJson(S.level.http + '/player/' + S.acct).then(function (info) {
+      if (S.player !== p) return;
+      var o = (info.seats || []).filter(function (s) { return !s.leaving && String(s.key).toLowerCase() !== p.sessionAddress && !p.sittings.has(s.table); })[0];
+      S.orphan = o ? { table: o.table, stack: big(o.stack) } : null;
+      if (o && o.table !== S.table) { p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(o.table); p.watch(o.table).catch(function () {}); }
+      render();
+    }, function () {});
+  }
+  /* MY SEAT AS THE CHAIN HAS IT, read by this page itself: it needs no game server. Which table: the one on screen,
+     else the tables of this level, looked through (a few). */
+  function readOwn() {
+    var p = S.player, a = S.acct;
+    if (!p || !a) { S.own = null; return Promise.resolve(null); }
+    S.ownAt = Date.now();
+    var take = function (table, info) {
+      if (S.player !== p || S.acct !== a) return null;
+      noteChainTime(info.chainNow);
+      S.own = { table: table, seat: info.seat, stack: info.stack, leaving: info.leaving, exitAt: info.exitAt, exitDelay: info.exitDelay, key: info.key };
+      if (!S.table) setTable(table);
+      render();
+      return S.own;
+    };
+    /* (no seat any more after a leave sent by the wallet: it was paid out, by the table or by exit) */
+    var gone = function () {
+      if (S.player !== p || S.acct !== a) return null;
+      S.own = null;
+      if (S.walletLeft) { S.walletLeft = false; closeAll(); readBalance().then(leftSheet); }
+      render();
+      return null;
+    };
+    var known = S.table || (S.own && S.own.table) || Array.from(p.sittings.keys())[0] || 0;
+    var first = known ? p.exitInfo(known).then(function (i) { noteChainTime(i.chainNow); return i.seated ? take(known, i) : null; }) : Promise.resolve(null);
+    return first.then(function (found) {
+      if (found) return found;
+      if (S.conn === 'on' || S.walletLeft) return gone();
+      /* the table is not answering and the seat is not at the table on screen: look through the level's tables */
+      return p.read.status().then(function (st) {
+        var n = Math.min(Number(st.lastTable) || 0, 24), t = 1;
+        return (function next() {
+          if (t > n) return gone();
+          var table = t++;
+          return table === known ? next() : p.exitInfo(table).then(function (i) { return i.seated ? take(table, i) : next(); });
+        })();
+      });
+    }).catch(function () { return null; });
+  }
+  /* a notice against my seat: its end is the chain's own (the announcement's block time plus the notice), read here */
+  function checkNotice(p, m) {
+    var hand = S.hand;
+    if (!hand || hand.me < 0) return;
+    readChainTime();
+    p.read.clockOf(S.table, Number(hand.view.handId), m.index, m.prev).then(function (c) {
+      if (S.player !== p || !S.notice || S.notice.index !== m.index || !c.at) return;
+      S.notice.until = c.at + (p.noticeSeconds || 30); S.notice.chain = true; render();
+    }, function () {});
+  }
+  function setTable(t) {
+    if (S.table !== t) { S.table = t; S.snap = null; S.hand = null; S.turn = null; S.end = null; }
+    try { history.replaceState(history.state, '', 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + t); } catch (e) { /* the address stays */ }
+    paintName();
+  }
+  function paintName() {
+    el.name.textContent = '';
+    if (!S.table || !S.conf) return;
+    add(el.name, [tableTitle() + ' ', h('i', null, '· ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind))]);
+    document.title = 'confetti_ — ' + tableTitle() + ' · ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind);
+  }
+  function readBalance() {
+    if (!S.acct || !S.conf) return Promise.resolve();
+    var a = S.acct;
+    return PK.usdcOf(S.poker.rpc, S.conf.usdc, a).then(function (v) { if (S.acct === a) { S.bal = v; if (SHEETS.repaint) SHEETS.repaint(); } }, function () {});
+  }
+
+  /* ---- what the server says ---- */
+  function onRaw(m) {
+    if (m.t !== 'queued' && m.table !== undefined && Number(m.table) !== S.table) return;
+    if (m.t === 'turn') { S.turn = { seat: m.seat, index: Number(m.index), handId: Number(m.handId), actUntil: m.actUntil, until: m.until, bankMs: m.bankMs }; S.notice = null; render(); }
+    else if (m.t === 'queued') { if (S.onQueued) S.onQueued(); }
+    else if (m.t === 'timeout_announced') { S.notice = { seat: m.seat, index: Number(m.index), until: Number(m.until) }; render(); }
+  }
+  function onTable(m) {
+    if (m.table !== S.table) return;
+    S.snap = m;
+    /* a visitor looks from an open seat's side, so the "+" at the foot of the table is a seat that is free */
+    if (mySeat() < 0 && S.pick < 0) { var free = m.seats.filter(function (s) { return s.free && !s.reserved; }); S.base = free.length ? free[0].seat : 0; }
+    if (!m.hand && S.end && Date.now() - S.endAt > 6000) S.end = null;
+    render();
+  }
+  function onHandStart(hand) {
+    if (hand.table !== S.table) return;
+    S.hand = hand; S.end = null; S.turn = null; S.notice = null; S.pre = ''; S.raise = null; S.lastAct = null; S.chainOnly = null; S.answer = ''; dropPending();
+    var v = hand.view;
+    S.rec = { table: S.table, handId: Number(v.handId), commit: v.commit, sb: String(v.cfg.smallBlind), bb: String(v.cfg.bigBlind), rakeBps: String(v.cfg.rakeBps), rakeCap: String(v.cfg.rakeCap),
+      seats: v.seats.map(function (s) { return { seat: s.seat, stack: String(s.stack), player: s.player || (seatOf(s.seat) || {}).player || '' }; }), button: v.button, me: hand.me,
+      deckKey: hand.p2 ? hand.p2.info.deckKey : '', dealers: hand.p2 ? hand.p2.dealers.slice() : [] };
+    S.dealing = null; S.stalled = null;
+    S.rpc.rpc('eth_blockNumber', []).then(function (b) { S.fromBlock = Math.max(0, parseInt(b, 16) - 2); }, function () {});
+    render();
+  }
+  function onAction(a) {
+    if (a.hand !== S.hand) return;
+    S.turn = null; S.notice = null; S.lastAct = null; S.chainOnly = null; S.answer = '';
+    if (S.pending && S.hand.view.index !== S.pending.ctx.index) dropPending();
+    render();
+  }
+  /* the hand is over: who gets what, by the rules, from what this page was shown */
+  function onHandEnd(m) {
+    var hand = S.hand;
+    if (!hand || Number(m.handId) !== Number(hand.view.handId)) return;
+    S.turn = null; S.notice = null; dropPending(); S.raise = null;
+    var v = hand.view, n = v.seats.length, st = v.state, end = { handId: Number(v.handId), showdown: !!m.showdown, got: [], pots: null, names: {}, fives: {}, lines: [] };
+    var board = hand.book.board(), res = null;
+    try {
+      /* the rules need a whole deal; the cards nobody showed do not count, so any spare cards stand in for them */
+      var used = {}, cards = [], i, c = 0;
+      for (i = 0; i < n; i++) hand.book.hole(i).forEach(function (x) { if (x !== undefined) used[x] = 1; });
+      board.forEach(function (x) { used[x] = 1; });
+      var spare = function () { while (used[c]) c++; used[c] = 1; return c; };
+      for (i = 0; i < n; i++) hand.book.hole(i).forEach(function (x) { cards.push(x === undefined ? spare() : x); });
+      for (i = 0; i < 5; i++) cards.push(board[i] === undefined ? spare() : board[i]);
+      var live = v.seats.filter(function (_, k) { return (st.folded & (1 << k)) === 0; }).length;
+      var known = live < 2 || (board.length === 5 && v.seats.every(function (_, k) { return (st.folded & (1 << k)) !== 0 || hand.book.hole(k).indexOf(undefined) < 0; }));
+      if (known) res = v.result(cards);
+    } catch (e) { res = null; }
+    for (var k = 0; k < n; k++) end.got.push(res ? res.stacksAfter[k] - st.stack[k] : big(m.stacksAfter[k]) - st.stack[k]);
+    end.stacks = res ? res.stacksAfter : m.stacksAfter.map(big);
+    if (res && res.showdown) {
+      v.seats.forEach(function (_, k) {
+        if ((st.folded & (1 << k)) !== 0) return;
+        var bf = bestFive(hand.book.hole(k).concat(board)); end.names[k] = handWords(bf[0]); end.fives[k] = bf[1];
+      });
+      /* the pots, those with the same winners counted as one */
+      end.pots = [];
+      res.pots.forEach(function (p) {
+        var w = []; for (var q = 0; q < n; q++) if (p.winners & (1 << q)) w.push(q);
+        var same = end.pots.filter(function (x) { return x.winners.join() === w.join(); })[0];
+        if (same) same.amount += p.amount; else end.pots.push({ amount: p.amount, winners: w });
+      });
+    }
+    end.winners = []; for (var w = 0; w < n; w++) if (end.got[w] > 0n && (!res || !res.pots.length || res.pots.some(function (p) { return p.winners & (1 << w); }) || !res.showdown)) end.winners.push(w);
+    end.pot = res ? res.pot : big(m.pot); end.delta = hand.me >= 0 ? (res ? res.deltas[hand.me] : big(m.deltas[hand.me])) : null;
+    end.wonShowdown = !!(res && res.showdown && hand.me >= 0 && res.pots.some(function (p) { return p.winners & (1 << hand.me); }));
+    S.end = end; S.endAt = Date.now();
+    if (S.rec && S.rec.handId === end.handId) {
+      var rec = S.rec, book = {}; hand.book.known.forEach(function (card, place) { book[place] = card; });
+      rec.known = book; rec.board = board.slice(); rec.hole = hand.me >= 0 ? hand.book.hole(hand.me) : []; rec.pot = String(end.pot); rec.delta = end.delta == null ? null : String(end.delta);
+      rec.showdown = end.showdown; rec.wonShowdown = end.wonShowdown; rec.at = Date.now();
+      rec.shown = []; v.seats.forEach(function (s, q) { if (q !== hand.me && end.names[q]) rec.shown.push({ who: short(rec.seats[q].player), cards: hand.book.hole(q), name: end.names[q] }); });
+      rec.mine = hand.me >= 0 && end.names[hand.me] ? end.names[hand.me] : '';
+      rec.won = hand.me >= 0 ? String(end.got[hand.me]) : '0';
+    }
+    render();
+  }
+  function onSettled(r) {
+    if (r.table !== S.table) return;
+    var rec = S.rec;
+    if (rec && rec.handId === r.handId && rec.known) {
+      rec.tx = r.tx; rec.ok = !!r.ok; rec.cardsOk = !!(r.checked && r.ok);
+      S.hist.unshift(rec); S.hist = S.hist.slice(0, 60); saveHist(); S.rec = null;
+    }
+    if (S.end && S.end.handId === r.handId) S.end.settled = true;
+    saveStore(); readBalance(); render();
+  }
+  function onSkipped(m) { if (m.table === S.table && S.hand && Number(S.hand.view.handId) === Number(m.handId)) { S.hand = null; S.turn = null; S.end = null; dropPending(); render(); } }
+  function onUnseated(m) {
+    if (m.table !== S.table) return;
+    saveStore(); S.hand = S.hand && S.hand.me >= 0 ? null : S.hand; dropPending();
+    readBalance().then(function () { if (S.leaving) leftSheet(); else outSheet(); });
+    render();
+  }
+  function onViolation(vv) { S.alert = { text: vv.what }; openAlert(); }
+
+  /* ---- my turn ---- */
+  function dropPending() { if (S.pending) { var p = S.pending; S.pending = null; p.resolve(null); } }
+  function decide(ctx) {
+    if (ctx.table !== S.table) return Promise.resolve(null);
+    var has = function (k) { return ctx.legal.some(function (l) { return l.kind === k; }); };
+    if (S.leaving) return Promise.resolve({ kind: has(R.CHECK) ? R.CHECK : R.FOLD });      /* on the way out: nothing more is put in */
+    if (S.pre === 'checkfold') { S.pre = ''; return Promise.resolve({ kind: has(R.CHECK) ? R.CHECK : R.FOLD }); }
+    if (S.pre === 'callany') { S.pre = ''; return Promise.resolve(has(R.CHECK) ? { kind: R.CHECK } : ctx.stack <= ctx.toCall ? { kind: R.ALLIN } : { kind: R.CALL }); }
+    dropPending();
+    return new Promise(function (resolve) { S.pending = { ctx: ctx, resolve: resolve }; S.raise = null; render(); });
+  }
+  function act(kind, amount) {
+    var p = S.pending; if (!p) return;
+    S.pending = null; S.raise = null;
+    /* what was answered at this spot, kept: when the table does not take it during a notice it can be sent on chain */
+    S.lastAct = { index: p.ctx.index, kind: kind, amount: amount || 0n, at: Date.now() }; S.answer = '';
+    p.resolve({ kind: kind, amount: amount || 0n });
+    render();
+  }
+
+  /* =====================================================================================================================
+     DRAWING THE STAGE
+     ===================================================================================================================== */
+  function item(list, k, cls, ph, dk, hv, o) {
+    o = o || {};
+    o.k = k; o.p = ph; o.d = dk; o.hh = hv[0];
+    o.cls = cls + ' pk-at' + (hv[0] === 'r' ? ' pk-hr' : '') + (hv[0] === 'c' ? ' pk-tc' : '') + (hv[1] === 'b' ? ' pk-tb' : '') + (hv[1] === 'm' ? ' pk-tm' : '');
+    list.push(o);
+    return o;
+  }
+  function posVars(it) {
+    var one = function (g, q) { return it.hh === 'r' ? GEO[g].W - q[0] : q[0]; };
+    return '--x:' + f1(one('ph', it.p)) + 'px;--y:' + f1(it.p[1]) + 'px;--X:' + f1(one('dk', it.d)) + 'px;--Y:' + f1(it.d[1]) + 'px;' + (it.vars || '');
+  }
+  function wide() { return window.innerWidth >= 900; }
+  function syncCards(n, it, quiet) {
+    var cards = it.cards, fresh = 0;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i], key = c.c + '|' + (c.ph || '') + (c.dk || '') + (c.t || 0), ch = n.children[i];
+      if (!ch || ch._k !== key) {
+        var nu = cardNode(c.c, c); nu._k = key;
+        if (!quiet && !(ch && ch._c === c.c)) {
+          nu._in = true; nu.style.setProperty('--d', ((it.delay || 0) + fresh++ * 70) + 'ms');
+          if (it.from) {
+            /* where the card comes from, turned into the frame of a hand that lies at an angle */
+            var g = wide() ? 1 : 0, fx = it.from[g][0], fy = it.from[g][1], ra = -(it.rot ? it.rot[g] : 0) * Math.PI / 180;
+            nu.style.setProperty('--fx', f1(fx * Math.cos(ra) - fy * Math.sin(ra)) + 'px'); nu.style.setProperty('--fy', f1(fx * Math.sin(ra) + fy * Math.cos(ra)) + 'px');
+          }
+          (function (x) { setTimeout(function () { x._in = false; x.classList.remove('is-in'); }, 700 + (it.delay || 0)); })(nu);
+        }
+        nu._c = c.c;
+        if (ch) n.replaceChild(nu, ch); else n.appendChild(nu);
+        ch = nu;
+      }
+      var cls = 'pk-cd' + (c.c < 0 ? ' pk-back' : '') + (c.cls ? ' ' + c.cls : '') + (ch._in ? ' is-in' : '');
+      if (ch.className !== cls) ch.className = cls;
+    }
+    while (n.children.length > cards.length) n.removeChild(n.lastChild);
+  }
+  function sync(list) {
+    var seen = {}, quiet = Date.now() < S.quietUntil || reduced();
+    list.forEach(function (it) {
+      seen[it.k] = 1;
+      var n = NODES[it.k], tag = it.tag || 'div';
+      if (!n || n._tag !== tag) {
+        if (n) n.remove();
+        n = document.createElement(tag); n._tag = tag; NODES[it.k] = n;
+        if (tag === 'button') { n.type = 'button'; n.addEventListener('click', function () { if (n._on) n._on(); }); }
+        if (it.enter && !quiet) { n._in = true; setTimeout(function () { n._in = false; n.classList.remove('is-in'); }, 900); }
+        el.stage.appendChild(n);
+      }
+      n._on = it.on || null;
+      var cls = it.cls + (n._in ? ' is-in' : '');
+      if (n.className !== cls) n.className = cls;
+      var css = posVars(it);
+      if (n._css !== css) { n.style.cssText = css; n._css = css; }
+      if (it.cards) syncCards(n, it, quiet);
+      else if (it.kids) { if (n._h !== it.sig) { n.textContent = ''; add(n, it.kids()); n._h = it.sig; } }     /* (anything that came from outside is text, never markup) */
+      else if (n._h !== it.html) { n.innerHTML = it.html || ''; n._h = it.html; }
+      if (it.label !== n._label) { if (it.label) n.setAttribute('aria-label', it.label); else n.removeAttribute('aria-label'); n._label = it.label; }
+      if (tag === 'button') n.disabled = !it.on;
+    });
+    Object.keys(NODES).forEach(function (k) {
+      if (seen[k]) return;
+      var n = NODES[k]; delete NODES[k];
+      if (k.slice(0, 3) === 'bet' && !quiet) {       /* chips to the pot */
+        var g = wide() ? 'dk' : 'ph';
+        n.style.setProperty('--px', POT_MID[g][0] + 'px'); n.style.setProperty('--py', POT_MID[g][1] + 'px'); n.classList.add('is-out');
+        setTimeout(function () { n.remove(); }, 230);
+      } else n.remove();
+    });
+  }
+  function chipsFor(amount) { var x = amount / bb(); return amount <= bb() ? 'r' : x < 5n ? 'rr' : x < 15n ? 'rrg' : x < 50n ? 'krg' : 'kkg'; }
+  function fromDealer(dp, ph, dk) { return [[dp[0][0] - ph[0], dp[0][1] - ph[1]], [dp[1][0] - dk[0], dp[1][1] - dk[1]]]; }
+  function clockBar(key, cls, total, left) {
+    /* the bar drains by itself from where it is now; made once a phase so it never starts over */
+    if (S.barKey !== key) { S.barKey = key; S.barHtml = '<span class="pk-bar' + cls + '"><u class="is-run" style="--from:' + Math.max(0, Math.min(1, left / total)).toFixed(4) + ';--dur:' + Math.max(0, left) + 'ms"></u></span>'; }
+    return S.barHtml;
+  }
+  /* where the clock is: { phase: 'act' | 'bank' | 'notice', left ms, total ms, seat } or null */
+  function clock() {
+    var t = now();
+    if (S.notice && S.hand && !S.end) { var left = S.notice.until * 1000 - chainNow(); return { phase: 'notice', left: Math.max(0, left), total: (S.conf ? S.conf.noticeSeconds : 30) * 1000, seat: S.notice.seat, key: 'n' + S.notice.index }; }
+    if (!S.turn || !S.hand || S.end) return null;
+    if (t < S.turn.actUntil) return { phase: 'act', left: S.turn.actUntil - t, total: S.conf.actMs, seat: S.turn.seat, key: 'a' + S.turn.index };
+    return { phase: 'bank', left: Math.max(0, S.turn.until - t), total: Math.max(1, S.turn.until - S.turn.actUntil, S.conf.bankMs), seat: S.turn.seat, key: 'b' + S.turn.index };
+  }
+  var mmss = function (ms) { var s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); };
+
+  function render() {
+    if (!el.stage) return;
+    var list = [], snap = S.snap, hand = S.hand, v = hand ? hand.view : null, st = v ? v.state : null, end = S.end, me = mySeat(), ck = clock();
+    var inHand = {};                       /* seat number -> index in the hand */
+    if (v) v.seats.forEach(function (s, i) { inHand[s.seat] = i; });
+    var live = function (i) { return (st.folded & (1 << i)) === 0; }, allIn = function (i) { return (st.allIn & (1 << i)) !== 0; };
+    var myIdx = hand ? hand.me : -1;
+
+    /* the dealer button: at the button's seat in a hand, else where it last was */
+    var bSeat = v ? v.seats[v.button].seat : snap && snap.lastButton !== undefined && seatOf(snap.lastButton) && !seatOf(snap.lastButton).free ? snap.lastButton : -1;
+    var dp = bSeat >= 0 ? [PLACE.dealer('ph', placeOf(bSeat)), PLACE.dealer('dk', placeOf(bSeat))] : [[231, 97], [722, 124]];
+    if (bSeat >= 0) item(list, 'dbtn', 'pk-dbtn', dp[0], dp[1], ['c', 'm'], { html: '<u>D</u>', tag: 'span', label: 'Dealer button' });
+
+    for (var seat = 0; seat < 6 && snap; seat++) {
+      var sn = snap.seats[seat], p = placeOf(seat), i = inHand[seat], isMe = seat === me, hv = p === 1 ? ['c', 't'] : SIDE[p];
+      var lp = PLACE.label('ph', p), ld = PLACE.label('dk', p);
+      if (isMe) continue;
+      if (!sn || sn.free) {
+        var canSit = me < 0 && !sn.reserved;
+        var o = item(list, 'seat' + p, 'pk-plus' + (sn && sn.reserved ? ' is-held' : '') + (S.pick === seat || (p === 1 && SHEETS.sitOpen && S.pick < 0) ? ' is-picked' : ''), p === 1 ? [195, 520] : lp, p === 1 ? [660, 536] : ld, p === 1 ? ['c', 'm'] : hv,
+          { html: PLUS, tag: canSit ? 'button' : 'span', label: canSit ? 'Sit here' : '' });
+        if (canSit) (function (n) { o.on = function () { S.pick = n; openSit(); }; })(seat);
+        continue;
+      }
+      var name = short(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
+      var stack = dealt ? (end ? end.stacks[i] : st.stack[i]) : big(sn.stack);
+      var words = dealt && !end && allIn(i) ? 'All in' : usd(stack);
+      var cls = 'pk-seat' + (hv[0] === 'r' ? ' pk-ar' : '') + (hv[0] === 'c' ? ' pk-ac' : '');
+      /* the label is built of text nodes: a name is whatever the table said, and is never read as markup */
+      var second = '', bar = '';
+      if (folded && !end) cls += ' is-fold';
+      else if (!dealt && sn.out) { cls += ' is-out'; second = 'out'; }
+      else second = 'stack';
+      if (turn) { cls += ' is-turn'; bar = clockBar(ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : ck.phase === 'notice' ? ' is-notice' : '', ck.total, ck.left); }
+      item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br) {
+        return function () { return [h('b', null, nm), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
+      })(name, second, words, bar) });
+      if (dealt) {
+        var shown = hand.book.hole(i).indexOf(undefined) < 0;
+        if (shown && !folded) {
+          var five = end && end.fives[i] || null, wonIt = end && end.winners.indexOf(i) >= 0;
+          item(list, 'shown' + p, 'pk-shown' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'], { cards: hand.book.hole(i).map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M', cls: five && wonIt && five.indexOf(c) < 0 ? 'pk-dim' : '' }; }) });
+        } else if (!folded) {
+          var hp = PLACE.hole('ph', p), hd = PLACE.hole('dk', p), rot = p === 1 ? 0 : 90 - (INNER[p] || ANG.ph[p]), rotd = p === 1 || p === 4 ? 0 : 90 - ANG.dk[p];
+          item(list, 'hole' + p, 'pk-hole', hp, hd, ['c', 'm'], { vars: '--r:' + rot + 'deg;--R:' + rotd + 'deg;', cards: [{ c: -1, t: -7, ph: 'S', dk: 'S' }, { c: -1, t: 6, ph: 'S', dk: 'S' }], from: fromDealer(dp, hp, hd), rot: [rot, rotd], delay: ((seat - bSeat + 5) % 6) * 60 });
+        }
+        if (!end && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + usdTrim(st.roundBet[i]) + '</span>', enter: true });
+      }
+    }
+
+    /* the middle: the pot as a number, the board */
+    if (v && st) {
+      var board = hand.book.board();
+      if (!end) {
+        var pot = sumOf(st.committed), split = sidePots(st);
+        /* all in for less: the label over the number says how the pot splits, as numbers only */
+        item(list, 'pot', 'pk-pot', POT_AT.ph, POT_AT.dk, ['c', 't'], { html: '<i>' + (split || 'Pot') + '</i><b>' + usd(pot) + '</b>' });
+      } else {
+        /* the end of the hand. What goes to you is the pot's own line (below); what goes to others, and every pot when
+           there are side pots, is one small line each, where the pot's number stood */
+        var many = end.pots && end.pots.length > 1, lines = [];
+        if (many) end.pots.forEach(function (pp) {
+          lines.push({ mine: pp.winners.indexOf(myIdx) >= 0, amount: pp.amount, who: pp.winners.map(function (q) { return q === myIdx ? 'you' : short(seatName(v.seats[q].seat)); }).join(' and '), name: end.names[pp.winners[0]] });
+        });
+        else end.winners.forEach(function (q) { if (q !== myIdx) lines.push({ amount: end.got[q], who: short(seatName(v.seats[q].seat)), name: end.names[q] || '' }); });
+        if (lines.length) item(list, 'pots', 'pk-pots', [195, 250], [660, 230], ['c', 'b'], { enter: true, sig: lines.map(function (l) { return l.mine + '|' + l.amount + '|' + l.who + '|' + l.name; }).join('/'), kids: (function (ls) {
+          return function () {
+            return ls.map(function (l) {
+              var name = l.name && (ls.length > 1 || l.name.length > 18) ? l.name.split(',')[0] : l.name;
+              return h('i', l.mine ? 'is-me' : null, [usd(l.amount) + ' to ' + l.who, name ? ' ' : null, name ? h('u', null, '· ' + name) : null]);
+            });
+          };
+        })(lines) });
+      }
+      var winFive = null;
+      if (end && end.showdown && end.winners.length) winFive = end.fives[end.winners.indexOf(myIdx) >= 0 ? myIdx : end.winners[0]] || null;
+      var tilts = [-1.1, 0.7, -0.5, 1, -0.8];
+      /* a street whose pieces are still coming from the dealers: the same quiet spinner where the board grows */
+      var opening = S.dealing && S.dealing.what === 'board' && S.dealing.handId === Number(v.handId) && S.dealing.got < S.dealing.of && !end;
+      if (opening) item(list, 'opening', 'pk-opening', [195, 300], [660, 290], ['c', 'm'], { html: '<u></u>', tag: 'span', label: 'Cards are being opened' });
+      if (board.length) item(list, 'board', 'pk-board', [195, 262], [660, 246], ['c', 't'], { from: fromDealer(dp, [195, 262], [660, 246]), cards: board.map(function (c, q) { return { c: c, t: tilts[q], ph: 'M', dk: 'L', cls: winFive ? (winFive.indexOf(c) >= 0 ? 'pk-up' : 'pk-dim') : '' }; }) });
+      /* the pot to the winner */
+      if (end && !(end.pots && end.pots.length > 1)) end.winners.forEach(function (q) {
+        var ws = v.seats[q].seat, wp = placeOf(ws), mine = q === myIdx, g0 = PLACE.win('ph', wp, mine), g1 = PLACE.win('dk', wp, mine);
+        var vars = '--px:' + POT_MID.ph[0] + 'px;--py:' + POT_MID.ph[1] + 'px;';
+        if (wide()) vars = '--px:' + POT_MID.dk[0] + 'px;--py:' + POT_MID.dk[1] + 'px;';
+        if (!mine) return;
+        {
+          item(list, 'fly1', 'pk-fly f1', [166, 331], [548, 372], ['c', 'm'], { html: chips('g'), tag: 'span', enter: true, vars: vars + '--d:0ms;' });
+          item(list, 'fly2', 'pk-fly f2', [153, 352], [508, 402], ['c', 'm'], { html: chips('r'), tag: 'span', enter: true, vars: vars + '--d:40ms;' });
+        }
+        item(list, 'win' + wp, 'pk-win', [g0[0], g0[1] - 9], [g1[0], g1[1] - 11], ['c', 't'], { enter: true, vars: vars + '--d:80ms;',
+          html: '<div>' + chips(mine ? 'kr' : 'rr') + '<span>' + usdTrim(end.got[q]) + (mine ? ' to you' : '') + '</span></div>' + (end.names[q] ? '<i>' + end.names[q] + '</i>' : '') });
+      });
+    }
+
+    /* you */
+    if (me >= 0) {
+      var ms = mySnap(), mi = inHand[me], dealtMe = mi !== undefined && st && hand.me === mi, myTurn = dealtMe && !end && ck && ck.seat === me;
+      var hole = dealtMe ? hand.book.hole(mi) : [], have = hole.length === 2 && hole.indexOf(undefined) < 0, foldedMe = dealtMe && !live(mi);
+      if (dealtMe && !have && !foldedMe && !end) {
+        item(list, 'mine', 'pk-mine is-opening', [195, 424], [660, 404], ['c', 't'], { label: 'Your cards are being opened', from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
+          cards: [{ c: -1, t: -4.5, ph: 'L', dk: 'L' }, { c: -1, t: 4, ph: 'L', dk: 'L', cls: 'pk-second' }] });
+      }
+      if (have) {
+        var f5 = end && end.fives[mi] || null, won = end && end.winners.indexOf(mi) >= 0, up = function (c) { return won && (!f5 || f5.indexOf(c) >= 0) ? ' pk-up' : ''; };
+        item(list, 'mine', 'pk-mine' + (foldedMe ? ' is-folded' : ''), [195, 424], [660, 404], ['c', 't'], { from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
+          cards: [{ c: hole[0], t: -4.5, ph: 'L', dk: 'L', cls: up(hole[0]).trim() }, { c: hole[1], t: 4, ph: 'L', dk: 'L', cls: 'pk-second' + up(hole[1]) }] });
+      }
+      if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + usdTrim(st.roundBet[mi]) + '</span>', enter: true });
+      var myStack = dealtMe ? (end ? end.stacks[mi] : st.stack[mi]) : ms ? big(ms.stack) : null;
+      var pcls = 'pk-plate', bar = '', stackWords = myStack == null ? '' : dealtMe && !end && allIn(mi) ? 'All in' : usd(myStack);
+      if (myTurn) { pcls += ck.phase === 'notice' ? ' is-turn is-notice' : ' is-turn'; bar = clockBar('me' + ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : '', ck.total, ck.left); }
+      var outNow = ms && ms.out && !dealtMe && !myTurn;
+      if (outNow) pcls += ' is-out';
+      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + (outNow ? 'Sitting out' : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
+    }
+    sync(list);
+    paintChrome();
+    paintAct();
+  }
+  /* a piece of this file's own markup (the clock bar) as a node */
+  function ownNode(html) { var t = document.createElement('span'); t.innerHTML = html; return t.firstChild; }
+  /* a phone has little paper beside the table: a label with a long stack is moved in just enough to stay on the screen */
+  function fitLabel(at, hv, name, words) {
+    if (hv[0] === 'c') return at;
+    var sc = parseFloat(el.stage.style.getPropertyValue('--pk-s')) || 1;
+    var w = 20 + Math.max(name.length * 7.5 / sc, words.length * 0.593 * Math.max(15, 14 / sc)), room = 390 - 3 / sc;
+    if (hv[0] === 'l') return at[0] + w > room ? [room - w, at[1]] : at;
+    return at[0] < w + 3 / sc ? [w + 3 / sc, at[1]] : at;          /* (a right-hand corner: the label grows to the left) */
+  }
+  function seatName(seat) { var s = seatOf(seat); return s && s.player ? s.player : ''; }
+  /* the pot split when somebody is all in for less: numbers only */
+  function sidePots(st) {
+    if (!st.allIn) return '';
+    var n = st.n, live = [], i;
+    for (i = 0; i < n; i++) if ((st.folded & (1 << i)) === 0) live.push(st.committed[i]);
+    var levels = live.slice().sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; }).filter(function (x, k, a) { return x > 0n && (k === 0 || a[k - 1] !== x); });
+    if (levels.length < 2) return '';
+    var out = [], prev = 0n;
+    levels.forEach(function (lv) {
+      var amt = 0n, elig = 0;
+      for (var k = 0; k < n; k++) { var x = st.committed[k]; if (x > prev) amt += (x < lv ? x : lv) - prev; if ((st.folded & (1 << k)) === 0 && x >= lv) elig++; }
+      if (amt > 0n && elig > 1) out.push(amt); else if (out.length && amt > 0n && elig > 1) out[out.length - 1] += amt;
+      prev = lv;
+    });
+    if (out.length < 2) return '';
+    if (out.length === 2) return 'Main ' + usdTrim(out[0]) + ' · Side ' + usdTrim(out[1]);
+    return 'Main ' + usdTrim(out[0]) + ' · ' + (out.length - 1) + ' sides ' + usdTrim(sumOf(out.slice(1)));        /* (a short line, however many there are) */
+  }
+
+  /* the connection pill and the page's state */
+  function paintChrome() {
+    var words = S.conn === 'connecting' ? 'Connecting' : S.conn === 're' ? 'Reconnecting' : S.conn === 'down' ? 'Not connected. Trying again' : S.conn === 'bad' ? 'This table cannot be reached' : S.conn === 'replaced' ? 'Playing in another tab' : '';
+    el.pill.hidden = !words; el.name.hidden = !!words; txt(el.pill, words);
+    document.body.classList.toggle('is-away', S.conn !== 'on');
+  }
+
+  /* ---- the keys by the thumb ---- */
+  function key(cls, kids, fn) { return btn('pk-key' + (cls ? ' ' + cls : ''), kids, fn); }
+  function line(words) { var p = h('p', 'pk-quietline', words); p.setAttribute('role', 'status'); return p; }
+  function roundCents(x) { return (x / 10000n) * 10000n; }
+  function paintAct() {
+    var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
+    var inMine = mi >= 0 && st && !end, liveMe = inMine && (st.folded & (1 << mi)) === 0, allInMe = inMine && (st.allIn & (1 << mi)) !== 0;
+    var raising = false;
+    var own = S.own, noticeMine = !!(S.notice && S.notice.seat === me && me >= 0 && hand && !end);
+    var unanswered = noticeMine && S.lastAct && hand.view.index === S.lastAct.index && !hand.view.over && (S.chainOnly || Date.now() - S.lastAct.at > 2000 || S.answer);
+    if (S.conn === 'bad') { sig = 'bad'; kids = [line('This table is not the one this site names. Nothing was signed.')]; }
+    else if (S.conn === 'replaced') {
+      /* one live connection plays a seat: another tab of this browser took it over */
+      sig = 'replaced';
+      kids = [line('This seat is being played in another tab.'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Play here instead', function () { if (S.player) { S.conn = 'connecting'; render(); connect(S.player); } }))];
+    }
+    else if (unanswered) {
+      /* my clock was called on chain and the table has not taken my answer: the same answer, sent by the wallet itself */
+      sig = 'answer' + S.lastAct.index + S.answer;
+      if (S.answer === 'done') kids = [line('Your answer is on chain.')];
+      else {
+        var ak = key('pk-dark' + (S.answer === 'busy' ? ' is-busy' : ''), S.answer === 'busy' ? 'Sending…' : 'Answer on chain', answerOnChain); ak.disabled = S.answer === 'busy';
+        kids = [line(S.answer === 'failed' ? 'That did not reach the chain. Try again.' : 'The table has not taken your answer. Your wallet can send it to the chain; that needs a little HYPE for gas.'), h('div', 'pk-act-b pk-k1', ak)];
+      }
+    }
+    else if (own && own.leaving && (S.conn !== 'on' || S.walletLeft) && !(S.pending && inMine)) {
+      /* asked to leave on chain, and no table to pay it out: the stack is the player's to take when the wait is over */
+      var openNow = chainNow() >= own.exitAt * 1000;
+      sig = 'exit' + openNow + own.exitAt + (S.exitBusy || '');
+      kids = openNow ? [line('Your stack of ' + usd(own.stack) + ' is yours to take.'), h('div', 'pk-act-b pk-k1', key('pk-dark' + (S.exitBusy ? ' is-busy' : ''), S.exitBusy ? 'Sending…' : 'Take my stack back', takeStack))]
+        : [line('You asked to leave. Your stack is yours to take from ' + hhmm(own.exitAt * 1000 - (S.chainOff || 0)) + ', or sooner if the table pays it.'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'See the time left', openWalletLeave))];
+    }
+    else if (S.conn === 'down' && !S.snap) {
+      sig = 'down' + (own ? own.stack : '');
+      kids = [line('The table is not answering. Trying again.')];
+      if (own && !own.leaving) kids.push(h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Leave with your wallet', openWalletLeave)));
+    }
+    else if (S.pending && inMine) {
+      var ctx = S.pending.ctx, find = function (k) { return ctx.legal.filter(function (l) { return l.kind === k; })[0]; };
+      var rz = find(R.BET) || find(R.RAISE), canAll = !!find(R.ALLIN), short2 = ctx.stack <= ctx.toCall;
+      if (S.raise && rz) {
+        raising = true;
+        var r = S.raise, amt = r.amount < rz.min ? rz.min : r.amount > rz.max ? rz.max : r.amount, isAll = amt >= rz.max, t = rz.max > rz.min ? Number((amt - rz.min) * 10000n / (rz.max - rz.min)) / 10000 : 1;
+        var pct = (Math.sqrt(t) * 100).toFixed(1), word = rz.kind === R.BET ? 'Bet ' : 'Raise to ';
+        sig = 'raise' + ctx.index + ':' + amt + ':' + rz.min + ':' + rz.max + ':' + r.sel;
+        var potNow = ctx.pot, half = roundCents(ctx.bet + ctx.toCall + (potNow + ctx.toCall) / 2n), full = roundCents(ctx.bet + ctx.toCall + potNow + ctx.toCall);
+        var size = function (label, val, id) { var b = key(r.sel === id ? 'pk-in' : '', label, function () { S.raise = { amount: val < rz.min ? rz.min : val > rz.max ? rz.max : val, sel: id }; paintAct(); }); b.setAttribute('aria-pressed', r.sel === id ? 'true' : 'false'); return b; };
+        var range = h('input'); range.type = 'range'; range.min = '0'; range.max = '1000'; range.step = '1'; range.value = String(Math.round(Math.sqrt(t) * 1000)); range.setAttribute('aria-label', 'Raise size');
+        range.setAttribute('aria-valuetext', usd(amt));
+        range.addEventListener('input', function () {
+          var x = Number(range.value) / 1000, val = x >= 1 ? rz.max : roundCents(rz.min + (rz.max - rz.min) * BigInt(Math.round(x * x * 100000)) / 100000n);
+          S.raise = { amount: val < rz.min ? rz.min : val, sel: '' };
+          /* the knob moves under the finger without the keys being made again */
+          var kn = a.querySelector('.pk-kn'), tr = a.querySelector('.pk-tr u'), go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span');
+          if (kn) kn.style.left = (x * 100).toFixed(1) + '%'; if (tr) tr.style.width = (x * 100).toFixed(1) + '%';
+          var all2 = S.raise.amount >= rz.max; if (go) go.textContent = usd(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
+          a._sig = ''; a.querySelectorAll('.pk-sizes .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
+        });
+        var slide = h('div', 'pk-slide', [h('span', 'pk-tr', h('u')), h('span', 'pk-kn'), range]);
+        slide.querySelector('.pk-tr u').style.width = pct + '%'; slide.querySelector('.pk-kn').style.left = pct + '%';
+        var go = key('pk-dark', [h('span', null, isAll ? 'All in ' : word), h('b', null, usd(amt))], function () { var x = S.raise.amount; if (x >= rz.max) act(R.ALLIN, 0n); else act(rz.kind, x); }); go.id = 'pkGo';
+        var back = key('', '←', function () { S.raise = null; paintAct(); }); back.setAttribute('aria-label', 'Back to fold, call or raise');
+        var row = h('div', 'pk-act-b', [back, go]); row.style.gridTemplateColumns = '56px 1fr';
+        kids = [h('div', 'pk-act-a', [h('div', 'pk-sizes', [size('½ pot', half, 'h'), size('Pot', full, 'p'), size('All in', rz.max, 'a')]), slide]), row];
+      } else {
+        sig = 'turn' + ctx.index + ':' + ctx.toCall;
+        var mid = find(R.CHECK) ? key('pk-dark', 'Check', function () { act(R.CHECK); })
+          : short2 ? key('pk-dark', ['All in ', h('b', null, usd(ctx.stack))], function () { act(R.ALLIN); })
+            : key('pk-dark', ['Call ', h('b', null, usd(ctx.toCall))], function () { act(R.CALL); });
+        var right = rz ? key('', rz.kind === R.BET ? 'Bet' : 'Raise', function () { var open = roundCents(ctx.bet + ctx.toCall + ctx.pot + ctx.toCall); S.raise = { amount: open < rz.min ? rz.min : open > rz.max ? rz.max : open, sel: open > rz.max ? 'a' : 'p' }; paintAct(); })
+          : canAll && !short2 ? key('', 'All in', function () { act(R.ALLIN); }) : null;
+        kids = [h('div', 'pk-act-b ' + (right ? 'pk-k3' : 'pk-k2'), [key('', 'Fold', function () { act(R.FOLD); }), mid, right])];
+      }
+    }
+    else if (liveMe && !allInMe && !st.over) {
+      sig = 'pre' + S.pre;
+      var tog = function (id, words) { var b = btn(null, [h('u'), words], function () { S.pre = S.pre === id ? '' : id; paintAct(); }); b.setAttribute('aria-pressed', S.pre === id ? 'true' : 'false'); return b; };
+      kids = [h('div', 'pk-act-b pk-pre', [tog('checkfold', 'Check / fold'), tog('callany', 'Call any bet')])];
+    }
+    else if (end && end.settled && S.hist.length && S.hist[0].handId === end.handId) {
+      sig = 'check' + end.handId;
+      kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Check this hand', function () { openCheck(S.hist[0]); }))];
+    }
+    else if (me >= 0 && ms && !S.leaving) {
+      var broke = big(ms.stack) < bb() && !inMine;
+      if (broke && S.topupPending) { sig = 'toppingup'; kids = [line('Your top-up of ' + usd(S.topupPending) + ' arrives after this hand')]; }
+      else if (broke) {
+        sig = 'broke';
+        kids = [h('div', 'pk-act-b pk-k2', [key('', 'Leave table', openLeave), key('pk-dark', 'Top up', openTopUp)])];
+        if (S.bustSeen !== ms.sitId + ':' + ms.stack) { S.bustSeen = ms.sitId + ':' + ms.stack; setTimeout(openTopUp, 600); }
+      } else if (ms.out) {
+        sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
+        var bk = key('pk-dark' + (S.backBusy ? ' is-busy' : ''), S.backBusy ? (S.backIn > 3000 ? 'Back in ' + mmss(S.backIn) : 'One moment…') : 'I’m back', imBack); bk.disabled = S.backBusy;
+        kids = [h('div', 'pk-act-b pk-k1', bk)];
+      } else if (!inMine && !end) {
+        var ready = S.snap.seats.filter(function (s) { return !s.free && !s.out && !s.leaving && big(s.stack) >= bb(); }).length;
+        sig = 'wait' + (ready > 1);
+        kids = [line(ready > 1 ? 'You are in the next hand' : 'Waiting for another player')];
+      }
+    }
+    else if (S.sitBusy) { sig = 'sit' + S.sitBusy; kids = [line(S.sitBusy)]; }
+    else if (S.orphan && me < 0) {
+      sig = 'orphan' + S.orphan.stack + S.leaving;
+      kids = S.leaving ? [line('Paying you out…')] : [line('This wallet sat down here in another browser. Its chips are yours to take back.'), h('div', 'pk-act-b pk-k1', key('pk-quiet', ['Take ', h('b', null, usd(S.orphan.stack)), ' back'], openLeave))];
+    }
+    else if (me < 0 && S.snap && S.snap.seats.every(function (s) { return !s.free; })) {
+      sig = 'full';
+      kids = [line('This table is full'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Find me a seat', function () { S.play = true; S.pick = -1; openSit(); }))];
+    }
+    a.classList.toggle('is-raise', raising);
+    if (a._sig === sig && sig) return;
+    a._sig = sig; a.textContent = ''; add(a, kids);
+  }
+  function imBack() {
+    if (S.backBusy || !S.player) return;
+    S.backBusy = true; paintAct();
+    /* a seat that missed its turn waits a little before it is dealt again, longer the more often it happened: the
+       table says how long, and the key counts it down */
+    var p = S.player, t = S.table, until = Date.now() + 15 * 60000;
+    (function again() {
+      p.sitIn(t).then(function () { S.backBusy = false; S.backIn = 0; S.backUntil = 0; render(); }, function (e) {
+        if (S.player === p && e && e.code === 'too_soon' && Date.now() < until) {
+          var wait = Math.max(300, Number(e.retryMs) || 1000);
+          S.backIn = wait; S.backUntil = Date.now() + wait; paintAct();
+          setTimeout(again, Math.min(wait + 100, 5000));
+        } else { S.backBusy = false; S.backIn = 0; S.backUntil = 0; render(); }
+      });
+    })();
+  }
+  /* the answer I gave at this spot, sent to the chain by my own wallet (answerTimeout): it needs gas */
+  function answerOnChain() {
+    var p = S.player, a = S.lastAct;
+    if (!p || !a || S.answer === 'busy') return;
+    S.answer = 'busy'; paintAct();
+    needWallet(function () {}).then(function () { return p.answerOnChain(S.table, a.kind, a.amount); }).then(function () {
+      if (S.lastAct === a) { S.answer = 'done'; paintAct(); }
+    }, function (e) { if (S.lastAct === a) { S.answer = (e && e.quiet) || WALLET.rejected(e) ? '' : 'failed'; a.at = Date.now() - 2001; paintAct(); } });
+  }
+  /* exit(table, seat) by my own wallet, when the wait after a leave on chain is over */
+  function takeStack() {
+    var p = S.player, own = S.own;
+    if (!p || !own || S.exitBusy) return;
+    S.exitBusy = true; S.balBefore = S.bal; paintAct();
+    needWallet(function () {}).then(function () { return p.exitOnChain(own.table); }).then(function () {
+      S.exitBusy = false; S.walletLeft = false; S.own = null; S.orphan = null;
+      readBalance().then(leftSheet); readOwn();
+    }, function (e) { S.exitBusy = false; render(); if (!(e && e.quiet) && !WALLET.rejected(e)) notice('Leave table', plainError(e)); });
+  }
+
+  /* ---- the clock's words, the announcement watch, what goes stale ---- */
+  function tick() {
+    var ck = clock(), me = mySeat();
+    if (ck && S.clockKey !== ck.key + ck.phase) { S.clockKey = ck.key + ck.phase; render(); }
+    if (!ck && S.clockKey) { S.clockKey = ''; }
+    var c = $('pkClk'); if (c && ck && ck.seat === me) txt(c, mmss(ck.left));
+    /* THE CHAIN IS ASKED BY THIS PAGE ITSELF whether my clock was called, whenever it is in a hand: from its own
+       checked view of the hand, whatever the game server says or does not say about whose turn it is. Every three
+       seconds while its own view says it is my turn (or a notice runs), every six otherwise. */
+    var hv = S.hand && S.hand.me >= 0 && !S.end && !S.hand.view.over ? S.hand.view : null;
+    if (S.player && hv) {
+      var mineNow = hv.toAct === me || !!S.notice;
+      if (Date.now() - S.lastPoll > (mineNow ? 3000 : 6000)) {
+        S.lastPoll = Date.now();
+        S.player.pollAnnouncements(S.table, S.fromBlock).catch(function () {});
+        if (S.notice || Date.now() - S.chainAt > 20000) readChainTime();
+      }
+    }
+    /* an answer the table has not taken, a wait that counts down, a leave on chain whose time comes */
+    if (S.lastAct && S.notice && S.notice.seat === me) paintAct();
+    if (S.backBusy && S.backUntil) { var bi = Math.max(0, S.backUntil - Date.now()); if (Math.ceil(bi / 1000) !== Math.ceil(S.backIn / 1000)) { S.backIn = bi; paintAct(); } }
+    if (S.own && S.own.leaving) { paintAct(); if (SHEETS.walletTick) SHEETS.walletTick(); }
+    if (S.acct && S.player && (S.conn === 'down' || S.conn === 're' || S.walletLeft || (S.own && S.own.leaving)) && Date.now() - S.ownAt > (S.walletLeft ? 5000 : 12000)) readOwn();
+    if (S.end && !S.hand_keep && S.snap && !S.snap.hand && Date.now() - S.endAt > 8000) { S.end = null; S.hand = null; render(); }
+  }
+
+  /* fit the stage to the room there is */
+  function fit() {
+    var w = el.fit.clientWidth, hh = el.fit.clientHeight, big2 = wide();
+    var s = big2 ? Math.min(1, w / 1320, hh / 648) : Math.min(1, w / 390, (hh + 6) / 606);
+    el.stage.style.setProperty('--pk-s', Math.max(0.5, s).toFixed(4));
+    if (S.wasWide !== big2) { S.wasWide = big2; }
+  }
+
+  /* =====================================================================================================================
+     THE SHEETS
+     ===================================================================================================================== */
+  function sheetOf(name, title) { var sh = SHEETS[name] || (SHEETS[name] = PK.sheet(name)); SHEETS.repaint = null; return sh.set(title); }
+  function closeAll() { Object.keys(SHEETS).forEach(function (k) { if (SHEETS[k] && SHEETS[k].close && SHEETS[k].isOpen) SHEETS[k].close(); }); }
+  function rows(list) { var r = h('div', 'pk-rows'); list.forEach(function (x) { add(r, h('div', null, [h('span', null, x[0]), h('b', null, x[1])])); }); return r; }
+  function sayOf(sh) { var p = h('p', 'pk-sheet-say'); p.setAttribute('role', 'status'); add(sh.foot, p); return function (words, bad) { txt(p, words || ''); p.classList.toggle('is-bad', !!bad); }; }
+  function plainError(e) {
+    var c = e && e.code;
+    if (WALLET.rejected(e)) return 'You closed the request. Nothing was signed.';
+    if (e && e.plain) return e.message;
+    if (c === 'wrong_account') return 'Your wallet answered with another account. Switch it back and try again.';
+    if (c === 'unfunded') return 'This wallet holds less than the smallest buy-in.';
+    if (c === 'no_seat') return 'That seat was just taken. Try again.';
+    if (c === 'already_seated') return 'You already sit at this table.';
+    if (c === 'already_sitting') return 'Your seat is already on its way.';
+    if (c === 'refused') return 'This wallet cannot be seated.';
+    if (c === 'BuyInOutOfBounds') return 'That amount is outside the table’s buy-in.';
+    if (c === 'OverMaxStack') return 'That would put your stack over the table’s limit. Nothing was added.';
+    if (c === 'already_waiting') return 'A top-up is already on its way.';
+    if (c === 'too_many' || c === 'busy') return 'Too many requests just now. Try again in a minute.';
+    if (c === 'closed') return 'The connection dropped. Try again.';
+    if (c === 'PullFailed') return 'The chips could not be taken from your wallet. Check its USDC and try again.';
+    return 'That did not go through. Nothing was taken. Try again.';
+  }
+  /* an amount picker: the big number, the slider, four keys. Returns { box, get } */
+  function amountPicker(min, max, start, onChange) {
+    var val = start, box = h('div'), bigB = h('b'), bbI = h('i'), kn = h('span', 'pk-kn'), fill = h('u'), range = h('input'), keysRow = h('div', 'pk-chipsrow'), keys = [];
+    range.type = 'range'; range.min = '0'; range.max = '1000'; range.step = '1'; range.setAttribute('aria-label', 'Amount');
+    var unit = 1000000n;                         /* whole dollars */
+    var set = function (x, fromRange) {
+      val = x < min ? min : x > max ? max : x;
+      var t = max > min ? Number((val - min) * 1000n / (max - min)) / 10 : 100;
+      txt(bigB, usd(val)); txt(bbI, (Number(val * 10n / bb()) / 10).toString().replace(/\.0$/, '') + ' big blinds');
+      kn.style.left = t + '%'; fill.style.width = t + '%'; if (!fromRange) range.value = String(Math.round(t * 10));
+      range.setAttribute('aria-valuetext', usd(val));
+      keys.forEach(function (k) { var on = k._v === val; k.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      if (onChange) onChange(val);
+    };
+    range.addEventListener('input', function () { var x = Number(range.value); set(x >= 1000 ? max : ((min + (max - min) * BigInt(x) / 1000n) / unit) * unit, true); });
+    var marks = [min, min + (max - min) / 6n, min + (max - min) * 7n / 12n, max].map(function (x, i) { return i === 0 || i === 3 ? x : (x / unit) * unit; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    marks.forEach(function (x) { var k = btn('sm-btn', usdTrim(x), function () { set(x); }); k._v = x; keys.push(k); add(keysRow, k); });
+    add(box, [h('div', 'pk-big', [bigB, bbI]), h('div', 'pk-slide', [h('span', 'pk-tr', fill), kn, range]), keysRow]);
+    set(val);
+    return { box: box, get: function () { return val; }, set: set, marks: marks };
+  }
+
+  /* ---- sit down ---- */
+  function openSit() {
+    /* (never a second sheet while a buy-in is on its way: a second press would be a second buy-in) */
+    if (!S.conf || S.conn !== 'on' || sitting() || S.flow) return;
+    var sh = sheetOf('sit', 'Sit down'), min = big(S.conf.minBuyIn), max = big(S.conf.maxBuyIn), busy = false;
+    SHEETS.sitOpen = true; sh.onClose = function () { SHEETS.sitOpen = false; if (!busy) { S.pick = -1; } render(); };
+    add(sh.body, h('p', 'pk-sub', (S.conf.tableChoice !== true || (S.play && S.pick < 0) ? PK.stakes(S.conf.smallBlind, S.conf.bigBlind) : tableTitle() + ' · ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind)) + ' · bring ' + usdTrim(min) + ' to ' + usdTrim(max)));
+    var start = min + (max - min) * 7n / 12n; start = (start / 1000000n) * 1000000n;
+    var go = btn('sm-btn is-primary', ''), walletB = h('b', null, '$—'), pick = amountPicker(min, max, start, function () { paint(); });
+    var say;
+    function paint() {
+      var amt = pick ? pick.get() : start, known = S.acct && S.bal != null;
+      txt(walletB, !S.acct ? 'Not connected' : known ? usd(S.bal) : '$—');
+      if (busy) return;
+      go.disabled = false;
+      if (!WALLET.who() || WALLET.who().account !== S.acct || !S.acct) txt(go, 'Connect your wallet to sit');
+      else if (known && S.bal < min) { txt(go, 'Add money to sit'); if (say) say('Your wallet holds less than the smallest buy-in here.'); }
+      else if (known && S.bal < amt) { txt(go, 'Sit with ' + usd(amt)); go.disabled = true; if (say) say('Your wallet holds ' + usd(S.bal) + '.'); }
+      else { txt(go, 'Sit with ' + usd(amt)); if (say) say(''); }
+    }
+    add(sh.body, [pick.box, rows([['Your wallet', walletB]])]);
+    add(sh.foot, go); say = sayOf(sh);
+    SHEETS.repaint = paint;
+    go.addEventListener('click', function () {
+      if (busy) return;
+      var amt = pick.get(), who = WALLET.who();
+      if (who && who.account === S.acct && S.bal != null && S.bal < min) { location.href = 'flip.html?add=1'; return; }
+      busy = true; S.flow = true; go.classList.add('is-busy'); say('');
+      var step = function (w) { txt(go, w); };
+      /* where: the table and seat on screen when the level lets a table be chosen by hand; else the server seats (Play) */
+      var choose = S.conf.tableChoice === true;
+      var want = { seat: choose ? S.pick : -1, play: !choose || (S.play && S.pick < 0), table: S.table };
+      Promise.resolve().then(function () {
+        if (who && who.account === S.acct) return who;
+        step('Opening your wallet…');
+        return WALLET.connect({ onStep: function (st2, name) { step(st2 === 'chain' ? 'Switching network…' : 'Confirm in ' + name + '…'); } });
+      }).then(function (w) {
+        if (!w) throw Object.assign(new Error('closed'), { quiet: true });
+        /* a wallet that was just connected: the sheet shows what it holds, and the next press sits */
+        var fresh = !who || who.account !== S.acct;
+        var ready = w.account !== S.acct || !S.player ? (step('Connecting…'), useAccount(w.account).then(function () { return readBalance(); })) : Promise.resolve();
+        return ready.then(function () { if (fresh && !sitting()) throw Object.assign(new Error('connected'), { quiet: true }); return w; });
+      }).then(function (w) {
+        if (S.conn !== 'on' || !S.player) throw Object.assign(new Error('The table is not answering. Try again.'), { plain: true });
+        if (sitting()) { throw Object.assign(new Error('seated'), { quiet: true, done: true }); }
+        if (S.bal != null && S.bal < amt) throw Object.assign(new Error(S.bal < min ? 'Your wallet holds less than the smallest buy-in here.' : 'Your wallet holds ' + usd(S.bal) + '. Pick a smaller amount.'), { plain: true });
+        var p = S.player, name = w.name;
+        /* 1: the playing session (asked once; later buy-ins and every action need no wallet) */
+        return p.read.sessions(p.address).then(function (s) {
+          var ok = s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= amt;
+          if (ok) return p.loggedIn ? null : p.login();
+          /* the session the wallet signs: this buy-in and one more table maximum (so topping up to the table's limit
+             needs no second session), for twelve hours. The limit is read from the chain, and the sheet says both. */
+          var cap = amt + p.maxBuyIn;
+          step('Confirm in ' + name + '…'); say('First, ' + name + ' asks you to start a playing session: up to ' + usdTrim(cap) + ' at this table, for 12 hours. It is a signature, not a payment.');
+          return p.ensureSession(cap, 43200);
+        }).then(function () {
+          /* 2: the chips, by a signed permit (no approve transaction, no gas) */
+          step('Confirm in ' + name + '…'); say('Now ' + name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.');
+          S.sitBusy = 'Taking your seat…';
+          var o = { permit: true };
+          if (!want.play) { o.table = want.table; if (want.seat >= 0) o.seat = want.seat; }
+          var t = setTimeout(function () { step('Taking your seat…'); say(''); }, 50);
+          return p.sit(amt, o).finally(function () { clearTimeout(t); });
+        }).then(function (sit) {
+          if (S.player !== p) return;
+          saveStore(); S.play = false; S.pick = -1;
+          if (sit.table !== S.table) { p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(sit.table); }
+        });
+      }).then(function () {
+        busy = false; S.flow = false; S.sitBusy = ''; go.classList.remove('is-busy'); sh.close(); readBalance(); render();
+      }, function (e) {
+        busy = false; S.flow = false; S.sitBusy = ''; go.classList.remove('is-busy');
+        if (e && e.done) { sh.close(); render(); return; }
+        paint(); if (!(e && e.quiet)) say(plainError(e), true); render();
+      });
+    });
+    paint(); if (S.acct && S.bal == null) readBalance();
+    sh.open(); render();
+  }
+
+  /* ---- the menu ---- */
+  function openMenu() {
+    var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
+    var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
+    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Check this hand', go(function () { openCheck(S.hist[0] || null); }))]);
+    if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
+    if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
+    add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
+    if (seated) { add(list, h('hr')); add(list, btn(null, ['Leave table', h('i', null, 'you have ' + usd(liveStack()) + ' here')], go(openLeave))); }
+    /* always there for a wallet with a seat: leaving needs nobody but the chain */
+    if (S.acct && (seated || S.orphan || S.own)) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
+    add(sh.body, list);
+    sh.open();
+  }
+  /* ---- who deals this table: the set the chain names (PokerTable2.dealersOf), each dealer's bond at the book ---- */
+  function openDealers() {
+    var sn = S.snap, sh = sheetOf('dealers', 'Dealers'), list = h('ul', 'pk-steps pk-dealers');
+    if (!sn || !sn.dealers) { add(sh.body, h('p', 'pk-empty', 'Not known yet.')); sh.open(); return; }
+    var house = PK.houseDealt(sn.dealers, S.poker);
+    add(sh.body, h('p', 'pk-sub', PK.dealtBy(sn.dealers, S.poker) + '.' + (house ? ' Both are run by confetti, so confetti could see the cards.' : '')));
+    sn.dealers.forEach(function (d, i) {
+      var bond = d.bond != null ? ' · bond ' + usd(big(d.bond)) : '';
+      add(list, h('li', null, [h('b', null, 'Dealer ' + (i + 1) + ' '), h('span', 'pk-raw', short(d.signer)), h('em', null, bond)]));
+    });
+    add(sh.body, list);
+    add(sh.body, h('p', 'pk-sub', 'Each deck is shuffled by every dealer of this table in turn, and a card opens only with every dealer\u2019s part. This page checks every part against the dealer\u2019s key on chain before it shows you a card.'));
+    if (S.poker.explorer && S.level.contract) { var a = PK.link('sm-btn is-ghost', 'See the table on chain', S.poker.explorer + '/address/' + S.level.contract); a.target = '_blank'; a.rel = 'noopener'; add(sh.foot, a); }
+    add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
+    sh.open();
+  }
+  function liveStack() { return liveStack0(); }
+  function liveStack0() {
+    var ms = mySnap(), hand = S.hand;
+    if (hand && hand.me >= 0 && hand.view.state) return S.end ? S.end.stacks[hand.me] : hand.view.state.stack[hand.me];
+    return ms ? big(ms.stack) : 0n;
+  }
+
+  /* ---- top up ---- */
+  function openTopUp() {
+    var ms = mySnap(); if (!ms || !S.conf) return;
+    if (S.topupPending) { notice('Top up', 'Your top-up of ' + usd(S.topupPending) + ' is on its way. It arrives when the hand in play is over.'); return; }
+    var sh = sheetOf('topup', big(ms.stack) < bb() ? 'Out of chips' : 'Top up'), max = big(S.conf.maxBuyIn), stack = liveStack(), room = max - stack, busy = false;
+    var low = bb() > room ? room : bb();
+    if (stack < bb()) { low = big(S.conf.minBuyIn) - stack; if (low > room) low = room; }
+    if (room <= 0n) {
+      add(sh.body, h('p', 'pk-sub', 'Your stack is at the table’s limit of ' + usdTrim(max) + '.'));
+      add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); })); sh.open(); return;
+    }
+    add(sh.body, h('p', 'pk-sub', stack < bb() ? 'Your stack is too small to be dealt in. Add chips, or leave with what you have.' : 'Add chips to your stack. They arrive when the hand in play is over.'));
+    var walletB = h('b', null, S.bal == null ? '$—' : usd(S.bal)), go = btn('sm-btn is-primary', ''), say, left = false;
+    var pick = amountPicker(low, room, room, function (v2) { if (!busy) { txt(go, 'Add ' + usd(v2)); go.disabled = S.bal != null && S.bal < v2; } });
+    add(sh.body, [pick.box, rows([['Your stack', usd(stack)], ['Your wallet', walletB]])]);
+    add(sh.foot, go);
+    if (stack < bb()) add(sh.foot, btn('sm-btn is-ghost', 'Leave table', function () { sh.close(); setTimeout(openLeave, 180); }));
+    say = sayOf(sh);
+    SHEETS.repaint = function () { txt(walletB, S.bal == null ? '$—' : usd(S.bal)); if (!busy) pick.set(pick.get()); };
+    go.addEventListener('click', function () {
+      if (busy) return;
+      var amt = pick.get(), p = S.player;
+      busy = true; go.classList.add('is-busy'); say('');
+      needWallet(function (w) { txt(go, w); }).then(function (w) {
+        txt(go, 'Confirm in ' + w.name + '…'); say(w.name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.');
+        /* a top-up waits for the end of the hand in play: the sheet says so and gets out of the way */
+        S.onQueued = function () { S.onQueued = null; txt(go, 'Arrives after this hand'); say(''); setTimeout(function () { if (busy) { left = true; sh.close(); } }, 1100); };
+        return p.read.sessions(p.address).then(function (s) {
+          if (s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= amt) return null;
+          say('First, ' + w.name + ' asks you to renew your playing session: up to ' + usdTrim(p.maxBuyIn) + ' at this table, for 12 hours. It is a signature, not a payment.');
+          return p.ensureSession(p.maxBuyIn, 43200).then(function () { say(w.name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.'); });
+        }).then(function () { S.topupPending = amt; return p.topUp(S.table, amt, { permit: true }); });
+      }).then(function () { busy = false; S.onQueued = null; S.topupPending = null; go.classList.remove('is-busy'); if (!left) sh.close(); readBalance(); render(); }, function (e) {
+        busy = false; S.onQueued = null; S.topupPending = null; go.classList.remove('is-busy'); render();
+        if (left) { if (!(e && e.quiet)) notice('Top up', 'Your top-up of ' + usd(amt) + ' did not go through. ' + plainError(e)); return; }
+        pick.set(pick.get()); if (!(e && e.quiet)) say(plainError(e), true);
+      });
+    });
+    readBalance(); sh.open();
+  }
+  /* one plain thing to tell, in a sheet of its own */
+  function notice(title, words) {
+    var sh = sheetOf('notice', title);
+    add(sh.body, h('p', 'pk-sub', words));
+    add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
+    sh.open();
+  }
+  /* the wallet that owns this seat, connected and on the right account */
+  function needWallet(step) {
+    var who = WALLET.who();
+    if (who && who.account === S.acct) return Promise.resolve(who);
+    step('Opening your wallet…');
+    return WALLET.connect({ note: 'Connect the wallet you sat down with (' + S.acct.slice(0, 6) + '…' + S.acct.slice(-4) + ').', onStep: function (st2, name) { step(st2 === 'chain' ? 'Switching network…' : 'Confirm in ' + name + '…'); } }).then(function (w) {
+      if (!w) throw Object.assign(new Error('closed'), { quiet: true });
+      if (w.account !== S.acct) throw Object.assign(new Error('That is another wallet. Switch to ' + S.acct.slice(0, 6) + '…' + S.acct.slice(-4) + ', the one you sat down with.'), { plain: true });
+      return w;
+    });
+  }
+
+  /* ---- leave ---- */
+  function openLeave() {
+    var ms = mySnap(), orphan = !ms && S.orphan; if (!ms && !orphan) return;
+    var liveStack = orphan ? function () { return S.orphan ? S.orphan.stack : 0n; } : liveStack0;
+    var sh = sheetOf('leave', 'Leave table'), busy = false, inHand = !orphan && S.hand && S.hand.me >= 0 && !S.end;
+    add(sh.body, [h('p', 'pk-sub', inHand ? 'You are in a hand. It is checked or folded for you from here, and your stack is paid to your wallet when the hand is over.' : 'Your stack goes back to your wallet.'),
+      rows([['You take back', usd(liveStack())], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]])]);
+    var go = btn('sm-btn is-primary', 'Leave with ' + usd(liveStack())), say;
+    add(sh.foot, [go, btn('sm-btn is-ghost', 'Stay', function () { sh.close(); })]); say = sayOf(sh);
+    go.addEventListener('click', function () {
+      if (busy) return;
+      busy = true; go.classList.add('is-busy'); say('');
+      var p = S.player, slow = null;
+      needWallet(function (w) { txt(go, w); }).then(function (w) {
+        txt(go, 'Confirm in ' + w.name + '…'); say(w.name + ' asks you to sign that you are leaving. No gas.');
+        S.balBefore = S.bal; S.leaving = true; S.leftWith = liveStack();
+        /* the signed leave is handed to the table. When the table does not answer in a few seconds, the other way is
+           offered: the same leave as a transaction of the wallet's own */
+        return p.read.sessions(p.address).then(function (s) {
+          var msg = { player: p.address, table: String(S.table), to: p.address, nonce: String(s.sigNonce), deadline: String(p.now() + 3600) };
+          return p.ownSign(P.leaveDigest(p.domain, msg), 'Leave', p.domain, msg).then(function (g) {
+            txt(go, 'Leaving…'); say('');
+            slow = setTimeout(function () {
+              if (!busy) return;
+              say('The table is not answering. You can leave with your wallet instead.');
+              if (!sh.foot.querySelector('.pk-wl')) { var wk = btn('sm-btn pk-wl', 'Leave with your wallet', function () { busy = false; S.leaving = false; sh.close(); setTimeout(openWalletLeave, 180); }); sh.foot.insertBefore(wk, sh.foot.children[1] || null); }
+            }, 6000);
+            return p.request({ t: 'leave', msg: msg, sig: g.sig });
+          });
+        }).then(function (out) { var st = p.sittings.get(S.table); if (st) st.leaving = true; return out; });
+      }).finally(function () { clearTimeout(slow); }).then(function () {
+        txt(go, 'Paying you out…'); say('');
+        if (S.pending) { var legal = S.pending.ctx.legal; act(legal.some(function (l) { return l.kind === R.CHECK; }) ? R.CHECK : R.FOLD); }
+        render();
+        if (orphan) (function wait(n) {         /* no seat of this page's to hear about: the server is asked until the seat is gone */
+          PK.getJson(S.level.http + '/player/' + S.acct).then(function (info) {
+            if (!(info.seats || []).some(function (x) { return x.table === orphan.table; })) { S.orphan = null; readBalance().then(leftSheet); }
+            else if (n < 900) setTimeout(function () { wait(n + 1); }, 1000);
+          }, function () { if (n < 900) setTimeout(function () { wait(n + 1); }, 1500); });
+        })(0);
+      }, function (e) {
+        busy = false; S.leaving = false; go.classList.remove('is-busy'); txt(go, 'Leave with ' + usd(liveStack())); if (!(e && e.quiet)) say(plainError(e), true);
+      });
+    });
+    sh.open();
+  }
+  /* LEAVE WITH YOUR WALLET: leave(table), and when the wait is over exit(table, seat), as transactions of the wallet's
+     own. It needs no game server; it needs gas. What it shows of the seat and of the time is read from the chain. */
+  function openWalletLeave() {
+    var p = S.player; if (!p || !S.acct) return;
+    var sh = sheetOf('wleave', 'Leave with your wallet'), sub = h('p', 'pk-sub', 'Looking at the chain…'), box = h('div'), go = btn('sm-btn is-primary', ''), say, busy = false;
+    go.hidden = true;
+    add(sh.body, [sub, box]); add(sh.foot, [go, btn('sm-btn is-ghost', 'Close', function () { sh.close(); })]); say = sayOf(sh);
+    sh.onClose = function () { SHEETS.walletTick = null; };
+    var hours = function (sec) { var x = Math.round(sec / 360) / 10; return (x === 1 ? 'an hour' : x + ' hours'); };
+    function paint() {
+      var own = S.own; box.textContent = '';
+      if (busy) return;
+      if (!own) { txt(sub, 'This wallet has no seat at these tables.'); go.hidden = true; return; }
+      go.hidden = false; go.disabled = false;
+      if (!own.leaving) {
+        txt(sub, 'This asks the chain directly, without the table. Your wallet sends the request itself, so it needs a little HYPE for gas. Your stack is then yours to take ' + hours(own.exitDelay) + ' later, or sooner if the table pays it.');
+        add(box, rows([['You take back', usd(own.stack)], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]]));
+        txt(go, 'Leave with your wallet');
+      } else {
+        var left = own.exitAt * 1000 - chainNow(), open = left <= 0;
+        txt(sub, open ? 'The wait is over. Your wallet sends the request that pays your stack out; that needs a little HYPE for gas.' : 'You asked to leave. Your stack is yours to take when the wait is over, or sooner if the table pays it.');
+        add(box, rows(open ? [['You take back', usd(own.stack)], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]]
+          : [['You take back', usd(own.stack)], ['Yours to take from', hhmm(own.exitAt * 1000 - (S.chainOff || 0))], ['Time left', hms(left)]]));
+        txt(go, 'Take my stack back'); go.disabled = !open;
+      }
+    }
+    SHEETS.walletTick = function () { if (sh.isOpen && !busy && S.own && S.own.leaving) paint(); };
+    go.addEventListener('click', function () {
+      if (busy || !S.own) return;
+      var own = S.own, leaving = own.leaving;
+      busy = true; go.classList.add('is-busy'); say('');
+      needWallet(function (w) { txt(go, w); }).then(function (w) {
+        txt(go, 'Confirm in ' + w.name + '…');
+        S.balBefore = S.bal;
+        return leaving ? p.exitOnChain(own.table) : p.leaveOnChain(own.table);
+      }).then(function () {
+        busy = false; go.classList.remove('is-busy');
+        if (leaving) { S.walletLeft = false; S.own = null; S.orphan = null; sh.close(); readBalance().then(leftSheet); readOwn(); return null; }
+        S.walletLeft = true; S.leaving = true;
+        if (S.pending) { var legal = S.pending.ctx.legal; act(legal.some(function (l) { return l.kind === R.CHECK; }) ? R.CHECK : R.FOLD); }
+        return readOwn().then(function () { paint(); render(); });
+      }, function (e) {
+        busy = false; go.classList.remove('is-busy'); paint();
+        if (!(e && e.quiet)) say(WALLET.rejected(e) ? 'You closed the request. Nothing was sent.' : e && e.plain ? e.message : 'That did not go through. Your wallet needs a little HYPE for gas. Nothing was changed.', true);
+      });
+    });
+    sh.open();
+    readOwn().then(paint, paint);
+  }
+  function leftSheet() {
+    S.leaving = false; S.walletLeft = false;
+    var sh = sheetOf('leave', 'You left the table');
+    var got = S.bal != null && S.balBefore != null ? S.bal - S.balBefore : null;
+    add(sh.body, [h('p', 'pk-sub', got != null && got > 0n ? usd(got) + ' is back in your wallet.' : 'Your stack was paid to your wallet.'), rows([['Your wallet', S.bal == null ? '$—' : usd(S.bal)]])]);
+    var lobby = PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html');
+    add(sh.foot, [lobby, btn('sm-btn is-ghost', 'Stay and watch', function () { sh.close(); })]);
+    if (!sh.isOpen) sh.open();
+    render();
+  }
+  function outSheet() {
+    var sh = sheetOf('leave', 'Your seat is closed');
+    add(sh.body, [h('p', 'pk-sub', 'You have no chips left at this table, so the seat is open again.'), rows([['Your wallet', S.bal == null ? '$—' : usd(S.bal)]])]);
+    add(sh.foot, [btn('sm-btn is-primary', 'Sit down again', function () { if (this.disabled) return; this.disabled = true; sh.close(); setTimeout(openSit, 200); }), PK.link('sm-btn is-ghost', 'Back to the lobby', 'poker.html')]);
+    sh.open();
+  }
+
+  /* ---- hand history, stats ---- */
+  function resultNode(rec) {
+    if (rec.delta == null) return h('em', 'is-flat', 'Watched');
+    var d = big(rec.delta);
+    return h('em', d > 0n ? 'is-up' : d < 0n ? 'is-dn' : 'is-flat', d > 0n ? '+' + usd(d) : d < 0n ? usd(d) : 'Even');
+  }
+  function openHistory() {
+    var sh = sheetOf('hist', 'Hand history'), list = S.hist.slice(0, 20);
+    if (!list.length) add(sh.body, h('p', 'pk-empty', 'No hands yet. They are listed here as they finish.'));
+    else {
+      add(sh.body, h('p', 'pk-sub', 'The last ' + (list.length === 1 ? 'hand' : list.length + ' hands') + ' at this stake, newest first.'));
+      var box = h('div', 'pk-hist');
+      list.forEach(function (rec) {
+        add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + usd(rec.pot)), h('i', null, PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : ''))]), resultNode(rec),
+          btn('sm-btn', 'Check', function () { sh.close(); setTimeout(function () { openCheck(rec); }, 180); })]));
+      });
+      add(sh.body, box);
+    }
+    sh.open();
+  }
+  function openStats() {
+    var sh = sheetOf('stats', 'Your stats'), mine = S.hist.filter(function (r) { return r.delta != null; });
+    var wonSd = mine.filter(function (r) { return r.wonShowdown; }).length, biggest = mine.reduce(function (m, r) { return big(r.won) > 0n && big(r.pot) > m ? big(r.pot) : m; }, 0n);
+    var net = mine.reduce(function (m, r) { return m + big(r.delta); }, 0n), st = S.player ? S.player.stats : { neverPlayed: 0, announcements: 0 };
+    add(sh.body, [h('p', 'pk-sub', 'This session, counted by this page from the hands it saw.'),
+      h('div', 'pk-stats', [h('div', null, [h('b', null, String(mine.length)), h('i', null, 'Hands')]), h('div', null, [h('b', null, String(wonSd)), h('i', null, 'Won at showdown')]), h('div', null, [h('b', null, biggest > 0n ? usdTrim(biggest) : '—'), h('i', null, 'Biggest pot won')])]),
+      rows([['Up or down', mine.length ? (net > 0n ? '+' : '') + usd(net) : '—'], ['Times your clock was called', String(st.announcements)], ['Hands dealt to you that were not played', String(st.neverPlayed)]])]);
+    sh.open();
+  }
+
+  /* ---- check this hand: the settled hand from the chain, its cards against the pieces this page opened, the pot paid again ---- */
+  function cardsRow(label, cards, note) {
+    var box = h('div', 'pk-cards'); cards.forEach(function (c) { if (c !== undefined && c !== null) box.appendChild(cardNode(c, { ph: 'S', dk: 'S' })); });
+    return h('div', 'pk-hrow', [h('i', /^0x/.test(label) ? 'pk-raw' : null, label), box, h('em', null, note || '')]);
+  }
+  function openCheck(rec) {
+    var sh = sheetOf('check', 'Check this hand');
+    if (!rec) { add(sh.body, h('p', 'pk-empty', 'No finished hand to check yet. Play or watch one, then open this again.')); sh.open(); return; }
+    add(sh.body, h('p', 'pk-sub', PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + ' · pot ' + usd(rec.pot)));
+    var verdict = h('p', 'pk-verdict', 'Checking…'), steps = h('ul', 'pk-steps'), hands = h('div', 'pk-hands');
+    var words = ['It was settled on chain.', 'Its deck was locked on chain by this table\u2019s dealers before the first card was dealt.', 'Every card this page was shown was opened from every dealer\u2019s part, each checked against that dealer\u2019s key.', 'The pot was paid as the rules say.'];
+    var lis = words.map(function (w) { var li = h('li', null, w); add(steps, li); return li; });
+    add(sh.body, [verdict, steps, hands]);
+    if (rec.board && rec.board.length) add(hands, cardsRow('Board', rec.board, ''));
+    if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (big(rec.delta) > 0n ? 'won ' + usd(rec.delta) : big(rec.delta) < 0n ? 'lost ' + usd(-big(rec.delta)) : 'even')));
+    (rec.shown || []).forEach(function (s2) { add(hands, cardsRow(s2.who, s2.cards, s2.name)); });
+    if (rec.dealers && rec.dealers.length) add(hands, h('p', 'pk-sub', PK.dealtBy(rec.dealers, S.poker) + '.'));
+    /* a dealer's part that did not check: the evidence goes to the dealers' book with the player's own gas */
+    (rec.falsePieces || []).forEach(function (f) {
+      add(sh.foot, btn('sm-btn is-primary', 'Report', function (ev) { reportPiece(f, ev.currentTarget); }));
+    });
+    /* the whole deck: every dealer's shuffle proof, checked here (seconds; never during play) */
+    var auditLi = null;
+    if (rec.deckKey && S.player && S.player.auditDeck) add(sh.foot, btn('sm-btn', 'Check the whole deck', function (ev) {
+      var b = ev.currentTarget; b.disabled = true;
+      if (!auditLi) { auditLi = h('li', null, 'Every dealer\u2019s shuffle of this deck is checked…'); add(steps, auditLi); }
+      S.player.auditDeck(rec.table, rec.handId).then(function () { auditLi.className = 'is-ok'; txt(auditLi, 'Every dealer\u2019s shuffle of this deck checks out.'); }, function (e) {
+        auditLi.className = e && e.code === 'FalseShuffle' ? 'is-bad' : ''; txt(auditLi, e && e.code === 'FalseShuffle' ? 'A dealer\u2019s shuffle of this deck does not check out.' : 'The deck could not be fetched just now. Try again in a moment.'); b.disabled = false;
+      });
+    }));
+    if (S.poker.explorer && rec.tx) { var a = PK.link('sm-btn is-ghost', 'See it on chain', S.poker.explorer + '/tx/' + rec.tx); a.target = '_blank'; a.rel = 'noopener'; add(sh.foot, a); }
+    add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
+    sh.open();
+    var mark = function (i, ok, bad) { lis[i].className = ok ? 'is-ok' : 'is-bad'; if (!ok && bad) txt(lis[i], bad); return ok; };
+    Promise.all([S.rpc.rpc('eth_getTransactionByHash', [rec.tx]), S.rpc.rpc('eth_getTransactionReceipt', [rec.tx])]).then(function (got) {
+      var tx = got[0], rc = got[1], all = true;
+      if (!tx || !rc) throw new Error('not found');
+      var settle = P.chain.decodeSettle2(tx.input);
+      all = mark(0, rc.status === '0x1' && String(tx.to).toLowerCase() === S.level.contract && Number(settle.table) === rec.table && Number(settle.handId) === rec.handId, 'The chain holds no such settled hand at this table.') && all;
+      /* (the deck's commit was read from the chain and its dealers' keys and signatures checked before this page dealt in) */
+      all = mark(1, !!rec.deckKey && rec.cardsOk !== false, 'The deck this hand was dealt from is not the one the chain names.') && all;
+      var wrong = Object.keys(rec.known).filter(function (place) { var c = settle.cards[Number(place)]; return c !== 255 && c !== rec.known[place]; });
+      var missing = settle.cards.filter(function (c, place) { return c !== 255 && rec.known[place] === undefined; }).length;
+      all = mark(2, wrong.length === 0 && missing === 0, (wrong.length + missing) + ' of the cards the settle names are not the ones this page opened.') && all;
+      /* the rules need a whole deal: the places nobody saw get cards no place names */
+      var used = {}; settle.cards.forEach(function (c) { if (c !== 255) used[c] = 1; });
+      var free = 0, deck = settle.cards.map(function (c) { if (c !== 255) return c; while (used[free]) free++; used[free] = 1; return free; });
+      var paid = false;
+      try {
+        var res = R.play({ smallBlind: big(rec.sb), bigBlind: big(rec.bb), rakeBps: big(rec.rakeBps), rakeCap: big(rec.rakeCap), stacks: rec.seats.map(function (s2) { return big(s2.stack); }), button: rec.button, cards: deck, actions: settle.actions });
+        var ev = P.chain.events.HandSettled, log = (rc.logs || []).filter(function (l) { return l.topics[0] === ev.topic; })[0], onChain = log ? ev.parse(log) : null;
+        paid = !!onChain && onChain.deltas.length === res.deltas.length && onChain.deltas.every(function (d, i) { return big(d) === res.deltas[i]; }) && (rec.delta == null || rec.me < 0 || res.deltas[rec.me] === big(rec.delta));
+      } catch (e) { paid = false; }
+      all = mark(3, paid, 'The pot was not paid as the rules say.') && all;
+      txt(verdict, all ? 'This hand checks out' : 'This hand does not check out'); verdict.classList.toggle('is-bad', !all);
+    }).catch(function () {
+      txt(verdict, 'The chain did not answer'); lis.forEach(function (li) { li.className = ''; });
+      add(sh.body, h('p', 'pk-sub', 'Nothing could be compared just now. Open this again in a moment.'));
+    });
+  }
+
+  /* ---- the look: two tables and two decks, each a live thumbnail ---- */
+  function applyLook() {
+    var b = document.body.classList, night = PK.look() === 'night', four = PK.deck() === 'four';
+    b.toggle('pk-night', night); b.toggle('pk-coffee', !night); b.toggle('pk-deck4', four); b.toggle('pk-deck2', !four);
+  }
+  function openLook() {
+    var sh = sheetOf('look', 'Table look');
+    var choice = function (cur, id, words, thumb, set) {
+      var b = btn('sm-btn', [thumb, words], function () { set(id); applyLook(); openLook(); });
+      b.setAttribute('aria-pressed', cur === id ? 'true' : 'false'); return b;
+    };
+    var tthumb = function (cls, id) { var d = h('span', 'pk-thumb ' + cls); d.innerHTML = tableSvg('ph', id); return d; };
+    var cthumb = function (cls) { var d = h('span', 'pk-thumb4 ' + cls); [0, 13 + 12, 26 + 11, 39 + 10].forEach(function (c) { d.appendChild(cardNode(c, { ph: 'S', dk: 'S' })); }); return d; };
+    add(sh.body, [h('h3', 'pk-label', 'Table'), h('div', 'pk-pick', [
+      choice(PK.look(), 'coffee', 'Coffee', tthumb('pk-coffee', 'tc'), function (v2) { PK.lsSet('confetti.poker.look', v2); }),
+      choice(PK.look(), 'night', 'Night', tthumb('pk-night', 'tn'), function (v2) { PK.lsSet('confetti.poker.look', v2); })]),
+    h('h3', 'pk-label', 'Cards'), h('div', 'pk-pick', [
+      choice(PK.deck(), 'two', 'Two colour', cthumb('pk-deck2'), function (v2) { PK.lsSet('confetti.poker.deck', v2); }),
+      choice(PK.deck(), 'four', 'Four colour', cthumb('pk-deck4'), function (v2) { PK.lsSet('confetti.poker.deck', v2); })])]);
+    if (!sh.isOpen) sh.open();
+  }
+
+  /* ---- something did not check ---- */
+  function openAlert() {
+    var a = S.alert; if (!a) return;
+    if (a.piece) {
+      var sp = sheetOf('alert', 'A dealer\u2019s part did not check');
+      add(sp.body, h('p', 'pk-sub', 'One dealer sent a part of a card whose proof does not check against its key on chain, so this page did not use it. The table asks for that card on chain instead. The signed part is evidence: reporting it takes a penalty from that dealer\u2019s bond, and a fifth of it is paid to you. It needs a little HYPE for gas.'));
+      add(sp.foot, btn('sm-btn is-primary', 'Report', function (ev) { reportPiece(a.piece, ev.currentTarget); }));
+      add(sp.foot, btn('sm-btn is-ghost', 'Close', function () { sp.close(); }));
+      sp.open();
+      return;
+    }
+    var sh = sheetOf('alert', a.card ? 'A card did not match' : 'Something did not check out');
+    add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be checked by anyone.'
+      : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you. You can leave the table and take your stack with you at any time.'));
+    if (a.card) add(sh.foot, btn('sm-btn', 'Copy the proof', function (ev) { window.ConfettiGameWallet.copyText(JSON.stringify(a.proof, function (k, v2) { return typeof v2 === 'bigint' ? v2.toString() : v2; }), ev.currentTarget); }));
+    if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Leave table', function () { sh.close(); setTimeout(openLeave, 180); }));
+    add(sh.foot, btn('sm-btn is-ghost', 'Close', function () { sh.close(); }));
+    sh.open();
+  }
+
+  function reportPiece(f, b) {
+    if (!S.player) return;
+    if (b) b.disabled = true;
+    S.player.reportFalsePiece(f).then(function () { if (b) { txt(b, 'Reported'); } notice('Report', 'The evidence is on chain. The dealers\u2019 book checked it and took the penalty.'); }, function (e) {
+      if (b) b.disabled = false;
+      if (!WALLET.rejected(e)) notice('Report', e && e.code === 'no_wallet' ? 'Connect a wallet with a little HYPE for gas to send the report.' : plainError(e));
+    });
+  }
+
+  /* =====================================================================================================================
+     START
+     ===================================================================================================================== */
+  function boot(got) {
+    S.cfg = got.cfg; S.poker = got.poker;
+    var q = new URLSearchParams(location.search), sid = q.get('s');
+    if (!S.poker.open) { location.replace('poker.html'); return; }
+    S.level = S.poker.levels.filter(function (l) { return l.id === sid; })[0] || S.poker.levels[0];
+    S.table = Number(q.get('t')) > 0 ? Number(q.get('t')) : 0;
+    S.play = q.get('play') === '1' || !S.table;
+    S.rpc = P.rpcCaller(S.poker.rpc);
+    loadHist(); applyLook();
+    el.stage.innerHTML = tableSvg('ph') + tableSvg('dk');
+    el.menu.addEventListener('click', openMenu);
+    window.addEventListener('resize', function () { fit(); render(); });
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(el.fit);
+    fit(); render();
+    setInterval(tick, 250);
+    setInterval(function () { if (S.acct && !document.hidden) readBalance(); }, 15000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { fit(); render(); } });
+    /* who is here: the wallet connected on the site, else the wallet this browser last sat down with (its session key
+       is enough to play on; the wallet itself is asked only to top up or leave) */
+    setTimeout(function () {
+      WALLET.restore().then(function (who) {
+        var last = STORE.last(S.poker, S.level);
+        useAccount(who ? who.account : last && STORE.get(S.poker, S.level, last) ? last : null);
+        WALLET.onChange(function (w) {
+          if (S.flow) return;
+          if (w && w.account !== S.acct && !sitting()) { closeAll(); useAccount(w.account); }
+          else if (SHEETS.repaint) SHEETS.repaint();
+        });
+      });
+    }, 250);
+  }
+  function start() {
+    ['stage:pkStage', 'fit:pkFit', 'act:pkAct', 'pill:pkPill', 'name:pkName', 'menu:pkMenu'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
+    PK.loadConfig().then(boot);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

@@ -1,0 +1,480 @@
+/* ==========================================================================
+   confetti_  —  poker.css
+   The poker lobby (poker.html) and the hold'em table (poker-table.html).
+   The site's paper, ink, type and keys (simple.css tokens and key recipe),
+   written out here so the two pages stand on this one sheet. Every rule
+   hangs on a .pk- class, or on the sheet classes gamewallet.js builds
+   (dialog.sm-sheet: the wallet sheet and every sheet of these pages).
+
+   Two table looks share one layout and one set of markup:
+     .pk-coffee  "Coffee": cream leather rail, letterpress paper cloth (the default)
+     .pk-night   "Night":  the cloth in the site's deep ink, brass hairlines
+   and two decks: two colour (the default) and .pk-deck4 (clubs green, diamonds blue).
+   A look is a handful of variables; any box that carries the class wears it.
+   ========================================================================== */
+@font-face { font-family: "Soehne"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/soehne-400.woff2") format("woff2"); }
+@font-face { font-family: "Soehne"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/soehne-500.woff2") format("woff2"); }
+@font-face { font-family: "Soehne"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/soehne-600.woff2") format("woff2"); }
+@font-face { font-family: "Soehne"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/soehne-600.woff2") format("woff2"); }
+@font-face { font-family: "Soehne"; font-weight: 800; font-style: normal; font-display: swap; src: url("fonts/soehne-800.woff2") format("woff2"); }
+@font-face { font-family: "Soehne Breit"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/soehne-breit-700.woff2") format("woff2"); }
+
+body.pk-page, dialog.sm-sheet {
+  --paper: #f4ecd8; --card: #faf6ed; --sunken: #e8dec8; --ink: #2a2520; --soft: #5f564b; --faint: #7a7060;
+  --edge: #8a7f66; --line: #d4cbba; --line2: #b8ad92; --pos-t: #27693f; --neg: #b44855; --neg-t: #a33d4a;
+  --ui: Soehne, Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --brand: "Soehne Breit", Soehne, sans-serif;
+  --focus: 0 0 0 2px var(--paper), 0 0 0 4px #8b2020;
+}
+/* A poker page is blank until poker-guard.js (the first script in the head) has seen that it is the top window and
+   marked the root element. Inside another site's frame that never happens. */
+html:not(.pk-ok) body.pk-page { display: none !important; }
+.pk-page *, dialog.sm-sheet * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.4 var(--ui); -webkit-tap-highlight-color: transparent;
+  background-image: radial-gradient(rgba(42,37,32,.07) 1px, transparent 1px); background-size: 14px 14px; }
+.pk-page :is(b, i, em, u), dialog.sm-sheet :is(b, i, em, u) { font-style: normal; font-weight: inherit; text-decoration: none; }
+.pk-page a, dialog.sm-sheet a { color: inherit; text-decoration: none; }
+.pk-page [hidden], dialog.sm-sheet [hidden] { display: none !important; }
+:where(.pk-page, dialog.sm-sheet) button { background: none; border: 0; padding: 0; -webkit-appearance: none; appearance: none; margin: 0; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.pk-page :focus-visible, dialog.sm-sheet :focus-visible { outline: none; box-shadow: var(--focus); }
+
+/* ---- the key: the site's own (face, rim, lip, the light from above) ---- */
+.pk-key, dialog.sm-sheet :is(.sm-x, .sm-btn, .sm-menu > :is(a, button)) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; font: 600 15px/1 var(--ui); color: var(--ink); background: var(--card);
+  border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 3px 0 var(--edge), 0 8px 10px -5px rgba(42,37,32,.42), inset 0 1px 0 rgba(255,255,255,.9); white-space: nowrap;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out; }
+.pk-key:active, dialog.sm-sheet :is(.sm-x, .sm-btn, .sm-menu > :is(a, button)):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge), 0 4px 6px -4px rgba(42,37,32,.42), inset 0 1px 0 rgba(255,255,255,.9); }
+.pk-key.pk-dark, dialog.sm-sheet .sm-btn.is-primary { color: var(--paper); background: var(--ink); border-color: #0f0d0b; box-shadow: 0 4px 0 #0f0d0b, 0 9px 14px -5px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.2); }
+.pk-key.pk-dark:active, dialog.sm-sheet .sm-btn.is-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f0d0b, 0 4px 8px -4px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.2); }
+.pk-key.pk-in, .pk-key[aria-pressed="true"], dialog.sm-sheet .sm-btn[aria-pressed="true"] { background: var(--sunken); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 4px rgba(42,37,32,.22), 0 1px 0 rgba(255,255,255,.9); transform: translateY(3px); font-weight: 700; }
+.pk-key:focus-visible { box-shadow: var(--focus), 0 3px 0 var(--edge); }
+.pk-key[disabled], .pk-key.is-busy, dialog.sm-sheet .sm-btn:is([disabled], .is-busy) { box-shadow: none; transform: translateY(3px); cursor: default; }
+.pk-key[disabled], dialog.sm-sheet .sm-btn[disabled] { opacity: .5; }
+.pk-key.pk-dark.is-busy, dialog.sm-sheet .sm-btn.is-primary.is-busy { background: var(--soft); border-color: var(--soft); }
+.pk-key .pk-arr { font-weight: 600; }
+.pk-key b { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* ---- the top bar ---- */
+.pk-top { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none; }
+.pk-logo { font: 700 20px/1 var(--brand); letter-spacing: -.01em; white-space: nowrap; }
+.pk-top .pk-sp { flex: 1; }
+.pk-top .pk-tname { flex: 1; min-width: 0; text-align: center; font: 600 15px/1.15 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-top .pk-tname i { color: var(--soft); font-weight: 500; }
+.pk-tbl-page .pk-top .pk-logo { display: none; }
+.pk-label { margin: 26px 0 10px; font: 600 12px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+.pk-plain { color: var(--ink); text-decoration: underline !important; text-underline-offset: 3px; text-decoration-color: var(--line2) !important; border-radius: 2px; }
+
+/* ======================= THE LOBBY ======================= */
+.pk-wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
+.pk-wrap > .pk-top { margin: 0 -16px; }
+.pk-pagehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 26px 0 4px; }
+.pk-pagehead h1 { margin: 0; font: 700 40px/1.02 var(--brand); letter-spacing: -.02em; }
+.pk-pagehead .pk-w { display: inline-flex; align-items: baseline; gap: 6px; min-height: 24px; font: 600 15px/1.2 var(--ui); color: var(--soft); }
+.pk-pagehead .pk-w b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pk-pagehead .pk-key { min-height: 44px; }
+.pk-lede { margin: 8px 0 2px; font-size: 16px; line-height: 1.45; color: var(--soft); max-width: 36em; }
+.pk-say { margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: var(--soft); min-height: 21px; }
+.pk-say:empty { display: none; }
+.pk-stakes .pk-label { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 9px; }
+.pk-stakes section { min-width: 0; }
+/* the stake's main key: sit at the most active table with an open seat */
+.pk-play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px 10px 16px; margin-bottom: 14px; border-radius: 14px; text-align: left; white-space: normal; }
+.pk-play .pk-t b { display: block; font: 700 20px/1.1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pk-play .pk-t i { display: block; margin-top: 5px; font: 400 14px/1.2 var(--ui); color: #cfc5ae; white-space: nowrap; }
+.pk-play .pk-go { font: 600 22px/1 var(--ui); color: #cfc5ae; padding-right: 2px; }
+.pk-play[disabled] { opacity: 1; background: transparent; color: var(--soft); border: 1px dashed var(--line2); transform: none; }
+.pk-play[disabled] .pk-t i, .pk-play[disabled] .pk-go { color: var(--soft); }
+.pk-trow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 8px 10px 9px 14px; margin-bottom: 10px; border-radius: 14px; justify-content: stretch; text-align: left; }
+.pk-trow .pk-t b { display: flex; align-items: baseline; gap: 9px; font: 700 19px/1.05 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-trow .pk-t b em { font: 500 14px/1 var(--ui); letter-spacing: 0; color: var(--soft); }
+.pk-trow .pk-t i { display: block; margin-top: 5px; font: 400 14px/1.2 var(--ui); color: var(--soft); white-space: nowrap; }
+.pk-trow .pk-s { display: grid; justify-items: center; gap: 6px; }
+.pk-trow .pk-s i { font: 500 14px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-dots { display: flex; gap: 4px; }
+.pk-dots u { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); background: transparent; }
+.pk-dots u.on { background: var(--ink); }
+.pk-trow .pk-go { display: inline-flex; align-items: center; justify-content: center; width: 58px; height: 40px; border-radius: 9px; font: 600 16px/1 var(--ui); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); }
+.pk-trow.pk-full { background: transparent; border: 1px dashed var(--line2); box-shadow: none; }
+.pk-trow.pk-full .pk-go { background: transparent; color: var(--soft); border: 0; font-weight: 500; font-size: 14px; }
+.pk-trow.pk-full .pk-t b, .pk-trow.pk-full .pk-dots { opacity: .62; }
+.pk-trow.pk-mine .pk-go { background: var(--ink); color: var(--paper); width: auto; padding: 0 12px; }
+.pk-note { margin: 0 0 10px; padding: 14px 16px; border: 1px dashed var(--line2); border-radius: 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.pk-note b { display: block; margin-bottom: 2px; font: 600 17px/1.3 var(--ui); color: var(--ink); }
+.pk-foot { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft); }
+
+/* ======================= THE TABLE =======================
+   Fewer things on the table, each drawn. The stage is laid out at one size (390 x 600 on a phone, 1320 x 628 on a wide
+   screen) and fitted to the room there is (--pk-s, set by poker-table.js), so a short phone gets the same table, smaller. */
+body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; }
+.pk-fit { position: relative; flex: 1 1 auto; min-height: 0; }
+.pk-stage { --pk-s: 1; position: absolute; left: 50%; top: 0; width: 390px; height: 600px; margin-left: -195px; transform-origin: 50% 0; transform: translateY(calc(28px * var(--pk-s))) scale(var(--pk-s)); transition: opacity 200ms ease-out, transform 140ms ease-out; }
+.pk-tbl-page.is-away .pk-stage { opacity: .62; }
+.pk-at { position: absolute; left: var(--x); top: var(--y); }
+.pk-at.pk-hr { left: auto; right: var(--x); }
+.pk-tc { translate: -50% 0; } .pk-tb { translate: 0 -100%; } .pk-tm { translate: 0 -50%; }
+.pk-tc.pk-tb { translate: -50% -100%; } .pk-tc.pk-tm { translate: -50% -50%; }
+
+/* the two looks */
+.pk-coffee {
+  --on: #2a2520; --on-soft: #6b6152; --win: #1f6b3f; --dim: .45;
+  --t-shd: #2a2520; --t-shd-soft: .42; --t-rside: #c3ae82; --t-rside-s: #2a2520; --t-rail: #f1e6cd; --t-rail-s: #2a2520;
+  --t-hi: rgba(255,255,255,.9); --t-lo: rgba(90,69,32,.26); --t-redge: rgba(255,255,255,.85); --t-stitch: #8f6a22; --t-piping: #2a2520;
+  --t-plaque: #2a2520; --t-plaque-s: #14110e; --t-pshade: rgba(42,37,32,.3); --t-cloth: #e3d5b4; --t-cloth-s: #2a2520; --t-cdot: rgba(42,37,32,.17);
+  --t-in1: rgba(60,45,20,.13); --t-in2: rgba(60,45,20,.2); --t-line1: rgba(42,37,32,.42); --t-line2: rgba(255,255,255,.75);
+  --t-crest: rgba(42,37,32,.55); --t-cf: rgba(42,37,32,.6);
+}
+.pk-night {
+  --on: #f4ecd8; --on-soft: #b9ad92; --win: #a6dfc1; --dim: .5;
+  --t-shd: #100d0a; --t-shd-soft: .62; --t-rside: #120f0c; --t-rside-s: #0b0907; --t-rail: #40372e; --t-rail-s: #0b0907;
+  --t-hi: rgba(255,255,255,.26); --t-lo: rgba(0,0,0,.5); --t-redge: rgba(255,255,255,.2); --t-stitch: rgba(236,222,190,.62); --t-piping: #c9a04a;
+  --t-plaque: #c9a04a; --t-plaque-s: #0b0907; --t-pshade: rgba(0,0,0,.55); --t-cloth: #1e1a16; --t-cloth-s: #0b0907; --t-cdot: rgba(244,236,216,.085);
+  --t-in1: rgba(0,0,0,.34); --t-in2: rgba(0,0,0,.5); --t-line1: rgba(201,160,74,.85); --t-line2: transparent;
+  --t-crest: rgba(201,160,74,.8); --t-cf: rgba(201,160,74,.9);
+}
+.pk-tbl { position: absolute; overflow: visible; pointer-events: none; }
+.pk-tbl.pk-dk { display: none; }
+.pk-tbl .shd { fill: var(--t-shd); } .pk-tbl .shd.soft { opacity: var(--t-shd-soft); }
+.pk-tbl .rside { fill: var(--t-rside); stroke: var(--t-rside-s); }
+.pk-tbl .rail { fill: var(--t-rail); stroke: var(--t-rail-s); }
+.pk-tbl .hi { stop-color: var(--t-hi); } .pk-tbl .lo { stop-color: var(--t-lo); }
+.pk-tbl .redge { stroke: var(--t-redge); }
+.pk-tbl .stitch { stroke: var(--t-stitch); }
+.pk-tbl .piping { stroke: var(--t-piping); }
+.pk-tbl .plaque { fill: var(--t-plaque); stroke: var(--t-plaque-s); } .pk-tbl .pshade { fill: var(--t-pshade); }
+.pk-tbl .cloth { fill: var(--t-cloth); stroke: var(--t-cloth-s); }
+.pk-tbl .cdot { fill: var(--t-cdot); }
+.pk-tbl .in1 { stroke: var(--t-in1); } .pk-tbl .in2 { stroke: var(--t-in2); }
+.pk-tbl .line1 { stroke: var(--t-line1); } .pk-tbl .line2 { stroke: var(--t-line2); }
+.pk-tbl .crest { stroke: var(--t-crest); } .pk-tbl .cf { fill: var(--t-cf); }
+
+/* the deck: a cream face with a faint edge, a lip and a real shadow; laid by hand, never quite square.
+   The suits' inks are variables, so two colours or four is one class on the page */
+.pk-page, dialog.sm-sheet { --pk-s-s: #2a2520; --pk-s-c: #2a2520; --pk-s-h: #a33d4a; --pk-s-d: #a33d4a; }
+.pk-deck4 { --pk-s-c: #27693f; --pk-s-d: #2c4f86; }
+.pk-deck2 { --pk-s-c: #2a2520; --pk-s-d: #a33d4a; }
+.pk-cd { --w: 44px; position: relative; display: block; flex: none; width: var(--w); height: calc(var(--w) * 1.397); border-radius: calc(var(--w) * .078); background: #fdfaf3; rotate: var(--t, 0deg);
+  box-shadow: 0 0 0 .75px rgba(20,17,14,.62), 0 1.6px 0 .5px #d3c8ad, 0 2.6px 0 .5px rgba(20,17,14,.5), 0 9px 12px -3px rgba(8,6,4,.55);
+  transition: translate 160ms ease-out, opacity 200ms ease-out, box-shadow 160ms ease-out; }
+.pk-cd svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pk-cd svg.pk-dk { display: none; }
+.pk-cd .su-s { color: var(--pk-s-s); } .pk-cd .su-h { color: var(--pk-s-h); } .pk-cd .su-d { color: var(--pk-s-d); } .pk-cd .su-c { color: var(--pk-s-c); }
+.pk-cd-rank { font-family: "Soehne Breit", Soehne, sans-serif; font-weight: 700; letter-spacing: -1px; }
+.pk-cd-mark { font-family: "Soehne Breit", Soehne, sans-serif; font-weight: 700; fill: #2a2520; letter-spacing: -.5px; }
+.pk-tbl .pk-cd-mark.cf { letter-spacing: -.3px; fill: var(--t-cf); }
+.pk-cd.pk-back { background: #a33d4a; box-shadow: 0 0 0 .75px rgba(20,17,14,.7), 0 1.5px 0 .5px #6e2530, 0 5px 7px -2px rgba(8,6,4,.6); }
+.pk-cd.pk-back svg { border-radius: inherit; }
+.pk-cd.pk-up { translate: 0 -8px; box-shadow: 0 0 0 .75px rgba(20,17,14,.62), 0 1.6px 0 .5px #d3c8ad, 0 2.6px 0 .5px rgba(20,17,14,.5), 0 18px 18px -6px rgba(8,6,4,.6); }
+.pk-cd.pk-dim { opacity: var(--dim, .45); }
+.pk-board { display: flex; gap: 5px; }
+.pk-board .pk-cd { --w: 44px; }
+.pk-mine { display: flex; }
+.pk-mine .pk-cd { --w: 72px; }
+.pk-mine .pk-cd.pk-second { margin-left: -9px; translate: 0 5px; }
+.pk-mine .pk-cd.pk-second.pk-up { translate: 0 -3px; }
+.pk-mine.is-folded .pk-cd { opacity: .5; }
+.pk-shown { display: flex; gap: 3px; }
+.pk-shown .pk-cd { --w: 38px; }
+.pk-shown.pk-side .pk-cd { --w: 32px; }
+.pk-hole { display: flex; rotate: var(--r, 0deg); }
+.pk-hole .pk-cd { --w: 19px; }
+.pk-hole .pk-cd + .pk-cd { margin-left: -7px; }
+
+/* on the cloth: the pot as a number, a bet as one chip and its amount */
+.pk-chips { display: block; flex: none; filter: drop-shadow(0 3px 2px rgba(8,6,4,.45)); }
+.pk-pot { display: grid; justify-items: center; gap: 5px; white-space: nowrap; color: var(--on); }
+.pk-pot i { font: 600 11px/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--on-soft); }
+.pk-pot b { font: 700 25px/1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-pot em { font: 600 12px/1.2 var(--ui); font-variant-numeric: tabular-nums; color: var(--on-soft); }
+.pk-bet { display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 700 15px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--on); }
+.pk-bet.pk-rv { flex-direction: row-reverse; }
+.pk-win { display: grid; justify-items: center; gap: 4px; white-space: nowrap; }
+.pk-win > div { display: flex; align-items: center; gap: 6px; font: 700 16px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--win); }
+.pk-win > i { font: 500 12px/1.1 var(--ui); letter-spacing: .01em; color: var(--on-soft); }
+.pk-pots { display: grid; justify-items: center; gap: 5px; white-space: nowrap; color: var(--on); }
+.pk-pots i { font: 600 13px/1.1 var(--ui); font-variant-numeric: tabular-nums; color: var(--on); }
+.pk-pots i u { color: var(--on-soft); font-weight: 500; }
+.pk-pots i.is-me { color: var(--win); }
+.pk-fly.f1 { opacity: .5; scale: .78; }
+.pk-fly.f2 { opacity: .8; scale: .9; }
+
+/* a seat: the name and the stack, set on the paper beside its plaque. Only the seat to act gets weight */
+.pk-seat { display: grid; gap: 4px; padding: 6px 9px 8px; border-radius: 10px; overflow: hidden; white-space: nowrap; }
+.pk-seat.pk-ar { justify-items: end; } .pk-seat.pk-ac { justify-items: center; }
+.pk-seat b { font: 500 14px/1 var(--ui); color: var(--soft); max-width: 86px; overflow: hidden; text-overflow: ellipsis; }
+.pk-seat i { display: flex; gap: 8px; align-items: baseline; font: 700 15px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.pk-seat.is-fold b, .pk-seat.is-out b { color: var(--faint); opacity: .78; }
+.pk-seat.is-out i { font-weight: 500; font-size: 14px; color: var(--faint); }
+.pk-seat.is-turn { background: var(--ink); padding-bottom: 11px; box-shadow: 0 3px 0 #0f0d0b, 0 9px 12px -5px rgba(20,17,14,.6), inset 0 1px 0 rgba(255,255,255,.16); }
+.pk-seat.is-turn b { color: #cfc5ae; } .pk-seat.is-turn i { color: var(--paper); }
+.pk-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(244,236,216,.2); }
+.pk-bar u { display: block; height: 100%; width: 100%; background: var(--paper); transform-origin: 0 50%; }
+.pk-bar.is-bank u { background: repeating-linear-gradient(90deg, var(--paper) 0 5px, transparent 5px 8px); }
+.pk-bar.is-notice u { background: #e0707e; }
+.pk-plus { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1.5px dashed var(--edge); color: var(--soft); background: transparent; }
+.pk-plus.is-picked { border: 2px solid var(--ink); color: var(--ink); background: var(--card); box-shadow: 0 0 0 4px rgba(42,37,32,.14); }
+.pk-plus.is-held { border-style: dotted; opacity: .6; }
+.pk-dbtn { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #fdfaf3; border: 1.2px solid #14110e;
+  box-shadow: 0 2.5px 0 #14110e, 0 6px 6px -2px rgba(8,6,4,.6), inset 0 0 0 2.4px #fdfaf3, inset 0 0 0 3.1px rgba(42,37,32,.4); transition: left 260ms ease-in-out, top 260ms ease-in-out; }
+.pk-dbtn u { font: 700 9.5px/1 var(--brand); color: #2a2520; text-shadow: 0 .8px 0 #fff; }
+/* you: the one plate. Name, the seconds when it is your turn, your stack; the bar drains along its foot */
+.pk-plate { width: 176px; height: 38px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 13px; overflow: hidden; background: var(--card); border: 1px solid var(--edge); border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 9px -5px rgba(42,37,32,.45); white-space: nowrap; }
+.pk-plate b { font: 600 14px/1 var(--ui); }
+.pk-plate em { justify-self: end; font: 600 14px/1 var(--ui); font-variant-numeric: tabular-nums; color: #cfc5ae; }
+.pk-plate i { font: 700 16px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.pk-plate.is-turn { background: var(--ink); border-color: #0f0d0b; color: var(--paper); box-shadow: 0 3px 0 #0f0d0b, 0 10px 12px -5px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.16); }
+.pk-plate.is-notice { background: var(--neg-t); border-color: #6e2530; color: #fff; box-shadow: 0 3px 0 #6e2530, 0 10px 12px -5px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.2); }
+.pk-plate.is-notice em { color: #f6d9dd; }
+.pk-plate.is-notice .pk-bar { background: rgba(255,255,255,.25); } .pk-plate.is-notice .pk-bar u { background: #fff; }
+.pk-plate.is-out b { color: var(--soft); font-weight: 500; }
+/* a quiet pill where the table's name stands: the connection */
+.pk-pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 999px; background: var(--card); border: 1px solid var(--line2); font: 500 14px/1 var(--ui); color: var(--soft); white-space: nowrap; vertical-align: middle; }
+.pk-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: pk-blink 1.2s ease-in-out infinite; }
+@keyframes pk-blink { 50% { opacity: .25; } }
+
+/* ---- the action area: by the thumb. Nothing here but the keys ---- */
+.pk-act { position: relative; z-index: 6; flex: none; width: 100%; max-width: 390px; height: 188px; margin: 0 auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
+.pk-act-a { display: flex; flex-direction: column; gap: 10px; }
+.pk-act-b { flex: none; height: 60px; display: grid; gap: 10px; align-items: start; }
+.pk-act-b .pk-key { width: 100%; height: 56px; min-height: 56px; border-radius: 14px; font-size: 17px; gap: 6px; padding: 0 6px; }
+.pk-act-b .pk-key.pk-dark { height: 55px; min-height: 55px; }
+.pk-act-b .pk-key.pk-quiet { height: 48px; min-height: 48px; font-size: 16px; margin-top: 8px; }
+.pk-k3 { grid-template-columns: 1fr 1.32fr 1fr; }
+.pk-k2 { grid-template-columns: 1fr 1.32fr; }
+.pk-k1 { grid-template-columns: 1fr; }
+.pk-pre { grid-template-columns: 1fr 1fr; align-items: end; }
+.pk-pre button { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 12px; background: transparent; font: 500 15px/1 var(--ui); color: var(--soft); white-space: nowrap; }
+.pk-pre button u { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--edge); border-radius: 5px; background: var(--card); }
+.pk-pre button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.pk-pre button[aria-pressed="true"] u { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.2 9.4l3 3 6.4-7' fill='none' stroke='%23f4ecd8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; border-color: var(--ink); }
+.pk-quietline { flex: none; display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; font: 500 15px/1.3 var(--ui); color: var(--soft); text-align: center; text-wrap: balance; }
+.pk-sizes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.pk-sizes .pk-key { min-height: 44px; height: 44px; padding: 0 4px; border-radius: 10px; font-size: 15px; }
+.pk-slide { position: relative; height: 32px; touch-action: none; }
+.pk-slide .pk-tr { position: absolute; left: 0; right: 0; top: 10px; height: 10px; border-radius: 5px; background: var(--sunken); border: 1px solid var(--edge); box-shadow: inset 0 2px 2px rgba(42,37,32,.18); overflow: hidden; }
+.pk-slide .pk-tr u { display: block; height: 100%; background: var(--ink); }
+.pk-slide .pk-kn { position: absolute; top: 0; width: 32px; height: 28px; margin-left: -16px; border-radius: 9px; background: var(--card); border: 1px solid var(--edge); box-shadow: 0 3px 0 var(--edge), 0 7px 8px -4px rgba(42,37,32,.45), inset 0 1px 0 rgba(255,255,255,.9); pointer-events: none; }
+.pk-slide .pk-kn::after { content: ""; position: absolute; left: 11px; right: 11px; top: 8px; bottom: 8px; border-left: 1.5px solid var(--edge); border-right: 1.5px solid var(--edge); }
+/* the range the slider really is (so keys, wheel and screen readers work); the drawn track and knob lie under it */
+.pk-slide input { position: absolute; inset: -6px 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
+.pk-slide:focus-within .pk-kn { box-shadow: var(--focus), 0 3px 0 var(--edge); }
+.pk-back2 { position: absolute; right: 16px; top: -34px; }
+
+/* ---- motion: restrained and fast. A card comes from the dealer's side; chips go to the pot, the pot to the winner ---- */
+@keyframes pk-deal { from { translate: var(--fx, 0) var(--fy, -60px); opacity: 0; scale: .6; } 60% { opacity: 1; } }
+
+@keyframes pk-fade { from { opacity: 0; } }
+@keyframes pk-topot { to { left: var(--px); top: var(--py); opacity: 0; scale: .7; } }
+@keyframes pk-frompot { from { left: var(--px); top: var(--py); opacity: 0; scale: .7; } }
+@keyframes pk-drain { from { transform: scaleX(var(--from, 1)); } to { transform: scaleX(0); } }
+.pk-cd.is-in { animation: pk-deal 120ms ease-out backwards; animation-delay: var(--d, 0ms); }
+.pk-bet.is-in, .pk-pot.is-in, .pk-pots.is-in { animation: pk-fade 140ms ease-out; }
+.pk-bet.is-out { animation: pk-topot 220ms ease-in forwards; }
+.pk-win.is-in, .pk-fly.is-in { animation: pk-frompot 320ms cubic-bezier(.2,.7,.3,1) backwards; animation-delay: var(--d, 0ms); }
+.pk-bar u.is-run { animation: pk-drain linear forwards; animation-duration: var(--dur, 20s); }
+@media (prefers-reduced-motion: reduce) {
+  .pk-cd.is-in, .pk-bet.is-in, .pk-bet.is-out, .pk-pot.is-in, .pk-pots.is-in, .pk-win.is-in, .pk-fly.is-in, .pk-pill::before { animation: none; }
+  .pk-bet.is-out { display: none; }
+  .pk-cd, .pk-dbtn, .pk-key, .pk-stage { transition: none; }
+}
+
+/* ---- sheets: the site's (a grab handle, a title, a close key; on a wide screen a panel from the right).
+        gamewallet.js builds the dialog; these rules draw it ---- */
+dialog.sm-sheet { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; max-height: 92vh; max-height: 92dvh; padding: 0; border: 0; border-top: 1px solid var(--line2); background: var(--card); color: var(--ink);
+  font: 400 16px/1.4 var(--ui); overflow: hidden; transform: translateY(var(--sm-drag, 0px)); box-shadow: 0 -10px 30px -12px rgba(42,37,32,.35); -webkit-tap-highlight-color: transparent; }
+dialog.sm-sheet[open] { display: flex; flex-direction: column; animation: sm-in 220ms ease-out; }
+dialog.sm-sheet.is-out { animation: sm-out 180ms ease-in forwards; }
+dialog.sm-sheet.is-out.is-gone { z-index: 45; pointer-events: none; }
+dialog.sm-sheet::backdrop { background: rgba(42,37,32,.45); }
+dialog.sm-sheet[open]::backdrop { animation: sm-fade 220ms ease-out; }
+@keyframes sm-in { from { transform: translateY(100%); } } @keyframes sm-out { to { transform: translateY(100%); } }
+@keyframes sm-fade { from { opacity: 0; } }
+.sm-sh-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 67px; padding: 19px 16px 0; touch-action: none; }
+.sm-sh-head::before { content: ""; position: absolute; left: 50%; top: 9px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line2); }
+.sm-sh-head h2 { margin: 0; font: 600 23px/1.1 var(--ui); letter-spacing: -.01em; outline: none; box-shadow: none !important; }
+dialog.sm-sheet .sm-x { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 0; }
+dialog.sm-sheet .sm-x::before { content: ""; width: 14px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1.5 1.5l11 11M12.5 1.5l-11 11' stroke='%232a2520' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/14px no-repeat; }
+.sm-sh-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px 6px; }
+.sm-sh-foot { flex: none; display: grid; gap: 10px; padding: 12px 16px calc(26px + env(safe-area-inset-bottom, 0px)); }
+.sm-sh-foot:empty { padding-top: 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+dialog.sm-sheet .sm-btn { width: 100%; min-height: 56px; border-radius: 14px; font-size: 17px; }
+dialog.sm-sheet .sm-btn.is-ghost { min-height: 50px; font-size: 16px; }
+dialog.sm-sheet .sm-fine { margin: 2px 0 0; font-size: 15px; line-height: 1.4; color: var(--soft); }
+dialog.sm-sheet .sm-menu { display: grid; gap: 11px; margin-top: 12px; padding-bottom: 6px; }
+dialog.sm-sheet .sm-menu > :is(a, button) { justify-content: space-between; width: 100%; min-height: 50px; padding: 0 14px; font-size: 17px; text-align: left; }
+dialog.sm-sheet .sm-menu > :is(a, button) i { font: 400 14px/1 var(--ui); color: var(--soft); }
+dialog.sm-sheet .sm-menu hr { width: 100%; margin: 4px 0 3px; border: 0; border-top: 1px solid var(--line); }
+dialog.sm-sheet .gw-list > :is(a, button) { justify-content: flex-start; gap: 12px; min-height: 56px; }
+dialog.sm-sheet .gw-list > :is(a, button) i { margin-left: auto; }
+dialog.sm-sheet .gw-more { margin-top: 14px; }
+dialog.sm-sheet .sm-who { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+
+/* what the poker sheets hold */
+.pk-sub { margin: 2px 0 0; font-size: 15px; color: var(--soft); }
+.pk-big { display: flex; align-items: baseline; gap: 12px; margin: 18px 0 0; flex-wrap: wrap; }
+.pk-big b { font: 700 50px/1.05 var(--brand); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pk-big i { font: 500 15px/1 var(--ui); color: var(--soft); }
+dialog.sm-sheet .pk-slide { margin-top: 16px; }
+.pk-chipsrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 0; padding-bottom: 4px; }
+dialog.sm-sheet .pk-chipsrow .sm-btn { min-height: 44px; padding: 0; font-size: 16px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.pk-rows { margin: 18px 0 0; border-top: 1px solid var(--line); }
+.pk-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.pk-rows div b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.pk-sheet-say { margin: 0; min-height: 20px; font-size: 14px; line-height: 1.4; color: var(--soft); }
+.pk-sheet-say.is-bad { color: var(--neg-t); }
+.pk-sheet-say:empty { display: none; }
+.pk-steps { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.pk-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.pk-steps li::before { content: ""; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--line2); }
+.pk-steps li.is-ok { color: var(--ink); }
+.pk-steps li.is-ok::before { border-color: var(--pos-t); background: var(--pos-t) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.6 9.4l2.8 2.8 6-6.6' fill='none' stroke='%23faf6ed' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.pk-steps li.is-bad { color: var(--neg-t); }
+.pk-steps li.is-bad::before { border-color: var(--neg-t); background: var(--neg-t) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5.5 5.5l7 7M12.5 5.5l-7 7' fill='none' stroke='%23faf6ed' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.pk-verdict { margin: 12px 0 0; font: 600 20px/1.2 var(--ui); letter-spacing: -.01em; }
+.pk-verdict.is-bad { color: var(--neg-t); }
+.pk-hands { margin: 14px 0 0; display: grid; gap: 12px; }
+.pk-hrow { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; }
+.pk-hrow > i { grid-column: 1 / -1; font: 600 12px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+.pk-hrow > i.pk-raw { text-transform: none; letter-spacing: .02em; font-size: 13px; font-weight: 500; }
+.pk-hrow > em { font: 500 14px/1.2 var(--ui); color: var(--soft); }
+.pk-cards { display: flex; gap: 4px; padding: 2px 1px 6px; }
+.pk-cards .pk-cd { --w: 34px; box-shadow: 0 0 0 .75px rgba(20,17,14,.62), 0 1.6px 0 .5px #d3c8ad, 0 2.6px 0 .5px rgba(20,17,14,.5), 0 5px 7px -3px rgba(8,6,4,.4); }
+.pk-cards .pk-cd svg.pk-ph { display: block !important; } .pk-cards .pk-cd svg.pk-dk { display: none !important; }
+/* hand history: one row a hand */
+.pk-hist { margin: 8px 0 0; border-top: 1px solid var(--line); }
+.pk-hist > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; min-height: 60px; padding: 6px 0 9px; border-bottom: 1px solid var(--line); }
+.pk-hist b { display: block; font: 600 16px/1.2 var(--ui); font-variant-numeric: tabular-nums; }
+.pk-hist i { display: block; font: 400 14px/1.3 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-hist em { font: 600 16px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.pk-hist em.is-up { color: var(--pos-t); } .pk-hist em.is-dn { color: var(--neg-t); } .pk-hist em.is-flat { color: var(--soft); font-weight: 500; }
+dialog.sm-sheet .pk-hist .sm-btn { width: auto; min-height: 44px; padding: 0 14px; font-size: 15px; border-radius: 10px; }
+.pk-empty { margin: 16px 0 8px; font-size: 15px; color: var(--soft); }
+.pk-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 14px 0 0; }
+.pk-stats div { padding: 12px 10px 13px; border: 1px solid var(--line2); border-radius: 12px; background: var(--paper); }
+.pk-stats b { display: block; font: 700 24px/1.1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-stats i { display: block; margin-top: 6px; font: 500 14px/1.2 var(--ui); color: var(--soft); }
+/* the table look and the deck: live thumbnails, one tap selects */
+.pk-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 0; padding-bottom: 5px; }
+dialog.sm-sheet .pk-pick .sm-btn { display: grid; justify-items: center; align-content: start; gap: 10px; min-height: 0; height: auto; padding: 12px 8px 12px; white-space: normal; font-size: 16px; }
+.pk-thumb { position: relative; width: 108px; height: 146px; pointer-events: none; }
+.pk-thumb .pk-tbl { left: 50% !important; top: -3px !important; width: 108px; height: auto; margin-left: -54px; display: block !important; }
+.pk-thumb4 { display: flex; gap: 5px; height: 64px; align-items: center; pointer-events: none; }
+.pk-thumb4 .pk-cd { --w: 30px; box-shadow: 0 0 0 .75px rgba(20,17,14,.62), 0 1.6px 0 .5px #d3c8ad, 0 2.4px 0 .5px rgba(20,17,14,.5); }
+.pk-thumb4 .pk-cd svg.pk-ph { display: block !important; } .pk-thumb4 .pk-cd svg.pk-dk { display: none !important; }
+dialog.sm-sheet .pk-label { margin: 18px 0 0; }
+dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
+
+.pk-desk { display: none; }
+
+/* a narrow phone: the lobby's rows give up a little air so the longest buy-in line still fits */
+.pk-trow .pk-t, .pk-play .pk-t { min-width: 0; }
+.pk-trow .pk-t i, .pk-play .pk-t i { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 389px) {
+  .pk-trow { gap: 9px; padding: 8px 8px 9px 12px; }
+  .pk-trow .pk-t b { font-size: 17px; gap: 7px; }
+  .pk-trow .pk-go { width: 52px; }
+  .pk-dots { gap: 3px; }
+  .pk-play .pk-t b { font-size: 19px; }
+}
+/* a short phone: the keys take only the room they need and the table takes the rest; when the raise control opens
+   the table makes room for it (nothing is laid over your cards) */
+@media (max-width: 899px) and (max-height: 759px) {
+  .pk-act { height: 92px; }
+  .pk-act.is-raise { height: 188px; }
+  .pk-top { height: 52px; }
+}
+/* scaled down, what is read keeps its size on the screen (14 px at the least), and what is pressed keeps 44 px */
+.pk-stage .pk-seat b, .pk-stage .pk-seat.is-out i, .pk-stage .pk-plate b, .pk-stage .pk-plate em { font-size: calc(14px / var(--pk-s)); }
+.pk-stage .pk-seat i, .pk-stage .pk-bet { font-size: max(15px, calc(14px / var(--pk-s))); }
+.pk-stage .pk-plate i, .pk-stage .pk-win > div { font-size: max(16px, calc(14px / var(--pk-s))); }
+.pk-stage .pk-plate { width: max(176px, calc(156px / var(--pk-s))); height: max(38px, calc(34px / var(--pk-s))); }
+.pk-stage .pk-plus { width: calc(44px / var(--pk-s)); height: calc(44px / var(--pk-s)); }
+.pk-stage .pk-seat b { max-width: calc(90px / var(--pk-s)); }
+
+/* ======================= DESKTOP ======================= */
+@media (min-width: 900px) {
+  .pk-phone { display: none; }
+  .pk-desk { display: revert; }
+  .pk-wrap { padding: 0 32px 40px; }
+  .pk-wrap > .pk-top { margin: 0 -32px; }
+  .pk-top { height: 64px; padding: 0 32px; }
+  .pk-pagehead { padding-top: 34px; }
+  .pk-pagehead h1 { font-size: 56px; }
+  .pk-lede { font-size: 17px; margin-top: 10px; }
+  .pk-stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 10px; align-items: start; }
+  .pk-play { min-height: 76px; padding: 11px 18px 13px 20px; }
+  .pk-play .pk-t b { font-size: 24px; }
+  .pk-play .pk-t i { font-size: 15px; }
+  .pk-trow { min-height: 76px; padding: 10px 12px 12px 18px; gap: 22px; }
+  .pk-trow .pk-t b { font-size: 22px; }
+  .pk-trow .pk-t i { font-size: 15px; }
+  .pk-trow .pk-go { width: 76px; }
+  .pk-dots u { width: 10px; height: 10px; }
+
+  .pk-tbl-page .pk-top .pk-logo { display: block; }
+  .pk-top .pk-tname { font-size: 16px; }
+  .pk-stage { width: 1320px; height: 628px; margin-left: -660px; transform: translateY(calc(20px * var(--pk-s))) scale(var(--pk-s)); }
+  .pk-tbl.pk-ph { display: none; } .pk-tbl.pk-dk { display: block; }
+  .pk-at { left: var(--X); top: var(--Y); }
+  .pk-at.pk-hr { left: auto; right: var(--X); }
+  .pk-cd svg.pk-ph { display: none; } .pk-cd svg.pk-dk { display: block; }
+  .pk-board { gap: 11px; }
+  .pk-board .pk-cd { --w: 84px; }
+  .pk-mine .pk-cd { --w: 110px; }
+  .pk-mine .pk-cd.pk-second { margin-left: -14px; translate: 0 7px; }
+  .pk-mine .pk-cd.pk-second.pk-up { translate: 0 -3px; }
+  .pk-cd.pk-up { translate: 0 -11px; }
+  .pk-shown { gap: 5px; }
+  .pk-shown .pk-cd, .pk-shown.pk-side .pk-cd { --w: 60px; }
+  .pk-hole { rotate: var(--R, 0deg); }
+  .pk-hole .pk-cd { --w: 28px; }
+  .pk-hole .pk-cd + .pk-cd { margin-left: -10px; }
+  .pk-stage .pk-chips { width: 34px; height: auto; }
+  .pk-pot { gap: 7px; }
+  .pk-pot b { font-size: 32px; }
+  .pk-pot i { font-size: 12px; }
+  .pk-pot em { font-size: 14px; }
+  .pk-stage .pk-bet { font-size: 18px; gap: 9px; }
+  .pk-stage .pk-win > div { font-size: 19px; gap: 9px; }
+  .pk-win > i { font-size: 14px; }
+  .pk-pots i { font-size: 15px; }
+  .pk-seat { padding: 8px 13px 10px; gap: 5px; border-radius: 12px; }
+  .pk-stage .pk-seat b { font-size: 15px; max-width: 150px; }
+  .pk-stage .pk-seat i { font-size: 19px; }
+  .pk-stage .pk-seat.is-out i { font-size: 15px; }
+  .pk-seat.is-turn { padding-bottom: 14px; }
+  .pk-bar { height: 5px; }
+  .pk-stage .pk-plus { width: 48px; height: 48px; }
+  .pk-dbtn { width: 26px; height: 26px; }
+  .pk-dbtn u { font-size: 12px; }
+  .pk-stage .pk-plate { width: 244px; height: 46px; padding: 0 16px; border-radius: 13px; }
+  .pk-stage .pk-plate b { font-size: 16px; }
+  .pk-stage .pk-plate em { font-size: 15px; }
+  .pk-stage .pk-plate i { font-size: 19px; }
+  /* the keys stand right under the table (the mockup's place), not at the foot of a tall window */
+  .pk-fit { flex: 0 1 648px; }
+  .pk-act { max-width: 592px; height: auto; min-height: 88px; padding: 16px 16px 16px; justify-content: flex-start; }
+  body.pk-page dialog.sm-sheet { inset: 0 0 0 auto; width: 400px; max-width: 100%; height: auto; max-height: none; margin: 0; border-top: 0; border-left: 1px solid var(--line2); box-shadow: -14px 0 34px -16px rgba(42,37,32,.4); }
+  body.pk-page dialog.sm-sheet[open] { animation: pk-side-in 200ms ease-out; }
+  body.pk-page dialog.sm-sheet.is-out { animation: pk-side-out 160ms ease-in forwards; }
+  @keyframes pk-side-in { from { transform: translateX(100%); } } @keyframes pk-side-out { to { transform: translateX(100%); } }
+  .sm-sh-head { min-height: 62px; padding: 14px 20px 0; }
+  .sm-sh-head::before { content: none; }
+  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds, as in the mockup) */
+  .sm-sh-foot { padding: 12px 20px 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sm-sheet[open], dialog.sm-sheet.is-out, dialog.sm-sheet[open]::backdrop { animation: none !important; }
+}
+
+/* cards still being opened by the dealers: face down, with a quiet ring (no motion when motion is reduced) */
+.pk-mine.is-opening .pk-cd { opacity: .82; }
+.pk-mine.is-opening::after, .pk-opening u { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; opacity: .45; animation: pk-turn 1s linear infinite; }
+.pk-mine.is-opening { position: relative; }
+.pk-mine.is-opening::after { position: absolute; left: 50%; top: 50%; margin: -8px 0 0 -8px; color: var(--paper, #fff); }
+.pk-opening { color: var(--paper, #fff); }
+@keyframes pk-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .pk-mine.is-opening::after, .pk-opening u { animation: none; } }
+.pk-dealt { margin-top: 8px; }
+.pk-dealers li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }

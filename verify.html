@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-<style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
+<style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://rpc.purroofgroup.com; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Verify a trade · confetti</title>
 <meta name="description" content="Check any confetti trade yourself: its record signed by Blockfront, compared with a second node, with links to the chain.">
@@ -32,25 +33,8 @@
   <form id="f"><input id="tx" placeholder="0x… transaction" autocomplete="off" spellcheck="false" aria-label="Transaction"><button class="go" type="submit">Check</button></form>
   <div id="out" aria-live="polite"></div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="verify.js?v=verify2"></script>
-<script>
-(function () {
-  var out = document.getElementById('out'), inp = document.getElementById('tx'), ex = null;
-  var cfgP = fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) { ex = c && c.contracts && c.contracts.exchange; }, function () {});
-  function run(tx) {
-    tx = String(tx || '').trim();
-    if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) { out.textContent = ''; var p = document.createElement('p'); p.className = 'cv-verdict is-wait'; p.textContent = 'That is not a transaction: it starts with 0x and has 64 letters and digits after it.'; out.appendChild(p); return; }
-    out.textContent = ''; var w = document.createElement('p'); w.className = 'cv-verdict is-wait'; w.textContent = 'Checking this trade with Blockfront and a second node…'; out.appendChild(w);
-    var sym = new URLSearchParams(location.search).get('sym') || '';
-    cfgP.then(function () { return window.ConfettiVerify.check(tx, { exchange: ex, sym: sym }); })
-      .then(function (res) { window.ConfettiVerify.render(out, res); }, function (e) { w.textContent = 'The check could not run: ' + (e && e.message ? e.message : 'no answer') + '.'; });
-    try { var u = new URL(location.href); u.searchParams.set('tx', tx); history.replaceState(null, '', u); } catch (e) {}
-  }
-  document.getElementById('f').addEventListener('submit', function (e) { e.preventDefault(); run(inp.value); });
-  var q = new URLSearchParams(location.search).get('tx');
-  if (q) { inp.value = q; run(q); }
-})();
-</script>
+<script src="verify-page.js?v=harden1"></script>
 </body>
 </html>

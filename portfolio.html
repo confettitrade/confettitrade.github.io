@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — portfolio</title>
   <meta name="description" content="Your Confetti positions, history, realised PnL and FETTI stake, read from HyperEVM.">
@@ -20,10 +20,7 @@
   <link rel="stylesheet" href="simple.css?v=flip2">
   <link rel="stylesheet" href="points.css?v=phone2">
   <link rel="stylesheet" href="verify.css?v=verify2">
-  <script>
-    /* Cream look for this page */
-    document.documentElement.removeAttribute('data-theme');
-  </script>
+  <script src="theme-cream.js?v=harden1"></script>
   <style>
     /* The cream look shows no "Fees paid" row (owner, 2026-11-11). The row stays in the page, hidden, and tabs.js still
        works its sum out; on the desktop band the four cells after it move up one column. */
@@ -146,11 +143,11 @@
       <button class="ph-quiet ph-disc js-ph-disc" type="button">Disconnect</button>
     </div>
   </dialog>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="share.js?v=flip1" defer></script>
   <script src="fetti.js?v=one1" defer></script>
   <script src="verify.js?v=verify2" defer></script>
   <script src="tabs.js?v=verify1" defer></script>
-  <script src="points.js?v=one1" defer></script>
+  <script src="points.js?v=harden1" defer></script>
 </body>
 </html>

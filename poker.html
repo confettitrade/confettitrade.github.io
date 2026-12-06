@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- connect-src: this site (config.json), the chain's RPCs the site reads from, and the poker game server over https and wss.
+       The game server's origin must be the one config.json's poker.levels[].server names. No inline script, no eval. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <!-- first of all: a poker page shows nothing and runs nothing inside another site's frame (poker-guard.js) -->
+  <script src="poker-guard.js?v=poker2"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>confetti_ — poker</title>
+  <meta name="description" content="Hold’em cash tables on confetti_. Players against players, six seats, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
+  <meta name="theme-color" content="#f4ecd8">
+  <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=icon2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=icon2">
+  <link rel="manifest" href="site.webmanifest?v=icon2">
+  <meta name="application-name" content="Confetti">
+  <meta property="og:site_name" content="Confetti">
+  <meta property="og:title" content="confetti_ — poker">
+  <meta property="og:description" content="Hold’em cash tables. Players against players, six seats.">
+  <link rel="stylesheet" href="poker.css?v=poker2">
+</head>
+<body class="pk-page pk-lobby-page">
+
+  <!-- The poker lobby: the stake levels, each with its Play key and its tables. poker.js fills in every number;
+       until the tables are open (config.json poker.open) it says so and shows none. -->
+  <div class="pk-wrap" id="pkLobby">
+    <header class="pk-top">
+      <a class="pk-key pk-back" href="index.html" aria-label="Back to the entrance"><span class="pk-arr" aria-hidden="true">←</span> Entrance</a>
+      <a class="pk-logo" href="index.html" aria-label="confetti_, front page">confetti_</a>
+      <span class="pk-sp"></span>
+      <button class="pk-key" id="pkMenu" type="button">Menu</button>
+    </header>
+
+    <main>
+      <div class="pk-pagehead">
+        <h1>Poker</h1>
+        <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
+        <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
+      </div>
+      <p class="pk-lede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">check it</a> after it is played.</p>
+      <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
+      <div class="pk-stakes" id="pkStakes"></div>
+    </main>
+  </div>
+
+  <script src="gamewallet.js?v=flip7" defer></script>
+  <script src="poker.js?v=poker2" defer></script>
+</body>
+</html>

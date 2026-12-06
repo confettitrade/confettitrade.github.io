@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — v4</title>
   <meta name="description" content="Close your Confetti v4 positions and withdraw. Their take profit and stop loss keep working here while this page is open.">
@@ -20,10 +20,7 @@
   <link rel="stylesheet" href="paper.css?v=mono1">
   <link rel="stylesheet" href="simple.css?v=pnlshare1">
   <link rel="stylesheet" href="points.css?v=phone2">
-  <script>
-    /* Cream look for this page */
-    document.documentElement.removeAttribute('data-theme');
-  </script>
+  <script src="theme-cream.js?v=harden1"></script>
   <style>
     /* The v4 run-off page (MIGRATION_ONE.md, V5P_SPEC 18.12): a trader arrives here to close what is still open on v4
        and take the money out, most of them on a phone. v4 has no trigger contract, so the take profit and stop loss
@@ -148,8 +145,8 @@
       <button class="ph-quiet ph-disc js-ph-disc" type="button">Disconnect</button>
     </div>
   </dialog>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="tabs.js?v=pins1" defer></script>
-  <script src="points.js?v=one1" defer></script>
+  <script src="points.js?v=harden1" defer></script>
 </body>
 </html>

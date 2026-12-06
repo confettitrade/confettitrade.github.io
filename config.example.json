@@ -48,6 +48,19 @@
     "v3Router": "0x4E2960a8cd19B467b82d26D83fAcb0fAE26b094D",
     "v3UsdcPool": "0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9"
   },
+  "poker": {
+    "$comment": "The poker pages (poker.html, poker-table.html). open: false keeps the front page's Poker door at 'Opening soon' with no link, and the lobby shows no tables. levels: one entry for each stake level, that is one game server process and one PokerTable contract: id (the short word in the table page's address), name (the lobby's heading; left empty the page names the level from its big blind: Micro, Low, Mid, High), server (the game server's https address, with its /poker prefix; the page reaches the same host over wss) and contract (that level's PokerTable; the page refuses a server that names another). rpcUrl: the RPC the poker pages read the chain from by themselves; left empty they use rpcUrl above. The server's host must also be in the connect-src of the Content-Security-Policy line in poker.html and poker-table.html (https and wss).",
+    "open": false,
+    "rpcUrl": "",
+    "levels": [
+      {
+        "id": "micro",
+        "name": "",
+        "server": "https://play.confetti.trade/poker",
+        "contract": "0x0000000000000000000000000000000000000000"
+      }
+    ]
+  },
   "houseBots": [],
   "pointsRelay": "",
   "fees": {

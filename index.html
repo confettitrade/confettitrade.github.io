@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
-  <style id="fg">html{display:none!important}</style><script>if(self===top){var fg=document.getElementById("fg");fg.parentNode.removeChild(fg)}else{try{top.location=self.location}catch(e){}}</script>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_</title>
   <meta name="description" content="An exchange, a casino and a sportsbook on HyperEVM, played from your own wallet. Perps up to 1000x, ten casino games, sports bets. Pick where to go.">
@@ -74,7 +74,7 @@
             <span><b>Perps</b><span class="fd-s">Go up or down on Bitcoin, Solana and the memecoins. One tap to open.</span><span class="fd-pill">Up to 1000x</span></span>
             <span class="fd-go" aria-hidden="true">›</span>
           </a>
-          <div class="fd-door is-soon">
+          <div class="fd-door is-soon" id="fdPoker">
             <span class="fd-ic"><svg viewBox="0 0 48 48" width="60" height="60" aria-hidden="true" focusable="false"><g transform="rotate(-9 16 27)"><rect x="5.5" y="11" width="21" height="30" rx="3" fill="#f4ecd8" stroke="#1c1a17" stroke-width="2"/><text x="9" y="21.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#1c1a17">A</text></g><g transform="rotate(8 32 24)"><rect x="21.5" y="8" width="21" height="30" rx="3" fill="#faf6ed" stroke="#1c1a17" stroke-width="2"/><text x="25" y="18.5" font-size="9.5" font-weight="700" font-family="Georgia, serif" fill="#a33d4a">A</text></g></svg></span>
             <span><b>Poker</b><span class="fd-s">Players against players. Cash tables at every stake.</span><span class="fd-pill">Opening soon</span></span>
           </div>
@@ -108,7 +108,7 @@
     </main>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="addmoney.js?v=add4" defer></script>
   <script src="front.js?v=door2" defer></script>

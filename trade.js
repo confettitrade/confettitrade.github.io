@@ -12113,11 +12113,13 @@
     try { openDeposit(); if (step === 'swap') { var inp = $('depositAmount'); if (inp) inp.blur(); } } catch (e) { /* the card still says what to do */ }
   }
 
+  /* the connect note can end with a wallet's own error text (connectFailText): it goes into the card as text, never as markup */
+  function setupEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function setupText() {
     var s = setup.step, hype = ui.hypeWei == null ? null : Number(ui.hypeWei) / 1e18, usdc = acct.walletUsdc;
     var have = 'This wallet has <b>' + (hype == null ? '—' : hype.toFixed(hype >= 1 ? 2 : 4)) + ' HYPE</b> and <b>' + fmtUsd(usdc) + ' USDC</b> on HyperEVM.';
     if (s === 'wait') return 'Reading this wallet on HyperEVM: HYPE, USDC, your Confetti balance and any past trades. One moment.';
-    if (s === 'connect') return (setup.connectNote ? '<span class="setup-note">' + setup.connectNote + '</span>' : '') + 'Confetti checks what your wallet has and shows you only the next thing to do: HyperEVM, HYPE for gas, USDC, a deposit, then your first trade.' + (wallet.eth || getInjected() ? ' Nothing is signed by connecting.' : ' No wallet in this browser: the button opens Confetti in your wallet app.');
+    if (s === 'connect') return (setup.connectNote ? '<span class="setup-note">' + setupEsc(setup.connectNote) + '</span>' : '') + 'Confetti checks what your wallet has and shows you only the next thing to do: HyperEVM, HYPE for gas, USDC, a deposit, then your first trade.' + (wallet.eth || getInjected() ? ' Nothing is signed by connecting.' : ' No wallet in this browser: the button opens Confetti in your wallet app.');
     if (s === 'chain') return 'Your wallet is on <b>' + chainName(wallet.chainId) + '</b>. Confetti runs on HyperEVM (chain 999). One tap asks your wallet to switch, or to add HyperEVM first.';
     if (s === 'hype') {
       if (setupSwapCase()) return 'You have <b>' + fmtUsd(usdc) + ' USDC</b> in this wallet but no HYPE for gas. Every send on HyperEVM needs a little (about 0.01 HYPE). Swap a little of it for HYPE right here on Confetti\'s swap: 1 USDC covers many sends. Then deposit the rest.';

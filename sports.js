@@ -717,7 +717,9 @@
     if (!S.bets.length && !way.length) return '<p class="sb-empty">No bets yet. Tap any price to start one.</p>';
     var ex = String((S.cfg && S.cfg.explorerUrl) || 'https://hyperevmscan.io').replace(/\/$/, '');
     function one(b) {
-      var tag = { pending: ['is-open', 'On its way'], open: ['is-open', 'Open'], won: ['is-won', 'Won'], lost: ['is-lost', 'Lost'], push: ['is-back', 'Money back'], void: ['is-back', 'Money back'] }[b.state] || ['is-open', b.state];
+      /* the state comes from the game server: a word it sends that is not one of these is shown as text, never as markup */
+      var TAGS = { pending: ['is-open', 'On its way'], open: ['is-open', 'Open'], won: ['is-won', 'Won'], lost: ['is-lost', 'Lost'], push: ['is-back', 'Money back'], void: ['is-back', 'Money back'] };
+      var tag = Object.prototype.hasOwnProperty.call(TAGS, b.state) ? TAGS[b.state] : ['is-open', esc(String(b.state == null ? '' : b.state).slice(0, 40))];
       var legs = b.legs || [], st = from6(b.stake), kind = legs.length > 1 ? 'Parlay, ' + legs.length + ' picks' : 'Single';
       var lis = legs.map(function (l) {
         var e = ev(l.eventId), sub = e ? title(e) : '';

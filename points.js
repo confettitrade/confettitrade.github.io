@@ -63,7 +63,9 @@
   /* house: an array of lowercase addresses or an {address: 1} map; rejected: the snapshot's list (or none) */
   function Engine(rules, wallets, house, rejected, vaults) {
     this.r = rules;
-    this.W = wallets || {};
+    /* the snapshot (points.json) is rewritten by an automated job: only a plain object is taken as the wallet list,
+       and everything drawn from it is escaped or forced to a number where it is drawn (renderPanel) */
+    this.W = wallets && typeof wallets === 'object' && !Array.isArray(wallets) ? wallets : {};
     /* code vault -> owner (CodeVaultFactory): a vault is the referrer on chain, its owner gets the points */
     this.vo = vaults || {};
     this.house = {};
@@ -583,6 +585,8 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(n) { return Math.floor(n + 1e-9).toLocaleString('en-US'); }
+  /* a count from the snapshot, as a whole number that is safe to put into markup */
+  function int(n) { n = Math.floor(Number(n)); return isFinite(n) ? n : 0; }
   /* FETTI amounts: the levels start at 0.05, so small stakes keep their decimals (0.05, 2.5, 1,000) */
   function fmtFetti(n) { return n >= 100 ? fmt(n) : (Math.floor(n * 1e4 + 1e-6) / 1e4).toLocaleString('en-US', { maximumFractionDigits: 4 }); }
   function short(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
@@ -1299,12 +1303,12 @@
       html += '<ul class="pts-bars">' + srcs.map(function (s) {
         var v = b[s] + (s === 'staking' ? pend : 0);
         var top = s.indexOf('ref') === 0;
-        return '<li' + (top ? ' class="is-ref"' : '') + '><span class="pts-bl">' + esc(S.rules.sources[s] || s) + '</span><span class="pts-bv" data-src="' + s + '">' + fmt(v) + '</span><span class="pts-bb"><i style="width:' + Math.max(2, Math.round(100 * v / Math.max(mx, 1))) + '%"></i></span></li>';
+        return '<li' + (top ? ' class="is-ref"' : '') + '><span class="pts-bl">' + esc(S.rules.sources[s] || s) + '</span><span class="pts-bv" data-src="' + esc(s) + '">' + fmt(v) + '</span><span class="pts-bb"><i style="width:' + Math.max(2, Math.round(100 * v / Math.max(mx, 1))) + '%"></i></span></li>';
       }).join('') + '</ul>';
       var sk = w ? w.sk : 0;
       var alive = w && w.d >= Math.floor(chainNow() / DAY) - 1;
-      html += '<div class="pts-kv"><span>Streak</span><b>' + (alive ? sk : 0) + ' day' + ((alive ? sk : 0) === 1 ? '' : 's') + '</b></div>' +
-        '<div class="pts-kv"><span>Best streak</span><b>' + (w ? w.bk : 0) + '</b></div>';
+      html += '<div class="pts-kv"><span>Streak</span><b>' + (alive ? int(sk) : 0) + ' day' + ((alive ? int(sk) : 0) === 1 ? '' : 's') + '</b></div>' +
+        '<div class="pts-kv"><span>Best streak</span><b>' + (w ? int(w.bk) : 0) + '</b></div>';
       if (w && ((w.rc || 0) > 0 || (w.sn || 0) > 0)) {
         html += '<div class="pts-kv"><span>Earned</span><b>' + fmt(w.t + pend) + '</b></div>' +
           '<div class="pts-kv"><span>Received</span><b>+' + fmt(w.rc || 0) + '</b></div>' +
@@ -1329,8 +1333,8 @@
       var next = null;
       for (var i = 0; i < rf.ladder.length; i++) { if (w.act < rf.ladder[i].at) { next = rf.ladder[i]; break; } }
       rh += '<div class="pts-link"><code id="ptsLink">' + esc(link) + '</code><button class="btn btn-sm" type="button" data-pts="copy">Copy link</button></div>' +
-        '<div class="pts-kv"><span>Referred</span><b>' + w.kids.length + '</b></div>' +
-        '<div class="pts-kv"><span>Active traders</span><b>' + w.act + '</b></div>' +
+        '<div class="pts-kv"><span>Referred</span><b>' + int(w.kids && w.kids.length) + '</b></div>' +
+        '<div class="pts-kv"><span>Active traders</span><b>' + int(w.act) + '</b></div>' +
         '<div class="pts-kv"><span>Earned from referrals</span><b>' + fmt((w.b.refShare || 0) + (w.b.refBonus || 0) + (w.b.refLadder || 0) + (w.b.refFees || 0)) + '</b></div>' +
         '<div class="pts-kv"><span>You get</span><b>' + (rf.shareBps / 100) + '% of what they earn</b></div>' +
         (next ? '<div class="pts-kv"><span>Next step</span><b>' + fmt(next.pts) + ' at ' + next.at + ' active</b></div>' : '<div class="pts-kv"><span>Ladder</span><b>complete</b></div>');
@@ -1350,7 +1354,7 @@
     var lh = '<h3>Leaderboard <i>' + fmt(rows.length) + ' wallet' + (rows.length === 1 ? '' : 's') + ' · ' + fmt(listed) + ' points</i></h3><ol class="pts-board">';
     top.forEach(function (r, idx) {
       var you = S.view && r.a === S.view;
-      lh += '<li' + (you ? ' class="is-you"' : '') + '><span class="pts-rk">' + (idx + 1) + '</span><span class="pts-ad">' + (you ? 'You' : esc(short(r.a))) + (r.act > 0 ? '<em>' + r.act + ' referred</em>' : '') + '</span><span class="pts-pt">' + fmt(r.t) + '</span></li>';
+      lh += '<li' + (you ? ' class="is-you"' : '') + '><span class="pts-rk">' + (idx + 1) + '</span><span class="pts-ad">' + (you ? 'You' : esc(short(r.a))) + (int(r.act) > 0 ? '<em>' + int(r.act) + ' referred</em>' : '') + '</span><span class="pts-pt">' + fmt(r.t) + '</span></li>';
     });
     if (!top.length) lh += '<li><span class="pts-ad">No one yet.</span></li>';
     lh += '</ol>';

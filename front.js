@@ -214,7 +214,7 @@
 
   /* ---- the menu ---- */
   var MENU = null;
-  var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Casino', 'the ten games', 'casino.html'], ['Sportsbook', 'NFL, NBA, NHL and more', 'sports.html'], ['Portfolio', 'your trades', 'portfolio.html'],
+  var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Poker', 'cash tables', 'poker.html'], ['Casino', 'the ten games', 'casino.html'], ['Sportsbook', 'NFL, NBA, NHL and more', 'sports.html'], ['Portfolio', 'your trades', 'portfolio.html'],
     ['$FETTI', '', 'confetti.html'], ['Leaderboard', 'top traders', 'leaderboard.html'], ['Docs', '', 'docs.html']];
   function openMenu() {
     if (!GW) return;
@@ -229,6 +229,7 @@
     if (!who) add(list, btn(null, ['Sign in', h('i', null, 'connect your wallet')], later(function () { signIn(false); })));
     PAGES.forEach(function (p) {
       if (p[2] === 'sports.html' && !sportsOn()) return;
+      if (p[2] === 'poker.html' && !pokerOn()) return;
       var a = h('a', null, [p[0], h('i', null, (PAGE === 'casino' && p[2] === 'casino.html') ? 'here' : p[1] || '›')]);
       a.href = p[2];
       if (PAGE === 'casino' && p[2] === 'casino.html') a.setAttribute('aria-current', 'page');
@@ -237,6 +238,23 @@
     add(sh.body, list);
     sh.open();
   }
+  /* the Poker door: "Opening soon" and no link until config.json says poker is open (poker.open true and a level with a
+     server and a contract); then the same card becomes a key that leads to the lobby */
+  function pokerOn() {
+    var p = S.cfg && S.cfg.poker;
+    return !!p && p.open === true && Array.isArray(p.levels) && p.levels.some(function (l) { return l && /^https?:\/\//.test(String(l.server || '')) && isAddr(l.contract) && !/^0x0{40}$/.test(l.contract); });
+  }
+  function pokerDoor() {
+    var d = $('fdPoker');
+    if (!d || !pokerOn() || d.tagName === 'A') return;
+    var a = document.createElement('a');
+    a.className = 'fd-door is-casino'; a.id = 'fdPoker'; a.href = 'poker.html';
+    while (d.firstChild) a.appendChild(d.firstChild);
+    var pill = a.querySelector('.fd-pill'); if (pill) pill.textContent = 'Cash tables · six seats';
+    a.appendChild(h('span', 'fd-go', '›')).setAttribute('aria-hidden', 'true');
+    d.parentNode.replaceChild(a, d);
+  }
+
   /* the sportsbook is on the site once config.json names its contract (as the trading screen decides it) */
   function sportsOn() {
     var a = S.cfg && S.cfg.contracts ? String(S.cfg.contracts.sportsbook || '') : '';
@@ -247,6 +265,7 @@
   function start(cfg) {
     S.cfg = cfg;
     if (el.sports) el.sports.hidden = !sportsOn();
+    pokerDoor();
     SIGN_IN.ready(cfg);
     SIGN_IN.onChange(function (who) { say(''); setWho(who); });
     /* a wallet connected before: asked quietly once the wallets have had a moment to say they are here */
