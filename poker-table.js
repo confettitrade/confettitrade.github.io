@@ -814,6 +814,7 @@
 
   function render() {
     if (!el.stage) return;
+    cashKey();
     var list = [], snap = S.snap, hand = S.hand, v = hand ? hand.view : null, st = v ? v.state : null, end = S.end, me = mySeat(), ck = clock();
     var inHand = {};                       /* seat number -> index in the hand */
     if (v) v.seats.forEach(function (s, i) { inHand[s.seat] = i; });
@@ -1087,7 +1088,7 @@
       if (broke && S.topupPending) { sig = 'toppingup'; kids = [line('Your top-up of ' + usd(S.topupPending) + ' arrives after this hand')]; }
       else if (broke) {
         sig = 'broke';
-        kids = [h('div', 'pk-act-b pk-k2', [key('', 'Leave table', openLeave), key('pk-dark', 'Top up', openTopUp)])];
+        kids = [h('div', 'pk-act-b pk-k2', [key('', 'Cash out', openLeave), key('pk-dark', 'Top up', openTopUp)])];
         if (S.bustSeen !== ms.sitId + ':' + ms.stack) { S.bustSeen = ms.sitId + ':' + ms.stack; setTimeout(openTopUp, 600); }
       } else if (ms.out) {
         sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
@@ -1342,6 +1343,19 @@
     k.addEventListener('click', function () { if (S.priv && S.priv.table === S.table) openInvite(); else copyInvite(); });
     el.fit.appendChild(k);
   }
+  /* the owner, 2026-12-06: "withdrawing money is confusing make it easy": ONE key on the table, there whenever this
+     wallet has a seat: Cash out (the stack, to the wallet; one signature, no gas) */
+  function cashKey() {
+    if (!el.fit) return;
+    var k = document.getElementById('pkCash'), on = mySeat() >= 0 && !!mySnap() && !S.leaving;
+    if (!k) {
+      k = h('button', 'pk-key pk-cashkey', 'Cash out'); k.id = 'pkCash'; k.type = 'button';
+      k.addEventListener('click', function () { openLeave(); });
+      el.fit.appendChild(k);
+    }
+    k.hidden = !on;
+    if (on) { var w = 'Cash out ' + usd(liveStack()); if (k.textContent !== w) k.textContent = w; }
+  }
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
@@ -1355,9 +1369,9 @@
     if (S.acct && NAMES) add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.acct) || 'not set')], go(function () { PK.openName(NAMES, S.acct, function () { render(); }); })));
     if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
-    if (seated) { add(list, h('hr')); add(list, btn(null, ['Leave table', h('i', null, 'you have ' + usd(liveStack()) + ' here')], go(openLeave))); }
+    if (seated) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
     /* always there for a wallet with a seat: leaving needs nobody but the chain */
-    if (S.acct && (seated || S.orphan || S.own)) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
+    if (S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
     add(sh.body, list);
     sh.open();
   }
@@ -1423,7 +1437,7 @@
     var pick = amountPicker(low, room, room, function (v2) { if (!busy) { txt(go, 'Add ' + usd(v2)); go.disabled = S.bal != null && S.bal < v2; } });
     add(sh.body, [pick.box, rows([['Your stack', usd(stack)], ['Your wallet', walletB]])]);
     add(sh.foot, go);
-    if (stack < bb()) add(sh.foot, btn('sm-btn is-ghost', 'Leave table', function () { sh.close(); setTimeout(openLeave, 180); }));
+    if (stack < bb()) add(sh.foot, btn('sm-btn is-ghost', 'Cash out', function () { sh.close(); setTimeout(openLeave, 180); }));
     say = sayOf(sh);
     SHEETS.repaint = function () { txt(walletB, S.bal == null ? '$—' : usd(S.bal)); if (!busy) pick.set(pick.get()); };
     go.addEventListener('click', function () {
@@ -1470,10 +1484,10 @@
   function openLeave() {
     var ms = mySnap(), orphan = !ms && S.orphan; if (!ms && !orphan) return;
     var liveStack = orphan ? function () { return S.orphan ? S.orphan.stack : 0n; } : liveStack0;
-    var sh = sheetOf('leave', 'Leave table'), busy = false, inHand = !orphan && S.hand && S.hand.me >= 0 && !S.end;
-    add(sh.body, [h('p', 'pk-sub', inHand ? 'You are in a hand. It is checked or folded for you from here, and your stack is paid to your wallet when the hand is over.' : 'Your stack goes back to your wallet.'),
+    var sh = sheetOf('leave', 'Cash out'), busy = false, inHand = !orphan && S.hand && S.hand.me >= 0 && !S.end;
+    add(sh.body, [h('p', 'pk-sub', inHand ? 'You are in a hand. It is checked or folded for you from here, and your stack is paid to your wallet when the hand is over.' : 'Your stack goes back to your wallet now. One signature, no gas.'),
       rows([['You take back', usd(liveStack())], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]])]);
-    var go = btn('sm-btn is-primary', 'Leave with ' + usd(liveStack())), say;
+    var go = btn('sm-btn is-primary', 'Cash out ' + usd(liveStack())), say;
     add(sh.foot, [go, btn('sm-btn is-ghost', 'Stay', function () { sh.close(); })]); say = sayOf(sh);
     go.addEventListener('click', function () {
       if (busy) return;
@@ -1507,7 +1521,7 @@
           }, function () { if (n < 900) setTimeout(function () { wait(n + 1); }, 1500); });
         })(0);
       }, function (e) {
-        busy = false; S.leaving = false; go.classList.remove('is-busy'); txt(go, 'Leave with ' + usd(liveStack())); if (!(e && e.quiet)) say(plainError(e), true);
+        busy = false; S.leaving = false; go.classList.remove('is-busy'); txt(go, 'Cash out ' + usd(liveStack())); if (!(e && e.quiet)) say(plainError(e), true);
       });
     });
     sh.open();
@@ -1715,7 +1729,7 @@
     add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be verified by anyone.'
       : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you. You can leave the table and take your stack with you at any time.'));
     if (a.card) add(sh.foot, btn('sm-btn', 'Copy the proof', function (ev) { window.ConfettiGameWallet.copyText(JSON.stringify(a.proof, function (k, v2) { return typeof v2 === 'bigint' ? v2.toString() : v2; }), ev.currentTarget); }));
-    if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Leave table', function () { sh.close(); setTimeout(openLeave, 180); }));
+    if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Cash out', function () { sh.close(); setTimeout(openLeave, 180); }));
     add(sh.foot, btn('sm-btn is-ghost', 'Close', function () { sh.close(); }));
     sh.open();
   }

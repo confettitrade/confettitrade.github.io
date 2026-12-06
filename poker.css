@@ -549,3 +549,9 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-invitekey { position: absolute; left: 8px; top: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; }
 .pk-invitekey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-invitekey { left: 16px; top: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
+
+/* the Cash out key: the table's other corner, there while this wallet has a seat */
+.pk-cashkey { position: absolute; right: 8px; top: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pk-cashkey[hidden] { display: none; }
+.pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (min-width: 900px) { .pk-cashkey { right: 16px; top: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
