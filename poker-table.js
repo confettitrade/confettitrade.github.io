@@ -701,7 +701,7 @@
     readBalance().then(function () { if (S.leaving) leftSheet(); else outSheet(); });
     render();
   }
-  function onViolation(vv) { S.alert = { text: vv.what }; openAlert(); }
+  function onViolation(vv) { S.alert = { text: vv.what, detail: vv.detail }; openAlert(); }
 
   /* ---- my turn ---- */
   function dropPending() { if (S.pending) { var p = S.pending; S.pending = null; p.resolve(null); } }
@@ -1729,6 +1729,8 @@
     var sh = sheetOf('alert', a.card ? 'A card did not match' : 'Something did not check out');
     add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be verified by anyone.'
       : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you. You can leave the table and take your stack with you at any time.'));
+    /* the technical reason, small and grey (words of this page's library: drawn as text) */
+    if (!a.card && (a.text || a.detail)) add(sh.body, h('p', 'pk-alert-why', String(a.text || '') + (a.detail ? ' · ' + String(a.detail).slice(0, 300) : '')));
     if (a.card) add(sh.foot, btn('sm-btn', 'Copy the proof', function (ev) { window.ConfettiGameWallet.copyText(JSON.stringify(a.proof, function (k, v2) { return typeof v2 === 'bigint' ? v2.toString() : v2; }), ev.currentTarget); }));
     if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Cash out', function () { sh.close(); setTimeout(openLeave, 180); }));
     add(sh.foot, btn('sm-btn is-ghost', 'Close', function () { sh.close(); }));

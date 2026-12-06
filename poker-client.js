@@ -1,6 +1,6 @@
 /* confetti_ — poker-client.js
    The poker client library for a page: ops/poker/client/poker-client.browser.js of the game repository, copied as it is
-   (branch games/poker-launch, after commit bedfaf8: show cards; notes left out of the browser file). Do not edit here: build it there
+   (branch games/poker-launch, after the RPC fix of 2026-12-06: a settle the chain does not show yet is looked at again, not called a violation). Do not edit here: build it there
    and copy it again. Global: ConfettiPoker. Phase 2: the dealers deal; the library checks every piece. */
 // confetti poker, the client library for a page. MADE BY ops/poker/tools/build-client.js: do not edit by hand.
 // Defines the global ConfettiPoker (the same object as require('ops/poker/client') in Node).
@@ -4723,6 +4723,7 @@ const { SeedChain } = require('./seeds');
 const { HandView } = require('./hand');
 const { CardBook, makeProof, WATCHER_SEAT } = require('./cards');
 const chainLib = require('./chain');
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const A = require('./abi');
 const R = require('../lib/rules');
 const { commitOf, deal: dealIndexes } = require('../lib/deck');
@@ -4756,7 +4757,14 @@ class Player {
   constructor(o) {
     this.o = o;
     this.url = o.url;
-    this.ethCall = o.ethCall;
+    this.ethCall = async (to, data) => {
+      for (let i = 0; ; i++) {
+        try { return await o.ethCall(to, data); } catch (e) {
+          if (i > 5 || e.data || /revert/i.test(String(e.message))) throw e;
+          await nap(400 * (i + 1));
+        }
+      }
+    };
     const pin = o.pin || {};
     if (!Number.isSafeInteger(Number(pin.chainId)) || Number(pin.chainId) <= 0 || !ADDR.test(String(pin.contract || ''))) {
       throw new Error('a Player needs pin: { chainId, contract } from the page\'s own settings (never from the server)');
@@ -5047,7 +5055,7 @@ class Player {
   async buyInLanded(sitting, err) {
     const late = err && ['closed', 'chain_timeout', 'chain_rpc', 'server_error'].includes(err.code);
     for (let i = 0; i < (late ? 6 : 1); i++) {
-      if (i) await new Promise((r) => setTimeout(r, 1500));
+      if (i) await nap(1500);
       const seat = await this.read.getSeat(sitting.table, sitting.seat);
       if (seat.taken && seat.player === this.address && String(seat.seedCommit).toLowerCase() === String(sitting.chain.tip).toLowerCase()) {
         return !!await this.attach(sitting);
@@ -5112,7 +5120,7 @@ class Player {
           return out;
         } catch (e) {
           if (e.code !== 'stale_commit' || attempt >= 12) throw e;
-          await new Promise((r) => setTimeout(r, 50 + 50 * attempt)); // (a deal is starting: after my deal-in I know)
+          await nap(50 + 50 * attempt); // (a deal is starting: after my deal-in I know)
         }
       }
     } finally {
@@ -5252,7 +5260,8 @@ class Player {
     const sitting = this.sittings.get(m.table);
     if (!sitting || this.mute) return;
     const key = m.table + ':' + m.handId;
-    const st = await this.read.getTable(m.table);
+    const st = await this.readTableAt(m.table, Number(m.handId));
+    if (!st) { this.emit('chain_unread', { table: m.table, handId: Number(m.handId) }); return undefined; }
     const refuse = (why) => { this.violation('dealin_request', why); };
     if (st.table.handId !== Number(m.handId)) return refuse('the chain\'s pending hand is ' + st.table.handId + ', the server asked for ' + m.handId);
     this.sweepSigned(m.table, st.table.handId);
@@ -5455,7 +5464,7 @@ class Player {
 
   async showCards(table) {
     table = Number(table);
-    if (!this.canShowCards(table)) throw Object.assign(new Error('there are no cards of yours to show now'), { code: 'not_now' });
+    if (!this.canShowCards(table)) throw Object.assign(new Error('nothing to show'), { code: 'not_now' });
     const e = this.ended.get(table);
     const seat = e.view.seats[e.me].seat;
     const h = e.p2.hole;
@@ -5475,13 +5484,13 @@ class Player {
     const seat = Number(m.seat);
     if (e.shows.has(seat)) return e.shows.get(seat);
     const i = e.view.seats.findIndex((s) => s.seat === seat);
-    if (i < 0) { this.violation('shown', 'cards shown for a seat that was not in hand ' + e.handId); return null; }
+    if (i < 0) { this.violation('shown', 'seat ' + seat + ' not in hand ' + e.handId); return null; }
     if (e.cards[2 * i] !== 255) return null; // (turned over by the hand itself already: nothing to show)
     let cards;
     try {
       cards = P2.checkShow(m, { domain: this.domain, bookDomain: this.bookDomain, table: e.table, handId: e.handId, info: e.p2.info, index: e.p2.index, seats: e.view.seats });
     } catch (err) {
-      this.violation('shown', 'the cards shown for seat ' + seat + ' after hand ' + e.handId + ' are not that seat\'s cards: ' + (err.code || err.message));
+      this.violation('shown', 'seat ' + seat + ', hand ' + e.handId + ': ' + (err.code || err.message));
       return null;
     }
     const out = { table: e.table, handId: e.handId, seat, index: i, cards, mine: i === e.me };
@@ -5718,21 +5727,49 @@ class Player {
    * asked to deal in again for the same number. Read a few times (a node a block behind), then no.
    */
   async chainPast(table, handId) {
+    let read = false;
     for (let i = 0; i < 6; i++) {
       try {
         const st = await this.read.getTable(table);
+        read = true;
         if (st.table.handId > Number(handId)) return true;
-      } catch (e) { /* the node did not answer: read again */ }
-      if (i < 5) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+      } catch (e) { read = read || false; }
+      if (i < 5) await nap(400 * (i + 1));
     }
-    return false;
+    return read ? false : null;
+  }
+
+  async readTableAt(table, handId) {
+    let st = null;
+    const end = Date.now() + 12000;
+    for (let i = 1; Date.now() < end; i++) {
+      try { st = await this.read.getTable(table); if (st.table.handId >= handId) return st; } catch (e) { st = st || null; }
+      await nap(300 * i);
+    }
+    return st;
+  }
+
+  recheckSettled(m, readOnce) {
+    const t0 = Date.now();
+    const limit = this.o.recheckMs || 90000;
+    let read = readOnce;
+    const again = async () => {
+      if (this.closed) return;
+      let past = null;
+      try { const st = await this.read.getTable(m.table); read = true; past = st.table.handId > Number(m.handId); } catch (e) { past = null; }
+      if (past === true) { this.inbox = this.inbox.then(() => this.onSettled({ ...m, chainChecked: true })).catch((e) => this.violation('handler', String(e && e.message || e))); return; }
+      if (Date.now() - t0 < limit) { setTimeout(again, 3000); return; }
+      if (read) this.violation('settled', 'hand ' + m.handId + ' settled, the chain still at it');
+      else this.emit('chain_unread', { table: m.table, handId: Number(m.handId) });
+    };
+    setTimeout(again, 2000);
   }
 
   /** MUST 13: the settle showed the seed: deal the deck again and compare every card the server showed. */
   async onSettled(m) {
-    if (!(await this.chainPast(m.table, m.handId))) {
-      this.violation('settled', 'the server says hand ' + m.handId + ' was settled, but the chain is still at that hand');
-      return;
+    if (!m.chainChecked) {
+      const past = await this.chainPast(m.table, m.handId);
+      if (past !== true) { this.recheckSettled(m, past === false); return; }
     }
     const hand = this.hands.get(m.table);
     const rec = this.signed.get(m.table + ':' + m.handId);

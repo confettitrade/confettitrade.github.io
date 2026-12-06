@@ -560,3 +560,4 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-wd { height: 36px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 10px; font: 600 14px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: middle; }
 .pk-wd[hidden] { display: none; }
 .pk-pagehead .pk-w { margin-left: auto; }
+.pk-alert-why { margin: 10px 0 0; font: 400 12px/1.35 var(--ui); color: var(--faint); overflow-wrap: anywhere; }
