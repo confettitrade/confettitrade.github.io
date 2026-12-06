@@ -275,12 +275,19 @@
     var play = link('pk-key pk-dark pk-play', [h('span', 'pk-t', [h('b', null, (seatedHere ? 'Back to your seat' : 'Play ' + st)), h('i', null, seatedHere ? tableName(lev, l.mine[0]) + ' · ' + st : buy)]), h('span', 'pk-go', '→')],
       seatedHere ? href + '&t=' + l.mine[0] : href + '&play=1');
     play.setAttribute('aria-label', seatedHere ? 'Back to your seat at ' + tableName(lev, l.mine[0]) : 'Play ' + st + ': sit at an active table with an open seat');
-    add(box, play);
-    tables.forEach(function (t) {
+    /* the owner, 2026-12-06: "you make it look like 2 tables": one table = ONE row, Play with its Watch key beside it;
+       several tables = the Play key, then one slim row per table under its own name (never the stake again) */
+    var one = tables.length === 1 && !seatedHere && tables[0].free > 0 && lob.tableChoice === false;
+    if (one) {
+      var t1 = tables[0], w1 = link('pk-key pk-watch1', [dots(t1.seated), h('b', null, 'Watch'), h('i', null, t1.seated + ' of 6')], href + '&t=' + t1.table);
+      w1.setAttribute('aria-label', 'Watch ' + tableName(lev, t1.table) + ', ' + st + ', ' + t1.seated + ' of 6 seated');
+      add(box, h('div', 'pk-one', [play, w1]));
+    } else add(box, play);
+    (one ? [] : tables).forEach(function (t) {
       var full = t.free === 0, mine = (l.mine || []).indexOf(t.table) >= 0;
       var word = mine ? 'Your seat' : full ? 'Full' : lob.tableChoice === false ? 'Watch' : 'Sit';
       var a = link('pk-key pk-trow' + (full && !mine ? ' pk-full' : '') + (mine ? ' pk-mine' : ''), [
-        h('span', 'pk-t', [h('b', null, [st, h('em', null, tableName(lev, t.table))]), h('i', null, buy)]),
+        h('span', 'pk-t', [h('b', null, tableName(lev, t.table))]),
         h('span', 'pk-s', [dots(t.seated), h('i', null, t.seated + ' of 6')]),
         h('span', 'pk-go', word)], href + '&t=' + t.table);
       a.setAttribute('aria-label', tableName(lev, t.table) + ', ' + st + ', ' + t.seated + ' of 6 seated. ' + word);

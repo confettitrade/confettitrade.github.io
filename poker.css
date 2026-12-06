@@ -535,3 +535,12 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-trow:has(.pk-s) { grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
 .pk-trow:has(.pk-s) .pk-go { order: 2; }
 .pk-trow:has(.pk-s) .pk-s { order: 3; justify-self: end; }
+
+/* one table at a stake: ONE row, the Play key with the Watch key beside it; several: slim rows under the Play key */
+.pk-one { display: flex; align-items: stretch; gap: 10px; margin-bottom: 14px; }
+.pk-one .pk-play { flex: 1 1 auto; width: auto; min-width: 0; margin-bottom: 0; }
+.pk-watch1 { flex: 0 0 auto; display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 92px; padding: 8px 12px 9px; border-radius: 14px; text-align: center; }
+.pk-watch1 b { font: 600 16px/1 var(--ui); }
+.pk-watch1 i { font: 500 13px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-trow:has(.pk-s) { min-height: 52px; }
+@media (min-width: 900px) { .pk-watch1 { min-width: 120px; } .pk-watch1 b { font-size: 18px; } }
