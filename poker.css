@@ -561,3 +561,10 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-wd[hidden] { display: none; }
 .pk-pagehead .pk-w { margin-left: auto; }
 .pk-alert-why { margin: 10px 0 0; font: 400 12px/1.35 var(--ui); color: var(--faint); overflow-wrap: anywhere; }
+
+/* many rooms: the private-game row is a slim line under its room, and on a phone the Play key drops its arrow so the stake has room */
+.pk-trow.pk-priv { min-height: 46px; padding: 5px 8px 5px 14px; margin-top: -4px; }
+.pk-trow.pk-priv .pk-t b { font: 600 16px/1.1 var(--ui); letter-spacing: 0; }
+.pk-trow.pk-priv .pk-t i { display: none; }
+.pk-trow.pk-priv .pk-go { height: 34px; }
+@media (max-width: 480px) { .pk-one .pk-play .pk-go { display: none; } .pk-one .pk-play .pk-t b { font-size: 18px; } }

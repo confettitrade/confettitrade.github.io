@@ -67,7 +67,7 @@
       if (!u || !isAddr(l.contract) || /^0x0{40}$/.test(l.contract)) return;
       var http = String(l.server).replace(/\/+$/, '');
       out.levels.push({ i: out.levels.length, id: String(l.id || out.levels.length + 1), name: l.name ? String(l.name) : '', http: http, ws: http.replace(/^http/, 'ws'), contract: String(l.contract).toLowerCase(),
-        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '' });      /* (optional: the operator's address, pinned too when the settings name it) */
+        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: l.closing === true });      /* (optional: the operator's address, pinned too when the settings name it) */
     });
     if (!out.levels.length) out.open = false;
     out.private = p.private !== false;                /* the owner's switch: "private": false = no private games on the pages */
@@ -287,13 +287,18 @@
   function paintLevel(l) {
     var box = l.box, lob = l.lobby, lev = l.level;
     box.textContent = '';
+    /* a room being closed (config.json "closing": true): shown only to a wallet that still has a seat there, so it can cash out */
+    box.hidden = !!lev.closing && !(l.mine || []).length;
+    if (box.hidden) return;
     if (!lob) {
       add(box, [h('h2', 'pk-label', lev.name || 'Tables'), h('p', 'pk-note', l.failed ? [h('b', null, 'These tables are not answering'), 'Trying again in a moment.'] : 'Looking for tables…')]);
       return;
     }
     var st = stakes(lob.smallBlind, lob.bigBlind), buy = 'Buy in ' + usdTrim(lob.minBuyIn) + ' to ' + usdTrim(lob.maxBuyIn);
     var href = 'poker-table.html?s=' + encodeURIComponent(lev.id);
-    add(box, h('h2', 'pk-label', lev.name || levelWord(lob.bigBlind)));
+    /* several rooms: the group word (Micro, Low, ...) once over its run of rooms, not over every room */
+    var word = lev.name || levelWord(lob.bigBlind), prev = S.lv.slice(0, S.lv.indexOf(l)).filter(function (x) { return x.lobby && !x.box.hidden; }).pop();
+    if (!prev || (prev.level.name || levelWord(prev.lobby.bigBlind)) !== word) add(box, h('h2', 'pk-label', word));
     var tables = (lob.tables || []).filter(function (t) { return !t.closed; }).sort(function (a, b) { return a.table - b.table; });
     var seatedHere = (l.mine || []).length > 0;
     /* the main key: a seat at an active table that has one open (the server chooses the table when you sit) */
@@ -327,7 +332,8 @@
     }
     /* who deals these tables: the plain line, from the dealers each table names (the table's Menu lists them) */
     var sets = tables.map(function (t) { return dealtBy(t.dealers, S.poker); }).filter(Boolean);
-    if (sets.length && sets.every(function (x) { return x === sets[0]; })) {
+    var lastShown = S.lv.filter(function (x) { return !x.box.hidden; }).pop() === l;
+    if (lastShown && sets.length && sets.every(function (x) { return x === sets[0]; })) {
       var bf = h('a', 'pk-plain', 'Powered by Blockfront \u203a'); bf.href = 'blockfront.html';
       add(box, h('p', 'pk-note pk-dealt', [sets[0] + '. ', bf]));
     }
