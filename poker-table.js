@@ -1205,7 +1205,7 @@
     var sn = S.snap, sh = sheetOf('dealers', 'Dealers'), list = h('ul', 'pk-steps pk-dealers');
     if (!sn || !sn.dealers) { add(sh.body, h('p', 'pk-empty', 'Not known yet.')); sh.open(); return; }
     var house = PK.houseDealt(sn.dealers, S.poker);
-    add(sh.body, h('p', 'pk-sub', PK.dealtBy(sn.dealers, S.poker) + '.' + (house ? ' Both are run by confetti today. Any Blockfront operator can join as a dealer.' : '')));
+    add(sh.body, h('p', 'pk-sub', PK.dealtBy(sn.dealers, S.poker) + '.'));
     sn.dealers.forEach(function (d, i) {
       var bond = d.bond != null ? ' · bond ' + usd(big(d.bond)) : '';
       add(list, h('li', null, [h('b', null, 'Dealer ' + (i + 1) + ' '), h('span', 'pk-raw', short(d.signer)), h('em', null, bond)]));
