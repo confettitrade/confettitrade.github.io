@@ -176,6 +176,17 @@
   },
   "markets": [
     {
+      "symbol": "HYPE",
+      "coin": "HYPE",
+      "hlAssetIndex": 159,
+      "szDecimals": 2,
+      "tier": "B",
+      "maxLeverage": 250,
+      "oiCapPerSideUsd": 2500000,
+      "fastDelay": 2,
+      "launch": true
+    },
+    {
       "symbol": "DOGE",
       "coin": "DOGE",
       "hlAssetIndex": 12,
@@ -359,6 +370,15 @@
       "maxLeverage": 1000,
       "oiCapPerSideUsd": 10000000,
       "fastDelay": 2,
+      "launch": true
+    },
+    {
+      "symbol": "XMR",
+      "coin": "XMR",
+      "hlAssetIndex": 224,
+      "szDecimals": 3,
+      "tier": "C",
+      "maxLeverage": 50,
       "launch": true
     },
     {

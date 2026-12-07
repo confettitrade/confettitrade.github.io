@@ -18,7 +18,7 @@
   var ZERO = '0x0000000000000000000000000000000000000000';
   var NAMES = {
     BTC: 'Bitcoin', ETH: 'Ether', SOL: 'Solana', DOGE: 'Dogecoin', XRP: 'XRP', LINK: 'Chainlink', PUMP: 'Pump', FARTCOIN: 'Fartcoin',
-    VIRTUAL: 'Virtuals', WIF: 'dogwifhat', MELANIA: 'Melania', FLOKI: 'Floki', PENGU: 'Pudgy Penguins', PEOPLE: 'ConstitutionDAO', TRUMP: 'Trump', PEPE: 'Pepe', ZEC: 'Zcash'
+    VIRTUAL: 'Virtuals', WIF: 'dogwifhat', MELANIA: 'Melania', FLOKI: 'Floki', PENGU: 'Pudgy Penguins', PEOPLE: 'ConstitutionDAO', TRUMP: 'Trump', PEPE: 'Pepe', ZEC: 'Zcash', HYPE: 'Hyperliquid', XMR: 'Monero'
   };
   /* The chains a wallet's ETH is read on and sent from. keep: ETH left for that chain's own network fee. */
   var CH = {
