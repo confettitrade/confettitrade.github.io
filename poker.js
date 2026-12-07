@@ -154,10 +154,17 @@
   var STORE = {
     get: function (poker, level, account) {
       var k = storeKey(poker, level, account), old = lsGet(k);
-      if (old != null) { if (ssGet(k) == null) ssSet(k, old); lsSet(k, null); }
+      /* a seat's key outlives the tab WHILE THE SEAT IS HELD (kept by set below): a phone that drops the tab in the background
+         (the home button) comes back with an empty sessionStorage, and without its key the seat could only be cashed out
+         (a friend's phone, 2026-12-06: 'the back to your seat button did nothing'). With no seat the key is the tab's alone. */
+      if (old != null && ssGet(k) == null) ssSet(k, old);
       try { return JSON.parse(ssGet(k) || 'null'); } catch (e) { return null; }
     },
-    set: function (poker, level, account, v) { var k = storeKey(poker, level, account); lsSet(k, null); ssSet(k, v == null ? null : JSON.stringify(v)); },
+    set: function (poker, level, account, v) {
+      var k = storeKey(poker, level, account), j = v == null ? null : JSON.stringify(v);
+      var seated = !!(v && v.state && v.state.sittings && v.state.sittings.length);
+      ssSet(k, j); lsSet(k, seated ? j : null);
+    },
     last: function (poker, level, account) {
       var k = 'confetti.poker.last.' + poker.chainId + '.' + level.contract;
       if (account === undefined) { var a = lsGet(k); return isAddr(a) ? a.toLowerCase() : null; }
