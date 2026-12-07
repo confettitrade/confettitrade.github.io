@@ -93,6 +93,13 @@
   .fd-steps b { display: block; font-size: 17px; font-weight: 600; line-height: 1.2; }
   .fd-steps i { display: block; margin-top: 4px; font-style: normal; font-size: 15px; line-height: 1.4; color: var(--ink-muted); }
 
+  /* ---- the referral card (owner 2026-12-07: "put the referral code on the main site") ---- */
+  .sm-root.fd-root a.fd-ref, .fd-ref { display: grid; gap: 6px; margin: 22px 0 0; padding: 18px 20px; border-radius: 16px; background: #faf6ed; color: #2a2520; border: 1.5px solid #2a2520; box-shadow: 0 4px 0 #8a7f66; text-decoration: none; }
+  .fd-ref-k { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #2e7a4c; }
+  .fd-ref-h { font-family: var(--font-brand); font-weight: 700; font-size: 20px; line-height: 1.15; letter-spacing: -.01em; color: #2a2520; }
+  .fd-ref-s { font-size: 15px; line-height: 1.4; color: #5f564b; }
+  .fd-ref-go { margin-top: 4px; font-size: 15px; font-weight: 600; color: #2a2520; }
+  .fd-ref:hover .fd-ref-go, .fd-ref:focus-visible .fd-ref-go { text-decoration: underline; }
   /* ---- the Blockfront card (owner 2026-12-06: "theres no blockfront ads on confetti") ---- */
   .sm-root.fd-root a.fd-bf, .fd-bf { display: grid; gap: 6px; margin: 22px 0 6px; padding: 18px 20px; border-radius: 16px; background: #2a2520; color: #f4ecd8; border: 0; box-shadow: 0 4px 0 #8a7f66; text-decoration: none; position: relative; overflow: hidden; }
   .fd-bf::after { content: ""; position: absolute; right: -10px; top: -10px; width: 120px; height: 120px; background:

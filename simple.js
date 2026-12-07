@@ -254,6 +254,9 @@
     var raw = String(BOOT.hash || '').replace(/^#/, ''), sym = '';
     try { sym = decodeURIComponent(raw).toUpperCase(); } catch (e) { sym = ''; }
     BOOT.hash = '';
+    /* trade.html#refer (the front page's 'Invite friends' card, owner 2026-12-07: 'put the referral code on the main site'):
+       the Refer sheet over Home, with the trader's own link and code */
+    if (sym === 'REFER') { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* the address stays */ } setTimeout(openRefer, 400); return false; }
     if (!sym || /^POS=/.test(sym) || !market(sym)) return false;
     try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* the address stays */ }
     go('coin', sym);
