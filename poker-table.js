@@ -1088,6 +1088,15 @@
       sig = 'pre' + S.pre;
       var tog = function (id, words) { var b = btn(null, [h('u'), words], function () { S.pre = S.pre === id ? '' : id; paintAct(); }); b.setAttribute('aria-pressed', S.pre === id ? 'true' : 'false'); return b; };
       kids = [h('div', 'pk-act-b pk-pre', [tog('checkfold', 'Check / fold'), tog('callany', 'Call any bet')])];
+      /* the other player's turn and their page is gone (a phone sent to its home screen): say who the table waits for and
+         for how long, instead of a table that looks frozen (the owner's recording, 12-06) */
+      var wck = clock(), wsn = wck && wck.seat !== me && S.snap ? S.snap.seats.filter(function (x) { return x.seat === wck.seat; })[0] : null;
+      if (wsn && (wsn.online === false || wck.phase !== 'act')) {
+        sig += 'w' + wck.key + (wsn.online === false ? 'a' : '') + Math.ceil(wck.left / 1000);
+        kids.unshift(line(wsn.online === false
+          ? nameOf(wsn.player) + ' is away from the table. If they are not back in ' + mmss(wck.left) + (wck.phase === 'notice' ? '' : ' plus a short last call') + ', the table plays the turn for them.'
+          : 'Waiting for ' + nameOf(wsn.player) + ': ' + mmss(wck.left) + (wck.phase === 'notice' ? ' of the last call left.' : ' of extra time left.')));
+      }
     }
     else if (S.canShow && !inMine && S.player && S.player.canShowCards && S.player.canShowCards(S.table) && !(me >= 0 && ms && ms.out && !S.leaving)) {
       /* after the hand, my cards unseen: show them to the table (and verify the hand, as below, beside it) */
@@ -1196,6 +1205,7 @@
     if (ck && S.clockKey !== ck.key + ck.phase) { S.clockKey = ck.key + ck.phase; render(); }
     if (!ck && S.clockKey) { S.clockKey = ''; }
     var c = $('pkClk'); if (c && ck && ck.seat === me) txt(c, mmss(ck.left));
+    if (ck && ck.seat !== me && me >= 0) paintAct();      /* the waiting line counts down (its sig changes once a second) */
     /* THE CHAIN IS ASKED BY THIS PAGE ITSELF whether my clock was called, whenever it is in a hand: from its own
        checked view of the hand, whatever the game server says or does not say about whose turn it is. Every three
        seconds while its own view says it is my turn (or a notice runs), every six otherwise. */
