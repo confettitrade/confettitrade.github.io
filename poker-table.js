@@ -1089,7 +1089,7 @@
       var tog = function (id, words) { var b = btn(null, [h('u'), words], function () { S.pre = S.pre === id ? '' : id; paintAct(); }); b.setAttribute('aria-pressed', S.pre === id ? 'true' : 'false'); return b; };
       kids = [h('div', 'pk-act-b pk-pre', [tog('checkfold', 'Check / fold'), tog('callany', 'Call any bet')])];
     }
-    else if (S.canShow && !inMine && S.player && S.player.canShowCards && S.player.canShowCards(S.table)) {
+    else if (S.canShow && !inMine && S.player && S.player.canShowCards && S.player.canShowCards(S.table) && !(me >= 0 && ms && ms.out && !S.leaving)) {
       /* after the hand, my cards unseen: show them to the table (and verify the hand, as below, beside it) */
       var canCheck = !!(end && end.settled && S.hist.length && S.hist[0].handId === end.handId);
       sig = 'show' + S.canShow.handId + (S.showBusy ? 'b' : '') + (canCheck ? 'c' : '');
@@ -1116,7 +1116,15 @@
       } else if (ms.out) {
         sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
         var bk = key('pk-dark' + (S.backBusy ? ' is-busy' : ''), S.backBusy ? (S.backIn > 3000 ? 'Back in ' + mmss(S.backIn) : 'One moment…') : 'I’m back', imBack); bk.disabled = S.backBusy;
-        kids = [line(S.backErr || 'You are sitting out. The table deals you in again when you press I’m back.'), h('div', 'pk-act-b pk-k1', bk)];
+        /* sitting out after a hand whose cards I may still show: BOTH keys (the owner's recording, 12-06: only 'Show cards'
+           stood there and the way back was gone until the next deal, which never came) */
+        var showToo = S.canShow && S.player && S.player.canShowCards && S.player.canShowCards(S.table);
+        if (showToo) {
+          var sk2 = key('pk-quiet' + (S.showBusy ? ' is-busy' : ''), S.showBusy ? 'Showing…' : 'Show cards', showCards); sk2.disabled = !!S.showBusy;
+          sk2.setAttribute('aria-label', 'Show your two cards to the table');
+          sig += 'show' + S.canShow.handId + (S.showBusy ? 'b' : '');
+        }
+        kids = [line(S.backErr || 'You are sitting out. The table deals you in again when you press I’m back.'), showToo ? h('div', 'pk-act-b pk-k2', [sk2, bk]) : h('div', 'pk-act-b pk-k1', bk)];
         sig += S.backErr ? 'e' : '';
       } else if (!inMine && !end) {
         /* a seat whose player is not connected deals nothing: say so (the owner: 'poker doesnt seem to be working') */
