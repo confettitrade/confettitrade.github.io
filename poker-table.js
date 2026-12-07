@@ -1142,6 +1142,11 @@
         sig = 'wait' + (ready > 1) + away;
         var outs = S.snap.seats.filter(function (s) { return !s.free && s.out && !s.leaving && s.seat !== ms.seat; });
         kids = [line(ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
+        /* THE FAIL-SAFE (the owner, 2026-12-07: "if the player has a "you will join next hand" message on screen he can be
+           promoted to cashout and come back again"): a seat waiting to be dealt in has its way out right under those
+           words. No hand of its own is running, so the stack is paid at once; the sheet that says it is paid then offers
+           the seat again first. */
+        if (ready > 1) kids.push(h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Cash out and come back', function () { openLeave(true); })));
       }
     }
     else if (S.sitBusy) { sig = 'sit' + S.sitBusy; kids = [line(S.sitBusy)]; }
@@ -1539,7 +1544,8 @@
   }
 
   /* ---- leave ---- */
-  function openLeave() {
+  function openLeave(comeBack) {
+    comeBack = comeBack === true;      /* (true only from the fail-safe key; a click handler passes its event here) */
     var ms = mySnap(), orphan = !ms && S.orphan; if (!ms && !orphan) return;
     var liveStack = orphan ? function () { return S.orphan ? S.orphan.stack : 0n; } : liveStack0;
     var sh = sheetOf('leave', 'Cash out'), busy = false, inHand = !orphan && S.hand && S.hand.me >= 0 && !S.end;
@@ -1553,7 +1559,7 @@
       var p = S.player, slow = null;
       needWallet(function (w) { txt(go, w); }).then(function (w) {
         txt(go, 'Confirm in ' + w.name + '…'); say(w.name + ' asks you to sign that you are leaving. No gas.');
-        S.balBefore = S.bal; S.leaving = true; S.leftWith = liveStack();
+        S.balBefore = S.bal; S.leaving = true; S.leftWith = liveStack(); S.comeBack = comeBack;
         /* the signed leave is handed to the table. When the table does not answer in a few seconds, the other way is
            offered: the same leave as a transaction of the wallet's own */
         return p.read.sessions(p.address).then(function (s) {
@@ -1579,7 +1585,7 @@
           }, function () { if (n < 900) setTimeout(function () { wait(n + 1); }, 1500); });
         })(0);
       }, function (e) {
-        busy = false; S.leaving = false; go.classList.remove('is-busy'); txt(go, 'Cash out ' + usd(liveStack())); if (!(e && e.quiet)) say(plainError(e), true);
+        busy = false; S.leaving = false; S.comeBack = false; go.classList.remove('is-busy'); txt(go, 'Cash out ' + usd(liveStack())); if (!(e && e.quiet)) say(plainError(e), true);
       });
     });
     sh.open();
@@ -1634,12 +1640,14 @@
     readOwn().then(paint, paint);
   }
   function leftSheet() {
-    S.leaving = false; S.walletLeft = false;
+    var back = !!S.comeBack;
+    S.leaving = false; S.walletLeft = false; S.comeBack = false;
     var sh = sheetOf('leave', 'You left the table');
     var got = S.bal != null && S.balBefore != null ? S.bal - S.balBefore : null;
     add(sh.body, [h('p', 'pk-sub', got != null && got > 0n ? usd(got) + ' is back in your wallet.' : 'Your stack was paid to your wallet.'), rows([['Your wallet', S.bal == null ? '$—' : usd(S.bal)]])]);
-    var lobby = PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html');
-    add(sh.foot, [lobby, btn('sm-btn is-ghost', 'Stay and watch', function () { sh.close(); })]);
+    /* left by the fail-safe key ("cash out and come back"): sitting down again comes first */
+    if (back) add(sh.foot, [btn('sm-btn is-primary', 'Sit down again', function () { if (this.disabled) return; this.disabled = true; sh.close(); setTimeout(openSit, 200); }), PK.link('sm-btn is-ghost', 'Back to the lobby', 'poker.html')]);
+    else add(sh.foot, [PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html'), btn('sm-btn is-ghost', 'Stay and watch', function () { sh.close(); })]);
     if (!sh.isOpen) sh.open();
     render();
   }
