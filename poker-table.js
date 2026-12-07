@@ -467,6 +467,13 @@
       if (S.player !== p || S.acct !== a) return null;
       noteChainTime(info.chainNow);
       S.own = { table: table, seat: info.seat, stack: info.stack, leaving: info.leaving, exitAt: info.exitAt, exitDelay: info.exitDelay, key: info.key };
+      /* a seat this wallet holds under ANOTHER key (it sat down in another browser, or before this browser's session key
+         changed): the server takes nothing from this page for it (wrong_key), so it is not shown as playable here; it is
+         the orphan line, whose chips are taken back with the wallet's own signature (the owner's recording, 12-06: "I'm
+         back" did nothing for a seat sat down earlier under an older key) */
+      if (info.key && String(info.key).toLowerCase() !== String(p.sessionAddress).toLowerCase() && p.sittings.has(table) && !info.leaving) {
+        p.sittings.delete(table); findOrphan(p);
+      }
       if (!S.table) setTable(table);
       render();
       return S.own;
@@ -1109,7 +1116,8 @@
       } else if (ms.out) {
         sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
         var bk = key('pk-dark' + (S.backBusy ? ' is-busy' : ''), S.backBusy ? (S.backIn > 3000 ? 'Back in ' + mmss(S.backIn) : 'One moment…') : 'I’m back', imBack); bk.disabled = S.backBusy;
-        kids = [line('You are sitting out. The table deals you in again when you press I’m back.'), h('div', 'pk-act-b pk-k1', bk)];
+        kids = [line(S.backErr || 'You are sitting out. The table deals you in again when you press I’m back.'), h('div', 'pk-act-b pk-k1', bk)];
+        sig += S.backErr ? 'e' : '';
       } else if (!inMine && !end) {
         /* a seat whose player is not connected deals nothing: say so (the owner: 'poker doesnt seem to be working') */
         var seated = S.snap.seats.filter(function (s) { return !s.free && !s.out && !s.leaving && big(s.stack) >= bb(); });
@@ -1134,7 +1142,7 @@
   }
   function imBack() {
     if (S.backBusy || !S.player) return;
-    S.backBusy = true; paintAct();
+    S.backBusy = true; S.backErr = ''; paintAct();
     /* a seat that missed its turn waits a little before it is dealt again, longer the more often it happened: the
        table says how long, and the key counts it down */
     var p = S.player, t = S.table, until = Date.now() + 15 * 60000;
@@ -1144,7 +1152,13 @@
           var wait = Math.max(300, Number(e.retryMs) || 1000);
           S.backIn = wait; S.backUntil = Date.now() + wait; paintAct();
           setTimeout(again, Math.min(wait + 100, 5000));
-        } else { S.backBusy = false; S.backIn = 0; S.backUntil = 0; render(); }
+        } else {
+          S.backBusy = false; S.backIn = 0; S.backUntil = 0;
+          /* never a dead key: a seat the server will not take from this page is shown as what it is */
+          if (S.player === p && e && (e.code === 'wrong_key' || e.code === 'not_seated')) { p.sittings.delete(t); findOrphan(p); readOwn(); }
+          else if (S.player === p) S.backErr = 'Could not deal you back in: ' + String(plainError(e)).replace(/\.$/, '') + '. Press I’m back to try again.';
+          render();
+        }
       });
     })();
   }
