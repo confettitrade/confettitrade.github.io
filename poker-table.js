@@ -1027,7 +1027,7 @@
     var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
     var inMine = mi >= 0 && st && !end, liveMe = inMine && (st.folded & (1 << mi)) === 0, allInMe = inMine && (st.allIn & (1 << mi)) !== 0;
     if (me >= 0 && !ms && S.mineSeen != null) setTimeout(seatGone, 0);
-    var raising = false;
+    var raising = false, waiting = false;
     var own = S.own, noticeMine = !!(S.notice && S.notice.seat === me && me >= 0 && hand && !end);
     var unanswered = noticeMine && S.lastAct && hand.view.index === S.lastAct.index && !hand.view.over && (S.chainOnly || Date.now() - S.lastAct.at > 2000 || S.answer);
     if (S.conn === 'bad') { sig = 'bad'; kids = [line('This table is not the one this site names. Nothing was signed.')]; }
@@ -1167,12 +1167,18 @@
           kids = [line(!mineKey ? 'Your seat is played from another page of this wallet, which is not connected, so the table is not dealing you in.'
             : S.relinkBusy ? 'Your seat lost its connection to this page. Connecting it again…' : 'Your seat is not connected to this page, so the table is not dealing you in.'), comeBack];
         } else {
-          kids = [line(ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
+          /* (the owner, 2026-12-08: "there a cash out and come back button that pops up every once in awhile", "kinda
+             bearish there": the way out shows only when the wait is long, never in the pause between two hands) */
+          if (ready > 1 && !S.waitSince) S.waitSince = Date.now();
+          var stuck = ready > 1 && Date.now() - S.waitSince > 45000;
+          waiting = ready > 1;
+          sig += stuck ? 's' : '';
+          kids = [line(stuck ? 'The next hand has not started yet. You can cash out and come back.' : ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
           /* THE FAIL-SAFE (the owner, 2026-12-07: "if the player has a "you will join next hand" message on screen he can
              be promoted to cashout and come back again"): a seat waiting to be dealt in has its way out right under those
              words. No hand of its own is running, so the stack is paid at once; the sheet that says it is paid then
              offers the seat again first. */
-          if (ready > 1) kids.push(comeBack);
+          if (stuck) kids.push(comeBack);
         }
       }
     }
@@ -1185,6 +1191,7 @@
       sig = 'full';
       kids = [line('This table is full'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Find me a seat', function () { S.play = true; S.pick = -1; openSit(); }))];
     }
+    if (!waiting) S.waitSince = 0;
     a.classList.toggle('is-raise', raising);
     if (a._sig === sig && sig) return;
     a._sig = sig; a.textContent = ''; add(a, kids);
@@ -1270,6 +1277,7 @@
     /* an answer the table has not taken, a wait that counts down, a leave on chain whose time comes */
     if (S.lastAct && S.notice && S.notice.seat === me) paintAct();
     if (S.backBusy && S.backUntil) { var bi = Math.max(0, S.backUntil - Date.now()); if (Math.ceil(bi / 1000) !== Math.ceil(S.backIn / 1000)) { S.backIn = bi; paintAct(); } }
+    if (S.waitSince) paintAct();
     if (S.own && S.own.leaving) { paintAct(); if (SHEETS.walletTick) SHEETS.walletTick(); }
     if (S.acct && S.player && (S.conn === 'down' || S.conn === 're' || S.walletLeft || (S.own && S.own.leaving)) && Date.now() - S.ownAt > (S.walletLeft ? 5000 : 12000)) readOwn();
     if (S.end && !S.hand_keep && S.snap && !S.snap.hand && Date.now() - S.endAt > 8000) { S.end = null; S.hand = null; render(); }
