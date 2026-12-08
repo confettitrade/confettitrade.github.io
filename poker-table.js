@@ -369,7 +369,7 @@
       .on('replaced', mine(function () { S.conn = 'replaced'; dropPending(); closeAll(); render(); }))
       .on('chain_only', mine(function (c) { S.chainOnly = { index: c.index }; render(); }))
       .on('hand_end', mine(onHandEnd)).on('settled', mine(onSettled)).on('hand_skipped', mine(onSkipped)).on('unseated', mine(onUnseated))
-      .on('cashed_out', mine(function (m) { notice('You left the table', 'You left the table, so your ' + usd(big(m.amount || '0')) + ' went back to your wallet.'); readBalance(); }))
+      .on('cashed_out', mine(function (m) { if (Date.now() - (S.cashedShown || 0) > 120000) notice('You left the table', 'You left the table, so your ' + usd(big(m.amount || '0')) + ' went back to your wallet.'); readBalance(); }))
       .on('shown', mine(onShown))                    /* a seat's cards shown after the hand: the library checked them first */
       .on('seated', mine(function () { saveStore(); render(); })).on('reseeded', mine(saveStore))
       .on('close', mine(function () { if (S.conn === 'on') { S.conn = 're'; render(); } }))
@@ -712,9 +712,18 @@
   function onSkipped(m) { if (m.table === S.table && S.hand && Number(S.hand.view.handId) === Number(m.handId)) { S.hand = null; S.turn = null; S.end = null; dropPending(); render(); } }
   function onUnseated(m) {
     if (m.table !== S.table) return;
+    /* the stack the table last showed for this seat: chips there and no leave of mine = the table cashed me out */
+    var had = S.mineStack != null ? big(S.mineStack) : 0n; S.mineStack = null; S.mineSeen = null;
     saveStore(); S.hand = S.hand && S.hand.me >= 0 ? null : S.hand; dropPending();
-    readBalance().then(function () { if (S.leaving) leftSheet(); else outSheet(); });
+    readBalance().then(function () { if (S.leaving) leftSheet(); else if (had >= bb()) cashedSheet(had); else outSheet(); });
     render();
+  }
+  function cashedSheet(had) {
+    S.cashedShown = Date.now();
+    var sh = sheetOf('leave', 'The table cashed you out');
+    add(sh.body, [h('p', 'pk-sub', 'Your seat lost its connection to this page, so the table paid your ' + usd(had) + ' back to your wallet.'), rows([['Your wallet', S.bal == null ? '$—' : usd(S.bal)]])]);
+    add(sh.foot, [btn('sm-btn is-primary', 'Sit down again', function () { if (this.disabled) return; this.disabled = true; sh.close(); setTimeout(openSit, 200); }), PK.link('sm-btn is-ghost', 'Back to the lobby', 'poker.html')]);
+    sh.open();
   }
   function onViolation(vv) { S.alert = { text: vv.what, detail: vv.detail }; openAlert(); }
 
@@ -1017,6 +1026,7 @@
   function paintAct() {
     var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
     var inMine = mi >= 0 && st && !end, liveMe = inMine && (st.folded & (1 << mi)) === 0, allInMe = inMine && (st.allIn & (1 << mi)) !== 0;
+    if (me >= 0 && !ms && S.mineSeen != null) setTimeout(seatGone, 0);
     var raising = false;
     var own = S.own, noticeMine = !!(S.notice && S.notice.seat === me && me >= 0 && hand && !end);
     var unanswered = noticeMine && S.lastAct && hand.view.index === S.lastAct.index && !hand.view.over && (S.chainOnly || Date.now() - S.lastAct.at > 2000 || S.answer);
@@ -1116,8 +1126,13 @@
       kids = [line('Auto cash-out is off for this seat.'), h('div', 'pk-act-b pk-k1', ak2)];
     }
     else if (me >= 0 && ms && !S.leaving) {
+      S.mineSeen = ms.sitId; S.mineStack = ms.stack;
       var broke = big(ms.stack) < bb() && !inMine;
-      if (broke && S.topupPending) { sig = 'toppingup'; kids = [line('Your top-up of ' + usd(S.topupPending) + ' arrives after this hand')]; }
+      /* THE TABLE IS CASHING THIS SEAT OUT (its auto cash-out: no page was connected to the seat for a while). Never
+         "You are in the next hand" here: the owner, 2026-12-08, "its been making people stand and then saying it will
+         deal them in next hand and then they dont" */
+      if (ms.leaving) { sig = 'tableleaving'; kids = [line('Your seat lost its connection to this page, so the table is cashing you out. Your ' + usd(big(ms.stack)) + ' goes back to your wallet.')]; }
+      else if (broke && S.topupPending) { sig = 'toppingup'; kids = [line('Your top-up of ' + usd(S.topupPending) + ' arrives after this hand')]; }
       else if (broke) {
         sig = 'broke';
         kids = [h('div', 'pk-act-b pk-k2', [key('', 'Cash out', openLeave), key('pk-dark', 'Top up', openTopUp)])];
@@ -1141,12 +1156,24 @@
         var ready = seated.filter(function (s) { return s.online !== false; }).length, away = seated.length - ready;
         sig = 'wait' + (ready > 1) + away;
         var outs = S.snap.seats.filter(function (s) { return !s.free && s.out && !s.leaving && s.seat !== ms.seat; });
-        kids = [line(ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
-        /* THE FAIL-SAFE (the owner, 2026-12-07: "if the player has a "you will join next hand" message on screen he can be
-           promoted to cashout and come back again"): a seat waiting to be dealt in has its way out right under those
-           words. No hand of its own is running, so the stack is paid at once; the sheet that says it is paid then offers
-           the seat again first. */
-        if (ready > 1) kids.push(h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Cash out and come back', function () { openLeave(true); })));
+        var comeBack = h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Cash out and come back', function () { openLeave(true); }));
+        if (ms.online === false && S.conn === 'on') {
+          /* THE TABLE DOES NOT COUNT THIS PAGE FOR THE SEAT, so it would never deal it in (and cashes it out after its
+             wait). This page holds the seat's key: it links the seat again by itself. Another page's key holds it: say
+             so. Either way the way out stays under the words. */
+          var mineKey = !!(S.player && String(ms.key || '').toLowerCase() === String(S.player.sessionAddress || '').toLowerCase());
+          if (mineKey) relink();
+          sig = 'unlinked' + (mineKey ? 'k' : '') + (S.relinkBusy ? 'b' : '');
+          kids = [line(!mineKey ? 'Your seat is played from another page of this wallet, which is not connected, so the table is not dealing you in.'
+            : S.relinkBusy ? 'Your seat lost its connection to this page. Connecting it again…' : 'Your seat is not connected to this page, so the table is not dealing you in.'), comeBack];
+        } else {
+          kids = [line(ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
+          /* THE FAIL-SAFE (the owner, 2026-12-07: "if the player has a "you will join next hand" message on screen he can
+             be promoted to cashout and come back again"): a seat waiting to be dealt in has its way out right under those
+             words. No hand of its own is running, so the stack is paid at once; the sheet that says it is paid then
+             offers the seat again first. */
+          if (ready > 1) kids.push(comeBack);
+        }
       }
     }
     else if (S.sitBusy) { sig = 'sit' + S.sitBusy; kids = [line(S.sitBusy)]; }
@@ -1161,6 +1188,23 @@
     a.classList.toggle('is-raise', raising);
     if (a._sig === sig && sig) return;
     a._sig = sig; a.textContent = ''; add(a, kids);
+  }
+  /* the seat's key is this page's, but the table does not count this connection for it: log in again (at most every 15 s) */
+  function relink() {
+    var p = S.player;
+    if (!p || S.conn !== 'on' || S.relinkBusy || Date.now() - (S.relinkAt || 0) < 15000) return;
+    S.relinkBusy = true; S.relinkAt = Date.now();
+    setTimeout(function () {
+      Promise.resolve().then(function () { return p.login(); }).then(function () { S.relinkBusy = false; render(); }, function () { S.relinkBusy = false; render(); });
+    }, 0);
+  }
+  /* my seat left the table and this page was not told (it was not connected to the seat): treated as unseated */
+  function seatGone() {
+    var me = mySeat(), st = sitting();
+    if (me < 0 || !st || mySnap() || !S.snap || S.leaving || S.mineSeen == null || st.sitId !== S.mineSeen) return;
+    S.mineSeen = null;
+    if (S.player) S.player.sittings.delete(S.table);
+    onUnseated({ table: S.table });
   }
   function imBack() {
     if (S.backBusy || !S.player) return;
