@@ -579,6 +579,20 @@
         "operator": "0xd02da4a209b06a89e6a7f05b88de78e152d3c799"
       },
       {
+        "id": "n25",
+        "name": "",
+        "server": "https://play.confetti.trade/pr25",
+        "contract": "0xe8e473feb8b47f9e62f3b710c04b8866eef6ce04",
+        "operator": "0x3477460b918105ff5951920c0ad338844e900da0"
+      },
+      {
+        "id": "n100",
+        "name": "",
+        "server": "https://play.confetti.trade/pr100",
+        "contract": "0xeb3963b66deea06b4fddd39bbaf6a23714028c5c",
+        "operator": "0x9c96a49d793e16b4d800a6e1a158b860529fbdc1"
+      },
+      {
         "id": "micro",
         "name": "",
         "closing": true,
