@@ -1043,7 +1043,7 @@
     var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
     var inMine = mi >= 0 && st && !end, liveMe = inMine && (st.folded & (1 << mi)) === 0, allInMe = inMine && (st.allIn & (1 << mi)) !== 0;
     if (me >= 0 && !ms && S.mineSeen != null) setTimeout(seatGone, 0);
-    var raising = false, waiting = false;
+    var raising = false, waiting = false, waitingAny = false;
     var own = S.own, noticeMine = !!(S.notice && S.notice.seat === me && me >= 0 && hand && !end);
     var unanswered = noticeMine && S.lastAct && hand.view.index === S.lastAct.index && !hand.view.over && (S.chainOnly || Date.now() - S.lastAct.at > 2000 || S.answer);
     if (S.conn === 'bad') { sig = 'bad'; kids = [line('This table is not the one this site names. Nothing was signed.')]; }
@@ -1191,11 +1191,19 @@
         } else {
           /* (the owner, 2026-12-08: "there a cash out and come back button that pops up every once in awhile", "kinda
              bearish there": the way out shows only when the wait is long, never in the pause between two hands) */
-          if (ready > 1 && !S.waitSince) S.waitSince = Date.now();
-          var stuck = ready > 1 && Date.now() - S.waitSince > 45000;
-          waiting = ready > 1;
-          sig += stuck ? 's' : '';
-          kids = [line(stuck ? 'The next hand has not started yet. You can cash out and come back.' : ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
+          /* (2026-12-09, "will it fix the thing where it makes yuou press the cash out ad come back button": a hand
+             played by the others is no stuck table, so the 45 s count runs only while no hand is in play) */
+          var playing = handInPlay();
+          if (playing) { S.waitSince = 0; if (ready > 1) { S.waitHands = S.waitHands || {}; S.waitHands[Number(S.snap.hand.handId)] = 1; } }
+          else if (ready > 1 && !S.waitSince) S.waitSince = Date.now();
+          /* the fail-safe stays for a seat the table keeps passing over: three hands dealt without it (not a big-blind wait) */
+          var skipped = S.waitHands ? Object.keys(S.waitHands).length : 0;
+          var stuckIdle = ready > 1 && !playing && !!S.waitSince && Date.now() - S.waitSince > 45000;
+          var stuckSkipped = ready > 1 && skipped >= 3 && S.blindWaitTold !== S.table;
+          var stuck = stuckIdle || stuckSkipped;
+          waiting = ready > 1 && !playing; waitingAny = ready > 1;
+          sig += stuckIdle ? 's' : stuckSkipped ? 'k' : playing ? 'p' : '';
+          kids = [line(stuckIdle ? 'The next hand has not started yet. You can cash out and come back.' : stuckSkipped ? 'The table has not dealt you in for a few hands. You can cash out and come back.' : ready > 1 && playing ? 'A hand is being played. You are in the next one.' : ready > 1 ? 'You are in the next hand' : outs.length ? 'Waiting for ' + nameOf(outs[0].player) + ' to come back (sitting out)' : away ? 'Waiting for another player. The other seat is away.' : 'Waiting for another player')];
           /* THE FAIL-SAFE (the owner, 2026-12-07: "if the player has a "you will join next hand" message on screen he can
              be promoted to cashout and come back again"): a seat waiting to be dealt in has its way out right under those
              words. No hand of its own is running, so the stack is paid at once; the sheet that says it is paid then
@@ -1214,6 +1222,7 @@
       kids = [line('This table is full'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Find me a seat', function () { S.play = true; S.pick = -1; openSit(); }))];
     }
     if (!waiting) S.waitSince = 0;
+    if (!waitingAny) S.waitHands = null;
     a.classList.toggle('is-raise', raising);
     if (a._sig === sig && sig) return;
     a._sig = sig; a.textContent = ''; add(a, kids);
@@ -1631,12 +1640,19 @@
   }
 
   /* ---- leave ---- */
+  /* whether the server says a hand is being played at this table now (with or without this seat) */
+  function handInPlay() { return !!(S.snap && S.snap.hand); }
   function openLeave(comeBack) {
     comeBack = comeBack === true;      /* (true only from the fail-safe key; a click handler passes its event here) */
     var ms = mySnap(), orphan = !ms && S.orphan; if (!ms && !orphan) return;
     var liveStack = orphan ? function () { return S.orphan ? S.orphan.stack : 0n; } : liveStack0;
     var sh = sheetOf('leave', 'Cash out'), busy = false, inHand = !orphan && S.hand && S.hand.me >= 0 && !S.end;
-    add(sh.body, [h('p', 'pk-sub', inHand ? 'You are in a hand. It is checked or folded for you from here, and your stack is paid to your wallet when the hand is over.' : 'Your stack goes back to your wallet now. One signature, no gas.'),
+    /* a hand played at this table without me: the table pays nobody until it ends (the owner, 2026-12-09: "why does it
+       take longer to cash out on poker"), so the sheet says so instead of "now" */
+    var lead = inHand ? 'You are in a hand. It is checked or folded for you from here, and your stack is paid to your wallet when the hand is over.'
+      : !orphan && handInPlay() ? 'A hand is being played at this table. Your stack is paid to your wallet the moment it ends. One signature, no gas.'
+      : 'Your stack goes back to your wallet now. One signature, no gas.';
+    add(sh.body, [h('p', 'pk-sub', lead),
       rows([['You take back', usd(liveStack())], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]])]);
     var go = btn('sm-btn is-primary', 'Cash out ' + usd(liveStack())), say;
     add(sh.foot, [go, btn('sm-btn is-ghost', 'Stay', function () { sh.close(); })]); say = sayOf(sh);
@@ -1662,7 +1678,7 @@
           });
         }).then(function (out) { var st = p.sittings.get(S.table); if (st) st.leaving = true; return out; });
       }).finally(function () { clearTimeout(slow); }).then(function () {
-        txt(go, 'Paying you out…'); say('');
+        txt(go, 'Paying you out…'); say(!orphan && handInPlay() ? 'Paid the moment the hand being played here ends.' : '');
         if (S.pending) { var legal = S.pending.ctx.legal; act(legal.some(function (l) { return l.kind === R.CHECK; }) ? R.CHECK : R.FOLD); }
         render();
         if (orphan) (function wait(n) {         /* no seat of this page's to hear about: the server is asked until the seat is gone */
