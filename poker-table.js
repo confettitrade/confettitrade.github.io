@@ -1418,10 +1418,10 @@
         return p.read.sessions(p.address).then(function (s) {
           var ok = s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= amt;
           if (ok) return p.loggedIn ? null : p.login();
-          /* the session the wallet signs: this buy-in and one more table maximum (so topping up to the table's limit
-             needs no second session), for twelve hours. The limit is read from the chain, and the sheet says both. */
-          var cap = amt + p.maxBuyIn;
-          step('Confirm in ' + name + '…'); say('First, ' + name + ' asks you to start a playing session: up to ' + usdTrim(cap) + ' at this table, for 12 hours. It is a signature, not a payment.');
+          /* the session the wallet signs: exactly this buy-in, for twelve hours (never the table's maximum on top: the
+             owner, 2026-12-09, "an additional signature which asks me to send the maximum buy in ... shouldn't happen") */
+          var cap = amt;
+          step('Confirm in ' + name + '…'); say('First, ' + name + ' asks you to start a playing session for your ' + usd(cap) + ' buy-in, for 12 hours. It is a signature, not a payment.');
           return p.ensureSession(cap, 43200);
         }).then(function () {
           /* 2: the chips. Within the spending cap this wallet already gave the table: no signature at all. Else one permit
@@ -1595,8 +1595,8 @@
         S.onQueued = function () { S.onQueued = null; txt(go, 'Arrives after this hand'); say(''); setTimeout(function () { if (busy) { left = true; sh.close(); } }, 1100); };
         return p.read.sessions(p.address).then(function (s) {
           if (s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= amt) return null;
-          say('First, ' + w.name + ' asks you to renew your playing session: up to ' + usdTrim(p.maxBuyIn) + ' at this table, for 12 hours. It is a signature, not a payment.');
-          return p.ensureSession(p.maxBuyIn, 43200).then(function () { say(w.name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.'); });
+          say('First, ' + w.name + ' asks you to renew your playing session for this ' + usd(amt) + ', for 12 hours. It is a signature, not a payment.');
+          return p.ensureSession(amt, 43200).then(function () { say(w.name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.'); });
         }).then(function () { return allowanceOf(p.address); }).then(function (allowed) {
           /* within the spending cap the wallet already gave: no signature at all */
           var permit = !(allowed >= amt);
