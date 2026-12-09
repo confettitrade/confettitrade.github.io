@@ -6,7 +6,8 @@
      table from the chain by itself, checks every other player's part of a deal, every bet and every card it is shown,
      and after each hand deals the deck again and compares. This file gives it a person (the keys) and draws what it says;
    - the wallet is asked for three things only, each a signed message with no gas: starting a playing session (once),
-     the permit that brings chips to the table (a buy-in, a top-up), and leaving. Everything during play is signed by
+     the permit that lets the table take chips (a standing cap of ten buy-ins, asked again only when it runs out),
+     and leaving. Everything during play is signed by
      the session's own key, made in this tab and kept in it (sessionStorage, confetti.poker.*: one tab's, gone when it
      closes, back after a reload);
    - poker.js (ConfettiPokerPage) has the settings, the wallet, the sheet and the money words.
@@ -330,7 +331,8 @@
   /* =====================================================================================================================
      THE CONNECTION AND THE PLAYER
      ===================================================================================================================== */
-  function signTyped(typed) { return WALLET.toChain().then(function () { return WALLET.signTyped(typed); }); }
+  /* S.afterSign: what the sheet says once the wallet has signed (set just before a step that may ask it) */
+  function signTyped(typed) { return WALLET.toChain().then(function () { return WALLET.signTyped(typed); }).then(function (g) { var f = S.afterSign; S.afterSign = null; if (f) f(); return g; }); }
   /* a transaction of the player's own, waited for until the chain has it */
   function sendTx(to, data) {
     var who = WALLET.who();
@@ -529,6 +531,16 @@
     add(el.name, [tableTitle() + ' ', h('i', null, '· ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind))]);
     document.title = 'confetti_ — ' + tableTitle() + ' · ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind);
   }
+  /* the USDC this wallet already lets the table take (a spending cap it signed before): a buy-in or a top-up within it
+     needs no new signature. Read from the chain by the page itself; on any doubt 0, and the wallet is asked as before */
+  function allowanceOf(a) {
+    if (!S.rpc || !S.conf || !S.conf.usdc || !S.level || !a) return Promise.resolve(0n);
+    var pad = function (x) { return '000000000000000000000000' + String(x).slice(2).toLowerCase(); };
+    return S.rpc.ethCall(S.conf.usdc, '0xdd62ed3e' + pad(a) + pad(S.level.contract)).then(function (r) { return /^0x[0-9a-fA-F]{64}$/.test(String(r)) ? BigInt(r) : 0n; }, function () { return 0n; });
+  }
+  /* a buy-in that needs a spending cap asks for this many table maximums at once (the owner, 2026-12-09: "is there a way
+     to get rid of the spending cap request"): the next buy-ins and top-ups here skip that signature until it is used up */
+  var CAP_BUYINS = 10n;
   function readBalance() {
     if (!S.acct || !S.conf) return Promise.resolve();
     var a = S.acct;
@@ -1412,12 +1424,20 @@
           step('Confirm in ' + name + '…'); say('First, ' + name + ' asks you to start a playing session: up to ' + usdTrim(cap) + ' at this table, for 12 hours. It is a signature, not a payment.');
           return p.ensureSession(cap, 43200);
         }).then(function () {
-          /* 2: the chips, by a signed permit (no approve transaction, no gas) */
-          step('Confirm in ' + name + '…'); say('Now ' + name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.');
+          /* 2: the chips. Within the spending cap this wallet already gave the table: no signature at all. Else one permit
+             (no approve transaction, no gas) for a standing cap of CAP_BUYINS table maximums */
+          return allowanceOf(p.address);
+        }).then(function (allowed) {
           S.sitBusy = 'Taking your seat…';
-          var o = { permit: true };
+          var o = { permit: !(allowed >= amt) };
+          if (o.permit) {
+            var standing = big(S.conf.maxBuyIn) * CAP_BUYINS;
+            o.permitValue = standing > amt ? standing : amt;
+            step('Confirm in ' + name + '…'); say('Now ' + name + ' asks you to let this table take up to ' + usdTrim(o.permitValue) + ' of your USDC: this buy-in and your next ones here, so it doesn\u2019t ask at every buy-in. It is a signature, with no gas.');
+          }
           if (!want.play) { o.table = want.table; if (want.seat >= 0) o.seat = want.seat; }
-          var t = setTimeout(function () { step('Taking your seat…'); say(''); }, 50);
+          var t = o.permit ? null : setTimeout(function () { step('Taking your seat…'); say(''); }, 50);
+          if (o.permit) S.afterSign = function () { step('Taking your seat…'); say(''); };
           /* a host: the server opens the private table now, at the sit (never at a mere press), and holds a seat there */
           var opened = S.privNew && !want.play ? Promise.resolve() : S.privNew ? (step('Opening your table…'), p.request({ t: 'private_open' }).then(function (r) {
             S.privNew = false; S.priv = { table: r.table, locked: false, host: S.acct }; S.privCode = r.code;
@@ -1427,7 +1447,7 @@
           })) : Promise.resolve();
           /* a guest: the code once more with this wallet signed in (the seat is held only for a wallet let in) */
           if (!S.privNew && S.priv && S.priv.table === S.table && S.privCode) opened = opened.then(function () { return p.request({ t: 'private_join', table: S.table, code: S.privCode }); });
-          return opened.then(function () { return p.sit(amt, o); }).finally(function () { clearTimeout(t); });
+          return opened.then(function () { return p.sit(amt, o); }).finally(function () { clearTimeout(t); S.afterSign = null; });
         }).then(function (sit) {
           if (S.player !== p) return;
           saveStore(); S.play = false; S.pick = -1;
@@ -1577,7 +1597,12 @@
           if (s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= amt) return null;
           say('First, ' + w.name + ' asks you to renew your playing session: up to ' + usdTrim(p.maxBuyIn) + ' at this table, for 12 hours. It is a signature, not a payment.');
           return p.ensureSession(p.maxBuyIn, 43200).then(function () { say(w.name + ' asks you to bring ' + usd(amt) + ' to the table. It is a signature, with no gas.'); });
-        }).then(function () { S.topupPending = amt; return p.topUp(S.table, amt, { permit: true }); });
+        }).then(function () { return allowanceOf(p.address); }).then(function (allowed) {
+          /* within the spending cap the wallet already gave: no signature at all */
+          var permit = !(allowed >= amt);
+          if (!permit) { txt(go, 'Adding ' + usd(amt) + '…'); say(''); }
+          S.topupPending = amt; return p.topUp(S.table, amt, { permit: permit });
+        });
       }).then(function () { busy = false; S.onQueued = null; S.topupPending = null; go.classList.remove('is-busy'); if (!left) sh.close(); readBalance(); render(); }, function (e) {
         busy = false; S.onQueued = null; S.topupPending = null; go.classList.remove('is-busy'); render();
         if (left) { if (!(e && e.quiet)) notice('Top up', 'Your top-up of ' + usd(amt) + ' did not go through. ' + plainError(e)); return; }
