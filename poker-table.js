@@ -30,7 +30,7 @@
 
   if (window.top !== window.self) return;      /* never inside another site's frame (poker-guard.js keeps the page blank) */
   var PK = window.ConfettiPokerPage, P = window.ConfettiPoker;
-  if (!PK || !P || !document.getElementById('pkStage')) return;
+  if (!PK || !P) return;
   var $ = PK.$, h = PK.h, add = PK.add, btn = PK.btn, txt = PK.txt, usd = PK.usd, usdTrim = PK.usdTrim, short = PK.short, big = PK.big;
   var WALLET = PK.WALLET, STORE = PK.STORE, R = P.rules;
   var f1 = function (n) { return (+n).toFixed(1); };
@@ -327,6 +327,14 @@
     }
     return [best, five];
   }
+  /* THE FULL HAND HISTORY PAGE (poker-history.html) draws its cards with this deck, names its hands with these words and
+     opens this Verify sheet: it loads this file too, which hands them over here and, on a page with no table, stops */
+  window.ConfettiPokerDeck = {
+    cardNode: cardNode, handWords: handWords, bestFive: bestFive,
+    /* the Verify sheet for a hand this tab saw (rec: a record of S.hist); on a page with no table, the stake is told */
+    verify: function (rec, level, poker) { if (!S.player) { S.level = level; S.poker = poker; S.rpc = S.rpc || P.rpcCaller(poker.rpc); } openCheck(rec); }
+  };
+  if (!document.getElementById('pkStage')) return;
 
   /* =====================================================================================================================
      THE CONNECTION AND THE PLAYER
@@ -681,6 +689,8 @@
       rec.shown = []; v.seats.forEach(function (s, q) { if (q !== hand.me && end.names[q]) rec.shown.push({ who: who(rec.seats[q].player), cards: hand.book.hole(q), name: end.names[q] }); });
       rec.mine = hand.me >= 0 && end.names[hand.me] ? end.names[hand.me] : '';
       rec.won = hand.me >= 0 ? String(end.got[hand.me]) : '0';
+      /* every action and every stack after the hand: the hand told in full in the history (poker-hands.js) */
+      rec.actions = v.actions.map(function (a) { return { seat: Number(a.seat), kind: Number(a.kind), amount: String(a.amount) }; }); rec.after = end.stacks.map(String);
     }
     render();
   }
@@ -1513,7 +1523,7 @@
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
-    add(list, [btn(null, 'Hand history', go(openHistory)), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
+    add(list, [btn(null, 'Hand history', go(openHistory)), historyLink(null, ['Full hand history', h('i', null, 'every hand at this stake')], sh), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
     if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
     if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
     /* INVITE: a link to this very table (it opens it to watch; seats are given by the server, which may seat a friend at
@@ -1775,19 +1785,67 @@
       return h('span', null, [v.who + ' showed ', box]);
     }));
   }
-  function openHistory() {
-    var sh = sheetOf('hist', 'Hand history'), list = S.hist.slice(0, 20);
+  /* THE FULL HAND HISTORY (poker-history.html): every hand at this stake. A seated player's page opens it in a new tab,
+     which starts with this tab's own records (rel=opener), for this page going away cashes the seat out */
+  function historyLink(cls, kids, sh) {
+    var a = PK.link(cls, kids, 'poker-history.html?s=' + encodeURIComponent(S.level.id) + (S.table ? '&t=' + S.table : ''));
+    if (mySeat() >= 0) { a.target = '_blank'; a.rel = 'opener'; if (sh) a.addEventListener('click', function () { sh.close(); }); }
+    return a;
+  }
+  /* a hand this page saw, as a row of the list (poker-hands.js draws the row): mine with my two cards, my result and the
+     name of my hand at a showdown; one I watched with who won it */
+  function histRow(rec) {
+    var HX = window.ConfettiPokerHands, dealt = rec.delta != null, hole = Array.isArray(rec.hole) && rec.hole.length === 2 && rec.hole[0] != null ? rec.hole : null;
+    var Pb = HX.fromLocal(rec), r = Pb ? HX.rowOf(Pb, { me: '', local: rec, nameOf: nameOf, tname: function (t) { return PK.tableName(S.level, t); } }) : { table: rec.table, handId: rec.handId, tname: PK.tableName(S.level, rec.table) };
+    r.at = rec.at; r.pot = big(rec.pot); r.mine = dealt; r.myDelta = dealt ? big(rec.delta) : null; r.myCards = hole; r.right = dealt ? '' : 'Watched';
+    if (dealt) r.win = rec.mine ? rec.mine.split(',')[0] : '';
+    return r;
+  }
+  function openHistory(keep) {
+    var HX = window.ConfettiPokerHands, sh = sheetOf('hist', 'Hand history'), list = S.hist.slice(0, 20);
+    SHEETS.handOpen = null;
+    if (HX) HX.backKey(sh, null);
     if (!list.length) add(sh.body, h('p', 'pk-empty', 'No hands yet. They are listed here as they finish.'));
     else {
       add(sh.body, h('p', 'pk-sub', 'The last ' + (list.length === 1 ? 'hand' : list.length + ' hands') + ' at this stake, newest first.'));
-      var box = h('div', 'pk-hist');
+      var box = h('div', HX ? 'pk-hlist' : 'pk-hist');
       list.forEach(function (rec) {
+        /* the whole row is the key: it opens the hand, told in full, in this sheet */
+        if (HX) { add(box, HX.row(histRow(rec), function () { openHand(rec, sh.body.scrollTop); })); return; }
         add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + usd(rec.pot)), h('i', null, PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : '')), volNode(rec)]), resultNode(rec),
           btn('sm-btn', 'Check', function () { sh.close(); setTimeout(function () { openCheck(rec); }, 180); })]));
       });
       add(sh.body, box);
     }
-    sh.open();
+    add(sh.foot, historyLink('sm-btn is-ghost', 'See every hand', sh));
+    if (!sh.isOpen) sh.open();
+    if (keep) sh.body.scrollTop = keep;
+  }
+  /* A HAND OF THE LIST, TOLD IN FULL in the same sheet (poker-hands.js): read from this page's own record when it holds
+     the betting, else from the game server, else from the chain. The back key returns to the list where it was */
+  function openHand(rec, keep) {
+    var HX = window.ConfettiPokerHands; if (!HX) return;
+    var sh = sheetOf('hist', 'Hand ' + rec.handId), mark = {}, back = function () { openHistory(keep); };
+    SHEETS.handOpen = mark;
+    HX.backKey(sh, back);
+    var wait = h('p', 'pk-empty', 'Reading the hand\u2026');
+    add(sh.body, wait);
+    (function show() {
+      HX.load({ http: S.level.http, rpc: S.rpc, contract: S.level.contract }, { table: rec.table, handId: rec.handId, tx: rec.tx, local: rec }).then(function (Pb) {
+        if (SHEETS.handOpen !== mark || !sh.isOpen) return;
+        var V = HX.read(Pb, { sb: big(rec.sb), bb: big(rec.bb), me: S.acct || '', local: rec });
+        if (NAMES) NAMES.want(V.seats.map(function (x) { return x.player; }));
+        sh.body.textContent = ''; sh.foot.textContent = '';
+        HX.details({ sh: sh, V: V, nameOf: nameOf, tname: function (t) { return PK.tableName(S.level, t); }, explorer: S.poker.explorer, onBack: back,
+          onVerify: function () { sh.close(); setTimeout(function () { openCheck(rec); }, 180); } });
+      }).catch(function () {
+        if (SHEETS.handOpen !== mark || !sh.isOpen) return;
+        if (!wait.parentNode) { sh.body.textContent = ''; add(sh.body, wait); }
+        txt(wait, 'This hand could not be read just now: the game server and the chain did not answer.');
+        sh.foot.textContent = '';
+        add(sh.foot, btn('sm-btn', 'Try again', function () { txt(wait, 'Reading the hand\u2026'); sh.foot.textContent = ''; show(); }));
+      });
+    })();
   }
   function openStats() {
     var sh = sheetOf('stats', 'Your stats'), mine = S.hist.filter(function (r) { return r.delta != null; });
