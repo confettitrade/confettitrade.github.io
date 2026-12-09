@@ -285,6 +285,10 @@
   function seatOf(n) { return S.snap && S.snap.seats ? S.snap.seats[n] : null; }
   function mySnap() { var n = mySeat(); return n < 0 ? null : seatOf(n); }
   function bb() { return S.conf ? big(S.conf.bigBlind) : 1000000n; }
+  /* THE STAKE RULE (server and dealers): at most one stack over half the dealers' table bond is dealt in a hand; while
+     another player is over it too, the bigger stack sits out (the server marks the seat stakeOut and tells it stake_limit) */
+  function stakeLimit() { return S.stakeOut && S.stakeOut.limit ? big(S.stakeOut.limit) : S.conf && S.conf.tableBond ? big(S.conf.tableBond) / 2n : 0n; }
+  function stakeOut(ms) { return !!ms && (ms.stakeOut === true || !!(S.stakeOut && S.snap && Number(S.snap.handId) === S.stakeOut.handId)); }
   function baseSeat() { var m = mySeat(); return m >= 0 ? m : (S.pick >= 0 ? S.pick : S.base || 0); }
   function placeOf(seat) { return ((seat - baseSeat() + 6) % 6) + 1; }
   function tableTitle() { return PK.tableName(S.level, S.table); }
@@ -379,7 +383,7 @@
       .on('dealing', mine(function (d) { if (Number(d.table) !== S.table) return; S.dealing = { handId: Number(d.handId), what: d.what, got: Number(d.got), of: Number(d.of) }; render(); }))
       .on('false_piece', mine(function (f) { if (S.rec && S.rec.handId === f.handId) S.rec.falsePieces = (S.rec.falsePieces || []).concat([f]); S.alert = { piece: f }; openAlert(); }))
       .on('stalled', mine(function (m) { if (Number(m.table) === S.table) { S.stalled = { handId: Number(m.handId), what: m.what }; render(); } }))
-      .on('stake_limit', mine(function (m) { if (Number(m.table) === S.table) { S.stakeOut = { handId: Number(m.handId), at: Date.now() }; render(); } }))
+      .on('stake_limit', mine(function (m) { if (Number(m.table) === S.table) { S.stakeOut = { handId: Number(m.handId), at: Date.now(), limit: m.limit }; render(); } }))
       /* the missed-blind rule (server): a seat that sat out or is new waits to come in as the big blind; told once a sitting */
       .on('blind_wait', mine(function (m) { if (Number(m.table) !== S.table || S.blindWaitTold === S.table) return; S.blindWaitTold = S.table; notice('You come in as the big blind', 'You sat out or are new at this table, so you are dealt again from the hand in which you post the big blind. Until then you sit the hands out; your chips stay yours.'); render(); }))
       .on('unseated', mine(function () { S.blindWaitTold = null; }))
@@ -1166,6 +1170,12 @@
           sig = 'unlinked' + (mineKey ? 'k' : '') + (S.relinkBusy ? 'b' : '');
           kids = [line(!mineKey ? 'Your seat is played from another page of this wallet, which is not connected, so the table is not dealing you in.'
             : S.relinkBusy ? 'Your seat lost its connection to this page. Connecting it again…' : 'Your seat is not connected to this page, so the table is not dealing you in.'), comeBack];
+        } else if (stakeOut(ms)) {
+          /* the owner, 2026-12-09: "it just happened last 2 hands that people won big and got kicked": the bigger of two
+             stacks over the limit sat out under "You are in the next hand", then "The next hand has not started yet" */
+          var lim = stakeLimit(), limTxt = lim > 0n ? usd(lim) : 'this table\u2019s limit';
+          sig = 'stake' + lim;
+          kids = [line('You sit this hand out: two stacks here are over ' + limTxt + ' and only one can be dealt in at this table, so the bigger one waits. You\u2019re back in once one of them drops under ' + limTxt + '.'), comeBack];
         } else {
           /* (the owner, 2026-12-08: "there a cash out and come back button that pops up every once in awhile", "kinda
              bearish there": the way out shows only when the wait is long, never in the pause between two hands) */
