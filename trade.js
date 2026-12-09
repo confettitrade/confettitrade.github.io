@@ -3501,10 +3501,12 @@
         onAction();
       });
     }
-    /* Details starts closed and remembers being opened */
+    /* Details starts closed and remembers being opened; at 901 px and up it starts closed every time (2026-11-06, the
+       owner: "what is this dumb shit that never closes": opened once, it came back over the chart on every load). Desktops
+       open in Simple since 2026-11-12; this layout still shows on a tablet, or a phone held sideways, wider than 640 px. */
     var details = $('detailsBox');
     if (details) {
-      details.open = lsGet(LS.details) === '1';
+      details.open = !isDesk() && lsGet(LS.details) === '1';
       /* the phone's More page opens it for its lines (piece 13) without touching the remembered choice */
       details.addEventListener('toggle', function () { if (!more.setting && !more.on) lsSet(LS.details, details.open ? '1' : '0'); });
     }
@@ -3519,6 +3521,17 @@
       dkMore.addEventListener('click', function () { details.open = !details.open; dkSync(); dkFitTicket(); });
       details.addEventListener('toggle', dkSync);
       dkSync();
+      /* opened beside the ticket over the chart (dk-det-fly), it closes on its X and on any tap or click outside it, like a
+         menu; Details ▴ and Escape still close it */
+      var dkShut = function () { details.open = false; dkSync(); dkFitTicket(); };
+      var dkX = $('dkDetailsX');
+      if (dkX) dkX.addEventListener('click', dkShut);
+      document.addEventListener('pointerdown', function (ev) {
+        var tk0 = $('ticket');
+        if (!details.open || !tk0 || !tk0.classList.contains('dk-det-fly')) return;
+        if (details.contains(ev.target) || dkMore.contains(ev.target)) return;
+        dkShut();
+      }, true);
     }
     /* desktop (piece B): crossing 901 px redraws the leverage row (the typed box shows at 901 and up), the
        receipt and the button's words */

@@ -247,6 +247,9 @@
     record(g, r, pay, net);
     if (r) showFive(r.outcome === 'lose' ? 'd' : 'p', true);
     slide(g, r, net);
+    /* a win: the win's confetti (confetti-fx.js), sized by what came back over the ante and the call (a royal is the full show) */
+    var won = cents(net + (g.cut ? g.cut.owed : 0));
+    if (won > 0 && window.ConfettiFX) window.ConfettiFX.win({ net: won, stake: from6(g.held6), at: el.stage });
     live(g.res.say);
     paintTags(); paintAll();
     setTimeout(function () { if (GAME === g) paintAll(); }, SAID_MS + 40);

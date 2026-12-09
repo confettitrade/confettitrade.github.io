@@ -418,8 +418,13 @@
     var found = false;
     S.bets.forEach(function (b) { if (String(b.betId) === String(m.betId)) { found = true; b.state = m.result; b.paid = m.paid; b.legs = m.legs || b.legs; b.settleTx = m.txHash; } });
     if (!found && (S.account || S.demo)) send({ t: 'mybets', player: (me() || '').toLowerCase() });
-    if (m.result === 'won') toast('A bet won: ' + usdDown(from6(m.paid)) + ' paid');
+    if (m.result === 'won') { toast('A bet won: ' + usdDown(from6(m.paid)) + ' paid'); winConfetti(m); }
     readSoon();
+  }
+  /* a bet of yours paid: the win's confetti (confetti-fx.js), sized by what it paid over its stake */
+  function winConfetti(m) {
+    var b = S.bets.filter(function (x) { return String(x.betId) === String(m.betId); })[0], paid = from6(m.paid || 0), stake = b ? from6(b.stake || 0) : 0;
+    try { if (window.ConfettiFX) window.ConfettiFX.win({ net: stake > 0 ? paid - stake : paid, stake: stake, at: el.toast }); } catch (e) { /* the page goes on */ }
   }
 
   /* ==== the wallet and the set-up (live) ==== */

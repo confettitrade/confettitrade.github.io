@@ -303,9 +303,9 @@
     if (!GS.S.demo) GS.readSoon();
     live(res.say);
     var owed = g.cut ? g.cut.owed : 0;
+    K.confetti({ net: cents(net + owed), stake: g.usd, at: el.tray });      /* (a round that ends up: games2.js) */
     if ((net > 0 || owed) && cents(net + owed) >= g.usd) {
-      var lv = K.bigLevel(10 * cents(net + owed) / g.usd), sr = el.tray.getBoundingClientRect();
-      K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.6, lv);
+      var lv = K.bigLevel(10 * cents(net + owed) / g.usd);
       K.bigCard(el.stage, '+' + usd(cents(net + owed)), res.capCut ? 'the most a win pays now' : res.closed ? 'everything in the house' : g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }

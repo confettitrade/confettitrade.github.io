@@ -9,6 +9,13 @@
    spacing scale: 4 8 12 16 24 32.
    ========================================================================== */
 
+/* (cf_TRADE_FIT) the safe-area insets Simple pads by (its top bar, its Up / Down bar, a sheet's foot, the cream pages' top bar):
+   the browser's own, except where the browser's own bars already keep the page clear of the phone's. simple-boot.js sets
+   html.sm-bars-own there: an in-app browser that reports the phone's status and navigation bars as the page's insets (measured
+   37 px and 48 px on the owner's phone, drawn as two empty bands). A page without simple-boot.js keeps the browser's insets. */
+:root { --sm-sat: env(safe-area-inset-top, 0px); --sm-sab: env(safe-area-inset-bottom, 0px); }
+html.sm-bars-own { --sm-sat: 0px; --sm-sab: 0px; }
+
 @media screen {
 
   /* ---- which view shows --------------------------------------------------
@@ -89,7 +96,7 @@
   }
   .sm-top {
     flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--sm-pad) 0;
+    height: calc(52px + var(--sm-sat)); padding: var(--sm-sat) var(--sm-pad) 0;
     border-bottom: 1px solid var(--rule);
   }
   .sm-logo { font-family: var(--font-brand); font-weight: 700; font-size: 20px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
@@ -126,9 +133,9 @@
   }
 
   .sm-main { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 20px var(--sm-pad) 32px; }
-  .sm-root.no-cta .sm-main { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }      /* no bar: room above the home bar */
+  .sm-root.no-cta .sm-main { padding-bottom: calc(32px + var(--sm-sab)); }      /* no bar: room above the home bar */
   .sm-main.is-fit { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }
-  .sm-cta { flex: none; position: relative; z-index: 1; padding: 12px var(--sm-pad) calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 10px; background-color: var(--page); transition: box-shadow 150ms ease-out; }
+  .sm-cta { flex: none; position: relative; z-index: 1; padding: 12px var(--sm-pad) calc(12px + var(--sm-sab)); display: grid; gap: 10px; background-color: var(--page); transition: box-shadow 150ms ease-out; }
   /* more of the list below: the bar shows its edge */
   .sm-root.is-more .sm-cta { box-shadow: 0 -1px 0 var(--rule), 0 -12px 16px -12px rgba(42, 37, 32, 0.28); }
   .sm-cta:empty { display: none; }
@@ -352,7 +359,7 @@
   .sm-x { width: 44px; height: 44px; display: grid; place-items: center; font-size: 20px; color: var(--ink-muted); flex: none; }
   .sm-x:active { color: var(--ink); background: var(--sunken); }
   .sm-sh-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px var(--sm-pad) 16px; }
-  .sm-sh-foot { flex: none; display: grid; gap: 8px; padding: 8px var(--sm-pad) calc(12px + env(safe-area-inset-bottom) + var(--sm-kb, 0px)); background: var(--raised); }
+  .sm-sh-foot { flex: none; display: grid; gap: 8px; padding: 8px var(--sm-pad) calc(12px + var(--sm-sab) + var(--sm-kb, 0px)); background: var(--raised); }
   .sm-sh-foot .sm-say { text-align: left; }
 
   /* the amount: a real field, 16 px or larger so iPhones do not zoom */
@@ -475,7 +482,7 @@
 
   /* wallet confirm, over the form: nothing is sent until the wallet says yes */
   .sm-wait { position: absolute; inset: 60px 0 0 0; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end; background: rgba(42, 37, 32, 0.45); animation: sm-fade 180ms ease-out; }
-  .sm-wait > div { background: var(--raised); border-top: 1px solid var(--rule-strong); padding: 24px var(--sm-pad) calc(16px + env(safe-area-inset-bottom)); animation: sm-in 220ms ease-out; }
+  .sm-wait > div { background: var(--raised); border-top: 1px solid var(--rule-strong); padding: 24px var(--sm-pad) calc(16px + var(--sm-sab)); animation: sm-in 220ms ease-out; }
   .sm-wait h3 { margin: 16px 0 8px; font-size: 24px; font-weight: 600; line-height: 1.2; }
   .sm-wait p { margin: 0 0 20px; font-size: 17px; line-height: 1.45; color: var(--ink-muted); }
   .sm-wait p b { color: var(--ink); font-weight: 600; }
@@ -717,7 +724,7 @@ body.cream-page .ph-acct, body.cream-page .ph-pts { color: var(--ink); }
    ========================================================================= */
 body.cream-page .sm-page-top {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0;
+  height: calc(52px + var(--sm-sat)); padding: var(--sm-sat) 16px 0;
   border-bottom: 1px solid var(--rule); background: var(--page);
   font-family: var(--font-ui); font-size: 17px;
 }
@@ -1573,3 +1580,89 @@ body.cream-page .pts-bar { display: none; }
 /* a game's table closed (its contract paused, or a win took everything in the house): the betting places are greyed
    and take no press; the key says "This table is closed for now" (gamesession.js, crash.js, flip.js) */
 .gm-closed :is(.gm-table .gm-stage, .gm-table .gm-form, .gm-cta .sm-chips, .rl-slip, .cp-chiprow, .bc-spots, .cr-form, .fl-form, .fl-sides) { opacity: 0.45; filter: grayscale(0.8); pointer-events: none; }
+/* ---- (cf_POS_CARD2) the open trade's card whole in every case (the owner, 2026-11-21: "make it so the open posistion card isnt cut
+   off at the bottom making it so you have to scroll"). After the first fix, a few states still pushed its foot under the Up / Down
+   keys on short phones: a take profit / stop loss line, a big result on a 320 px phone, a second trade opening, an open that did
+   not go through, a refused close. simple.js fitTrades now has five ways (0 to 4); these are 2 to 4, and the pieces they move:
+     2  "Powered by Blockfront" leaves the cards for one line under this coin's trades (.sm-pb-out): the same words and key;
+     3  the card a step tighter: its own gaps, Close 48 px, the space above the price line (cf_TRADE_FIT: before the cards go
+        first, so the coin's price line stays at the top wherever that is enough);
+     4  the cards first, with that line and that card.
+   The take profit / stop loss line about the wallet sits inside that key, under its two levels (simple.js autoNote). Phone only
+   (.sm-main): the desktop card and the sheets are as they were. ---- */
+@media screen {
+  /* 2 to 4: the Blockfront line once, at the end of this coin's part of the screen (cf_TRADE_FIT: under its timeframes), instead
+     of in each of its cards */
+  .sm-root > .sm-main.is-tpb .sm-trades .sm-pos .sm-kv.sm-pb { display: none !important; }
+  .sm-root > .sm-main:not(.is-tpb) > .sm-pb-out { display: none !important; }
+  .sm-root > .sm-main > .sm-kv.sm-pb-out { justify-content: flex-end; gap: 8px; min-height: 44px; margin: 8px 0 0; padding: 0; border-top: 0; }
+  /* its key: 23.6 px drawn, 45.6 px to the touch (before, 43.6; cf_TRADE_FIT: measured 43.5 at 11 px under it, so 12) */
+  .sm-root .sm-kv.sm-pb > a::after { inset: -10px -6px -12px; }
+
+  /* 3 and 4: a step tighter, only where nothing else is left to move (a short screen, and a line said on the card) */
+  .sm-root > .sm-main.is-trade.is-ttight { padding-top: 12px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-pos { padding: 10px 16px 6px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-pos > .sm-room { margin-top: 6px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-pos > .sm-say { margin-top: 5px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-pos > .sm-btn { height: 48px; margin-top: 8px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-pos > .sm-kvs { margin-top: 8px; }
+  .sm-root > .sm-main.is-ttight .sm-trades .sm-fact { padding: 3px 0 2px; }
+
+  /* the wallet line inside the Take profit / Stop loss key, under its two levels, in the key's small type */
+  .sm-root > .sm-main .sm-pos .sm-kv.is-btn.sm-ak { flex-wrap: wrap; row-gap: 0; }
+  .sm-root > .sm-main .sm-pos .sm-ak-note { flex: 1 0 100%; order: 3; margin: -2px 0 0; padding: 0 4px 7px 0; font-size: 14px; line-height: 17px; font-weight: 500; color: var(--ink); text-align: left; }
+  .sm-root > .sm-main .sm-pos .sm-ak-note[hidden] { display: none; }
+
+  /* a 5-figure result on a 320 px phone: one step more, so it and its percent stay on one line */
+  .sm-root > .sm-main .sm-pnlrow .sm-pnl.is-least { font-size: 19px; }
+  /* a result a size down sits in the middle of its 40 px line (its percent on the same baseline), not at its top over a gap */
+  .sm-root > .sm-main .sm-pnlrow .sm-pnl:is(.is-long, .is-longer, .is-longest, .is-least) { line-height: 40px; }
+  .sm-root > .sm-main .sm-pnlrow:has(> .sm-pnl.is-least) { column-gap: 8px; }
+  .sm-root > .sm-main .sm-pnlrow > .sm-pnl.is-least + .sm-pnlp { font-size: 14px; }      /* "+1,629.6%" beside "$48,888.88" */
+}
+
+/* ---- (cf_TRADE_FIT) the trade screen fits his phone: the card and the price, no empty bands (the owner, 2026-11-21, a phone
+   screenshot with two red lines over the empty bands, then "make it so you dont have to scroll to see current price").
+   The bands were the browser's insets counted twice (simple-boot.js, html.sm-bars-own, the tokens at the top). Here: the
+   price line stays one line whatever the coin (simple.js lineFit), Close's words stay one line in their key (keyFit), and on
+   a 320 px phone the card's own words fit their places without breaking: where it opened, its price now and where it closes
+   itself on one ruled line, "Add to this trade" on one line in its key. On a 320 px phone the space around them is a step
+   smaller (the card's sides 12 px, the gap between its three figures 6 px) and the names over its figures are 13 px, the
+   card's smallest size already (its boost badge); every other size is as it was. Phone only. ---- */
+@media screen {
+  /* way 4: the cards, the chart and its timeframes, then the price line and the stats (simple.js tradeTop) */
+  .sm-root > .sm-main.is-trade.is-tfirst > .sm-tf ~ :is(.sm-cname, .sm-cbar) { margin-top: 22px; }
+  /* the price line, ways 1 to 4: one line; the name gives way first (lineFit), then the price a size down */
+  .sm-root > .sm-main.is-trade:is(.is-tsmall, .is-tfirst) > .sm-cbar { flex-wrap: nowrap; }
+  .sm-root > .sm-main.is-trade:is(.is-tsmall, .is-tfirst) > .sm-cbar.is-least .sm-price { font-size: 24px; }
+  /* Close's words a size down while they are long (keyFit), so they stay one line in the key */
+  .sm-root > .sm-main .sm-pos > .sm-btn.is-long { font-size: 16px; }
+  .sm-root > .sm-main .sm-pos > .sm-btn.is-longer { font-size: 15px; }
+}
+@media screen and (max-width: 340px) {
+  .sm-root > .sm-main .sm-pos, .sm-root > .sm-main.is-ttight .sm-trades .sm-pos { padding-left: 12px; padding-right: 12px; }
+  .sm-root > .sm-main .sm-pos .sm-facts { column-gap: 6px; }
+  /* the names over the figures at the card's smallest size, 13 px, so a coin with a long price ("$0.075000") still fits
+     "You opened at" and "Closes itself at" on one line each beside it (the line height is kept: the row stays 44 px) */
+  .sm-root > .sm-main .sm-pos .sm-fact > span:first-child, .sm-root > .sm-main .sm-pos .sm-ak-row > span { font-size: 13px; }
+  .sm-root > .sm-main .sm-pos .sm-pk { padding-left: 4px; padding-right: 4px; }
+}
+/* (2026-12-09) the top bar on a 320 px phone: Back, House, the wallet key and Menu in one row, the Menu key inside the
+   screen (it ran 20 px past the 16 px margin, cut at the edge); below 340 px only, a step tighter: the screen's sides 12 px
+   (the bar, the page under it, the Up / Down bar and the sheets alike, so their edges stay in line), 4 px gaps, Back's
+   arrow and the House and Back keys' insides 2 to 4 px narrower. 360 px and up are as they were. */
+@media screen and (max-width: 339px) {
+  /* the trade page only (body.trade): the casino, the games and the front page keep their own sides */
+  body.trade .sm-root, body.trade .sm-sheet { --sm-pad: 12px; }
+  body.trade .sm-root > .sm-top.has-menu { gap: 4px; }
+  body.trade .sm-root > .sm-top.has-menu .sm-top-r { gap: 4px; }
+  body.trade .sm-root > .sm-top.has-menu .sm-back { padding-right: 6px; }
+  body.trade .sm-root > .sm-top.has-menu .sm-back .sm-arr { width: 24px; }
+  body.trade .sm-root > .sm-top.has-menu .sm-house > span, body.trade .sm-root > .sm-top.has-menu .sm-back-key > span { padding-left: 6px; padding-right: 6px; }
+  /* a long coin name on Back (FARTCOIN, MELANIA, VIRTUAL): a size down again and its arrow narrower */
+  body.trade .sm-root > .sm-top.has-menu .sm-back.is-long { font-size: 12px; padding-right: 4px; }
+  body.trade .sm-root > .sm-top.has-menu .sm-back.is-long .sm-arr { width: 20px; }
+}
+/* (2026-12-09) the order sheet and the take profit / stop loss sheet: more of the sheet below, their foot shows the edge Home's
+   bar shows over the list (simple.js sheetEdge; Refer's and One-tap's have their own rules above, the same edge) */
+body.trade .sm-sheet.is-more .sm-sh-foot { position: relative; z-index: 1; box-shadow: 0 -1px 0 var(--rule), 0 -12px 16px -12px rgba(42, 37, 32, 0.28); }

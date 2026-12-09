@@ -252,9 +252,9 @@
     /* the board: at once on a cash-out; a beat after a mine, so the mine is seen first */
     setTimeout(function () { if (GAME === g) { g.shown = true; paintBoard(); } }, mine && !reduced() ? 420 : 60);
     var owed = g.cut ? g.cut.owed : 0;
+    K.confetti({ net: cents(net + owed), stake: g.usd, mult: rx100 / 100, at: el.board });      /* (a cash-out that wins: games2.js; a mine is nothing) */
     if ((net > 0 || owed) && rx100 >= BIG_X100) {
-      var lv = K.bigLevel(rx100 / 100), sr = el.board.getBoundingClientRect();
-      K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.5, lv);
+      var lv = K.bigLevel(rx100 / 100);
       K.bigCard(el.stage, '+' + usd(cents(net + owed)), g.closed ? (ST && ST.capped ? 'the most a win pays now' : 'everything in the house') : xw(x100) + ' your ' + usdShort(g.usd), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }

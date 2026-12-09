@@ -345,9 +345,8 @@
     if (net > 0 || owed) {
       var lv = K.bigLevel(R.multX100 / 100), whole = cents(net + owed);
       hold = big ? 2600 : whole >= r.usd * 3 ? 1500 : 1100;
+      K.confetti({ net: whole, stake: r.usd, mult: R.multX100 / 100, at: el.casebox });      /* (every winning pull: games2.js) */
       if (big) {
-        var sr = el.casebox.getBoundingClientRect();
-        K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.55, lv);
         K.bigCard(el.stage, '+' + usd(whole), res.capCut ? 'the most a win pays now' : res.closed ? 'everything in the house' : K.xsBig(R.multX100) + ' the pull', lv, 2600);
         K.buzz(Math.max(0.3, lv));
       } else K.buzz(0);

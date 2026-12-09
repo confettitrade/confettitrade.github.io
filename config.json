@@ -536,7 +536,8 @@
     }
   ],
   "v4DeployBlock": 48983821,
-  "triggersLive": false,
+  "triggersLive": true,
+  "triggersSmoke": {"block": 51890295, "trader": "0x5089C25c62cF9b07d54de71b429fD954c9EF16EC", "checkedAt": "2026-12-09T16:07:28Z"},
   "poker": {
     "open": true,
     "rpcUrl": "https://rpc.hyperliquid.xyz/evm",

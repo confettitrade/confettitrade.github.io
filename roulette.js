@@ -659,11 +659,11 @@
     record(s, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
     live(res.say);
-    /* the moment scales with the win: from ten times the stake the flip's paper flies and the win is said on a card,
-       over the table (the wheel beside it keeps its number in sight) */
+    /* the moment scales with the win: every win throws the win's confetti from the wheel (its size by the win: games2.js);
+       from ten times the stake the win is said on a card too, over the table (the wheel beside it keeps its number in sight) */
+    K.confetti({ net: cents(net + (s.cut ? s.cut.owed : 0)), stake: s.usd, mult: P.res.mult, at: el.wheel });
     if (P.res.mult >= 10 && net > 0) {
-      var lv = K.bigLevel(P.res.mult), wr = el.wheel.getBoundingClientRect();
-      K.burst(wr.left + wr.width / 2, wr.top + wr.height * 0.45, lv);
+      var lv = K.bigLevel(P.res.mult);
       K.bigCard(el.board, '+' + usd(cents(net + (s.cut ? s.cut.owed : 0))), s.closed ? (ST && ST.capped ? 'the most a win pays now' : 'everything in the house') : numWords(n) + (s.bets.length === 1 ? ' · ' + PAYS[s.bets[0].kind] + ' to 1' : ''), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }

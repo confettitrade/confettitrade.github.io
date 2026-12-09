@@ -357,7 +357,7 @@
   function onToast(text, kind) {
     if (!shown() || document.querySelector('dialog[open]:not(.sm-sheet)')) return false;
     if (REF.sh && REF.sh.isOpen && refHeard(text, kind)) return true;      /* Refer friends: the sheet says what its own send came to */
-    if (kind === 'err') { S.lastErr = { text: plain(text), at: Date.now() }; if (!S.claim && !sheets.length && !/HyperEVM|Switch|^Closed |liquidated/.test(text) && !(S.place === 'coin' && /did not go through|Didn.t open/.test(text))) snack(S.lastErr.text);      /* not twice: the coin's card says that one itself */ kick(); }
+    if (kind === 'err') { S.lastErr = { text: plain(text), at: Date.now() }; if (!S.claim && !sheets.length && !/HyperEVM|Switch|^Closed |liquidated/.test(text) && !(S.place === 'coin' && (/did not go through|Didn.t open/.test(text) || onCard(text)))) snack(S.lastErr.text);      /* not twice: the coin's card says that one itself */ kick(); }
     else if (S.tell && Date.now() - S.tell < 15000) { S.tell = 0; snack(plain(text)); }      /* the answer to Switch wallet, said once */
     else if (/^(Take profit|Stop loss) hit: /.test(text)) {
       /* a take profit / stop loss fired: said where the person is, unless that trade's own card is on screen (it says so itself) */
@@ -367,6 +367,13 @@
     return true;
   }
   function lastErr() { var e = S.lastErr; return e && Date.now() - e.at < 4000 ? e.text : ''; }
+  /* (cf_POS_CARD2) a close of one of this coin's trades that did not go through ("Your BTC Down 1000× is still open: ..."), on
+     that coin's screen: its card says so itself (a take profit / stop loss that fired: its held line; Close: its own line), so
+     the message is not put over the card's foot as well (it took 68 px of the screen for 6 s) */
+  /* (cf_TRADE_FIT) and an order of this coin that could not be finished from here ("Could not finish your BTC order: You
+     cancelled in your wallet."): its own card, under the trades, still says where it stands and holds its key (Get $X back,
+     Finish opening now), so the message is not put over the open trade's card as well */
+  function onCard(text) { var m = /^Your (\S+) .*still open/.exec(text) || /^Could not finish your (\S+) order/.exec(text); return !!(m && S.place === 'coin' && m[1] === S.sym); }
 
   /* ---- wallet steps ---- */
 
@@ -402,9 +409,9 @@
       if (S.place === 'coin') paintCoin(); else if (S.place === 'done') paintDone(); else paintHome();
       edge();
       if (ADD.sh && ADD.sh.isOpen) paintAdd();
-      if (ORD.sh && ORD.sh.isOpen) paintOrder();
+      if (ORD.sh && ORD.sh.isOpen) { paintOrder(); sheetEdge(ORD.sh); }
     }
-    if (AUTO.sh && AUTO.sh.isOpen) paintAuto();      /* the take profit / stop loss sheet, on a phone and on a desktop */
+    if (AUTO.sh && AUTO.sh.isOpen) { paintAuto(); sheetEdge(AUTO.sh); }      /* the take profit / stop loss sheet, on a phone and on a desktop */
     if (PART.sh && PART.sh.isOpen) paintPart();      /* Close part / Add to this trade, the same */
     if (LV.sh && LV.sh.isOpen) paintLevels();        /* FETTI levels (fetti.js), on a phone and on a desktop */
     if (REF.sh && REF.sh.isOpen) paintRefer();       /* Refer friends, the same */
@@ -3443,7 +3450,9 @@
   var PB = { on: false, at: 0 };
   function poweredRow() {
     var a = h('a', null, 'Blockfront'); a.href = 'blockfront.html';
-    var n = h('div', 'sm-kv sm-pb', [h('span', null, 'Powered by'), a]); n.hidden = true;
+    /* (cf_POS_CARD2) built as the last decision left it, so a card built again (a new trade, a closed one) is its full height at
+       once and a screen scrolled down to the chart is not shortened under the finger; poweredSet decides as before */
+    var n = h('div', 'sm-kv sm-pb', [h('span', null, 'Powered by'), a]); n.hidden = !PB.on;
     return n;
   }
   function poweredSet(n) {
@@ -3470,11 +3479,14 @@
     /* (cf_FILLFEEL) what stands on the screen: an order on its way as the trade it becomes, then the trades (ffItems). An order
        that reached the chain, filled, or did not open keeps its card's place (ffMorph); anything else is built anew */
     var items = ffItems(sym, ps, os), mode = items.length || lims.length ? 'trade' : 'chart';
-    var sig = ['coin', sym, mode, COIN.tf, items.map(it => it.k + it.kind.charAt(0)).join(','), lims.map(o => o.id).join(',')].join('|');
+    /* (cf_POS_CARD2) the timeframe is not in it: a timeframe key changes the chart in place (setSmChartTf), the screen is not
+       built again, so it keeps its scroll exactly (before, the rebuild moved a screen scrolled down to the chart by 27 px) */
+    var sig = ['coin', sym, mode, items.map(it => it.k + it.kind.charAt(0)).join(','), lims.map(o => o.id).join(',')].join('|');
     if (S.sig !== sig && !ffMorph(sig, sym, mode, items, lims)) { S.sig = sig; buildCoin(sym, mode, ps, os, lims); }
     var move = q.prev > 0 && q.px > 0 ? q.px / q.prev - 1 : NaN, pt = price(q.px, q.sz);
     flash(R.px, q.px); txt(R.px, pt); cls(R.px, 'sm-price' + (pt.length > 9 ? ' is-long' : '')); R.px.style.color = q.at && Date.now() - q.at < 15000 ? '' : 'var(--ink-muted)';
     txt(R.chg, isFinite(move) ? arrow(move) + pct(move) + ' today' : ''); cls(R.chg, 'sm-chg ' + tone(move));
+    lineFit();      /* (cf_TRADE_FIT) the price line stays one line */
     /* Update per-coin stats */
     if (R.stats) {
       var cs = api.coinStats(sym);
@@ -3490,6 +3502,7 @@
     /* update tf and mode button states */
     if (R.lineBtn) R.lineBtn.setAttribute('aria-pressed', COIN.mode === 'line' ? 'true' : 'false');
     if (R.candleBtn) R.candleBtn.setAttribute('aria-pressed', COIN.mode === 'candles' ? 'true' : 'false');
+    (R.tfBtns || []).forEach(b => { var on = b._tf === COIN.tf ? 'true' : 'false'; if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); });
     items.forEach(it => { var c = it.kind === 'over' && R.cards[it.k]; if (c) ffOverPaint(c, it.o); });
     items.forEach(it => {
       var x = it.x, c = x && R.cards[it.k]; if (!c || c.kind === 'over') return;
@@ -3516,16 +3529,19 @@
         say = still ? 'Taking longer than usual. Your trade stays open until it closes.' : '';
       }
       else label = 'Close · take about ' + (isFinite(x.payout) && !x.delayed ? usd(x.payout) : usdS(x.back != null ? x.back : x.margin));
-      txt(c.close, label); cls(c.close, 'sm-btn is-primary' + (busy ? ' is-busy' : '')); c.close.disabled = busy; c.close._act = act;
+      txt(c.close, label); cls(c.close, 'sm-btn is-primary' + (busy ? ' is-busy' : '') + (c.closeK || '')); keyFit(c); c.close.disabled = busy; c.close._act = act;
       var as = say ? '' : autoSay(x);      /* else: a take profit / stop loss that fired, or waits on hold, says so here */
+      var kn = autoKeyNote(x, as); if (kn) as = '';      /* (cf_POS_CARD2) said in its key instead (autoNote) */
       txt(c.say, say || as); cls(c.say, 'sm-say' + (err && say === err ? ' is-bad' : as ? ' is-warn' : '')); show(c.say, !!(say || as));
       otKey(c.close, c.say, x);      /* one-tap for everyone: this close's wallet step, said on its key */
       headSet(c, x);
       autoKeySet(c.ak, x, !!(st || mine));
+      autoNote(c.ak, kn);
       partKeysSet(c.pk, x, !!(st || mine));
       poweredSet(c.pb);
       ffLate(c, x); ffPartLook(c, x);
     });
+    if (R.pbOut) poweredSet(R.pbOut);
     /* limit order updates */
     lims.forEach(lm => {
       var c = R.cards['lim' + lm.id]; if (!c) return;
@@ -3550,12 +3566,14 @@
       }
       else if (st || mine) { label = 'Closing' + partOf(x) + '…'; busy = true; }
       else label = 'Close · take about ' + (isFinite(x.payout) && !x.delayed ? usd(x.payout) : usdS(x.back != null ? x.back : x.margin));
-      txt(c.close, label); cls(c.close, 'sm-btn is-primary' + (busy ? ' is-busy' : '')); c.close.disabled = busy; c.close._act = act;
+      txt(c.close, label); cls(c.close, 'sm-btn is-primary' + (busy ? ' is-busy' : '') + (c.closeK || '')); keyFit(c); c.close.disabled = busy; c.close._act = act;
       var as = say ? '' : autoSay(x);      /* else only a take profit / stop loss that fired or waits on hold */
+      var kn = autoKeyNote(x, as); if (kn) as = '';      /* (cf_POS_CARD2) in its key, as on this coin's cards */
       txt(c.say, say || as); cls(c.say, 'sm-say' + (as ? ' is-warn' : '')); show(c.say, !!(say || as));
       otKey(c.close, c.say, x);
       headSet(c, x);
       autoKeySet(c.ak, x, !!(st || mine));
+      autoNote(c.ak, kn);
       partKeysSet(c.pk, x, !!(st || mine));
       poweredSet(c.pb);
     });
@@ -3565,15 +3583,32 @@
      $100 up (on a 390 px one from $1,000) pushed the percent to a second line: the card grew 25 px and Close moved under the
      thumb each time the figure crossed a digit. Now the figure steps down a size (36, 30, 26, 22 px), only as far as the line
      needs; looked at again only when the figure or the percent changes length (or the screen its width). */
-  var PNL_K = ['', ' is-long', ' is-longer', ' is-longest'];
+  var PNL_K = ['', ' is-long', ' is-longer', ' is-longest', ' is-least'];      /* (cf_POS_CARD2) is-least: a 5-figure result on a 320 px phone */
   function pnlFit(c) {
     var row = c.pnl.parentNode, key = c.pnl.textContent.length + '|' + c.pct.textContent.length + '|' + window.innerWidth;
     if (!row || c.pnlKey === key) return;
     c.pnlKey = key;
-    var base = c.pnl.className.replace(/ is-long(er|est)?/g, '');
+    var base = c.pnl.className.replace(/ is-(long(er|est)?|least)/g, '');      /* (cf_TRADE_FIT) is-least too, else it stayed on */
     for (var i = 0; i < PNL_K.length; i++) {
       c.pnlK = PNL_K[i]; c.pnl.className = base + c.pnlK;
       if (row.offsetHeight < 46) break;      /* one line: 40 px (its min-height); a second line makes it 65 */
+    }
+  }
+  /* (cf_TRADE_FIT) Close's words on one line in their key. A long amount on a narrow phone broke them over two lines in the
+     52 px key ("[ Close · take about / $24.86 ]" on a 320 px phone, from $1,000 on a 360 px one). Now they step down a size
+     (18, 16, 15 px) as the result does; the key keeps its height, so nothing moves. Looked at again only when the words change
+     length, or the screen its width. */
+  var KEY_K = ['', ' is-long', ' is-longer'];
+  function keyFit(c) {
+    var k = c.close, key = k.textContent.length + '|' + window.innerWidth;
+    if (c.closeKey === key) return;
+    c.closeKey = key;
+    var base = k.className.replace(/ is-long(er)?/g, ''), t = k.firstChild, r = document.createRange();
+    for (var i = 0; i < KEY_K.length; i++) {
+      c.closeK = KEY_K[i]; k.className = base + c.closeK;
+      if (!t || t.nodeType !== 3) break;
+      r.selectNodeContents(t);
+      if (r.getClientRects().length < 2) break;      /* one line */
     }
   }
   /* (cf_POS_CARD) The open trade's card whole on the screen, nothing to scroll (the owner, 2026-11-21: "make it so the open
@@ -3582,30 +3617,84 @@
      taken in this order, the first in which the first card is whole above the Up / Down keys with 8 px to spare:
        0  the price as on every coin (its name, then the big price), "Your trade on" and the cards;
        1  the price in one line (the name, a smaller price, the day's move), the cards right under it;
-       2  the cards first (a short screen, such as 360 x 560 with the browser's bars), the price in one line under them.
+       2  the cards first (a short screen, such as 360 x 560 with the browser's bars), the price in one line under them
+          (cf_TRADE_FIT: that is now way 4; 2 and 3 come before it, below).
      Measured on the card as drawn, its Blockfront line counted even before it shows (it may come a moment later), against the
      screen without a passing message over the keys (a snack goes in 6 s): right after each build, and again on a later paint
      only when the card grew (a line it says, such as its take profit's note) and nothing is under way: no sheet open, no close
-     on its way, the screen not scrolled down to the chart. One way only for the visit (0 to 1 to 2, never back until the coin
-     is opened again: go), so nothing moves back and forth. */
+     on its way, the screen not scrolled down to the chart. One way only for the visit (0 to 1 to 2 and on, never back until the
+     coin is opened again: go), so nothing moves back and forth. */
+  /* (cf_POS_CARD2, cf_TRADE_FIT) Two more ways after those, for the shortest screens and for a card that says something (the
+     owner's words above, every state a trader meets, every phone), and the coin's price line kept at the top wherever it fits
+     (the owner, 2026-11-21: "make it so you dont have to scroll to see current price"; the card's own Price now says it too):
+       2  as 1, and "Powered by Blockfront" leaves the cards: one line under this coin's trades, the same words and key (R.pbOut);
+       3  as 2, and the card a step tighter: its own gaps, Close 48 px (a primary key: 48 to 56), the space above the price line;
+       4  the cards first, with 2's Blockfront line and 3's tighter card; under them the chart and its timeframes, then the
+          price line and the stats (the price line right under the cards showed half of its big price over the Up / Down
+          keys; the card's own Price now says the price here, and the chart's top edge reads as more below).
+     Each way keeps what the one before it did, so the classes only come on. The order keeps what matters longest: the price
+     line leaves the top only after the Blockfront line has left the card and the card has drawn itself tighter. */
+  var TOP_MAX = 4;
   function tradeTop(n) {
     var main = el.main;
     COIN.tmode = n;
-    main.classList.toggle('is-tsmall', n === 1);
-    main.classList.toggle('is-tfirst', n === 2);
-    if (R.box) main.insertBefore(R.box, n === 2 ? main.firstChild : R.stats);
+    main.classList.toggle('is-tsmall', n >= 1 && n <= 3);
+    main.classList.toggle('is-tpb', n >= 2);
+    main.classList.toggle('is-ttight', n >= 3);
+    main.classList.toggle('is-tfirst', n >= 4);
+    if (R.box) main.insertBefore(R.box, n >= 4 ? main.firstChild : R.stats);
+    if (n >= 4 && R.chartBox && R.tfBar && R.cname && R.cname.parentNode === main) { main.insertBefore(R.chartBox, R.cname); main.insertBefore(R.tfBar, R.cname); }
+    lineFit();
+  }
+  /* (cf_TRADE_FIT) The price line in one line (ways 1 to 4: the coin's name, its price, the day's move). A long name or a long
+     price ("Fartcoin $0.075000 ▼ −7.8% today" on a 360 px phone) put the price and the move on a second line, which pushed
+     the cards down by a line, and a price that changed length could do it in the middle of a visit. Now the name gives way
+     first (the top bar's key and each card's own first line name the coin), then the price steps down a size. Looked at again
+     only when the price or the move changes length, or the screen its width. */
+  function lineFit() {
+    var main = el.main, nm = R.cname, bar = R.cbar;
+    if (!nm || !bar || !nm.isConnected) return;
+    var on = main.classList.contains('is-tsmall') || main.classList.contains('is-tfirst');
+    var key = on ? R.px.textContent.length + '|' + R.chg.textContent.length + '|' + main.clientWidth : 'off';
+    if (R.lineKey === key) return;
+    R.lineKey = key;
+    show(nm, true); bar.classList.remove('is-least');
+    if (!on) return;
+    var cs = getComputedStyle(main), room = main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (nm.offsetWidth + 10 + bar.offsetWidth <= room) return;      /* 10: the space after the name */
+    show(nm, false);
+    if (bar.offsetWidth > room) bar.classList.add('is-least');
   }
   function fitTrades() {
     var main = el.main, box = R.box, card = box && box.isConnected ? box.querySelector('.sm-pos') : null;
-    if (!card || COIN.tmode >= 2) return;
+    if (!card || COIN.tmode >= TOP_MAX) return;
     if (!R.fitNew && (main.scrollTop > 2 || sheets.length || COIN.closing != null || box.querySelector('.sm-btn.is-busy'))) return;
-    var h0 = card.offsetHeight;
-    if (!R.fitNew && h0 <= R.fitH) return;
-    R.fitNew = false; R.fitH = h0;
-    var pb = card.querySelector('.sm-pb'), extra = 0, sn = el.root.querySelector('.sm-snack');
-    if (pb && pb.hidden) { pb.hidden = false; extra = card.offsetHeight - h0; pb.hidden = true; }
-    var room = main.clientHeight + (sn ? sn.offsetHeight : 0) - 8;
-    while (COIN.tmode < 2 && card.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop + extra > room) tradeTop(COIN.tmode + 1);
+    /* (2026-12-09) looked at again when the card's foot has moved down since the last look, not only when the card grew: a
+       price line filled in late (a slow price read) pushes the whole card down without changing its height, and that stayed
+       unseen (its foot, or the line under it, under the Up / Down keys) */
+    var foot = function () { return card.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop; };
+    if (!R.fitNew && foot() <= R.fitB) return;
+    R.fitNew = false;
+    var sn = el.root.querySelector('.sm-snack'), room = main.clientHeight + (sn ? sn.offsetHeight : 0) - 8;
+    /* the card's Blockfront line counted even before it shows (it may come a moment later); none once it has left the card */
+    function over() {
+      var pb = card.querySelector('.sm-pb'), extra = 0;
+      if (pb && pb.hidden) { var h1 = card.offsetHeight; pb.hidden = false; extra = card.offsetHeight - h1; pb.hidden = true; }
+      var top = main.getBoundingClientRect().top - main.scrollTop - extra;
+      if (card.getBoundingClientRect().bottom - top > room) return true;
+      /* (2026-12-09) with the big price line (way 0), the coin's stats line right under the trades is whole on the screen or
+         under the Up / Down keys, never cut through by them (on a 375 x 667 phone it stood half under the keys, which read as a
+         fault): cut, the price goes to one line (way 1), as it does when the card itself needs the room. From way 1 on the
+         chart's edge is what shows there */
+      var st = R.stats;
+      if (COIN.tmode < 1 && st && st.isConnected && st.previousElementSibling === box && st.offsetHeight) {
+        var r = st.getBoundingClientRect();
+        if (r.top - top < room && r.bottom - top > room) return true;
+      }
+      return false;
+    }
+    while (COIN.tmode < TOP_MAX && over()) tradeTop(COIN.tmode + 1);
+    R.fitB = foot();      /* the card's foot as it now stands: a later line it says, or anything above it that grows, is measured against this */
   }
   /* a trade's card on its coin's screen. (cf_FILLFEEL) Its own function, under its own key: an order on its way has this card
      too, drawn as the trade it becomes (x.ff, ffLook), and the real trade's card takes its place where it stands (ffMorph) */
@@ -3627,7 +3716,8 @@
     var keep = !!(R.chartBox && R.chartBox.isConnected && smChart.api && smChart.host === R.chartHost && smChart.coin === m.coin);
     main.className = 'sm-main' + (trade ? ' is-trade' : ' is-fit'); main.textContent = ''; cta.textContent = ''; cta.className = 'sm-cta is-two';
     R.cards = {};
-    add(main, [h('div', 'sm-cname', nameOf(sym)), h('div', 'sm-cbar', [R.px = h('span', 'sm-price', ''), R.chg = h('span', 'sm-chg', '')])]);
+    add(main, [R.cname = h('div', 'sm-cname', nameOf(sym)), R.cbar = h('div', 'sm-cbar', [R.px = h('span', 'sm-price', ''), R.chg = h('span', 'sm-chg', '')])]);
+    R.lineKey = '';      /* (cf_TRADE_FIT) lineFit looks at the new price line */
     /* Per-coin stats: Open Up / Open Down / 24h volume */
     R.stats = h('div', 'sm-stats', '');
     add(main, R.stats);
@@ -3636,27 +3726,31 @@
     var chartBox = R.chartBox; cls(chartBox, 'sm-chart' + (trade ? ' is-set' : ''));
     /* timeframe and mode buttons */
     var tfBar = h('div', 'sm-tf');
+    R.tfBtns = [];
     CHART_TF.forEach(function (t) {
-      var b = btn(null, t, () => { setSmChartTf(t); S.sig = ''; paint(); });
+      /* (cf_POS_CARD2) the chart changes in place and paintCoin presses the key: nothing else is built again, nothing moves */
+      var b = btn(null, t, () => { setSmChartTf(t); paint(); });
+      b._tf = t; R.tfBtns.push(b);
       b.setAttribute('aria-pressed', t === COIN.tf ? 'true' : 'false');
       tfBar.appendChild(b);
     });
     /* Line/Candles toggle */
-    var lineBtn = btn(null, 'Line', () => { setSmChartMode('line'); S.sig = ''; paint(); });
+    var lineBtn = btn(null, 'Line', () => { setSmChartMode('line'); paint(); });
     lineBtn.setAttribute('aria-pressed', COIN.mode === 'line' ? 'true' : 'false');
-    var candleBtn = btn(null, 'Candles', () => { setSmChartMode('candles'); S.sig = ''; paint(); });
+    var candleBtn = btn(null, 'Candles', () => { setSmChartMode('candles'); paint(); });
     candleBtn.setAttribute('aria-pressed', COIN.mode === 'candles' ? 'true' : 'false');
     R.lineBtn = lineBtn; R.candleBtn = candleBtn;
     tfBar.appendChild(h('span', 'sm-tf-sep', ''));
     tfBar.appendChild(lineBtn);
     tfBar.appendChild(candleBtn);
     add(main, [chartBox, tfBar]);
+    R.chartBox = chartBox; R.tfBar = tfBar;      /* (cf_TRADE_FIT) way 4 moves them up under the cards (tradeTop) */
     /* initialize chart after layout */
     if (!keep) setTimeout(() => { initSmChart(R.chartHost, m.coin, m.sz); }, 0);
     var up = btn('sm-dir is-up', ['▲ Up', h('i', null, '(Click here to open)')], () => { openOrder(sym, true); });
     var dn = btn('sm-dir is-dn', ['▼ Down', h('i', null, '(Click here to open)')], () => { openOrder(sym, false); });
     add(cta, [up, dn]);
-    R.box = null; R.ffBuilt = ffStamp(sym, mode, lims);
+    R.box = null; R.pbOut = null; R.ffBuilt = ffStamp(sym, mode, lims);
     if (!trade) return;
     var items = ffItems(sym, ps, os), total = items.filter(it => it.kind !== 'hold').length + lims.length;
     var box = h('div', 'sm-trades', h('div', 'sm-label', total > 1 ? 'Your trades on ' + sym : 'Your trade on ' + sym));
@@ -3671,6 +3765,11 @@
         h('p', 'sm-fine', 'Fires while Confetti is open on this phone.'), c.cancel]);
       box.appendChild(c.n);
     });
+    /* (cf_POS_CARD2) "Powered by Blockfront" once for this coin: shown in place of the line in each card when the screen is
+       short (fitTrades, from level 2; simple.css .is-tpb), the same words and key, else hidden. (cf_TRADE_FIT) At the end of
+       this coin's part of the screen, under its chart and timeframes: right under the cards, the top edge of its key showed
+       in the few px left above the Up / Down keys, a sliver that looked like a fault */
+    if (items.some(it => it.kind === 'pos' || it.kind === 'look')) { R.pbOut = poweredRow(); R.pbOut.classList.add('sm-pb-out'); main.appendChild(R.pbOut); }      /* a trade's card, or an order's drawn as its trade (cf_FILLFEEL) */
     R.box = box; R.fitNew = true; tradeTop(COIN.tmode || 0);      /* (cf_POS_CARD) under the price, or first: fitTrades */
 
     /* All open trades section: all positions across all coins, not just this one */
@@ -4222,9 +4321,28 @@
   function kvRow(k, v) { return h('div', 'sm-kv', [h('span', null, k), v]); }
   /* the card's key: Take profit and Stop loss, each with its price or Not set, in the card's own key / value lines */
   function autoKey(x) {
-    var k = { tp: h('b', 'is-off', 'Not set'), sl: h('b', 'is-off', 'Not set'), chev: h('i', 'sm-chev', '›') };
-    k.n = btn('sm-kv is-btn sm-ak', [h('span', 'sm-ak-rows', [h('span', 'sm-ak-row', [h('span', null, 'Take profit'), k.tp]), h('span', 'sm-ak-row', [h('span', null, 'Stop loss'), k.sl])]), k.chev], () => { openAuto(x.id); });
+    var k = { tp: h('b', 'is-off', 'Not set'), sl: h('b', 'is-off', 'Not set'), chev: h('i', 'sm-chev', '›'), note: h('span', 'sm-ak-note', '') };
+    k.note.hidden = true;      /* (cf_POS_CARD2) the phone card's wallet line, under the two levels (autoNote); empty elsewhere */
+    k.n = btn('sm-kv is-btn sm-ak', [h('span', 'sm-ak-rows', [h('span', 'sm-ak-row', [h('span', null, 'Take profit'), k.tp]), h('span', 'sm-ak-row', [h('span', null, 'Stop loss'), k.sl])]), k.chev, k.note], () => { openAuto(x.id); });
     return k;
+  }
+  /* (cf_POS_CARD2) A take profit / stop loss without one-tap: "When it fires, your wallet asks you to confirm the close." On a
+     phone card it is said inside the Take profit / Stop loss key, under the two levels it is about, in the key's own small
+     type, instead of as a paragraph over Close: the card grows by its line or two there (17 / 34 px) instead of 48 px, and
+     the note stands where the thing it explains is set. The key's spoken name says it too. */
+  var WALLET_NOTE = 'When it fires, your wallet asks you to confirm the close.';
+  /* what that key says under its levels on a phone card: the wallet line, or, after one fired and its close was refused in
+     the wallet or failed ("held: not sent"), that close, said shorter than the card's old paragraph over Close because the key
+     already names the two levels it is about (130 characters, 3 to 4 lines on a phone, made the card 456 to 477 px) */
+  function autoKeyNote(x, as) {
+    if (as === WALLET_NOTE) return as;
+    var st = x.auto && x.auto.status || '';
+    return as && /^held: /.test(st) && /not sent/.test(st) ? 'Its close did not go through. It tries again in a few minutes, or press Close.' : '';
+  }
+  function autoNote(k, s) {
+    if (k.nt !== s) { k.nt = s; txt(k.note, s); show(k.note, !!s); }
+    var al = k.al ? k.al + (s ? ' ' + s : '') : '';      /* after autoKeySet, which names the levels */
+    if (al && k.alN !== al) { k.alN = al; k.n.setAttribute('aria-label', al); }
   }
   function autoKeySet(k, x, off) {
     /* a close on its way: the levels it had stay in view (a rule that fired is gone from storage as soon as its close is sent) */
@@ -4286,7 +4404,7 @@
         : /another tab/.test(why) ? 'Another tab was closing it. Check this trade, then set its take profit and stop loss again.'
         : 'Take profit and stop loss wait: ' + plain(why);
     }
-    if (/wallet asks/.test(a.status) && !api.demo) return 'When it fires, your wallet asks you to confirm the close.';
+    if (/wallet asks/.test(a.status) && !api.demo) return WALLET_NOTE;
     return '';
   }
   /* (amt5) a take profit or stop loss typed on the order sheet that could not go on the trade as it opened: the price moved
@@ -5138,6 +5256,15 @@
     show(r.go, none); txt(r.go, api.wallet().has ? 'Connect wallet' : 'Open in your wallet app');
     txt(r.say, REF.say); cls(r.say, 'sm-say' + (REF.say && REF.bad ? ' is-bad' : ''));
     refEdge();
+  }
+  /* (2026-12-09) the order sheet and the take profit / stop loss sheet scroll on a small phone (on a 320 x 568 one a line of
+     their small print stood cut under the foot, as if it ended there): with more of the sheet below, their foot shows the
+     edge Refer's and One-tap's show (refEdge, otEdge), from each paint and as it scrolls */
+  function sheetEdge(sh) {
+    if (!sh || !sh.d) return;
+    if (!sh.edgeOn) { sh.edgeOn = true; sh.body.addEventListener('scroll', () => { sheetEdge(sh); }, { passive: true }); }
+    var b = sh.body, more = sh.isOpen && b.scrollHeight - b.clientHeight - b.scrollTop > 2;
+    if (sh.d.classList.contains('is-more') !== more) sh.d.classList.toggle('is-more', more);
   }
   /* more of the sheet below: its foot shows an edge, as Home's bar does over the list */
   function refEdge() {

@@ -175,31 +175,9 @@
     })(t0);
   }
 
-  /* a win: a handful of paper, in the page's own inks (not on reduced motion) */
-  function burst() {
-    if (reduced()) return;
-    var box = el.lift.getBoundingClientRect(), cv = h('canvas', 'fl-burst'), dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';
-    cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr);
-    document.body.appendChild(cv);
-    var ctx = cv.getContext('2d'), cx = box.left + box.width / 2, cy = box.top + box.height / 2, t0 = performance.now(), bits = [];
-    var inks = ['#2a2520', '#2e7a4c', '#b44855', '#8a7f66', '#9a6400', '#2e7a4c'];
-    for (var i = 0; i < 42; i++) {
-      var a = -Math.PI / 2 + (Math.random() - 0.5) * 2.5, v = 220 + Math.random() * 380;
-      bits.push({ x: cx + (Math.random() - 0.5) * box.width * 0.5, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 6, hh: 3 + Math.random() * 4, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 14, c: inks[i % inks.length] });
-    }
-    ctx.scale(dpr, dpr);
-    (function frame(now) {
-      var t = (now - t0) / 1000;
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      if (t > 1.5) { cv.remove(); return; }
-      bits.forEach(function (b) {
-        var x = b.x + b.vx * t * (1 - 0.25 * t), y = b.y + b.vy * t + 520 * t * t;
-        ctx.save(); ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - 0.9) / 0.6);
-        ctx.translate(x, y); ctx.rotate(b.r + b.vr * t); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.hh / 2, b.w, b.hh); ctx.restore();
-      });
-      requestAnimationFrame(frame);
-    })(t0);
+  /* a win: the win's confetti (confetti-fx.js), thrown from the coin, sized by what the flip paid over its stake */
+  function winConfetti(last) {
+    try { if (window.ConfettiFX) window.ConfettiFX.win({ net: last.payout - last.stake, stake: last.stake, mult: last.x100 / 100, at: el.lift }); } catch (e) { /* the flip goes on */ }
   }
 
   /* ---- sheets: Simple's own (simple.css dialog.sm-sheet), for the menu and the wallet chooser ---- */
@@ -590,7 +568,7 @@
   }
   function landedNow(last) {
     S.last = last; S.phase = 'landed'; S.popNow = true; S.pending = null;
-    if (last.won) burst();
+    if (last.won) winConfetti(last);
     paint();
   }
 

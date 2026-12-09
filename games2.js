@@ -8,7 +8,7 @@
      limit cut, the whole win, what the table paid, what confetti owes and what to do ("The table paid $2,500. confetti
      owes you $1,000 more: message @confetti_trade with spin #1234."), the "Copy message" key and its sheet, and the game
      kept in "Your last ..." with its "owed by hand" mark for good (this page cannot see when it is paid);
-   - the big win: the flip's paper thrown up over the page, and a paper card with the win (plinko's);
+   - the win's confetti (confetti-fx.js: every win, sized there by its multiple), and the big win's paper card (plinko's);
    - a win counted up; the amount box and its quick keys (each fits now, or is quiet and says why when pressed);
    - Fair?'s rows that every check has (the commit, the two seeds, older and newer) in the first three's words;
    - a table's size on a phone (cards.js fitPhone, for a stage that is not a card table);
@@ -275,36 +275,10 @@
   }
 
   /* ==== the big win ==== */
-  /* paper for a big win: the flip's own burst (its inks, its pieces, its fall), thrown up from a point over the page; the
-     bigger the win (lv 0..1), the more paper and the higher it flies */
-  function burst(x, y, lv) {
-    if (reduced()) return;
-    var cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1), Wv = window.innerWidth, Hv = window.innerHeight;
-    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';
-    cv.setAttribute('aria-hidden', 'true');
-    cv.width = Math.round(Wv * dpr); cv.height = Math.round(Hv * dpr);
-    document.body.appendChild(cv);
-    var ctx = cv.getContext('2d'), t0 = performance.now(), bits = [], n = Math.round(42 + 110 * lv), life = 1.5 + 0.8 * lv, i;
-    var inks = ['#2a2520', '#2e7a4c', '#b44855', '#8a7f66', '#9a6400', '#2e7a4c'];
-    for (i = 0; i < n; i++) {
-      var a = -Math.PI / 2 + (Math.random() - 0.5) * (2.5 + 0.5 * lv), v = (220 + Math.random() * 380) * (1 + 0.5 * lv);
-      bits.push({ x: x + (Math.random() - 0.5) * 24, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 6, hh: 3 + Math.random() * 4, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 14, c: inks[i % inks.length] });
-    }
-    ctx.scale(dpr, dpr);
-    (function frame(nowT) {
-      var t = (nowT - t0) / 1000;
-      ctx.clearRect(0, 0, Wv, Hv);
-      if (t > life) { cv.remove(); return; }
-      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - (life - 0.6)) / 0.6);
-      bits.forEach(function (b) {
-        var bx = b.x + b.vx * t * (1 - 0.25 * Math.min(t, 1.8)), by = b.y + b.vy * t + 520 * t * t;
-        if (by > Hv + 20) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(bx, by); ctx.rotate(b.r + b.vr * t); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.hh / 2, b.w, b.hh);
-      });
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      requestAnimationFrame(frame);
-    })(t0);
-  }
+  /* the win's confetti (confetti-fx.js), for every win: o { net: what was won over the stake (nothing unless more than
+     0), stake, mult: the multiple when the game knows it, at: where the win is on the page }. confetti-fx.js sizes it
+     (a pop, a burst, the full show) and never stands in the game's way. */
+  function confetti(o) { try { if (window.ConfettiFX) window.ConfettiFX.win(o); } catch (e) { /* the game goes on */ } }
   /* how big a win is, 0 (10 times the stake) to 1 (500 times and over): the paper and the card scale with it */
   function bigLevel(x) { return Math.max(0, Math.min(1, Math.log(Math.max(1, x) / 10) / Math.log(50))); }
   /* the big win's card: plinko's paper card (a raised face, an ink rim and lip, a soft shadow), the win in the site's broad
@@ -519,7 +493,7 @@
   window.ConfettiGames2Kit = {
     X_URL: X_URL, X_NAME: X_NAME, from6: from6, to6: to6, cents: cents, floor6: floor6, usd6: usd6, payDemo: payDemo,
     Owed: Owed, cutOf: cutOf, owedWords: owedWords, owedBig: owedBig, emptied: emptied, capSaid: capSaid, wasCut: wasCut, fitCapLine: fitCapLine, paidShares: paidShares, capped6: capped6, capRule: capRule, owedAboveNodes: owedAboveNodes, money2: money2, capNodes: capNodes, capText: capText, fairCapRows: fairCapRows, copyText: copyText,
-    burst: burst, bigLevel: bigLevel, bigCard: bigCard, countUp: countUp, buzz: buzz, Amount: Amount,
+    confetti: confetti, bigLevel: bigLevel, bigCard: bigCard, countUp: countUp, buzz: buzz, Amount: Amount,
     fairSeeds: fairSeeds, fairNav: fairNav, fairLinks: fairLinks, chance: chance, paintRows: paintRows, paintLive: paintLive, chipWord: chipWord, xs: xs, xsBig: xsBig,
     refusedCommon: refusedCommon, refusedActCommon: refusedActCommon, fitPhone: fitPhone, formHeight: formHeight, more: more, tokens: tokens
   };

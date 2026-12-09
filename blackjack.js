@@ -240,6 +240,8 @@
     P.last = { at: perf(), net: net, pay: pay, bj: s && s.results[0] === 'blackjack', gameId: g.gameId, res: g.res, usd: g.usd };
     record(g, s, pay, held);
     slideMoney(g, s);
+    /* a win: the win's confetti (confetti-fx.js), sized by what came back over what was risked (a blackjack pays 2.5x) */
+    if (net > 0 && window.ConfettiFX) window.ConfettiFX.win({ net: net, stake: cents(from6(g.stake6) * (s && s.used || 1)), at: el.stage });
     live(g.res.say);
     paintAll();
     setTimeout(function () { if (GAME === g) paintAll(); }, SAID_MS + 40);

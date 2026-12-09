@@ -692,6 +692,8 @@
       /* every action and every stack after the hand: the hand told in full in the history (poker-hands.js) */
       rec.actions = v.actions.map(function (a) { return { seat: Number(a.seat), kind: Number(a.kind), amount: String(a.amount) }; }); rec.after = end.stacks.map(String);
     }
+    /* a win for this seat: the win's confetti (confetti-fx.js), sized by the pot over what I put in; an all-in hand won is the full show */
+    if (hand.me >= 0 && end.delta > 0n && window.ConfettiFX) window.ConfettiFX.win({ net: Number(end.delta), stake: Number(st.committed[hand.me] || 0n), big: !!st.allIn, at: document.querySelector('.pk-mine'), id: S.table + ':' + end.handId });
     render();
   }
   function onSettled(r) {

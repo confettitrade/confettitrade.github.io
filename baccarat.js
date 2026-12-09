@@ -228,10 +228,11 @@
     record(r, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
     live(res.say);
-    /* a tie that was bet on is the big moment: the flip's paper, and the win on a card */
+    /* every win throws the win's confetti from the table (its size by the win: games2.js); a tie that was bet on is the
+       big moment: the full show, and the win on a card */
+    K.confetti({ net: cents(net + (r.cut ? r.cut.owed : 0)), stake: r.usd, mult: P.res.mult, big: P.res.tie && net > 0, at: el.stage });
     if (P.res.tie && net > 0) {
-      var lv = K.bigLevel(Math.max(10, P.res.mult * 2)), sr = el.stage.getBoundingClientRect();
-      K.burst(sr.left + sr.width / 2, sr.top + sr.height * 0.6, lv);
+      var lv = K.bigLevel(Math.max(10, P.res.mult * 2));
       K.bigCard(el.stage, '+' + usd(cents(net + (r.cut ? r.cut.owed : 0))), r.closed ? (ST && ST.capped ? 'the most a win pays now' : 'everything in the house') : 'A tie pays 8 to 1', lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }

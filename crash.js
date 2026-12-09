@@ -130,7 +130,7 @@
   }
 
   /* ==== the stage: the number, the line, the paper piece. One canvas, drawn every frame. ==== */
-  var ST = { cv: null, c: null, w: 0, h: 0, dpr: 1, col: null, fBrand: 'sans-serif', fUi: 'sans-serif', cells: {}, fadeAt: 0, held: null, outs: [], bits: [], raf: 0, last: 0, grid: { cur: -1, prev: -1, at: 0, ms: 0 }, clear: 0, capLen: -1, capW: 0 };
+  var ST = { cv: null, c: null, w: 0, h: 0, dpr: 1, col: null, fBrand: 'sans-serif', fUi: 'sans-serif', cells: {}, fadeAt: 0, held: null, outs: [], raf: 0, last: 0, grid: { cur: -1, prev: -1, at: 0, ms: 0 }, clear: 0, capLen: -1, capW: 0 };
   var STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];      /* gridlines, in hundredths */
   var TICKS = [1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000, 300000];                 /* time marks, in ms */
   function tokens() {
@@ -293,28 +293,12 @@
     return { x: tx, y: ty, markX: markX, markY: markY };
   }
   function roundRect(c, x, y, w, hh, r) { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  /* a handful of paper from the point this visitor cashed out at (not on reduced motion) */
-  function burst(x, y) {
-    if (reduced()) return;
-    var inks = [ST.col.ink, ST.col.pos, '#b44855', '#8a7f66', '#9a6400', ST.col.pos], i, a, v;
-    ST.bits = [];
-    for (i = 0; i < 30; i++) {
-      a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6; v = 150 + Math.random() * 260;
-      ST.bits.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 6, hh: 3 + Math.random() * 4, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 14, c: inks[i % inks.length], t0: perf() });
-    }
-  }
-  function drawBits(c, now) {
-    if (!ST.bits.length) return;
-    var live = false, i, b, t;
-    for (i = 0; i < ST.bits.length; i++) {
-      b = ST.bits[i]; t = (now - b.t0) / 1000;
-      if (t > 1.4) continue;
-      live = true;
-      c.save(); c.globalAlpha = Math.max(0, 1 - Math.max(0, t - 0.8) / 0.6);
-      c.translate(b.x + b.vx * t * (1 - 0.25 * t), b.y + b.vy * t + 480 * t * t); c.rotate(b.r + b.vr * t);
-      c.fillStyle = b.c; c.fillRect(-b.w / 2, -b.hh / 2, b.w, b.hh); c.restore();
-    }
-    if (!live) ST.bits = [];
+  /* a win: the win's confetti (confetti-fx.js), thrown from the point this visitor cashed out at (x, y on this canvas;
+     none: from the chart), sized by the cash-out: a crash's multiple is the win's */
+  function winConfetti(x, y) {
+    var L = S.last, r = ST.cv ? ST.cv.getBoundingClientRect() : null;
+    if (!L || !(L.win > 0) || !window.ConfettiFX) return;
+    try { window.ConfettiFX.win({ net: L.win, stake: L.stake, mult: L.x / 100, at: r && x != null ? { x: r.left + x, y: r.top + y } : ST.cv }); } catch (e) { /* the round goes on */ }
   }
   function draw(now) {
     var c = ST.c, W = ST.w, H = ST.h, col = ST.col, still = reduced();
@@ -367,8 +351,7 @@
       c.fillStyle = col.sunken; c.beginPath(); roundRect(c, 10, cy + 10, 168, 6, 3); c.fill();
       if (bar > 0.01) { c.fillStyle = col.ink; c.beginPath(); roundRect(c, 10, cy + 10, Math.max(6, 168 * bar), 6, 3); c.fill(); }
     }
-    if (ST.burstNext && tip && tip.markX != null) { ST.burstNext = false; burst(tip.markX, tip.markY); }
-    drawBits(c, now);
+    if (ST.burstNext && tip && tip.markX != null) { ST.burstNext = false; winConfetti(tip.markX, tip.markY); }
   }
 
   /* ---- the frame ---- */
@@ -602,7 +585,7 @@
     S.owed = { round: my.round, usd: payCents(my.stake6, x) / 100 };
     S.last = { round: my.round, x: x, stake: my.usd, win: my.win, settled: false, at: perf(), rounds: 0 };
     ST.outs.forEach(function (o) { if (o.p === my.label || o.p === 'You') o.mine = true; });
-    if (S.flightStart != null) { ST.burstNext = true; ST.markX = null; ST.markY = null; }
+    if (S.flightStart != null) { ST.burstNext = true; ST.markX = null; ST.markY = null; } else winConfetti(null, null);
     saveMy();
     clearTimeout(KEY.timer); KEY.timer = setTimeout(function () { paintKey(); paintSay(); }, SAID_WON + 30);
     live('You cashed out at ' + xs(x) + '. You win ' + usd(my.win) + '.');

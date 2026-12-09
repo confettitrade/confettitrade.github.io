@@ -578,37 +578,6 @@
     sp._pad = pad;
     return sp;
   }
-  /* paper for a big landing: the flip's own burst (its inks, its pieces, its fall), thrown up from the slot over the page;
-     the bigger the win, the more paper and the higher it flies */
-  function burst(x, y, lv) {
-    if (reduced()) return;
-    var cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1), Wv = window.innerWidth, Hv = window.innerHeight;
-    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';
-    cv.setAttribute('aria-hidden', 'true');
-    cv.width = Math.round(Wv * dpr); cv.height = Math.round(Hv * dpr);
-    document.body.appendChild(cv);
-    var ctx = cv.getContext('2d'), t0 = performance.now(), bits = [], n = Math.round(42 + 110 * lv), life = 1.5 + 0.8 * lv, i;
-    var inks = ['#2a2520', '#2e7a4c', '#b44855', '#8a7f66', '#9a6400', '#2e7a4c'];
-    for (i = 0; i < n; i++) {
-      var a = -Math.PI / 2 + (Math.random() - 0.5) * (2.5 + 0.5 * lv), v = (220 + Math.random() * 380) * (1 + 0.5 * lv);
-      bits.push({ x: x + (Math.random() - 0.5) * 24, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 6, hh: 3 + Math.random() * 4, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 14, c: inks[i % inks.length] });
-    }
-    ctx.scale(dpr, dpr);
-    (function frame(now) {
-      var t = (now - t0) / 1000;
-      ctx.clearRect(0, 0, Wv, Hv);
-      if (t > life) { cv.remove(); return; }
-      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - (life - 0.6)) / 0.6);
-      bits.forEach(function (b) {
-        var bx = b.x + b.vx * t * (1 - 0.25 * Math.min(t, 1.8)), by = b.y + b.vy * t + 520 * t * t;
-        if (by > Hv + 20) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(bx, by); ctx.rotate(b.r + b.vr * t); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.hh / 2, b.w, b.hh);
-      });
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      requestAnimationFrame(frame);
-    })(t0);
-  }
-
   /* ==== a ball ==== */
   /* a commit the server gave and no ball of this page has used (plinko keeps up to ten: one per ball, never twice) */
   function freeCommit() { var c = GS.S.commits || [], i; for (i = 0; i < c.length; i++) if (!usedCommits[c[i]]) return c[i]; return null; }
@@ -710,8 +679,8 @@
     if (!runBusy()) { paintKey(); paintSay(); }
     if (!(auto && auto.big)) autoNext();
   }
-  /* the ball is in its slot: the moment scales with what it won (under 1x a nod; a win, a lift and a stamp; from 10x the
-     tag grows, the path's pegs flash down the board, the flip's paper flies and the win is said large), the money moves,
+  /* the ball is in its slot: the moment scales with what it won (under 1x a nod; a win, a lift, a stamp and the win's
+     confetti; from 10x the tag grows, the path's pegs flash down the board and the win is said large), the money moves,
      the line says it */
   function landed(b, now) {
     b.landed = true;
@@ -730,9 +699,9 @@
       if (b.big) B.bigs = B.bigs.filter(function (q) { return bigSide(q.k) !== bigSide(b.slot); });      /* (one big win's card a side: the newer takes the older one's place) */
       B.bigs.push({ k: b.slot, t0: now, sp: bigLabelSprite(x, '+' + usd(profit)) });
       B.flashes.push({ t0: now, pegs: b.segs.filter(function (s) { return s.peg; }).map(function (s) { return s.peg; }), step: Math.max(24, 560 / b.rows) });
-      var r = B.cv.getBoundingClientRect();
-      burst(r.left + slotX(b.slot), r.top + B.tagY, lv);
     }
+    /* every win throws the win's confetti (confetti-fx.js) from its slot, sized by the slot's multiple */
+    if (profit > 0 && window.ConfettiFX) { var r = B.cv.getBoundingClientRect(); window.ConfettiFX.win({ net: profit, stake: b.usd, mult: x / 100, at: { x: r.left + slotX(b.slot), y: r.top + B.tagY } }); }
     landedNow(b);
     var ua = navigator.userActivation;      /* (the bigger boards: no buzz asked of a page never touched, which the browser refuses and logs) */
     if (navigator.vibrate && tier === 'big' && !reduced() && !(b.big && ua && !ua.hasBeenActive)) { try { navigator.vibrate(lv > 0.6 ? [16, 60, 22] : 14); } catch (e) { /* no buzz here */ } }
