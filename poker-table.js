@@ -776,7 +776,20 @@
     add(sh.foot, [btn('sm-btn is-primary', 'Sit down again', function () { if (this.disabled) return; this.disabled = true; sh.close(); setTimeout(openSit, 200); }), PK.link('sm-btn is-ghost', 'Back to the lobby', 'poker.html')]);
     sh.open();
   }
-  function onViolation(vv) { S.alert = { text: vv.what, detail: vv.detail }; openAlert(); }
+  function onViolation(vv) {
+    /* A DEAL-IN ASKED FOR A HAND THE TABLE HAS ALREADY LEFT BEHIND (the chain's pending hand is past it): this page read
+       the chain too late (its connection was down) and the table skipped the hand meanwhile. Nothing was signed and
+       nothing is wrong at the table, so no alarm and no Cash out key (the owner, 2026-12-10: "forced to stand up for no
+       reason"): the reason is said under I'm back. A hand the chain does not show yet still raises the alarm. */
+    var mm = vv && vv.what === 'dealin_request' && /pending hand is (\d+), the server asked for (\d+)/.exec(String(vv.detail || ''));
+    if (mm && Number(mm[1]) > Number(mm[2])) {
+      if (!S.missWhy || S.missWhy.handId !== Number(mm[2])) S.missWhy = { handId: Number(mm[2]), sitId: (mySnap() || {}).sitId, why: 'chain', at: Date.now() };
+      console.warn('poker page: hand ' + mm[2] + ' was skipped before this page could read the chain (' + vv.detail + ')');
+      render();
+      return;
+    }
+    S.alert = { text: vv.what, detail: vv.detail }; openAlert();
+  }
 
   /* ---- my turn ---- */
   function dropPending() { if (S.pending) { var p = S.pending; S.pending = null; p.resolve(null); } }
