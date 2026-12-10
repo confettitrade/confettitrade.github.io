@@ -1092,6 +1092,10 @@
   function key(cls, kids, fn) { return btn('pk-key' + (cls ? ' ' + cls : ''), kids, fn); }
   function line(words) { var p = h('p', 'pk-quietline', words); p.setAttribute('role', 'status'); return p; }
   function roundCents(x) { return (x / 10000n) * 10000n; }
+  /* an amount as the box shows it (12.50) and the box's text read back (whole cents only; null when it is not a number) */
+  function dollarsOf(x) { var c = x / 10000n, f = c % 100n; return (c / 100n).toString() + '.' + (f < 10n ? '0' : '') + f.toString(); }
+  function dollarsIn(t) { var m = /^\s*\$?\s*(\d{0,9})(?:\.(\d{0,2}))?\s*$/.exec(String(t).replace(/,/g, '')); if (!m || (m[1] === '' && !m[2])) return null;
+    return BigInt(m[1] || '0') * 1000000n + BigInt(((m[2] || '') + '00').slice(0, 2)) * 10000n; }
   function paintAct() {
     var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
     var inMine = mi >= 0 && st && !end, liveMe = inMine && (st.folded & (1 << mi)) === 0, allInMe = inMine && (st.allIn & (1 << mi)) !== 0;
@@ -1131,28 +1135,38 @@
       var rz = find(R.BET) || find(R.RAISE), canAll = !!find(R.ALLIN), short2 = ctx.stack <= ctx.toCall;
       if (S.raise && rz) {
         raising = true;
-        var r = S.raise, amt = r.amount < rz.min ? rz.min : r.amount > rz.max ? rz.max : r.amount, isAll = amt >= rz.max, t = rz.max > rz.min ? Number((amt - rz.min) * 10000n / (rz.max - rz.min)) / 10000 : 1;
-        var pct = (Math.sqrt(t) * 100).toFixed(1), word = rz.kind === R.BET ? 'Bet ' : 'Raise to ';
-        sig = 'raise' + ctx.index + ':' + amt + ':' + rz.min + ':' + rz.max + ':' + r.sel;
+        var r = S.raise, amt = r.amount < rz.min ? rz.min : r.amount > rz.max ? rz.max : r.amount, isAll = amt >= rz.max;
+        var word = rz.kind === R.BET ? 'Bet ' : 'Raise to ';
+        sig = 'raise' + ctx.index + ':' + (r.typed != null ? 'typed' : amt) + ':' + rz.min + ':' + rz.max + ':' + r.sel;
         var potNow = ctx.pot, half = roundCents(ctx.bet + ctx.toCall + (potNow + ctx.toCall) / 2n), full = roundCents(ctx.bet + ctx.toCall + potNow + ctx.toCall);
         var size = function (label, val, id) { var b = key(r.sel === id ? 'pk-in' : '', label, function () { S.raise = { amount: val < rz.min ? rz.min : val > rz.max ? rz.max : val, sel: id }; paintAct(); }); b.setAttribute('aria-pressed', r.sel === id ? 'true' : 'false'); return b; };
-        var range = h('input'); range.type = 'range'; range.min = '0'; range.max = '1000'; range.step = '1'; range.value = String(Math.round(Math.sqrt(t) * 1000)); range.setAttribute('aria-label', 'Raise size');
-        range.setAttribute('aria-valuetext', usd(amt));
-        range.addEventListener('input', function () {
-          var x = Number(range.value) / 1000, val = x >= 1 ? rz.max : roundCents(rz.min + (rz.max - rz.min) * BigInt(Math.round(x * x * 100000)) / 100000n);
-          S.raise = { amount: val < rz.min ? rz.min : val, sel: '' };
-          /* the knob moves under the finger without the keys being made again */
-          var kn = a.querySelector('.pk-kn'), tr = a.querySelector('.pk-tr u'), go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span');
-          if (kn) kn.style.left = (x * 100).toFixed(1) + '%'; if (tr) tr.style.width = (x * 100).toFixed(1) + '%';
-          var all2 = S.raise.amount >= rz.max; if (go) go.textContent = usd(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
-          a._sig = ''; a.querySelectorAll('.pk-sizes .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
+        /* no slider; a box to type the amount in, and keys sized to the table's stakes (the owner, 2026-12-10: 'get rid of
+           the bet slider bar', 'players should be able to punch in their own number', 'plus presets that match the tables
+           stakes'). Before anyone has bet on the street: 2, 3 and 5 big blinds; against a bet: 2, 3 and 4 times it */
+        var bbv = st && st.bigBlind ? st.bigBlind : 0n, level = ctx.bet + ctx.toCall, opened = level > (st && st.street === 0 ? bbv : 0n);
+        var base = opened ? level : bbv, seen = {}, presets = [];
+        (opened ? [2n, 3n, 4n] : [2n, 3n, 5n]).forEach(function (m, q) {
+          var v = roundCents(base * m); if (v < rz.min) v = rz.min;
+          if (v <= 0n || v >= rz.max || seen[String(v)]) return;
+          seen[String(v)] = 1; presets.push(size(usdTrim(v), v, 's' + q));
         });
-        var slide = h('div', 'pk-slide', [h('span', 'pk-tr', h('u')), h('span', 'pk-kn'), range]);
-        slide.querySelector('.pk-tr u').style.width = pct + '%'; slide.querySelector('.pk-kn').style.left = pct + '%';
+        var amtIn = h('input'); amtIn.type = 'text'; amtIn.inputMode = 'decimal'; amtIn.autocomplete = 'off'; amtIn.spellcheck = false;
+        amtIn.setAttribute('aria-label', rz.kind === R.BET ? 'Bet amount in dollars' : 'Raise to, in dollars');
+        amtIn.value = r.typed != null ? r.typed : dollarsOf(amt);
+        amtIn.addEventListener('input', function () {
+          var val = dollarsIn(amtIn.value);
+          S.raise = { amount: val == null || val < rz.min ? rz.min : val > rz.max ? rz.max : val, sel: '', typed: amtIn.value };
+          /* the bet key says what will be sent, as the player types; nothing else is made again */
+          var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'), all2 = S.raise.amount >= rz.max;
+          if (go) go.textContent = usd(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
+          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
+        });
+        amtIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var g = a.querySelector('#pkGo'); if (g) g.click(); } });
+        var amtRow = h('div', 'pk-amt', [h('label', 'pk-amt-f', [h('span', null, '$'), amtIn]), size('All in', rz.max, 'a')]);
         var go = key('pk-dark', [h('span', null, isAll ? 'All in ' : word), h('b', null, usd(amt))], function () { var x = S.raise.amount; if (x >= rz.max) act(R.ALLIN, 0n); else act(rz.kind, x); }); go.id = 'pkGo';
         var back = key('', '←', function () { S.raise = null; paintAct(); }); back.setAttribute('aria-label', 'Back to fold, call or raise');
         var row = h('div', 'pk-act-b', [back, go]); row.style.gridTemplateColumns = '56px 1fr';
-        kids = [h('div', 'pk-act-a', [h('div', 'pk-sizes', [size('½ pot', half, 'h'), size('Pot', full, 'p'), size('All in', rz.max, 'a')]), slide]), row];
+        kids = [h('div', 'pk-act-a', [amtRow, h('div', 'pk-sizes', presets.concat([size('½ pot', half, 'h'), size('Pot', full, 'p')]))]), row];
       } else {
         sig = 'turn' + ctx.index + ':' + ctx.toCall;
         var mid = find(R.CHECK) ? key('pk-dark', 'Check', function () { act(R.CHECK); })
