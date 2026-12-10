@@ -189,6 +189,9 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-pot em { font: 600 12px/1.2 var(--ui); font-variant-numeric: tabular-nums; color: var(--on-soft); }
 .pk-bet { display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 700 15px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--on); }
 .pk-bet.pk-rv { flex-direction: row-reverse; }
+/* a seat that checked this street: a small bubble where its chips would be (the owner, 2026-12-10) */
+.pk-chk { display: flex; white-space: nowrap; }
+.pk-chk span { padding: 4px 10px 5px; border-radius: 999px; font: 700 12px/1 var(--ui); letter-spacing: .04em; color: var(--on); background: color-mix(in srgb, var(--on) 14%, transparent); border: 1px solid color-mix(in srgb, var(--on) 30%, transparent); }
 .pk-win { display: grid; justify-items: center; gap: 4px; white-space: nowrap; }
 .pk-win > div { display: flex; align-items: center; gap: 6px; font: 700 16px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--win); }
 .pk-win > i { font: 500 12px/1.1 var(--ui); letter-spacing: .01em; color: var(--on-soft); }
@@ -280,12 +283,12 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 @keyframes pk-frompot { from { left: var(--px); top: var(--py); opacity: 0; scale: .7; } }
 @keyframes pk-drain { from { transform: scaleX(var(--from, 1)); } to { transform: scaleX(0); } }
 .pk-cd.is-in { animation: pk-deal 120ms ease-out backwards; animation-delay: var(--d, 0ms); }
-.pk-bet.is-in, .pk-pot.is-in, .pk-pots.is-in { animation: pk-fade 140ms ease-out; }
+.pk-bet.is-in, .pk-chk.is-in, .pk-pot.is-in, .pk-pots.is-in { animation: pk-fade 140ms ease-out; }
 .pk-bet.is-out { animation: pk-topot 220ms ease-in forwards; }
 .pk-win.is-in, .pk-fly.is-in { animation: pk-frompot 320ms cubic-bezier(.2,.7,.3,1) backwards; animation-delay: var(--d, 0ms); }
 .pk-bar u.is-run { animation: pk-drain linear forwards; animation-duration: var(--dur, 20s); }
 @media (prefers-reduced-motion: reduce) {
-  .pk-cd.is-in, .pk-bet.is-in, .pk-bet.is-out, .pk-pot.is-in, .pk-pots.is-in, .pk-win.is-in, .pk-fly.is-in, .pk-pill::before { animation: none; }
+  .pk-cd.is-in, .pk-bet.is-in, .pk-chk.is-in, .pk-bet.is-out, .pk-pot.is-in, .pk-pots.is-in, .pk-win.is-in, .pk-fly.is-in, .pk-pill::before { animation: none; }
   .pk-bet.is-out { display: none; }
   .pk-cd, .pk-dbtn, .pk-key, .pk-stage { transition: none; }
 }
@@ -398,6 +401,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 /* scaled down, what is read keeps its size on the screen (14 px at the least), and what is pressed keeps 44 px */
 .pk-stage .pk-seat b, .pk-stage .pk-seat.is-out i, .pk-stage .pk-plate b, .pk-stage .pk-plate em { font-size: calc(14px / var(--pk-s)); }
 .pk-stage .pk-seat i, .pk-stage .pk-bet { font-size: max(15px, calc(14px / var(--pk-s))); }
+.pk-stage .pk-chk span { font-size: max(12px, calc(11px / var(--pk-s))); }
 .pk-stage .pk-plate i, .pk-stage .pk-win > div { font-size: max(16px, calc(14px / var(--pk-s))); }
 .pk-stage .pk-plate { width: max(176px, calc(156px / var(--pk-s))); height: max(38px, calc(34px / var(--pk-s))); }
 .pk-stage .pk-plus { width: calc(44px / var(--pk-s)); height: calc(44px / var(--pk-s)); }
@@ -447,6 +451,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-pot i { font-size: 12px; }
   .pk-pot em { font-size: 14px; }
   .pk-stage .pk-bet { font-size: 18px; gap: 9px; }
+  .pk-stage .pk-chk span { font-size: 14px; padding: 5px 12px 6px; }
   .pk-stage .pk-win > div { font-size: 19px; gap: 9px; }
   .pk-win > i { font-size: 14px; }
   .pk-pots i { font-size: 15px; }

@@ -907,6 +907,9 @@
     var inHand = {};                       /* seat number -> index in the hand */
     if (v) v.seats.forEach(function (s, i) { inHand[s.seat] = i; });
     var live = function (i) { return (st.folded & (1 << i)) === 0; }, allIn = function (i) { return (st.allIn & (1 << i)) !== 0; };
+    /* a seat that checked on this street: it has acted and put no chips out, so a small bubble says so where its chips
+       would be (the owner, 2026-12-10: 'add a little bubble that says a player has already checked') */
+    var checked = function (i) { return (st.acted & (1 << i)) !== 0 && st.roundBet[i] === 0n && live(i) && !allIn(i); };
     var myIdx = hand ? hand.me : -1;
 
     /* the dealer button: at the button's seat in a hand, else where it last was */
@@ -955,6 +958,7 @@
           item(list, 'hole' + p, 'pk-hole', hp, hd, ['c', 'm'], { vars: '--r:' + rot + 'deg;--R:' + rotd + 'deg;', cards: [{ c: -1, t: -7, ph: 'S', dk: 'S' }, { c: -1, t: 6, ph: 'S', dk: 'S' }], from: fromDealer(dp, hp, hd), rot: [rot, rotd], delay: ((seat - bSeat + 5) % 6) * 60 });
         }
         if (!end && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + usdTrim(st.roundBet[i]) + '</span>', enter: true });
+        else if (!end && checked(i)) item(list, 'chk' + p, 'pk-chk', PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       }
     }
 
@@ -1018,6 +1022,7 @@
           cards: [{ c: hole[0], t: -4.5, ph: 'L', dk: 'L', cls: up(hole[0]).trim() }, { c: hole[1], t: 4, ph: 'L', dk: 'L', cls: 'pk-second' + up(hole[1]) }] });
       }
       if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + usdTrim(st.roundBet[mi]) + '</span>', enter: true });
+      else if (dealtMe && !end && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       var myStack = dealtMe ? (end ? end.stacks[mi] : st.stack[mi]) : ms ? big(ms.stack) : null;
       var pcls = 'pk-plate', bar = '', stackWords = myStack == null ? '' : dealtMe && !end && allIn(mi) ? 'All in' : usd(myStack);
       if (myTurn) { pcls += ck.phase === 'notice' ? ' is-turn is-notice' : ' is-turn'; bar = clockBar('me' + ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : '', ck.total, ck.left); }
