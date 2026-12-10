@@ -941,8 +941,8 @@
       else if (!dealt && sn.out) { cls += ' is-out'; second = 'out'; }
       else second = 'stack';
       if (turn) { cls += ' is-turn'; bar = clockBar(ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : ck.phase === 'notice' ? ' is-notice' : '', ck.total, ck.left); }
-      item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br, addr) {
-        return function () { return [nameNode(nm, addr), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
+      item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: (sn.player || '') + '|' + name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br, addr) {
+        return function () { return [whoNode(nm, addr), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
       })(name, second, words, bar, sn.player) });
       var vol = S.shows && S.shows[seat];
       if (vol && !dealt) drawVol(list, p, vol);               /* (the hand's picture is gone; the shown cards stay until the deal) */
@@ -1028,7 +1028,7 @@
       if (myTurn) { pcls += ck.phase === 'notice' ? ' is-turn is-notice' : ' is-turn'; bar = clockBar('me' + ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : '', ck.total, ck.left); }
       var outNow = ms && ms.out && !dealtMe && !myTurn;
       if (outNow) pcls += ' is-out';
-      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + (outNow ? 'Sitting out' : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
+      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + avatarHtml(ms && ms.player) + (outNow ? 'Sitting out' : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
     }
     sync(list);
     paintChrome();
@@ -1041,7 +1041,7 @@
   function fitLabel(at, hv, name, words) {
     if (hv[0] === 'c') return at;
     var sc = parseFloat(el.stage.style.getPropertyValue('--pk-s')) || 1;
-    var w = 20 + Math.max(name.length * 7.5 / sc, words.length * 0.593 * Math.max(15, 14 / sc)), room = 390 - 3 / sc;
+    var w = 20 + Math.max((name.length * 7.5 + 25) / sc, words.length * 0.593 * Math.max(15, 14 / sc)), room = 390 - 3 / sc;
     if (hv[0] === 'l') return at[0] + w > room ? [room - w, at[1]] : at;
     return at[0] < w + 3 / sc ? [w + 3 / sc, at[1]] : at;          /* (a right-hand corner: the label grows to the left) */
   }
@@ -1051,6 +1051,20 @@
   function nameOf(a) { var n = NAMES && a ? NAMES.peek(a) : ''; return n || short(a); }
   function who(a) { return nameOf(a); }
   /* a name on the table: the address under it (hover), and a tap copies it, for the chain knows addresses only */
+  /* A WALLET'S PICTURE (the owner, 2026-12-10: "pfps too"): a small round picture made from the address itself, the
+     same for that wallet on every screen and every visit: two colours of the table's own palette blended at an angle
+     and a soft light of a third. Nothing is fetched or stored; the classes are in poker.css (pk-av). */
+  function avatarClass(addr) {
+    var x = String(addr || '').toLowerCase().replace(/^0x/, ''), b = [], q;
+    for (q = 0; q + 1 < x.length && b.length < 6; q += 2) b.push(parseInt(x.substr(q, 2), 16) || 0);
+    while (b.length < 6) b.push((b.length * 37 + 11) % 256);
+    var a = b[0] % 12, c = (a + 3 + b[1] % 7) % 12, l = (c + 2 + b[2] % 8) % 12;
+    return 'pk-av a' + a + ' b' + c + ' c' + l + ' g' + (b[3] % 8) + ' x' + (b[4] % 4) + ' y' + (b[5] % 4);
+  }
+  function avatarNode(addr) { var n = h('span', avatarClass(addr)); n.setAttribute('aria-hidden', 'true'); return n; }
+  function avatarHtml(addr) { return addr ? '<span class="' + avatarClass(addr) + '" aria-hidden="true"></span>' : ''; }
+  /* a seat's name with the wallet's picture before it */
+  function whoNode(nm, addr) { return addr ? h('span', 'pk-who', [avatarNode(addr), nameNode(nm, addr)]) : nameNode(nm, addr); }
   function nameNode(nm, addr) {
     var b = h('b', null, nm);
     if (addr) { b.title = short(addr) + ' · ' + String(addr).toLowerCase(); }
@@ -1137,10 +1151,10 @@
         raising = true;
         var r = S.raise, amt = r.amount < rz.min ? rz.min : r.amount > rz.max ? rz.max : r.amount, isAll = amt >= rz.max;
         var word = rz.kind === R.BET ? 'Bet ' : 'Raise to ';
-        sig = 'raise' + ctx.index + ':' + (r.typed != null ? 'typed' : amt) + ':' + rz.min + ':' + rz.max + ':' + r.sel;
+        sig = 'raise' + ctx.index + ':' + (r.typed != null || r.live ? 'live' : amt) + ':' + rz.min + ':' + rz.max + ':' + r.sel;
         var potNow = ctx.pot, half = roundCents(ctx.bet + ctx.toCall + (potNow + ctx.toCall) / 2n), full = roundCents(ctx.bet + ctx.toCall + potNow + ctx.toCall);
         var size = function (label, val, id) { var b = key(r.sel === id ? 'pk-in' : '', label, function () { S.raise = { amount: val < rz.min ? rz.min : val > rz.max ? rz.max : val, sel: id }; paintAct(); }); b.setAttribute('aria-pressed', r.sel === id ? 'true' : 'false'); return b; };
-        /* no slider; a box to type the amount in, and keys sized to the table's stakes (the owner, 2026-12-10: 'get rid of
+        /* a box to type the amount in, and keys sized to the table's stakes (the owner, 2026-12-10: 'get rid of
            the bet slider bar', 'players should be able to punch in their own number', 'plus presets that match the tables
            stakes'). Before anyone has bet on the street: 2, 3 and 5 big blinds; against a bet: 2, 3 and 4 times it */
         var bbv = st && st.bigBlind ? st.bigBlind : 0n, level = ctx.bet + ctx.toCall, opened = level > (st && st.street === 0 ? bbv : 0n);
@@ -1159,14 +1173,30 @@
           /* the bet key says what will be sent, as the player types; nothing else is made again */
           var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'), all2 = S.raise.amount >= rz.max;
           if (go) go.textContent = usd(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
-          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
+          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); }); var tx = tOf(S.raise.amount); range.value = String(Math.round(tx * 1000)); place(tx); range.setAttribute('aria-valuetext', usd(S.raise.amount));
         });
         amtIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var g = a.querySelector('#pkGo'); if (g) g.click(); } });
+        /* the slider is back beside the box and the keys (the owner, 2026-12-10: 'bring back the sliding bar too', 'have all
+           of it'): dragging writes the amount into the box, typing moves the knob, a key sets both. Square-root scale:
+           the small raises get most of the track */
+        var tOf = function (v) { return rz.max > rz.min ? Math.sqrt(Number((v - rz.min) * 10000n / (rz.max - rz.min)) / 10000) : 1; };
+        var range = h('input'); range.type = 'range'; range.min = '0'; range.max = '1000'; range.step = '1'; range.setAttribute('aria-label', 'Raise size');
+        var slide = h('div', 'pk-slide', [h('span', 'pk-tr', h('u')), h('span', 'pk-kn'), range]);
+        var place = function (x) { var q = (Math.max(0, Math.min(1, x)) * 100).toFixed(1) + '%'; slide.querySelector('.pk-kn').style.left = q; slide.querySelector('.pk-tr u').style.width = q; };
+        range.value = String(Math.round(tOf(amt) * 1000)); range.setAttribute('aria-valuetext', usd(amt)); place(tOf(amt));
+        range.addEventListener('input', function () {
+          var x = Number(range.value) / 1000, val = x >= 1 ? rz.max : roundCents(rz.min + (rz.max - rz.min) * BigInt(Math.round(x * x * 100000)) / 100000n);
+          if (val < rz.min) val = rz.min;
+          S.raise = { amount: val, sel: '', live: true };
+          place(x); range.setAttribute('aria-valuetext', usd(val)); amtIn.value = dollarsOf(val);
+          var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'); if (go) go.textContent = usd(val); if (w) w.textContent = val >= rz.max ? 'All in ' : word;
+          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
+        });
         var amtRow = h('div', 'pk-amt', [h('label', 'pk-amt-f', [h('span', null, '$'), amtIn]), size('All in', rz.max, 'a')]);
         var go = key('pk-dark', [h('span', null, isAll ? 'All in ' : word), h('b', null, usd(amt))], function () { var x = S.raise.amount; if (x >= rz.max) act(R.ALLIN, 0n); else act(rz.kind, x); }); go.id = 'pkGo';
         var back = key('', '←', function () { S.raise = null; paintAct(); }); back.setAttribute('aria-label', 'Back to fold, call or raise');
         var row = h('div', 'pk-act-b', [back, go]); row.style.gridTemplateColumns = '56px 1fr';
-        kids = [h('div', 'pk-act-a', [amtRow, h('div', 'pk-sizes', presets.concat([size('½ pot', half, 'h'), size('Pot', full, 'p')]))]), row];
+        kids = [h('div', 'pk-act-a', [amtRow, h('div', 'pk-sizes', presets.concat([size('½ pot', half, 'h'), size('Pot', full, 'p')])), slide]), row];
       } else {
         sig = 'turn' + ctx.index + ':' + ctx.toCall;
         var mid = find(R.CHECK) ? key('pk-dark', 'Check', function () { act(R.CHECK); })
@@ -1297,7 +1327,7 @@
     }
     if (!waiting) S.waitSince = 0;
     if (!waitingAny) S.waitHands = null;
-    a.classList.toggle('is-raise', raising);
+    a.classList.toggle('is-raise', raising); if (el.fit) el.fit.classList.toggle('pk-raising', raising);
     if (a._sig === sig && sig) return;
     a._sig = sig; a.textContent = ''; add(a, kids);
   }

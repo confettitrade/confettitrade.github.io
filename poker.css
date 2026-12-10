@@ -212,6 +212,25 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-seat.is-out i { font-weight: 500; font-size: 14px; color: var(--faint); }
 .pk-seat.is-turn { background: var(--ink); padding-bottom: 11px; box-shadow: 0 3px 0 #0f0d0b, 0 9px 12px -5px rgba(20,17,14,.6), inset 0 1px 0 rgba(255,255,255,.16); }
 .pk-seat.is-turn b { color: #cfc5ae; } .pk-seat.is-turn i { color: var(--paper); }
+/* a wallet's picture (the owner, 2026-12-10: "pfps too"): made from the address (poker-table.js avatarClass): two colours
+   of the palette at an angle and a soft light of a third, matte, with a thin edge so it sits on the paper and on the dark
+   turn plate alike */
+.pk-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pk-av { --a: #c2593f; --b: #4f6d9a; --c: #d9a441; --g: 135deg; --ax: 30%; --ay: 26%; display: inline-block; flex: none; width: 20px; height: 20px;
+  border-radius: 50%; vertical-align: middle; background: radial-gradient(circle at var(--ax) var(--ay), var(--c) 0, transparent 64%), linear-gradient(var(--g), var(--a), var(--b));
+  background: radial-gradient(circle at var(--ax) var(--ay), color-mix(in oklch, var(--c) 72%, #fff) 0, transparent 60%), linear-gradient(var(--g) in oklch, var(--a), var(--b));
+  box-shadow: inset 0 0 0 1px rgba(42,37,32,.18), inset 0 -2px 3px rgba(42,37,32,.2); }
+.pk-av.a0 { --a: #c2593f; } .pk-av.a1 { --a: #d98b5f; } .pk-av.a2 { --a: #b07a4f; } .pk-av.a3 { --a: #d9a441; } .pk-av.a4 { --a: #8a8f3c; } .pk-av.a5 { --a: #7fa38a; } .pk-av.a6 { --a: #2f7f7a; } .pk-av.a7 { --a: #4f6d9a; } .pk-av.a8 { --a: #3d4a8a; } .pk-av.a9 { --a: #7b4b7a; } .pk-av.a10 { --a: #a63d5b; } .pk-av.a11 { --a: #d9828c; }
+.pk-av.b0 { --b: #c2593f; } .pk-av.b1 { --b: #d98b5f; } .pk-av.b2 { --b: #b07a4f; } .pk-av.b3 { --b: #d9a441; } .pk-av.b4 { --b: #8a8f3c; } .pk-av.b5 { --b: #7fa38a; } .pk-av.b6 { --b: #2f7f7a; } .pk-av.b7 { --b: #4f6d9a; } .pk-av.b8 { --b: #3d4a8a; } .pk-av.b9 { --b: #7b4b7a; } .pk-av.b10 { --b: #a63d5b; } .pk-av.b11 { --b: #d9828c; }
+.pk-av.c0 { --c: #c2593f; } .pk-av.c1 { --c: #d98b5f; } .pk-av.c2 { --c: #b07a4f; } .pk-av.c3 { --c: #d9a441; } .pk-av.c4 { --c: #8a8f3c; } .pk-av.c5 { --c: #7fa38a; } .pk-av.c6 { --c: #2f7f7a; } .pk-av.c7 { --c: #4f6d9a; } .pk-av.c8 { --c: #3d4a8a; } .pk-av.c9 { --c: #7b4b7a; } .pk-av.c10 { --c: #a63d5b; } .pk-av.c11 { --c: #d9828c; }
+.pk-av.g0 { --g: 0deg; } .pk-av.g1 { --g: 45deg; } .pk-av.g2 { --g: 90deg; } .pk-av.g3 { --g: 135deg; } .pk-av.g4 { --g: 180deg; } .pk-av.g5 { --g: 225deg; } .pk-av.g6 { --g: 270deg; } .pk-av.g7 { --g: 315deg; }
+.pk-av.x0 { --ax: 22%; } .pk-av.x1 { --ax: 40%; } .pk-av.x2 { --ax: 58%; } .pk-av.x3 { --ax: 76%; } .pk-av.y0 { --ay: 18%; } .pk-av.y1 { --ay: 34%; } .pk-av.y2 { --ay: 52%; } .pk-av.y3 { --ay: 70%; }
+.pk-seat.is-fold .pk-av { opacity: .5; filter: saturate(.5); }
+.pk-seat.is-turn .pk-av, .pk-plate.is-turn .pk-av { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 1.5px rgba(244,236,216,.55); }
+.pk-plate b { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* the raise panel with its slider is four rows on a phone: it reaches over the Invite and Cash out keys, which have
+   nothing to do while a raise is being sized, so they step aside until it is sent or closed */
+@media (max-width: 899px) { .pk-raising #pkInvite, .pk-raising #pkCash { visibility: hidden; } }
 .pk-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(244,236,216,.2); }
 .pk-bar u { display: block; height: 100%; width: 100%; background: var(--paper); transform-origin: 0 50%; }
 .pk-bar.is-bank u { background: repeating-linear-gradient(90deg, var(--paper) 0 5px, transparent 5px 8px); }
@@ -223,7 +242,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
   box-shadow: 0 2.5px 0 #14110e, 0 6px 6px -2px rgba(8,6,4,.6), inset 0 0 0 2.4px #fdfaf3, inset 0 0 0 3.1px rgba(42,37,32,.4); transition: left 260ms ease-in-out, top 260ms ease-in-out; }
 .pk-dbtn u { font: 700 9.5px/1 var(--brand); color: #2a2520; text-shadow: 0 .8px 0 #fff; }
 /* you: the one plate. Name, the seconds when it is your turn, your stack; the bar drains along its foot */
-.pk-plate { width: 176px; height: 38px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 13px; overflow: hidden; background: var(--card); border: 1px solid var(--edge); border-radius: 11px;
+.pk-plate { width: 200px; height: 38px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 13px; overflow: hidden; background: var(--card); border: 1px solid var(--edge); border-radius: 11px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 9px -5px rgba(42,37,32,.45); white-space: nowrap; }
 .pk-plate b { font: 600 14px/1 var(--ui); }
 .pk-plate em { justify-self: end; font: 600 14px/1 var(--ui); font-variant-numeric: tabular-nums; color: #cfc5ae; }
@@ -411,9 +430,10 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-stage .pk-seat i, .pk-stage .pk-bet { font-size: max(15px, calc(14px / var(--pk-s))); }
 .pk-stage .pk-chk span { font-size: max(12px, calc(11px / var(--pk-s))); }
 .pk-stage .pk-plate i, .pk-stage .pk-win > div { font-size: max(16px, calc(14px / var(--pk-s))); }
-.pk-stage .pk-plate { width: max(176px, calc(156px / var(--pk-s))); height: max(38px, calc(34px / var(--pk-s))); }
+.pk-stage .pk-plate { width: max(200px, calc(178px / var(--pk-s))); height: max(38px, calc(34px / var(--pk-s))); }
 .pk-stage .pk-plus { width: calc(44px / var(--pk-s)); height: calc(44px / var(--pk-s)); }
 .pk-stage .pk-seat b { max-width: calc(90px / var(--pk-s)); }
+.pk-stage .pk-av { width: calc(19px / var(--pk-s)); height: calc(19px / var(--pk-s)); }
 
 /* ======================= DESKTOP ======================= */
 @media (min-width: 900px) {
@@ -465,6 +485,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-pots i { font-size: 15px; }
   .pk-seat { padding: 8px 13px 10px; gap: 5px; border-radius: 12px; }
   .pk-stage .pk-seat b { font-size: 15px; max-width: 150px; }
+  .pk-stage .pk-av { width: 22px; height: 22px; } .pk-who { gap: 8px; } .pk-stage .pk-plate .pk-av { width: 24px; height: 24px; }
   .pk-stage .pk-seat i { font-size: 19px; }
   .pk-stage .pk-seat.is-out i { font-size: 15px; }
   .pk-seat.is-turn { padding-bottom: 14px; }
@@ -472,7 +493,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-stage .pk-plus { width: 48px; height: 48px; }
   .pk-dbtn { width: 26px; height: 26px; }
   .pk-dbtn u { font-size: 12px; }
-  .pk-stage .pk-plate { width: 244px; height: 46px; padding: 0 16px; border-radius: 13px; }
+  .pk-stage .pk-plate { width: 268px; height: 46px; padding: 0 16px; border-radius: 13px; }
   .pk-stage .pk-plate b { font-size: 16px; }
   .pk-stage .pk-plate em { font-size: 15px; }
   .pk-stage .pk-plate i { font-size: 19px; }
