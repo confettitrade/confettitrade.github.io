@@ -540,7 +540,8 @@
   "triggersSmoke": {"block": 51890295, "trader": "0x5089C25c62cF9b07d54de71b429fD954c9EF16EC", "checkedAt": "2026-12-09T16:07:28Z"},
   "poker": {
     "open": true,
-    "rpcUrl": "https://rpc.hyperliquid.xyz/evm",
+    "rpcUrl": "https://rpc.blockfront.network/rpc",
+    "rpcBackups": ["https://rpc.hyperliquid.xyz/evm", "https://rpc.purroofgroup.com", "https://hyperliquid.drpc.org"],
     "houseDealers": ["0x4015aE9856805B3f4D273F223a69e525A8fa47E0", "0x97D4cf0985Cd42476987dD16c08AfdfA1D4E74c7"],
     "names": "https://play.confetti.trade/poker",
     "levels": [

@@ -62,6 +62,9 @@
     /* the dealers confetti itself runs (their signer addresses): where a table's dealers are all of them, the page says so */
     out.house = (Array.isArray(p.houseDealers) ? p.houseDealers : []).filter(isAddr).map(function (a) { return String(a).toLowerCase(); });
     out.rpc = origin(p.rpcUrl) ? String(p.rpcUrl) : origin(cfg.rpcUrl) ? String(cfg.rpcUrl) : OFFICIAL_RPC;
+    /* more endpoints of the same chain, asked when the first one is slow or refuses (rpcMulti below) */
+    out.rpcBackups = (Array.isArray(p.rpcBackups) ? p.rpcBackups : []).filter(function (u) { return !!origin(u); }).map(String)
+      .filter(function (u, i, all) { return u !== out.rpc && all.indexOf(u) === i; });
     (Array.isArray(p.levels) ? p.levels : []).forEach(function (l) {
       var u = l && origin(l.server);
       if (!u || !isAddr(l.contract) || /^0x0{40}$/.test(l.contract)) return;
@@ -88,15 +91,88 @@
     return fetch(url, ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .finally(function () { if (timer) clearTimeout(timer); });
   }
-  /* one eth_call word (a balance), from the page's own RPC */
+  /* one eth_call word (a balance), from the page's own RPC: a URL (8 s at most), or a reader of rpcMulti (its time limit
+     and backups) */
   function callWord(url, to, data) {
-    return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: to, data: data }, 'latest'] }) })
+    if (url && typeof url === 'object' && typeof url.ethCall === 'function') {
+      return url.ethCall(to, data).then(function (r) { if (!/^0x[0-9a-fA-F]{64}$/.test(String(r || ''))) throw new Error('rpc answer'); return BigInt(r); });
+    }
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+    return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: to, data: data }, 'latest'] }), signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); }).then(function (j) {
         if (!j || j.error || !/^0x[0-9a-fA-F]{64}$/.test(String(j.result || ''))) throw new Error('rpc answer');
         return BigInt(j.result);
-      });
+      })
+      .finally(function () { if (timer) clearTimeout(timer); });
+  }
+  /* the settings' chain reader (rpcMulti over rpc + rpcBackups), one a page */
+  function readerOf(poker) {
+    if (!poker) return null;
+    if (!poker.reader) poker.reader = rpcMulti([poker.rpc].concat(poker.rpcBackups || []));
+    return poker.reader;
   }
   function usdcOf(rpc, usdc, account) { return callWord(rpc, usdc, '0x70a08231' + '000000000000000000000000' + String(account).slice(2).toLowerCase()); }
+
+  /* ---- the chain, read with a time limit and backups ----
+     (the owner, 2026-12-10: "forced to stand up for no reason": a seat's page has 15 s to sign its deal-in and checks
+     the hand on chain first; one stalled public endpoint with no time limit cost a player three hands in four minutes.)
+     Same calls as ConfettiPoker.rpcCaller. Each read goes to the endpoint that answered last; when it has not answered
+     in hedgeMs the next one is asked too, and the first good answer wins. An endpoint that refuses (an HTTP error, a
+     rate limit) passes the read on at once. An error that is the chain's own answer (a revert) is returned as it is. */
+  function rpcMulti(urls, o) {
+    o = o || {};
+    var list = (urls || []).filter(function (u, i, all) { return !!origin(u) && all.indexOf(u) === i; }).map(String);
+    var best = 0, id = 1, hedgeMs = o.hedgeMs || 1500, hardMs = o.timeoutMs || 8000;
+    var stats = { lastOkAt: 0, lastFailAt: 0, fails: 0, switches: 0, urls: list };
+    var BUSY = /rate|limit|too many|busy|timed? ?out|unavailable|overload|capacity|try again|header not found|unknown block/i;
+    function one(url, body, ms) {
+      var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
+      return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { if (!r.ok) throw Object.assign(new Error('rpc http ' + r.status), { busy: true }); return r.json(); })
+        .then(function (j) {
+          if (j && j.error) {
+            var msg = String(j.error.message || 'rpc error'), code = Number(j.error.code);
+            if (!/revert/i.test(msg) && (code === 429 || code === -32005 || code === -32603 || BUSY.test(msg))) throw Object.assign(new Error(msg), { data: j.error.data, busy: true });
+            throw Object.assign(new Error(msg), { data: j.error.data, chain: true });
+          }
+          if (!j || typeof j !== 'object' || !('result' in j)) throw Object.assign(new Error('rpc answer'), { busy: true });
+          return j.result;
+        })
+        .finally(function () { if (timer) clearTimeout(timer); });
+    }
+    function rpc(method, params, ms) {
+      if (!list.length) return Promise.reject(new Error('no rpc'));
+      var body = JSON.stringify({ jsonrpc: '2.0', id: id++, method: method, params: params || [] }), n = list.length, from = best;
+      return new Promise(function (resolve, reject) {
+        var done = false, started = 0, failed = 0, inFlight = 0, hedge = null, lastErr = null;
+        function finish(ok, v) { if (done) return; done = true; clearTimeout(hedge); (ok ? resolve : reject)(v); }
+        function next() {
+          if (done || started >= n) return;
+          var k = (from + started) % n; started++; inFlight++;
+          clearTimeout(hedge);
+          if (started < n) hedge = setTimeout(next, hedgeMs);
+          one(list[k], body, ms || hardMs).then(function (v) {
+            inFlight--;
+            if (k !== best) { best = k; stats.switches++; }
+            stats.lastOkAt = Date.now(); finish(true, v);
+          }, function (e) {
+            inFlight--;
+            if (e && e.chain) { finish(false, e); return; }
+            failed++; lastErr = e;
+            if (failed >= n) { stats.fails++; stats.lastFailAt = Date.now(); finish(false, lastErr); return; }
+            if (!inFlight) next();                        /* nothing else is on its way: ask the next endpoint now */
+          });
+        }
+        next();
+      });
+    }
+    return {
+      rpc: rpc, stats: stats,
+      chainTime: function () { return rpc('eth_getBlockByNumber', ['latest', false]).then(function (b) { return parseInt(b.timestamp, 16); }); },
+      ethCall: function (to, data) { return rpc('eth_call', [{ to: to, data: data }, 'latest']); },
+      ethLogs: function (f) { return rpc('eth_getLogs', [{ address: f.address, topics: f.topics, fromBlock: '0x' + Number(f.fromBlock || 0).toString(16), toBlock: 'latest' }], 20000); }
+    };
+  }
 
   /* ---- the wallet: the one the visitor uses on the rest of the site (gamewallet.js finds, connects and remembers it) ---- */
   var WALLET = (function () {
@@ -221,7 +297,7 @@
     dealtBy: dealtBy, houseDealt: houseDealt,
     $: $, add: add, h: h, btn: btn, link: link, txt: txt, lsGet: lsGet, lsSet: lsSet, isAddr: isAddr, short: short, big: big,
     usd: usd, usdTrim: usdTrim, stakes: stakes, levelWord: levelWord, tableName: tableName,
-    loadConfig: loadConfig, getJson: getJson, usdcOf: usdcOf, WALLET: WALLET, STORE: STORE, sheet: sheet, look: look, deck: deck, lookClasses: lookClasses
+    loadConfig: loadConfig, getJson: getJson, usdcOf: usdcOf, rpcMulti: rpcMulti, WALLET: WALLET, STORE: STORE, sheet: sheet, look: look, deck: deck, lookClasses: lookClasses
   };
 
   /* ========================================= the lobby ========================================= */
@@ -263,7 +339,7 @@
   function readBalance() {
     var who = S.who, lv = S.lv.filter(function (l) { return l.conf; })[0];
     if (!who || !lv) return;
-    usdcOf(S.poker.rpc, lv.conf.usdc, who.account).then(function (v) {
+    usdcOf(readerOf(S.poker), lv.conf.usdc, who.account).then(function (v) {
       if (!S.who || S.who.account !== who.account) return;
       S.bal = v; S.balFor = who.account; paintWallet();
     }, function () { /* the number already read stays; with none, the dash stays */ });

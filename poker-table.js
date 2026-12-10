@@ -332,7 +332,7 @@
   window.ConfettiPokerDeck = {
     cardNode: cardNode, handWords: handWords, bestFive: bestFive,
     /* the Verify sheet for a hand this tab saw (rec: a record of S.hist); on a page with no table, the stake is told */
-    verify: function (rec, level, poker) { if (!S.player) { S.level = level; S.poker = poker; S.rpc = S.rpc || P.rpcCaller(poker.rpc); } openCheck(rec); }
+    verify: function (rec, level, poker) { if (!S.player) { S.level = level; S.poker = poker; S.rpc = S.rpc || chainReader(poker); } openCheck(rec); }
   };
   if (!document.getElementById('pkStage')) return;
 
@@ -365,6 +365,27 @@
     STORE.set(S.poker, S.level, S.acct, { sessionKey: S.player.sessionKey, state: S.player.exportState() });
     STORE.last(S.poker, S.level, S.acct);
   }
+  /* the chain, read with a time limit and backups (poker.js rpcMulti); the plain reader when an older poker.js is cached */
+  function chainReader(poker) {
+    return PK.rpcMulti ? PK.rpcMulti([poker.rpc].concat(poker.rpcBackups || [])) : P.rpcCaller(poker.rpc);
+  }
+  /* A DEAL-IN THIS PAGE DID NOT SIGN (the owner, 2026-12-10: "why did he just kicked twice", "forced to stand up for no
+     reason"): the table sits a seat out when its page has not signed within 15 s, and the library says nothing when it
+     cannot (no read of the chain in time, or no record of the seat to sign with). The page notes why, says it under
+     I'm back, and puts it on the console. */
+  function watchDealIn(p, m) {
+    var t = Number(m.table), key = m.table + ':' + m.handId;
+    if (t !== S.table) return;
+    setTimeout(function () {
+      if (S.player !== p || (p.signed && p.signed.get && p.signed.get(key))) return;
+      var st = p.sittings && p.sittings.get ? p.sittings.get(t) : null, rs = S.rpc && S.rpc.stats;
+      var chainBad = (S.chainUnreadAt && Date.now() - S.chainUnreadAt < 25000) || !!(rs && rs.lastFailAt && Date.now() - rs.lastFailAt < 25000);
+      S.missWhy = { handId: Number(m.handId), sitId: st ? st.sitId : (mySnap() || {}).sitId, why: !st ? 'link' : chainBad ? 'chain' : 'slow', at: Date.now() };
+      console.warn('poker page: hand ' + m.handId + ': this page did not sign its deal-in (' + S.missWhy.why + ')');
+      if (S.missWhy.why === 'link') relink();
+      render();
+    }, 15500);
+  }
   function makePlayer(account) {
     var kept = account ? STORE.get(S.poker, S.level, account) : null;
     /* THE PIN: the contract and the chain are this site's own word (config.json), never the game server's */
@@ -374,7 +395,7 @@
     if (account) { o.address = account; o.signTyped = signTyped; if (kept && /^0x[0-9a-f]{64}$/.test(kept.sessionKey || '')) { o.sessionKey = kept.sessionKey; o.state = kept.state; } }
     else o.ownKey = P.newKey();                       /* a visitor: a key that is nobody's, to look on with */
     var p = new P.Player(o), inner = p.onMessage;
-    p.onMessage = function (m) { return inner.call(p, m).then(function () { if (S.player === p) onRaw(m); }); };
+    p.onMessage = function (m) { if (m && m.t === 'dealin_request') watchDealIn(p, m); return inner.call(p, m).then(function () { if (S.player === p) onRaw(m); }); };
     /* (the library swallows what a listener throws: a fault of this page's own is said on the console instead) */
     var mine = function (fn) { return function (a) { if (S.player !== p) return; try { fn(a); } catch (e) { console.error('poker page: ' + (e && e.stack || e)); } }; };
     p.on('table', mine(onTable)).on('hand_start', mine(onHandStart)).on('cards', mine(function () { render(); })).on('action', mine(onAction))
@@ -388,6 +409,7 @@
       .on('seated', mine(function () { saveStore(); render(); })).on('reseeded', mine(saveStore))
       .on('close', mine(function () { if (S.conn === 'on') { S.conn = 're'; render(); } }))
       .on('reconnected', mine(function () { afterConnect(p, true); }))
+      .on('chain_unread', mine(function (c) { if (Number(c.table) === S.table) S.chainUnreadAt = Date.now(); }))  /* (no read of the chain in time: said under I'm back) */
       .on('violation', mine(onViolation)).on('false_card', mine(function (f) { S.alert = { card: true, proof: f.proof }; openAlert(); }))
       /* the dealers deal: pieces still coming (a quiet spinner), a false piece (Report), a hand made void (paid from a bond) */
       .on('dealing', mine(function (d) { if (Number(d.table) !== S.table) return; S.dealing = { handId: Number(d.handId), what: d.what, got: Number(d.got), of: Number(d.of) }; render(); }))
@@ -552,7 +574,7 @@
   function readBalance() {
     if (!S.acct || !S.conf) return Promise.resolve();
     var a = S.acct;
-    return PK.usdcOf(S.poker.rpc, S.conf.usdc, a).then(function (v) { if (S.acct === a) { S.bal = v; if (SHEETS.repaint) SHEETS.repaint(); } }, function () {});
+    return PK.usdcOf(PK.rpcMulti && S.rpc ? S.rpc : S.poker.rpc, S.conf.usdc, a).then(function (v) { if (S.acct === a) { S.bal = v; if (SHEETS.repaint) SHEETS.repaint(); } }, function () {});
   }
 
   /* ---- chat: the table's room and the room for everyone (poker-chat.js draws it; every word is drawn as text) ---- */
@@ -629,6 +651,7 @@
   function onHandStart(hand) {
     if (hand.table !== S.table) return;
     S.hand = hand; S.end = null; S.turn = null; S.notice = null; S.pre = ''; S.raise = null; S.lastAct = null; S.chainOnly = null; S.answer = ''; dropPending();
+    if (Number(hand.me) >= 0) S.missWhy = null;              /* dealt in again: the reason for the last sit-out is old news */
     S.shows = {}; S.canShow = null; S.showBusy = false;      /* the cards shown after the hand before go with this deal */
     var v = hand.view;
     S.rec = { table: S.table, handId: Number(v.handId), commit: v.commit, sb: String(v.cfg.smallBlind), bb: String(v.cfg.bigBlind), rakeBps: String(v.cfg.rakeBps), rakeCap: String(v.cfg.rakeCap),
@@ -1166,7 +1189,9 @@
         kids = [h('div', 'pk-act-b pk-k2', [key('', 'Cash out', openLeave), key('pk-dark', 'Top up', openTopUp)])];
         if (S.bustSeen !== ms.sitId + ':' + ms.stack) { S.bustSeen = ms.sitId + ':' + ms.stack; setTimeout(openTopUp, 600); }
       } else if (ms.out) {
-        sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '');
+        /* why the table sat this seat out, when this page knows (watchDealIn): never "for no reason" */
+        var mw = S.missWhy && Date.now() - S.missWhy.at < 15 * 60000 && (!S.missWhy.sitId || S.missWhy.sitId === ms.sitId) ? S.missWhy.why : '';
+        sig = 'out' + S.backBusy + (S.backBusy && S.backIn > 3000 ? Math.ceil(S.backIn / 1000) : '') + mw;
         var bk = key('pk-dark' + (S.backBusy ? ' is-busy' : ''), S.backBusy ? (S.backIn > 3000 ? 'Back in ' + mmss(S.backIn) : 'One moment…') : 'I’m back', imBack); bk.disabled = S.backBusy;
         /* sitting out after a hand whose cards I may still show: BOTH keys (the owner's recording, 12-06: only 'Show cards'
            stood there and the way back was gone until the next deal, which never came) */
@@ -1176,7 +1201,12 @@
           sk2.setAttribute('aria-label', 'Show your two cards to the table');
           sig += 'show' + S.canShow.handId + (S.showBusy ? 'b' : '');
         }
-        kids = [line(S.backErr || 'You are sitting out. The table deals you in again when you press I’m back.'), showToo ? h('div', 'pk-act-b pk-k2', [sk2, bk]) : h('div', 'pk-act-b pk-k1', bk)];
+        var outWords = S.backErr || (mw === 'chain' ? 'You sat out the last hand: this page could not reach the chain in time to sign you in. Press I’m back to play the next one.'
+          : mw === 'link' ? 'You sat out the last hand: this page lost the record it signs your hands with. Cash out and come back to play on.'
+          : mw === 'slow' ? 'You sat out the last hand: this page did not sign you in within 15 seconds. A locked phone or a page in the background can’t. Press I’m back to play the next one.'
+          : 'You are sitting out. The table deals you in again when you press I’m back.');
+        var cbk = mw === 'link' ? key('pk-quiet', 'Cash out and come back', function () { openLeave(true); }) : null;
+        kids = [line(outWords), cbk ? h('div', 'pk-act-b pk-k2', [cbk, bk]) : showToo ? h('div', 'pk-act-b pk-k2', [sk2, bk]) : h('div', 'pk-act-b pk-k1', bk)];
         sig += S.backErr ? 'e' : '';
       } else if (!inMine && !end) {
         /* a seat whose player is not connected deals nothing: say so (the owner: 'poker doesnt seem to be working') */
@@ -1989,7 +2019,7 @@
     S.privCode = /^[A-Za-z0-9_-]{16,64}$/.test(q.get('k') || '') ? q.get('k') : '';
     S.privNew = q.get('private') === 'new' && !S.privCode;
     if (S.privNew) S.play = true;
-    S.rpc = P.rpcCaller(S.poker.rpc);
+    S.rpc = chainReader(S.poker);
     loadHist(); applyLook();
     if (window.ConfettiNames && S.poker.names) { NAMES = window.ConfettiNames.create({ url: S.poker.names, chainId: S.poker.chainId }); NAMES.onChange(function () { render(); if (CHAT) CHAT.redraw(); }); }
     el.stage.innerHTML = tableSvg('ph') + tableSvg('dk');

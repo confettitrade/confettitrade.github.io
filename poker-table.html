@@ -5,7 +5,7 @@
   <!-- connect-src: this site (config.json), the chain's RPCs the page reads the table from by itself, and the poker game
        server over https and wss. The game server's origin must be the one config.json's poker.levels[].server names.
        No inline script, no eval; every script is this site's own file. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <!-- first of all: a poker page shows nothing and runs nothing inside another site's frame (poker-guard.js) -->
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -39,11 +39,11 @@
 
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="poker-client.js?v=poker7" defer></script>
-  <script src="poker.js?v=poker14" defer></script>
+  <script src="poker.js?v=poker15" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
   <script src="poker-hands.js?v=hands1" defer></script>
-  <script src="poker-table.js?v=poker34" defer></script>
+  <script src="poker-table.js?v=poker35" defer></script>
   <script src="confetti-fx.js?v=fx1" defer></script>
 </body>
 </html>
