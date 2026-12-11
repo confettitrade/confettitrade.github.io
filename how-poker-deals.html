@@ -108,7 +108,7 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:14px;border-top:1.5px sol
     <h2>Who takes part</h2>
     <div class="who">
       <div><h3>Players</h3><p>Sit with USDC, add a seed to every hand, and sign every action with a seat key kept in the browser.</p><p class="no">Can never move another player's chips or see another player's cards.</p></div>
-      <div><h3>Dealers, two to five</h3><p>Staked Blockfront operators who also post a USDC bond at the table. They shuffle, lock and give the pieces that open cards.</p><p class="no">Can never open a card alone or choose who gets which card.</p></div>
+      <div><h3>Dealers, two to five</h3><p>Staked Blockfront operators who also post a USDC bond at the cash tables. They shuffle, lock and give the pieces that open cards.</p><p class="no">Can never open a card alone or choose who gets which card.</p></div>
       <div><h3>Table server</h3><p>Runs the lobby and the clock, and passes messages and pieces between dealers and players.</p><p class="no">Can never open a wrapped hole card, move chips or change a signed action.</p></div>
       <div><h3>Table contract</h3><p>Holds the money, replays every hand by the poker rules, checks proofs when asked, and pays out.</p><p class="no">Cannot act on its own or be upgraded.</p></div>
     </div>
@@ -166,7 +166,7 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:14px;border-top:1.5px sol
     <table class="stack">
       <thead><tr><th>Problem</th><th>What happens</th></tr></thead>
       <tbody>
-        <tr><td>A dealer holds back a piece</td><td>Anyone can demand it on chain. The dealer has 60 seconds to post it, checked by the contract. If it does not, the hand is void, every chip goes back, and that dealer pays the players in the hand from its bond.</td></tr>
+        <tr><td>A dealer holds back a piece</td><td>Anyone can demand it on chain. The dealer has 60 seconds to post it, checked by the contract. If it does not, the hand is void and every chip goes back. At a cash table that dealer also pays the players in the hand from its bond.</td></tr>
         <tr><td>A false piece or shuffle</td><td>The signed piece or shuffle is the evidence. Anyone can prove it on chain and the dealer is slashed.</td></tr>
         <tr><td>A false demand</td><td>The person demanding pays the fee and gas. A demand counts only on the history the dealers signed for that hand.</td></tr>
         <tr><td>Not enough dealers online</td><td>No new hand starts. You can always leave with your stack, with nobody's help.</td></tr>

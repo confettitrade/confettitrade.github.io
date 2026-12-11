@@ -20,7 +20,7 @@
   <meta property="og:site_name" content="Confetti">
   <meta property="og:title" content="confetti_ — poker">
   <meta property="og:description" content="Hold’em cash tables. Players against players, six seats.">
-  <link rel="stylesheet" href="poker.css?v=poker23">
+  <link rel="stylesheet" href="poker.css?v=poker24">
 </head>
 <body class="pk-page pk-lobby-page">
 
@@ -41,8 +41,10 @@
         <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
         <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
       </div>
-      <p class="pk-lede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">verify it</a> after it is played.</p>
+      <p class="pk-lede" id="pkLede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">verify it</a> after it is played.</p>
       <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
+      <!-- tournaments (open queues): one card a level, above the cash tables; empty and hidden until config.json names a tournament room -->
+      <div class="pk-tours" id="pkTours" hidden></div>
       <div class="pk-stakes" id="pkStakes"></div>
     </main>
   </div>
@@ -50,6 +52,6 @@
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
-  <script src="poker.js?v=poker15" defer></script>
+  <script src="poker.js?v=poker16" defer></script>
 </body>
 </html>

@@ -615,6 +615,70 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 /* phone: the two keys sit low in their strip under the table (the stage is fitted 56px shorter) */
 @media (max-width: 899px) { .pk-invitekey, .pk-cashkey { bottom: 4px; height: 38px; font-size: 14px; padding: 0 12px; } }
 
+/* ======================= TOURNAMENTS (open queues) =======================
+   The lobby's block: one card a level (the whole price, the seats taken, the prizes, one key). A card is paper, not a
+   key: the key on it is the site's own. The card of a queue this wallet sits in wears the ink line. */
+.pk-tours { margin-top: 4px; }
+.pk-tours .pk-label { margin: 18px 0 6px; }
+.pk-tours .pk-tnow { margin-top: 16px; }
+.pk-tsub { margin: 0 0 11px; font-size: 15px; line-height: 1.4; color: var(--soft); max-width: 36em; }
+.pk-tgrid { display: grid; gap: 10px; }
+.pk-tgrid .pk-play, .pk-tgrid .pk-trow { margin-bottom: 0; }
+.pk-tcard { display: grid; gap: 10px; align-content: space-between; min-width: 0; padding: 13px 14px 14px 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 9px -7px rgba(42,37,32,.4); }
+.pk-tcard.is-mine { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), 0 6px 9px -7px rgba(42,37,32,.4); }
+.pk-tc-a { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pk-tc-price { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.pk-tc-price b { font: 700 26px/1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-tc-price i { font: 500 14px/1 var(--ui); color: var(--soft); }
+.pk-tc-seats { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.pk-tc-seats i { font: 500 14px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-tc-b { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+.pk-tc-prizes { margin: 0; font: 500 15px/1.3 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-tc-prizes b { color: var(--ink); font-weight: 600; }
+.pk-tc-in { margin: 0; font: 600 16px/1.25 var(--ui); }
+.pk-tc-shut { font: 500 15px/1 var(--ui); color: var(--soft); }
+.pk-tcard .pk-key { min-height: 46px; padding: 0 18px; border-radius: 12px; font-size: 16px; }
+.pk-tcard.is-mine .pk-key { flex: 1 1 auto; }
+@media (max-width: 389px) {
+  .pk-tcard { padding: 12px 12px 13px 13px; }
+  .pk-tc-price b { font-size: 23px; }
+  .pk-tcard .pk-key { padding: 0 14px; }
+  .pk-tc-prizes { font-size: 14px; }
+}
+
+/* the tournament table: THE STRIP over the table (two lines on a phone, one on a wide screen). Words are soft, figures ink */
+.pk-strip { flex: none; display: grid; gap: 5px; padding: 8px 16px 9px; border-bottom: 1px solid var(--line); background: var(--card); font: 500 13.5px/1.2 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-strip > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; white-space: nowrap; min-width: 0; }
+.pk-strip > div:first-child { font-size: 14.5px; }
+.pk-strip > div:empty { display: none; }
+.pk-strip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pk-strip b { color: var(--ink); font-weight: 600; }
+@media (max-width: 359px) { .pk-strip { font-size: 12.5px; padding: 7px 10px 8px; } .pk-strip > div:first-child { font-size: 13.5px; } }
+/* the end of a tournament: the winner's sheet wears the house's paper pieces */
+.pk-endhero { position: relative; display: grid; justify-items: center; align-content: center; gap: 7px; height: 104px; margin: 4px 0 2px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line2); overflow: hidden; }
+.pk-endhero b { position: relative; font: 700 46px/1 var(--brand); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pk-endhero i { position: relative; font: 500 14px/1 var(--ui); color: var(--soft); }
+.pk-endhero .pk-confetti { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.pk-endsub { margin-top: 12px; }
+dialog.pk-endsheet .sm-sh-head h2 { font-size: 24px; line-height: 1.15; text-wrap: balance; padding: 2px 0 6px; }
+dialog.pk-endsheet .pk-rows { margin-top: 12px; }
+dialog.pk-endsheet .pk-rows div b { font-size: 16px; }
+.pk-rows .pk-raw { font-weight: 500; font-size: 14px; letter-spacing: .01em; }
+@media (min-width: 900px) {
+  .pk-tours { margin-top: 10px; }
+  .pk-tgrid { grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+  .pk-tcard { padding: 16px 18px 17px 20px; gap: 12px; }
+  .pk-tc-price b { font-size: 30px; }
+  .pk-tc-price i, .pk-tc-seats i { font-size: 15px; }
+  .pk-tc-prizes { font-size: 16px; }
+  .pk-tc-in { font-size: 17px; }
+  .pk-tcard .pk-key { min-height: 48px; padding: 0 22px; font-size: 17px; }
+  .pk-tcard.is-mine .pk-key { flex: 0 0 auto; }
+  .pk-strip { grid-auto-flow: column; justify-content: center; gap: 0 34px; padding: 11px 32px 12px; font-size: 15px; }
+  .pk-strip > div { gap: 34px; justify-content: flex-start; }
+  .pk-strip > div:first-child { font-size: 15px; }
+}
+
 /* ======================= HAND HISTORY =======================
    A hand as a key in a list (the table's Hand history sheet, and the full history page poker-history.html), and a hand
    told in full (poker-hands.js): the board and who won it, the players, the action street by street. Every hand row

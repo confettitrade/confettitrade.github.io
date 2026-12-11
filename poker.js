@@ -7,6 +7,8 @@
      Poker shows only while `poker.open` is true;
    - each level's server says which tables it has and how many sit at each (GET /lobby), and its blinds and buy-in;
    - the wallet's USDC is read from the chain (the page's own RPC, never the game server).
+   - config.json's `poker.tournaments` names the tournament rooms (a server in its tournament mode and its PokerTourney
+     contract each): the Tournaments block over the cash tables, one card a level, from each room's GET /lobby.
    The lobby never sends anything: its keys are links to the table page. "Play $1 / $2" asks for a seat at an active
    table that has one open (the server names the table and the seat when you sit; the lobby does not know which);
    the list under it is every table, to watch, or to sit at when the level lets a table be chosen by hand.
@@ -50,11 +52,19 @@
   function stakes(sb, bb) { return usdTrim(sb) + ' / ' + usdTrim(bb); }
   function levelWord(bb) { bb = big(bb); return bb <= 1000000n ? 'Micro' : bb <= 2000000n ? 'Low' : bb <= 10000000n ? 'Mid' : 'High'; }
   function tableName(level, n) { return PAPERS[(2 * level.i + Number(n) - 1) % PAPERS.length]; }
+  /* a place as a word (1st, 2nd, 3rd, 4th, 11th, 22nd), and the prizes of a tournament by place: "1st $19.50 · 2nd $10.50" */
+  function ordinal(n) { n = Number(n) || 0; var t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'); }
+  function prizeWords(prizes) { return (prizes || []).map(function (p, i) { return big(p) > 0n ? ordinal(i + 1) + ' ' + usdTrim(p) : ''; }).filter(Boolean).join(' · '); }
+  function prizeNodes(prizes) {
+    var out = [];
+    (prizes || []).forEach(function (p, i) { if (big(p) <= 0n) return; out.push((out.length ? ' · ' : '') + ordinal(i + 1) + ' '); out.push(h('b', null, usdTrim(p))); });
+    return out;
+  }
 
   /* ---- settings: config.json and its poker block ---- */
   function origin(u) { try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; } catch (e) { return null; } }
   function readPoker(cfg) {
-    var p = cfg && cfg.poker, out = { open: false, levels: [], rpc: '', explorer: '', chainId: 0, house: [] };
+    var p = cfg && cfg.poker, out = { open: false, levels: [], tourneys: [], rpc: '', explorer: '', chainId: 0, house: [] };
     if (!p || typeof p !== 'object') return out;
     out.open = p.open === true;
     out.chainId = Number(cfg.chainId) || 0;
@@ -72,12 +82,21 @@
       out.levels.push({ i: out.levels.length, id: String(l.id || out.levels.length + 1), name: l.name ? String(l.name) : '', http: http, ws: http.replace(/^http/, 'ws'), contract: String(l.contract).toLowerCase(),
         operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: l.closing === true });      /* (optional: the operator's address, pinned too when the settings name it) */
     });
-    if (!out.levels.length) out.open = false;
+    /* TOURNAMENT ROOMS ("tournaments": [{ id, server, contract, operator }]): each a game server in its tournament mode
+       and its PokerTourney contract. Their own list, so a page that knows only cash rooms never takes one for a cash room */
+    (Array.isArray(p.tournaments) ? p.tournaments : []).forEach(function (l) {
+      var u = l && origin(l.server);
+      if (!u || !isAddr(l.contract) || /^0x0{40}$/.test(l.contract)) return;
+      var http = String(l.server).replace(/\/+$/, '');
+      out.tourneys.push({ i: out.tourneys.length, id: String(l.id || 't' + (out.tourneys.length + 1)), name: '', http: http, ws: http.replace(/^http/, 'ws'), contract: String(l.contract).toLowerCase(),
+        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: false, tourney: true });
+    });
+    if (!out.levels.length && !out.tourneys.length) out.open = false;
     out.private = p.private !== false;                /* the owner's switch: "private": false = no private games on the pages */
     out.autocash = p.autocash !== false;              /* the owner's switch: "autocash": false = no auto cash-out on the pages */
     out.chat = p.chat !== false;                     /* the owner's switch: "chat": false in config.json = no chat anywhere */
     /* confetti names: ONE service for every room and page (the first room's server unless config.json names another) */
-    out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : '';
+    out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : out.tourneys.length ? out.tourneys[0].http : '';
     return out;
   }
   function loadConfig() {
@@ -296,12 +315,12 @@
     openName: openName, PRIVATE_WORDS: "Invite-only table. Only people with your link can sit or watch. Like every hand, its hands are settled on chain, where anyone can look them up.",
     dealtBy: dealtBy, houseDealt: houseDealt,
     $: $, add: add, h: h, btn: btn, link: link, txt: txt, lsGet: lsGet, lsSet: lsSet, isAddr: isAddr, short: short, big: big,
-    usd: usd, usdTrim: usdTrim, stakes: stakes, levelWord: levelWord, tableName: tableName,
+    usd: usd, usdTrim: usdTrim, stakes: stakes, levelWord: levelWord, tableName: tableName, ordinal: ordinal, prizeWords: prizeWords, prizeNodes: prizeNodes,
     loadConfig: loadConfig, getJson: getJson, usdcOf: usdcOf, rpcMulti: rpcMulti, WALLET: WALLET, STORE: STORE, sheet: sheet, look: look, deck: deck, lookClasses: lookClasses
   };
 
   /* ========================================= the lobby ========================================= */
-  var S = { poker: null, cfg: null, lv: [], who: null, bal: null, balFor: '', busy: '' };
+  var S = { poker: null, cfg: null, lv: [], tv: [], who: null, bal: null, balFor: '', busy: '' };
   var el = {};
 
   function paintWallet() {
@@ -337,7 +356,7 @@
     k.classList.toggle('pk-dark', total > 0n);
   }
   function readBalance() {
-    var who = S.who, lv = S.lv.filter(function (l) { return l.conf; })[0];
+    var who = S.who, lv = S.lv.concat(S.tv).filter(function (l) { return l.conf; })[0];
     if (!who || !lv) return;
     usdcOf(readerOf(S.poker), lv.conf.usdc, who.account).then(function (v) {
       if (!S.who || S.who.account !== who.account) return;
@@ -350,13 +369,14 @@
       if (!who) { l.mine = []; return; }
       getJson(l.level.http + '/player/' + who.account).then(function (p) { l.mine = (p.seats || []).map(function (s) { return s.table; }); l.seats = (p.seats || []).filter(function (s) { return !s.leaving; }); paintLevel(l); paintWallet(); }, function () { /* the list stands without it */ });
     });
+    S.tv.forEach(readRoomSeats);
   }
   function setWho(who) {
     var same = who && S.who && who.account === S.who.account;
     S.who = who;
     if (!same) { S.bal = null; S.balFor = ''; }
     paintWallet();
-    if (who) { readBalance(); readSeats(); } else S.lv.forEach(function (l) { l.mine = []; l.seats = []; paintLevel(l); });
+    if (who) { readBalance(); readSeats(); } else { S.lv.forEach(function (l) { l.mine = []; l.seats = []; paintLevel(l); }); S.tv.forEach(function (r) { r.seats = []; }); paintTours(); }
   }
   function signIn() {
     if (S.busy) return;
@@ -367,7 +387,7 @@
     }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet did not connect. Try again.'); });
   }
 
-  function dots(n) { var d = h('span', 'pk-dots'); d.setAttribute('aria-hidden', 'true'); for (var i = 0; i < 6; i++) add(d, h('u', i < n ? 'on' : null)); return d; }
+  function dots(n, of) { var d = h('span', 'pk-dots'); d.setAttribute('aria-hidden', 'true'); for (var i = 0; i < (of || 6); i++) add(d, h('u', i < n ? 'on' : null)); return d; }
   function paintLevel(l) {
     var box = l.box, lob = l.lobby, lev = l.level;
     box.textContent = '';
@@ -427,6 +447,84 @@
     if (!l.conf) getJson(l.level.http + '/config').then(function (c) { if (String(c.contract).toLowerCase() === l.level.contract && isAddr(c.usdc)) { l.conf = c; readBalance(); } }, function () { /* asked again with the next round */ });
   }
 
+  /* ========================================= tournaments: open queues =========================================
+     config.json's poker.tournaments names the tournament rooms. A room's GET /lobby lists its levels: ONE CARD A LEVEL.
+     The price on a card is the whole amount a player pays; the prizes are what the full table plays for; the seats are
+     those of the level's open queue (the tournament starts in the moment its last seat is taken). A wallet that sits
+     in a queue reads "You're in" on its card, with the key that gives the seat back. Like every key of the lobby these
+     are links to the table page, which holds the seat's key and does the signing. */
+  function tourHref(r, extra) { return 'poker-table.html?s=' + encodeURIComponent(r.room.id) + (extra || ''); }
+  function clockWord(sec) { var d = new Date(sec * 1000), far = Math.abs(d.getTime() - Date.now()) > 20 * 3600000; return (far ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' : '') + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function tourCard(r, lv) {
+    var price = big(lv.price), q = lv.queue, n = q ? Number(q.entered) || 0 : 0, seats = Number(lv.seats) || 6, event = Number(lv.startAt) > 0;
+    var mine = (r.seats || []).filter(function (s) { return s.state === 'queue' && s.level === lv.level; })[0] || null;
+    var priceWord = price > 0n ? usdTrim(price) : 'Free', seatWord = event ? n + ' seated' : n + ' of ' + seats + ' seated';
+    var card = h('section', 'pk-tcard' + (mine ? ' is-mine' : ''));
+    card.setAttribute('aria-label', 'Tournament, ' + priceWord + ', ' + seatWord + '. ' + prizeWords(lv.prizes));
+    add(card, h('div', 'pk-tc-a', [h('span', 'pk-tc-price', [h('b', null, priceWord), price > 0n ? h('i', null, 'entry') : null]), h('span', 'pk-tc-seats', [seats <= 6 && !event ? dots(n, seats) : null, h('i', null, seatWord)])]));
+    var prizes = h('p', 'pk-tc-prizes', prizeNodes(lv.prizes));
+    if (event) add(prizes, [h('br'), 'Starts ' + clockWord(Number(lv.startAt))]);
+    if (mine) {
+      var need = seats - n;
+      add(card, [prizes, h('div', 'pk-tc-b', [h('p', 'pk-tc-in', 'You’re in. ' + (event ? 'It starts at ' + clockWord(Number(lv.startAt)) + '.' : need + ' more to start.')),
+        link('pk-key', price > 0n ? 'Leave, ' + usdTrim(price) + ' back' : 'Leave', tourHref(r, '&t=' + mine.table + '&leave=1'))])]);
+    } else if (!lv.open) add(card, h('div', 'pk-tc-b', [prizes, h('span', 'pk-tc-shut', 'Closed for now')]));
+    else add(card, h('div', 'pk-tc-b', [prizes, link('pk-key pk-dark', 'Take a seat', tourHref(r, '&enter=' + lv.level))]));
+    return card;
+  }
+  function paintTours() {
+    var box = el.tours; if (!box) return;
+    var rooms = S.tv.filter(function (r) { return r.lobby; });
+    /* (made again only when something on it changed: a key is never swapped under a finger for nothing) */
+    var sig = JSON.stringify(rooms.map(function (r) {
+      return [r.room.id, r.lobby.levels.map(function (l) { return [l.level, l.version, l.open, l.price, l.seats, l.prizes, l.startAt, l.queue ? l.queue.entered : 0]; }),
+        (r.lobby.running || []).map(function (x) { return [x.tourney, x.left]; }), (r.seats || []).map(function (s) { return [s.table, s.tourney, s.state]; })];
+    }));
+    if (box._sig === sig) return;
+    box._sig = sig; box.textContent = ''; box.hidden = !rooms.length;
+    if (!rooms.length) return;
+    var grid = h('div', 'pk-tgrid'), watch = [];
+    rooms.forEach(function (r) {
+      var priceOf = function (level) { var l = r.lobby.levels.filter(function (x) { return x.level === level; })[0]; return l && big(l.price) > 0n ? usdTrim(l.price) : ''; };
+      (r.lobby.running || []).forEach(function (x) {
+        var mine = (r.seats || []).filter(function (s) { return s.state === 'running' && s.tourney === x.tourney; })[0], pw = priceOf(x.level), left = x.left + ' of ' + x.entered + ' left';
+        if (mine) {
+          /* a tournament this wallet is playing: the way back to its table comes first */
+          var back = link('pk-key pk-dark pk-play', [h('span', 'pk-t', [h('b', null, 'Back to your tournament'), h('i', null, (pw ? pw + ' · ' : '') + left)]), h('span', 'pk-go', '→')], tourHref(r, '&t=' + mine.table));
+          add(grid, back);
+        } else if (watch.length < 3 && x.tables && x.tables.length) {
+          var a = link('pk-key pk-trow', [h('span', 'pk-t', [h('b', null, (pw ? pw + ' ' : '') + 'tournament')]), h('span', 'pk-s', [h('i', null, left)]), h('span', 'pk-go', 'Watch')], tourHref(r, '&t=' + x.tables[0]));
+          a.setAttribute('aria-label', 'Watch the ' + (pw ? pw + ' ' : '') + 'tournament being played, ' + left);
+          watch.push(a);
+        }
+      });
+    });
+    rooms.forEach(function (r) { r.lobby.levels.forEach(function (lv) { add(grid, tourCard(r, lv)); }); });
+    add(box, [h('h2', 'pk-label', 'Tournaments'), h('p', 'pk-tsub', 'A tournament starts the moment its last seat is taken. The prizes are paid on chain when it ends.'), grid]);
+    if (watch.length) add(box, [h('h3', 'pk-label pk-tnow', 'Being played now'), h('div', 'pk-tgrid', watch)]);
+  }
+  function readRoom(r) {
+    getJson(r.room.http + '/lobby').then(function (lob) {
+      if (!lob || lob.tourney !== true || !Array.isArray(lob.levels)) throw new Error('not a tournament room');
+      r.lobby = lob; r.fails = 0; paintTours();
+    }).catch(function () { r.fails = (r.fails || 0) + 1; if (r.fails > 2) { r.lobby = null; paintTours(); } });
+    if (!r.conf) getJson(r.room.http + '/config').then(function (c) { if (String(c.contract).toLowerCase() === r.room.contract && isAddr(c.usdc)) { r.conf = c; readBalance(); } }, function () { /* asked again with the next round */ });
+  }
+  function readRoomSeats(r) {
+    var who = S.who;
+    if (!who) { r.seats = []; return; }
+    getJson(r.room.http + '/player/' + who.account).then(function (p) {
+      if (!S.who || S.who.account !== who.account) return;
+      r.seats = (p.seats || []).filter(function (s) { return s.state === 'queue' || s.state === 'running'; });
+      /* THE START: a queue this page saw its wallet wait in is a tournament now: its table opens by itself */
+      r.seats.forEach(function (s) {
+        if (s.state === 'queue') r.waited[s.tourney] = true;
+        else if (r.waited[s.tourney] && !S.going) { S.going = true; location.href = tourHref(r, '&t=' + s.table); }
+      });
+      paintTours();
+    }, function () { /* the cards stand without it */ });
+  }
+
   var MENU = null, HOW = null;
   /* THE ROOM FOR EVERYONE, read here on a socket of its own (writing is at a table, where the page is signed in) */
   var CHAT = null, NAMES = null;
@@ -477,19 +575,23 @@
     startChat();
     if (window.ConfettiNames && S.poker.names) NAMES = window.ConfettiNames.create({ url: S.poker.names, chainId: S.poker.chainId });
     S.lv = S.poker.levels.map(function (level) { var l = { level: level, lobby: null, conf: null, mine: [], box: h('section') }; add(el.stakes, l.box); paintLevel(l); return l; });
+    S.tv = S.poker.tourneys.map(function (room) { return { room: room, lobby: null, conf: null, seats: [], waited: {} }; });
+    if (S.tv.length && el.lede && el.lede.firstChild && el.lede.firstChild.nodeType === 3) el.lede.firstChild.nodeValue = 'Hold’em tournaments and cash tables. Players against players, six seats. Every hand is settled on chain, and you can ';
     WALLET.onChange(setWho);
     setTimeout(function () { WALLET.restore().then(function () { paintWallet(); }); }, 250);
     paintWallet();
-    function round() { if (document.hidden) return; S.lv.forEach(readLevel); if (S.who) { readBalance(); readSeats(); } }
+    function round() { if (document.hidden) return; S.lv.forEach(readLevel); S.tv.forEach(readRoom); if (S.who) { readBalance(); readSeats(); } }
     round();
     setInterval(round, 5000);
+    /* a wallet waiting in a queue: its card is read every two seconds, so the start is seen at once */
+    setInterval(function () { if (document.hidden || !S.who) return; S.tv.forEach(function (r) { if ((r.seats || []).some(function (s) { return s.state === 'queue'; })) { readRoom(r); readRoomSeats(r); } }); }, 2000);
     document.addEventListener('visibilitychange', round);
     window.addEventListener('pageshow', function (ev) { if (ev.persisted) round(); });
   }
   function boot() {
     el.root = $('pkLobby');
     if (!el.root) return;                     /* the table page loads this file for the shared part only */
-    ['menu:pkMenu', 'signIn:pkSignIn', 'w:pkW', 'bal:pkBal', 'say:pkSay', 'stakes:pkStakes', 'how:pkHow'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
+    ['menu:pkMenu', 'signIn:pkSignIn', 'w:pkW', 'bal:pkBal', 'say:pkSay', 'stakes:pkStakes', 'how:pkHow', 'tours:pkTours', 'lede:pkLede'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
     loadConfig().then(startLobby);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

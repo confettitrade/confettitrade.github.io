@@ -602,6 +602,32 @@
         "contract": "0x0740df5b907f99fb431cffa030a06edcae0533d0",
         "operator": "0x967b5a49488dbcf1b7d760318c037190a18db6dc"
       }
+    ],
+    "tournaments": [
+      {
+        "id": "t5",
+        "server": "https://play.confetti.trade/pt5",
+        "contract": "0x266a8d4d9367f5f9f8eb04aeafef973803753999",
+        "operator": "0x717ee3f6a01d58d3dfd5925cb06bd1fa6ca8d094"
+      },
+      {
+        "id": "t20",
+        "server": "https://play.confetti.trade/pt20",
+        "contract": "0x3acfb56542fbe930aa737fe0d600a0a79463c338",
+        "operator": "0x6b2fd4b0412bbc5b17f186f1ea6653aaac75b674"
+      },
+      {
+        "id": "t100",
+        "server": "https://play.confetti.trade/pt100",
+        "contract": "0xdb718f2fd00d81ab92048c32a2459df6556a7915",
+        "operator": "0xb309e6a35ce95a5563cd0f2ab17ccf88f39535ab"
+      },
+      {
+        "id": "t500",
+        "server": "https://play.confetti.trade/pt500",
+        "contract": "0xa44ed15d5f54332e2421a3572fb90d084ac71a12",
+        "operator": "0x3a3d41289e1289c5d81a6f0255b68d1010eec144"
+      }
     ]
   }
 }

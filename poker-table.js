@@ -24,7 +24,14 @@
    One live connection plays a seat: a second tab with the same key takes over, and this one says so and waits.
 
    The drawing: one stage laid out at a fixed size and fitted to the screen. Every piece is placed twice (a phone place
-   and a wide-screen place, as the approved mockups have them); the table, the deck and the chips are SVG made here. */
+   and a wide-screen place, as the approved mockups have them); the table, the deck and the chips are SVG made here.
+
+   A TOURNAMENT TABLE (a room config.json names under poker.tournaments; its contract is a PokerTourney): the same table,
+   the same hand, the same checks. What differs is kept behind T(): a seat is taken by entering a level's queue (the
+   whole price is read from the chain and signed by the session key) and given back only before the start; stacks, bets
+   and pots are shown in chips, never dollars; a strip over the table says the level, the blinds, the time to the next
+   level, the players left, this player's place and the prizes; there is no top-up, no cash-out and no sit-out key; and
+   the end is a sheet: "You finished 4th", "2nd place, $10.50 paid", "You won, $19.50 paid to your wallet". */
 (function () {
   'use strict';
 
@@ -285,14 +292,38 @@
   function mySeat() { var s = sitting(); return s ? s.seat : -1; }
   function seatOf(n) { return S.snap && S.snap.seats ? S.snap.seats[n] : null; }
   function mySnap() { var n = mySeat(); return n < 0 ? null : seatOf(n); }
-  function bb() { return S.conf ? big(S.conf.bigBlind) : 1000000n; }
+  /* A TOURNAMENT TABLE: its room is one of config.json's poker.tournaments */
+  function T() { return !!(S.level && S.level.tourney); }
+  function tq() { return S.snap && S.snap.tourney ? S.snap.tourney : null; }      /* the tournament as the table last said it (the strip) */
+  function chipUnit() { var q = tq(), u = q ? big(q.chipUnit) : S.unit || 0n; return u > 0n ? u : 1n; }
+  function n3(x) { return String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  /* stack units as chips (a chip is the level's chipUnit): whole chips, and a part of a chip never reads as none */
+  function chipsWord(units, unit) {
+    units = big(units); unit = unit || chipUnit();
+    var neg = units < 0n; if (neg) units = -units;
+    var c = (units + unit / 2n) / unit; if (c === 0n && units > 0n) c = 1n;
+    return (neg ? '−' : '') + n3(c);
+  }
+  /* an amount ON THE TABLE as words: dollars at a cash table, chips at a tournament's (never dollars there) */
+  function money(x) { return T() ? chipsWord(x) : usd(x); }
+  function moneyTrim(x) { return T() ? chipsWord(x) : usdTrim(x); }
+  function recMoney(rec, x) { return rec && rec.unit ? chipsWord(x, big(rec.unit)) : usd(x); }
+  function bb() {
+    if (!T()) return S.conf ? big(S.conf.bigBlind) : 1000000n;
+    var v = S.hand && S.hand.view, b = v && v.cfg ? big(v.cfg.bigBlind) : S.snap && S.snap.bigBlind ? big(S.snap.bigBlind) : 0n;
+    return b > 0n ? b : chipUnit();
+  }
   /* THE STAKE RULE (server and dealers): at most one stack over half the dealers' table bond is dealt in a hand; while
      another player is over it too, the bigger stack sits out (the server marks the seat stakeOut and tells it stake_limit) */
   function stakeLimit() { return S.stakeOut && S.stakeOut.limit ? big(S.stakeOut.limit) : S.conf && S.conf.tableBond ? big(S.conf.tableBond) / 2n : 0n; }
+  /* A ROOM WITH NO BOND (the dealers' book was made with a table bond of 0: the tournament rooms, the owner 2026-12-11
+     "no bonds"): no dealer's bond is shown, and a hand made void pays nobody */
+  function noBond() { return !!(S.conf && S.conf.tableBond != null && big(S.conf.tableBond) === 0n); }
   function stakeOut(ms) { return !!ms && (ms.stakeOut === true || !!(S.stakeOut && S.snap && Number(S.snap.handId) === S.stakeOut.handId)); }
   function baseSeat() { var m = mySeat(); return m >= 0 ? m : (S.pick >= 0 ? S.pick : S.base || 0); }
   function placeOf(seat) { return ((seat - baseSeat() + 6) % 6) + 1; }
-  function tableTitle() { return PK.tableName(S.level, S.table); }
+  function tableTitle() { return T() ? 'Tournament' : PK.tableName(S.level, S.table); }
+  function tableWord(n) { return T() ? 'Table ' + n : PK.tableName(S.level, n); }
   function sumOf(a) { return a.reduce(function (x, y) { return x + y; }, 0n); }
 
   /* ---- history (this browser tab): the hands this page saw end ---- */
@@ -391,7 +422,10 @@
     /* THE PIN: the contract and the chain are this site's own word (config.json), never the game server's */
     var pin = { chainId: S.poker.chainId, contract: S.level.contract };
     if (S.level.operator) pin.operator = S.level.operator;
+    if (T()) pin.tourney = true;
     var o = { url: S.level.ws, pin: pin, ethCall: S.rpc.ethCall, ethLogs: S.rpc.ethLogs, chainTime: S.rpc.chainTime, sendTransaction: sendTx, reconnect: true, reconnectMs: 1500, decide: decide, chainLength: 512 };
+    /* a tournament seat that missed a deal-in comes back by itself when its page is here: every hand out costs blinds */
+    if (T()) o.autoSitIn = true;
     if (account) { o.address = account; o.signTyped = signTyped; if (kept && /^0x[0-9a-f]{64}$/.test(kept.sessionKey || '')) { o.sessionKey = kept.sessionKey; o.state = kept.state; } }
     else o.ownKey = P.newKey();                       /* a visitor: a key that is nobody's, to look on with */
     var p = new P.Player(o), inner = p.onMessage;
@@ -419,7 +453,8 @@
       /* the missed-blind rule (server): a seat that sat out or is new waits to come in as the big blind; told once a sitting */
       .on('blind_wait', mine(function (m) { if (Number(m.table) !== S.table || S.blindWaitTold === S.table) return; S.blindWaitTold = S.table; notice('You come in as the big blind', 'You sat out or are new at this table, so you are dealt again from the hand in which you post the big blind. Until then you sit the hands out; your chips stay yours.'); render(); }))
       .on('unseated', mine(function () { S.blindWaitTold = null; }))
-      .on('void', mine(function (m) { if (Number(m.table) !== S.table) return; S.hand = null; S.turn = null; S.end = null; S.dealing = null; dropPending(); notice('This hand did not finish', 'A dealer did not give its part of a card in time. Every chip went back where it was before the hand, and the players still in were paid from that dealer\u2019s bond at this table.'); readBalance(); render(); }))
+      .on('void', mine(function (m) { if (Number(m.table) !== S.table) return; S.hand = null; S.turn = null; S.end = null; S.dealing = null; dropPending(); notice('This hand did not finish', 'A dealer did not give its part of a card in time. Every chip went back where it was before the hand' + (noBond() ? '.' : ', and the players still in were paid from that dealer\u2019s bond at this table.')); readBalance(); render(); }))
+      .on('moved', mine(onMoved))                    /* a tournament of several tables: the contract moved this seat to another of them */
       .on('error', mine(function () { /* an answer nobody waited for: nothing to show */ }));
     return p;
   }
@@ -454,22 +489,22 @@
     var t0 = Date.now();
     p.request({ t: 'ping' }).then(function (m) { if (S.player === p && m.now) S.offset = Math.round(m.now - (t0 + Date.now()) / 2); }, function () {});
     /* a seat this account already holds at this level is the table to show */
-    var held = S.acct ? Array.from(p.sittings.keys())[0] : undefined;
-    var pickTable = held !== undefined ? Promise.resolve(held) : S.table ? Promise.resolve(S.table) : PK.getJson(S.level.http + '/lobby').then(function (l) {
+    var held = S.acct ? (T() && S.table && p.sittings.has(S.table) ? S.table : Array.from(p.sittings.keys())[0]) : undefined;
+    var pickTable = held !== undefined ? Promise.resolve(held) : S.table ? Promise.resolve(S.table) : T() ? tourneyTable() : PK.getJson(S.level.http + '/lobby').then(function (l) {
       /* a table to look at while the sheet is open: the fullest with a seat (where a seat is given is the server's choice, made when you sit) */
       var open = (l.tables || []).filter(function (t) { return !t.closed; }).sort(function (a, b) { return (b.free > 0) - (a.free > 0) || b.seated - a.seated || a.table - b.table; });
       return (open[0] && open[0].table) || 1;
     }, function () { return 1; });
     return pickTable.then(function (t) {
       if (S.player !== p) return;
-      setTable(Number(t));
+      if (Number(t) || !T()) setTable(Number(t));       /* (a tournament level nobody has entered yet has no table to show) */
       S.conn = 'on';
       var enter = S.privCode && S.table ? p.request({ t: 'private_join', table: S.table, code: S.privCode }).then(function (r) { S.priv = { table: S.table, locked: !!r.locked, host: r.host }; S.privBad = ''; }, function (e) { S.privBad = (e && e.code) || 'bad_code'; }) : Promise.resolve();
       enter.then(function () {
         if (S.player !== p) return;
         if (S.privBad) { notice('This invite link does not open a table now', S.privBad === 'locked' ? 'The host closed this game to new players.' : 'The game may have ended, or the host made a new link. Ask for a new one.'); render(); return; }
         chatJoin();
-        if (!p.sittings.has(S.table)) (S.privCode ? p.request({ t: 'watch', table: S.table, code: S.privCode }) : p.watch(S.table)).catch(function (e) { if (e && e.code === 'private') { notice('An invite-only table', 'Only people with its link can watch or sit here.'); } else S.conn = 'down'; render(); });
+        if (S.table && !p.sittings.has(S.table)) (S.privCode ? p.request({ t: 'watch', table: S.table, code: S.privCode }) : p.watch(S.table)).catch(function (e) { if (e && e.code === 'private') { notice('An invite-only table', 'Only people with its link can watch or sit here.'); } else S.conn = 'down'; render(); });
         /* THE LANDING OF AN INVITE LINK: the sheet to sit at this private table, with the words on what private means */
         if (S.priv && !p.sittings.has(S.table) && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
         /* a seat at a private table (a reload): what the Invite key needs */
@@ -478,6 +513,8 @@
       readBalance(); render(); findOrphan(p); readOwn();
       if (autocashHere() && p.sittings.has(S.table)) p.request({ t: 'held_leave', table: S.table }).then(function (r) { S.autoOn = !!r.held; render(); }, function () {});
       if (!again && S.play && !sitting() && !SHEETS.opened) { SHEETS.opened = true; setTimeout(openSit, 350); }
+      /* from the lobby's Take a seat key: the sheet of that level */
+      if (!again && T() && S.enterLevel && !p.sittings.size && !SHEETS.opened) { SHEETS.opened = true; setTimeout(function () { if (S.player === p) openEnter(S.enterLevel); }, 350); }
     });
   }
   /* a seat this wallet holds that this browser has no key for (it sat down in another browser, or its storage was
@@ -497,6 +534,7 @@
      else the tables of this level, looked through (a few). */
   function readOwn() {
     var p = S.player, a = S.acct;
+    if (T()) { S.own = null; return Promise.resolve(null); }      /* (a tournament seat is not left with its stack: nothing to read) */
     if (!p || !a) { S.own = null; return Promise.resolve(null); }
     S.ownAt = Date.now();
     var take = function (table, info) {
@@ -557,6 +595,12 @@
   }
   function paintName() {
     el.name.textContent = '';
+    if (T()) {
+      var q = tq(), pw = q && big(q.price) > 0n ? usdTrim(q.price) : '';
+      add(el.name, pw ? ['Tournament ', h('i', null, '· ' + pw)] : 'Tournament');
+      document.title = 'confetti_ — tournament' + (pw ? ' · ' + pw : '');
+      return;
+    }
     if (!S.table || !S.conf) return;
     add(el.name, [tableTitle() + ' ', h('i', null, '· ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind))]);
     document.title = 'confetti_ — ' + tableTitle() + ' · ' + PK.stakes(S.conf.smallBlind, S.conf.bigBlind);
@@ -634,6 +678,7 @@
   /* ---- what the server says ---- */
   function onRaw(m) {
     if (m.t === 'chat' || m.t === 'chat_state') { onChat(m); return; }
+    if (T() && onRawT(m)) return;
     if (m.t !== 'queued' && m.table !== undefined && Number(m.table) !== S.table) return;
     if (m.t === 'turn') { S.turn = { seat: m.seat, index: Number(m.index), handId: Number(m.handId), actUntil: m.actUntil, until: m.until, bankMs: m.bankMs }; S.notice = null; render(); }
     else if (m.t === 'queued') { if (S.onQueued) S.onQueued(); }
@@ -642,6 +687,7 @@
   function onTable(m) {
     if (m.table !== S.table) return;
     S.snap = m;
+    if (T()) onTableT(m);
     if (NAMES) NAMES.want(m.seats.map(function (s) { return s.player; }));
     /* a visitor looks from an open seat's side, so the "+" at the foot of the table is a seat that is free */
     if (mySeat() < 0 && S.pick < 0) { var free = m.seats.filter(function (s) { return s.free && !s.reserved; }); S.base = free.length ? free[0].seat : 0; }
@@ -657,6 +703,7 @@
     S.rec = { table: S.table, handId: Number(v.handId), commit: v.commit, sb: String(v.cfg.smallBlind), bb: String(v.cfg.bigBlind), rakeBps: String(v.cfg.rakeBps), rakeCap: String(v.cfg.rakeCap),
       seats: v.seats.map(function (s) { return { seat: s.seat, stack: String(s.stack), player: s.player || (seatOf(s.seat) || {}).player || '' }; }), button: v.button, me: hand.me,
       deckKey: hand.p2 ? hand.p2.info.deckKey : '', dealers: hand.p2 ? hand.p2.dealers.slice() : [] };
+    if (T()) { S.rec.rules = 'T'; S.rec.unit = String(chipUnit()); }      /* (a tournament's hand: its rules, and what a chip is, for the history and the check) */
     S.dealing = null; S.stalled = null;
     S.rpc.rpc('eth_blockNumber', []).then(function (b) { S.fromBlock = Math.max(0, parseInt(b, 16) - 2); }, function () {});
     render();
@@ -733,7 +780,7 @@
   }
   /* SHOWN AFTER THE HAND: drawn face up at that seat with a small "shown" until the next deal, and kept in the history */
   /* ---- auto cash-out: the held leave (server: hold_leave), the goodbye (bye) ---- */
-  function autocashHere() { return !!(S.poker && S.poker.autocash !== false && S.conf && S.conf.autocash === true && S.player && S.player.holdLeave); }
+  function autocashHere() { return !!(!T() && S.poker && S.poker.autocash !== false && S.conf && S.conf.autocash === true && S.player && S.player.holdLeave); }
   function holdLeave(p, table) {
     return p.holdLeave(table).then(function () { S.autoOn = true; render(); }, function () { S.autoOn = false; render(); }); /* (declined: the seat plays on as ever) */
   }
@@ -763,6 +810,7 @@
   function onSkipped(m) { if (m.table === S.table && S.hand && Number(S.hand.view.handId) === Number(m.handId)) { S.hand = null; S.turn = null; S.end = null; dropPending(); render(); } }
   function onUnseated(m) {
     if (m.table !== S.table) return;
+    if (T()) { onUnseatedT(); return; }
     /* the stack the table last showed for this seat: chips there and no leave of mine = the table cashed me out */
     var had = S.mineStack != null ? big(S.mineStack) : 0n; S.mineStack = null; S.mineSeen = null;
     saveStore(); S.hand = S.hand && S.hand.me >= 0 ? null : S.hand; dropPending();
@@ -922,10 +970,12 @@
       var lp = PLACE.label('ph', p), ld = PLACE.label('dk', p);
       if (isMe) continue;
       if (!sn || sn.free) {
+        /* a tournament that runs: an empty seat is a player who is out, not a seat to take (in its queue: a seat still to fill) */
+        if (T() && !(tq() && tq().state === 'queue')) continue;
         var canSit = me < 0 && !sn.reserved;
         var o = item(list, 'seat' + p, 'pk-plus' + (sn && sn.reserved ? ' is-held' : '') + (S.pick === seat || (p === 1 && SHEETS.sitOpen && S.pick < 0) ? ' is-picked' : ''), p === 1 ? [195, 520] : lp, p === 1 ? [660, 536] : ld, p === 1 ? ['c', 'm'] : hv,
-          { html: PLUS, tag: canSit ? 'button' : 'span', label: canSit ? 'Sit here' : '' });
-        if (canSit) (function (n) { o.on = function () { S.pick = n; openSit(); }; })(seat);
+          { html: PLUS, tag: canSit ? 'button' : 'span', label: canSit ? (T() ? 'Take a seat' : 'Sit here') : '' });
+        if (canSit) (function (n) { o.on = T() ? function () { openEnter(tq() ? tq().level : S.enterLevel); } : function () { S.pick = n; openSit(); }; })(seat);
         continue;
       }
       var name = nameOf(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
@@ -933,16 +983,17 @@
          sitting out, they shouldnt look like they are sitting at a spot', then 'my friend saw an empty table': hidden, the
          table looked empty while a player was there) */
       var stack = dealt ? (end ? end.stacks[i] : st.stack[i]) : big(sn.stack);
-      var words = dealt && !end && allIn(i) ? 'All in' : usd(stack);
+      var words = dealt && !end && allIn(i) ? 'All in' : money(stack);
+      if (T() && !dealt && tq() && tq().state === 'queue') words = n3(tq().startStack);      /* (in the queue: the chips each seat starts with) */
       var cls = 'pk-seat' + (hv[0] === 'r' ? ' pk-ar' : '') + (hv[0] === 'c' ? ' pk-ac' : '');
       /* the label is built of text nodes: a name is whatever the table said, and is never read as markup */
       var second = '', bar = '';
       if (folded && !end) cls += ' is-fold';
-      else if (!dealt && sn.out) { cls += ' is-out'; second = 'out'; }
+      else if (!dealt && (sn.out || (T() && sn.away))) { cls += ' is-out'; second = 'out'; }
       else second = 'stack';
       if (turn) { cls += ' is-turn'; bar = clockBar(ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : ck.phase === 'notice' ? ' is-notice' : '', ck.total, ck.left); }
       item(list, 'seat' + p, cls, fitLabel(lp, hv, name, folded && !end ? '' : words), ld, hv, { sig: (sn.player || '') + '|' + name + '|' + second + '|' + (second === 'stack' ? words : '') + '|' + (bar ? S.barKey : ''), kids: (function (nm, sec, w, br, addr) {
-        return function () { return [whoNode(nm, addr), sec === 'out' ? h('i', null, 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
+        return function () { return [whoNode(nm, addr), sec === 'out' ? h('i', null, T() ? 'Away' : 'Sitting out') : sec === 'stack' ? h('i', null, h('span', null, w)) : null, br ? ownNode(br) : null]; };
       })(name, second, words, bar, sn.player) });
       var vol = S.shows && S.shows[seat];
       if (vol && !dealt) drawVol(list, p, vol);               /* (the hand's picture is gone; the shown cards stay until the deal) */
@@ -957,7 +1008,7 @@
           var hp = PLACE.hole('ph', p), hd = PLACE.hole('dk', p), rot = p === 1 ? 0 : 90 - (INNER[p] || ANG.ph[p]), rotd = p === 1 || p === 4 ? 0 : 90 - ANG.dk[p];
           item(list, 'hole' + p, 'pk-hole', hp, hd, ['c', 'm'], { vars: '--r:' + rot + 'deg;--R:' + rotd + 'deg;', cards: [{ c: -1, t: -7, ph: 'S', dk: 'S' }, { c: -1, t: 6, ph: 'S', dk: 'S' }], from: fromDealer(dp, hp, hd), rot: [rot, rotd], delay: ((seat - bSeat + 5) % 6) * 60 });
         }
-        if (!end && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + usdTrim(st.roundBet[i]) + '</span>', enter: true });
+        if (!end && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + moneyTrim(st.roundBet[i]) + '</span>', enter: true });
         else if (!end && checked(i)) item(list, 'chk' + p, 'pk-chk', PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       }
     }
@@ -968,7 +1019,7 @@
       if (!end) {
         var pot = sumOf(st.committed), split = sidePots(st);
         /* all in for less: the label over the number says how the pot splits, as numbers only */
-        item(list, 'pot', 'pk-pot', POT_AT.ph, POT_AT.dk, ['c', 't'], { html: '<i>' + (split || 'Pot') + '</i><b>' + usd(pot) + '</b>' });
+        item(list, 'pot', 'pk-pot', POT_AT.ph, POT_AT.dk, ['c', 't'], { html: '<i>' + (split || 'Pot') + '</i><b>' + money(pot) + '</b>' });
       } else {
         /* the end of the hand. What goes to you is the pot's own line (below); what goes to others, and every pot when
            there are side pots, is one small line each, where the pot's number stood */
@@ -981,7 +1032,7 @@
           return function () {
             return ls.map(function (l) {
               var name = l.name && (ls.length > 1 || l.name.length > 18) ? l.name.split(',')[0] : l.name;
-              return h('i', l.mine ? 'is-me' : null, [usd(l.amount) + ' to ' + l.who, name ? ' ' : null, name ? h('u', null, '· ' + name) : null]);
+              return h('i', l.mine ? 'is-me' : null, [money(l.amount) + ' to ' + l.who, name ? ' ' : null, name ? h('u', null, '· ' + name) : null]);
             });
           };
         })(lines) });
@@ -1004,7 +1055,7 @@
           item(list, 'fly2', 'pk-fly f2', [153, 352], [508, 402], ['c', 'm'], { html: chips('r'), tag: 'span', enter: true, vars: vars + '--d:40ms;' });
         }
         item(list, 'win' + wp, 'pk-win', [g0[0], g0[1] - 9], [g1[0], g1[1] - 11], ['c', 't'], { enter: true, vars: vars + '--d:80ms;',
-          html: '<div>' + chips(mine ? 'kr' : 'rr') + '<span>' + usdTrim(end.got[q]) + (mine ? ' to you' : '') + '</span></div>' + (end.names[q] ? '<i>' + end.names[q] + '</i>' : '') });
+          html: '<div>' + chips(mine ? 'kr' : 'rr') + '<span>' + moneyTrim(end.got[q]) + (mine ? ' to you' : '') + '</span></div>' + (end.names[q] ? '<i>' + end.names[q] + '</i>' : '') });
       });
     }
 
@@ -1021,16 +1072,18 @@
         item(list, 'mine', 'pk-mine' + (foldedMe ? ' is-folded' : '') + (S.shows && S.shows[me] && S.shows[me].mine ? ' pk-vol' : ''), [195, 424], [660, 404], ['c', 't'], { from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
           cards: [{ c: hole[0], t: -4.5, ph: 'L', dk: 'L', cls: up(hole[0]).trim() }, { c: hole[1], t: 4, ph: 'L', dk: 'L', cls: 'pk-second' + up(hole[1]) }] });
       }
-      if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + usdTrim(st.roundBet[mi]) + '</span>', enter: true });
+      if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + moneyTrim(st.roundBet[mi]) + '</span>', enter: true });
       else if (dealtMe && !end && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       var myStack = dealtMe ? (end ? end.stacks[mi] : st.stack[mi]) : ms ? big(ms.stack) : null;
-      var pcls = 'pk-plate', bar = '', stackWords = myStack == null ? '' : dealtMe && !end && allIn(mi) ? 'All in' : usd(myStack);
+      var pcls = 'pk-plate', bar = '', stackWords = myStack == null ? '' : dealtMe && !end && allIn(mi) ? 'All in' : money(myStack);
+      if (T() && !dealtMe && tq() && tq().state === 'queue') stackWords = n3(tq().startStack);
       if (myTurn) { pcls += ck.phase === 'notice' ? ' is-turn is-notice' : ' is-turn'; bar = clockBar('me' + ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : '', ck.total, ck.left); }
-      var outNow = ms && ms.out && !dealtMe && !myTurn;
+      var outNow = ms && (ms.out || (T() && ms.away)) && !dealtMe && !myTurn;
       if (outNow) pcls += ' is-out';
-      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + avatarHtml(ms && ms.player) + (outNow ? 'Sitting out' : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
+      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + avatarHtml(ms && ms.player) + (outNow ? (T() ? 'Away' : 'Sitting out') : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
     }
     sync(list);
+    paintStrip();
     paintChrome();
     paintAct();
     chatFit();
@@ -1091,8 +1144,8 @@
       prev = lv;
     });
     if (out.length < 2) return '';
-    if (out.length === 2) return 'Main ' + usdTrim(out[0]) + ' · Side ' + usdTrim(out[1]);
-    return 'Main ' + usdTrim(out[0]) + ' · ' + (out.length - 1) + ' sides ' + usdTrim(sumOf(out.slice(1)));        /* (a short line, however many there are) */
+    if (out.length === 2) return 'Main ' + moneyTrim(out[0]) + ' · Side ' + moneyTrim(out[1]);
+    return 'Main ' + moneyTrim(out[0]) + ' · ' + (out.length - 1) + ' sides ' + moneyTrim(sumOf(out.slice(1)));        /* (a short line, however many there are) */
   }
 
   /* the connection pill and the page's state */
@@ -1105,10 +1158,13 @@
   /* ---- the keys by the thumb ---- */
   function key(cls, kids, fn) { return btn('pk-key' + (cls ? ' ' + cls : ''), kids, fn); }
   function line(words) { var p = h('p', 'pk-quietline', words); p.setAttribute('role', 'status'); return p; }
-  function roundCents(x) { return (x / 10000n) * 10000n; }
-  /* an amount as the box shows it (12.50) and the box's text read back (whole cents only; null when it is not a number) */
-  function dollarsOf(x) { var c = x / 10000n, f = c % 100n; return (c / 100n).toString() + '.' + (f < 10n ? '0' : '') + f.toString(); }
-  function dollarsIn(t) { var m = /^\s*\$?\s*(\d{0,9})(?:\.(\d{0,2}))?\s*$/.exec(String(t).replace(/,/g, '')); if (!m || (m[1] === '' && !m[2])) return null;
+  function roundCents(x) { if (T()) { var u = chipUnit(); return (x / u) * u; } return (x / 10000n) * 10000n; }      /* (whole cents; at a tournament table whole chips) */
+  /* an amount as the box shows it (12.50; at a tournament table whole chips, 1500) and the box's text read back (whole
+     cents only, or whole chips; null when it is not a number) */
+  function dollarsOf(x) { if (T()) { var u = chipUnit(); return ((x + u / 2n) / u).toString(); } var c = x / 10000n, f = c % 100n; return (c / 100n).toString() + '.' + (f < 10n ? '0' : '') + f.toString(); }
+  function dollarsIn(t) {
+    if (T()) { var k = /^\s*(\d{1,12})\s*$/.exec(String(t).replace(/,/g, '')); return k ? BigInt(k[1]) * chipUnit() : null; }
+    var m = /^\s*\$?\s*(\d{0,9})(?:\.(\d{0,2}))?\s*$/.exec(String(t).replace(/,/g, '')); if (!m || (m[1] === '' && !m[2])) return null;
     return BigInt(m[1] || '0') * 1000000n + BigInt(((m[2] || '') + '00').slice(0, 2)) * 10000n; }
   function paintAct() {
     var a = el.act, sig = '', kids = [], me = mySeat(), ms = mySnap(), hand = S.hand, st = hand ? hand.view.state : null, mi = hand ? hand.me : -1, end = S.end;
@@ -1162,18 +1218,18 @@
         (opened ? [2n, 3n, 4n] : [2n, 3n, 5n]).forEach(function (m, q) {
           var v = roundCents(base * m); if (v < rz.min) v = rz.min;
           if (v <= 0n || v >= rz.max || seen[String(v)]) return;
-          seen[String(v)] = 1; presets.push(size(usdTrim(v), v, 's' + q));
+          seen[String(v)] = 1; presets.push(size(moneyTrim(v), v, 's' + q));
         });
-        var amtIn = h('input'); amtIn.type = 'text'; amtIn.inputMode = 'decimal'; amtIn.autocomplete = 'off'; amtIn.spellcheck = false;
-        amtIn.setAttribute('aria-label', rz.kind === R.BET ? 'Bet amount in dollars' : 'Raise to, in dollars');
+        var amtIn = h('input'); amtIn.type = 'text'; amtIn.inputMode = T() ? 'numeric' : 'decimal'; amtIn.autocomplete = 'off'; amtIn.spellcheck = false;
+        amtIn.setAttribute('aria-label', (rz.kind === R.BET ? 'Bet amount in ' : 'Raise to, in ') + (T() ? 'chips' : 'dollars'));
         amtIn.value = r.typed != null ? r.typed : dollarsOf(amt);
         amtIn.addEventListener('input', function () {
           var val = dollarsIn(amtIn.value);
           S.raise = { amount: val == null || val < rz.min ? rz.min : val > rz.max ? rz.max : val, sel: '', typed: amtIn.value };
           /* the bet key says what will be sent, as the player types; nothing else is made again */
           var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'), all2 = S.raise.amount >= rz.max;
-          if (go) go.textContent = usd(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
-          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); }); var tx = tOf(S.raise.amount); range.value = String(Math.round(tx * 1000)); place(tx); range.setAttribute('aria-valuetext', usd(S.raise.amount));
+          if (go) go.textContent = money(S.raise.amount); if (w) w.textContent = all2 ? 'All in ' : word;
+          a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); }); var tx = tOf(S.raise.amount); range.value = String(Math.round(tx * 1000)); place(tx); range.setAttribute('aria-valuetext', money(S.raise.amount));
         });
         amtIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var g = a.querySelector('#pkGo'); if (g) g.click(); } });
         /* the slider is back beside the box and the keys (the owner, 2026-12-10: 'bring back the sliding bar too', 'have all
@@ -1183,25 +1239,25 @@
         var range = h('input'); range.type = 'range'; range.min = '0'; range.max = '1000'; range.step = '1'; range.setAttribute('aria-label', 'Raise size');
         var slide = h('div', 'pk-slide', [h('span', 'pk-tr', h('u')), h('span', 'pk-kn'), range]);
         var place = function (x) { var q = (Math.max(0, Math.min(1, x)) * 100).toFixed(1) + '%'; slide.querySelector('.pk-kn').style.left = q; slide.querySelector('.pk-tr u').style.width = q; };
-        range.value = String(Math.round(tOf(amt) * 1000)); range.setAttribute('aria-valuetext', usd(amt)); place(tOf(amt));
+        range.value = String(Math.round(tOf(amt) * 1000)); range.setAttribute('aria-valuetext', money(amt)); place(tOf(amt));
         range.addEventListener('input', function () {
           var x = Number(range.value) / 1000, val = x >= 1 ? rz.max : roundCents(rz.min + (rz.max - rz.min) * BigInt(Math.round(x * x * 100000)) / 100000n);
           if (val < rz.min) val = rz.min;
           S.raise = { amount: val, sel: '', live: true };
-          place(x); range.setAttribute('aria-valuetext', usd(val)); amtIn.value = dollarsOf(val);
-          var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'); if (go) go.textContent = usd(val); if (w) w.textContent = val >= rz.max ? 'All in ' : word;
+          place(x); range.setAttribute('aria-valuetext', money(val)); amtIn.value = dollarsOf(val);
+          var go = a.querySelector('#pkGo b'), w = a.querySelector('#pkGo span'); if (go) go.textContent = money(val); if (w) w.textContent = val >= rz.max ? 'All in ' : word;
           a.querySelectorAll('.pk-sizes .pk-key, .pk-amt .pk-key').forEach(function (b) { b.classList.remove('pk-in'); b.setAttribute('aria-pressed', 'false'); });
         });
-        var amtRow = h('div', 'pk-amt', [h('label', 'pk-amt-f', [h('span', null, '$'), amtIn]), size('All in', rz.max, 'a')]);
-        var go = key('pk-dark', [h('span', null, isAll ? 'All in ' : word), h('b', null, usd(amt))], function () { var x = S.raise.amount; if (x >= rz.max) act(R.ALLIN, 0n); else act(rz.kind, x); }); go.id = 'pkGo';
+        var amtRow = h('div', 'pk-amt', [h('label', 'pk-amt-f', T() ? [amtIn, h('span', null, 'chips')] : [h('span', null, '$'), amtIn]), size('All in', rz.max, 'a')]);
+        var go = key('pk-dark', [h('span', null, isAll ? 'All in ' : word), h('b', null, money(amt))], function () { var x = S.raise.amount; if (x >= rz.max) act(R.ALLIN, 0n); else act(rz.kind, x); }); go.id = 'pkGo';
         var back = key('', '←', function () { S.raise = null; paintAct(); }); back.setAttribute('aria-label', 'Back to fold, call or raise');
         var row = h('div', 'pk-act-b', [back, go]); row.style.gridTemplateColumns = '56px 1fr';
         kids = [h('div', 'pk-act-a', [amtRow, h('div', 'pk-sizes', presets.concat([size('½ pot', half, 'h'), size('Pot', full, 'p')])), slide]), row];
       } else {
         sig = 'turn' + ctx.index + ':' + ctx.toCall;
         var mid = find(R.CHECK) ? key('pk-dark', 'Check', function () { act(R.CHECK); })
-          : short2 ? key('pk-dark', ['All in ', h('b', null, usd(ctx.stack))], function () { act(R.ALLIN); })
-            : key('pk-dark', ['Call ', h('b', null, usd(ctx.toCall))], function () { act(R.CALL); });
+          : short2 ? key('pk-dark', ['All in ', h('b', null, money(ctx.stack))], function () { act(R.ALLIN); })
+            : key('pk-dark', ['Call ', h('b', null, money(ctx.toCall))], function () { act(R.CALL); });
         var right = rz ? key('', rz.kind === R.BET ? 'Bet' : 'Raise', function () { var open = roundCents(ctx.bet + ctx.toCall + ctx.pot + ctx.toCall); S.raise = { amount: open < rz.min ? rz.min : open > rz.max ? rz.max : open, sel: open > rz.max ? 'a' : 'p' }; paintAct(); })
           : canAll && !short2 ? key('', 'All in', function () { act(R.ALLIN); }) : null;
         kids = [h('div', 'pk-act-b ' + (right ? 'pk-k3' : 'pk-k2'), [key('', 'Fold', function () { act(R.FOLD); }), mid, right])];
@@ -1233,6 +1289,8 @@
       sig = 'check' + end.handId;
       kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand\u2019s fairness', function () { openCheck(S.hist[0]); }))];
     }
+    /* A TOURNAMENT TABLE between hands, in its queue, or over: its own words and keys (never top-up, cash-out or sit-out) */
+    else if (T()) { var ta = tourneyAct(me, ms); sig = ta.sig; kids = ta.kids; }
     else if (me >= 0 && ms && !S.leaving && S.autoOn === false && autocashHere() && !inMine && !end && !(big(ms.stack) < bb())) {
       sig = 'autooff' + (S.autoBusy ? 'b' : '');
       var ak2 = key('pk-quiet' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Turn on auto cash-out', function () { S.autoBusy = true; paintAct(); holdLeave(S.player, S.table).then(function () { S.autoBusy = false; render(); }); });
@@ -1327,7 +1385,9 @@
     }
     if (!waiting) S.waitSince = 0;
     if (!waitingAny) S.waitHands = null;
+    var wasRaising = !!(el.fit && el.fit.classList.contains('pk-raising'));
     a.classList.toggle('is-raise', raising); if (el.fit) el.fit.classList.toggle('pk-raising', raising);
+    if (T() && el.fit && wasRaising !== raising) fit();      /* (a tournament table makes room for the raise panel: fit) */
     if (a._sig === sig && sig) return;
     a._sig = sig; a.textContent = ''; add(a, kids);
   }
@@ -1396,6 +1456,7 @@
     if (ck && S.clockKey !== ck.key + ck.phase) { S.clockKey = ck.key + ck.phase; render(); }
     if (!ck && S.clockKey) { S.clockKey = ''; }
     var c = $('pkClk'); if (c && ck && ck.seat === me) txt(c, mmss(ck.left));
+    if (T()) paintStrip();                                  /* (the time to the next level counts down) */
     if (ck && ck.seat !== me && me >= 0) paintAct();      /* the waiting line counts down (its sig changes once a second) */
     /* THE CHAIN IS ASKED BY THIS PAGE ITSELF whether my clock was called, whenever it is in a hand: from its own
        checked view of the hand, whatever the game server says or does not say about whose turn it is. Every three
@@ -1421,7 +1482,10 @@
   /* fit the stage to the room there is */
   function fit() {
     var w = el.fit.clientWidth, hh = el.fit.clientHeight, big2 = wide();
-    if (!big2) hh -= 56;                 /* phone: the Invite / Cash out keys get their own strip under the table, never over the seats */
+    /* phone: the Invite / Cash out keys get their own strip under the table, never over the seats. A tournament table has
+       no such keys, so the strip is there only while the raise panel is open: the panel (box, keys, slider) is taller than
+       the keys' place and reaches up into it, and the table makes room so it never covers your plate and clock */
+    if (!big2 && (!T() || el.fit.classList.contains('pk-raising'))) hh -= 56;
     var s = big2 ? Math.min(1, w / 1320, hh / 648) : Math.min(1, w / 390, (hh + 6) / 606);
     el.stage.style.setProperty('--pk-s', Math.max(0.5, s).toFixed(4));
     if (S.wasWide !== big2) { S.wasWide = big2; }
@@ -1454,6 +1518,12 @@
     if (c === 'too_many' || c === 'busy') return 'Too many requests just now. Try again in a minute.';
     if (c === 'closed') return 'The connection dropped. Try again.';
     if (c === 'PullFailed') return 'The chips could not be taken from your wallet. Check its USDC and try again.';
+    /* a tournament room's refusals */
+    if (c === 'LevelClosed' || c === 'NoSuchLevel') return 'This tournament takes no new players right now.';
+    if (c === 'WrongPrice') return 'The price of this tournament just changed. Close this and open it again.';
+    if (c === 'AlreadyEntered') return 'This wallet already has its seat in this tournament.';
+    if (c === 'NotQueue') return 'The tournament has started: there is no leaving it now.';
+    if (c === 'NotSeated') return 'This wallet has no seat here.';
     return 'That did not go through. Nothing was taken. Try again.';
   }
   /* an amount picker: the big number, the slider, four keys. Returns { box, get } */
@@ -1604,7 +1674,7 @@
      wallet has a seat: Cash out (the stack, to the wallet; one signature, no gas) */
   function cashKey() {
     if (!el.fit) return;
-    var k = document.getElementById('pkCash'), on = mySeat() >= 0 && !!mySnap() && !S.leaving;
+    var k = document.getElementById('pkCash'), on = !T() && mySeat() >= 0 && !!mySnap() && !S.leaving;
     if (!k) {
       k = h('button', 'pk-key pk-cashkey', 'Cash out'); k.id = 'pkCash'; k.type = 'button';
       k.addEventListener('click', function () { openLeave(); });
@@ -1617,19 +1687,22 @@
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
     var go = function (fn) { return function () { sh.close(); setTimeout(fn, 180); }; };
-    add(list, [btn(null, 'Hand history', go(openHistory)), historyLink(null, ['Full hand history', h('i', null, 'every hand at this stake')], sh), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
+    add(list, [btn(null, 'Hand history', go(openHistory)), T() ? null : historyLink(null, ['Full hand history', h('i', null, 'every hand at this stake')], sh), btn(null, 'Your stats', go(openStats)), btn(null, 'Verify this hand\u2019s fairness', go(function () { openCheck(S.hist[0] || null); }))]);
     if (S.snap && S.snap.dealers && S.snap.dealers.length) add(list, btn(null, ['Dealers', h('i', null, PK.dealtBy(S.snap.dealers, S.poker))], go(openDealers)));
-    if (seated) add(list, btn(null, 'Top up', go(openTopUp)));
+    if (seated && !T()) add(list, btn(null, 'Top up', go(openTopUp)));
+    if (T() && tq()) add(list, btn(null, ['Players and prizes', h('i', null, tq().state === 'queue' ? tq().entered + ' of ' + tq().seats + ' seated' : tq().left + ' of ' + tq().entered + ' left')], go(openStanding)));
     /* INVITE: a link to this very table (it opens it to watch; seats are given by the server, which may seat a friend at
        another table of this stake: naming a table to sit at is the server's POKER_TABLE_CHOICE, off for public tables) */
     if (S.priv && S.priv.table === S.table) add(list, btn(null, ['Invite', h('i', null, 'your private game\u2019s link')], go(openInvite)));
-    else if (S.table) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () { sh.close(); copyInvite(); }));
+    else if (S.table && !T()) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () { sh.close(); copyInvite(); }));
     if (S.acct && NAMES) add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.acct) || 'not set')], go(function () { PK.openName(NAMES, S.acct, function () { render(); }); })));
     if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
-    if (seated) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
+    if (seated && !T()) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
     /* always there for a wallet with a seat: leaving needs nobody but the chain */
-    if (S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
+    if (!T() && S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
+    /* a tournament's queue: the seat can be given back with nobody's help but the chain's */
+    if (T() && S.acct && tq() && tq().state === 'queue' && S.snap.seats.some(function (s) { return !s.free && s.player === S.acct; })) { add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeaveQueue))); }
     add(sh.body, list);
     sh.open();
   }
@@ -1663,7 +1736,7 @@
     var house = PK.houseDealt(sn.dealers, S.poker);
     add(sh.body, h('p', 'pk-sub', PK.dealtBy(sn.dealers, S.poker) + '.'));
     sn.dealers.forEach(function (d, i) {
-      var bond = d.bond != null ? ' · bond ' + usd(big(d.bond)) : '';
+      var bond = d.bond != null && !noBond() ? ' · bond ' + usd(big(d.bond)) : '';
       add(list, h('li', null, [h('b', null, 'Dealer ' + (i + 1) + ' '), h('span', 'pk-raw', short(d.signer)), h('em', null, bond)]));
     });
     add(sh.body, list);
@@ -1869,7 +1942,7 @@
   function resultNode(rec) {
     if (rec.delta == null) return h('em', 'is-flat', 'Watched');
     var d = big(rec.delta);
-    return h('em', d > 0n ? 'is-up' : d < 0n ? 'is-dn' : 'is-flat', d > 0n ? '+' + usd(d) : d < 0n ? usd(d) : 'Even');
+    return h('em', d > 0n ? 'is-up' : d < 0n ? 'is-dn' : 'is-flat', d > 0n ? '+' + recMoney(rec, d) : d < 0n ? recMoney(rec, d) : 'Even');
   }
   /* the cards shown by players after the hand, in a hand's line of the history: who, and the two cards */
   function volNode(rec) {
@@ -1898,20 +1971,21 @@
   function openHistory(keep) {
     var HX = window.ConfettiPokerHands, sh = sheetOf('hist', 'Hand history'), list = S.hist.slice(0, 20);
     SHEETS.handOpen = null;
-    if (HX) HX.backKey(sh, null);
+    if (HX && !T()) HX.backKey(sh, null);
     if (!list.length) add(sh.body, h('p', 'pk-empty', 'No hands yet. They are listed here as they finish.'));
     else {
       add(sh.body, h('p', 'pk-sub', 'The last ' + (list.length === 1 ? 'hand' : list.length + ' hands') + ' at this stake, newest first.'));
-      var box = h('div', HX ? 'pk-hlist' : 'pk-hist');
+      var box = h('div', HX && !T() ? 'pk-hlist' : 'pk-hist');
       list.forEach(function (rec) {
-        /* the whole row is the key: it opens the hand, told in full, in this sheet */
-        if (HX) { add(box, HX.row(histRow(rec), function () { openHand(rec, sh.body.scrollTop); })); return; }
-        add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + usd(rec.pot)), h('i', null, PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : '')), volNode(rec)]), resultNode(rec),
+        /* the whole row is the key: it opens the hand, told in full, in this sheet (a cash table: poker-hands.js reads a
+           cash table's hands; a tournament's hands keep the short row and its Check key) */
+        if (HX && !T()) { add(box, HX.row(histRow(rec), function () { openHand(rec, sh.body.scrollTop); })); return; }
+        add(box, h('div', null, [h('span', null, [h('b', null, 'Pot ' + recMoney(rec, rec.pot)), h('i', null, tableWord(rec.table) + ' · hand ' + rec.handId + (rec.mine ? ' · ' + rec.mine : '')), volNode(rec)]), resultNode(rec),
           btn('sm-btn', 'Check', function () { sh.close(); setTimeout(function () { openCheck(rec); }, 180); })]));
       });
       add(sh.body, box);
     }
-    add(sh.foot, historyLink('sm-btn is-ghost', 'See every hand', sh));
+    if (!T()) add(sh.foot, historyLink('sm-btn is-ghost', 'See every hand', sh));
     if (!sh.isOpen) sh.open();
     if (keep) sh.body.scrollTop = keep;
   }
@@ -1945,9 +2019,10 @@
     var sh = sheetOf('stats', 'Your stats'), mine = S.hist.filter(function (r) { return r.delta != null; });
     var wonSd = mine.filter(function (r) { return r.wonShowdown; }).length, biggest = mine.reduce(function (m, r) { return big(r.won) > 0n && big(r.pot) > m ? big(r.pot) : m; }, 0n);
     var net = mine.reduce(function (m, r) { return m + big(r.delta); }, 0n), st = S.player ? S.player.stats : { neverPlayed: 0, announcements: 0 };
+    var bigRec = mine.filter(function (r) { return big(r.won) > 0n && big(r.pot) === biggest; })[0], bigUnit = bigRec && bigRec.unit ? big(bigRec.unit) : chipUnit();
     add(sh.body, [h('p', 'pk-sub', 'This session, counted by this page from the hands it saw.'),
-      h('div', 'pk-stats', [h('div', null, [h('b', null, String(mine.length)), h('i', null, 'Hands')]), h('div', null, [h('b', null, String(wonSd)), h('i', null, 'Won at showdown')]), h('div', null, [h('b', null, biggest > 0n ? usdTrim(biggest) : '—'), h('i', null, 'Biggest pot won')])]),
-      rows([['Up or down', mine.length ? (net > 0n ? '+' : '') + usd(net) : '—'], ['Times your clock was called', String(st.announcements)], ['Hands dealt to you that were not played', String(st.neverPlayed)]])]);
+      h('div', 'pk-stats', [h('div', null, [h('b', null, String(mine.length)), h('i', null, 'Hands')]), h('div', null, [h('b', null, String(wonSd)), h('i', null, 'Won at showdown')]), h('div', null, [h('b', null, biggest > 0n ? (T() ? chipsWord(biggest, bigUnit) : usdTrim(biggest)) : '—'), h('i', null, 'Biggest pot won')])]),
+      rows((T() ? [] : [['Up or down', mine.length ? (net > 0n ? '+' : '') + usd(net) : '—']]).concat([['Times your clock was called', String(st.announcements)], ['Hands dealt to you that were not played', String(st.neverPlayed)]]))]);
     sh.open();
   }
 
@@ -1959,13 +2034,13 @@
   function openCheck(rec) {
     var sh = sheetOf('check', 'Verify this hand\u2019s fairness');
     if (!rec) { add(sh.body, h('p', 'pk-empty', 'No finished hand to verify yet. Play or watch one, then open this again.')); sh.open(); return; }
-    add(sh.body, h('p', 'pk-sub', PK.tableName(S.level, rec.table) + ' · hand ' + rec.handId + ' · pot ' + usd(rec.pot)));
+    add(sh.body, h('p', 'pk-sub', tableWord(rec.table) + ' · hand ' + rec.handId + ' · pot ' + recMoney(rec, rec.pot)));
     var verdict = h('p', 'pk-verdict', 'Verifying…'), steps = h('ul', 'pk-steps'), hands = h('div', 'pk-hands');
     var words = ['It was settled on chain.', 'Its deck was locked on chain by this table\u2019s dealers before the first card was dealt.', 'Every card this page was shown was opened from every dealer\u2019s part, each checked against that dealer\u2019s key.', 'The pot was paid as the rules say.'];
     var lis = words.map(function (w) { var li = h('li', null, w); add(steps, li); return li; });
     add(sh.body, [verdict, steps, hands]);
     if (rec.board && rec.board.length) add(hands, cardsRow('Board', rec.board, ''));
-    if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) { var tie = !!rec.mine && (rec.shown || []).some(function (x) { return x.name === rec.mine; }), dl = big(rec.delta); add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (tie ? 'split pot' + (dl < 0n ? ' · your share of the rake ' + usd(-dl) : dl > 0n ? ' · won ' + usd(dl) : '') : dl > 0n ? 'won ' + usd(dl) : dl < 0n ? 'lost ' + usd(-dl) : 'even'))); }
+    if (rec.hole && rec.hole.length === 2 && rec.hole[0] != null) { var tie = !!rec.mine && (rec.shown || []).some(function (x) { return x.name === rec.mine; }), dl = big(rec.delta); add(hands, cardsRow('You', rec.hole, (rec.mine ? rec.mine + ' · ' : '') + (tie ? 'split pot' + (dl < 0n && !rec.unit ? ' · your share of the rake ' + recMoney(rec, -dl) : dl > 0n ? ' · won ' + recMoney(rec, dl) : '') : dl > 0n ? 'won ' + recMoney(rec, dl) : dl < 0n ? 'lost ' + recMoney(rec, -dl) : 'even'))); }
     (rec.shown || []).forEach(function (s2) { add(hands, cardsRow(s2.who, s2.cards, s2.name)); });
     (rec.vol || []).forEach(function (v) { add(hands, cardsRow(v.who, v.cards, 'shown by the player after the hand')); });
     if (rec.dealers && rec.dealers.length) add(hands, h('p', 'pk-sub', PK.dealtBy(rec.dealers, S.poker) + '.'));
@@ -2001,7 +2076,7 @@
       var free = 0, deck = settle.cards.map(function (c) { if (c !== 255) return c; while (used[free]) free++; used[free] = 1; return free; });
       var paid = false;
       try {
-        var res = R.play({ smallBlind: big(rec.sb), bigBlind: big(rec.bb), rakeBps: big(rec.rakeBps), rakeCap: big(rec.rakeCap), stacks: rec.seats.map(function (s2) { return big(s2.stack); }), button: rec.button, cards: deck, actions: settle.actions });
+        var res = (rec.rules === 'T' ? P.rulesT : R).play({ smallBlind: big(rec.sb), bigBlind: big(rec.bb), rakeBps: big(rec.rakeBps), rakeCap: big(rec.rakeCap), stacks: rec.seats.map(function (s2) { return big(s2.stack); }), button: rec.button, cards: deck, actions: settle.actions });
         var ev = P.chain.events.HandSettled, log = (rc.logs || []).filter(function (l) { return l.topics[0] === ev.topic; })[0], onChain = log ? ev.parse(log) : null;
         paid = !!onChain && onChain.deltas.length === res.deltas.length && onChain.deltas.every(function (d, i) { return big(d) === res.deltas[i]; }) && (rec.delta == null || rec.me < 0 || res.deltas[rec.me] === big(rec.delta));
       } catch (e) { paid = false; }
@@ -2040,7 +2115,7 @@
     var a = S.alert; if (!a) return;
     if (a.piece) {
       var sp = sheetOf('alert', 'A dealer\u2019s part did not check');
-      add(sp.body, h('p', 'pk-sub', 'One dealer sent a part of a card whose proof does not check against its key on chain, so this page did not use it. The table asks for that card on chain instead. The signed part is evidence: reporting it takes a penalty from that dealer\u2019s bond, and a fifth of it is paid to you. It needs a little HYPE for gas.'));
+      add(sp.body, h('p', 'pk-sub', 'One dealer sent a part of a card whose proof does not check against its key on chain, so this page did not use it. The table asks for that card on chain instead. The signed part is evidence: ' + (noBond() ? 'reporting it puts that dealer\u2019s fault on chain.' : 'reporting it takes a penalty from that dealer\u2019s bond, and a fifth of it is paid to you.') + ' It needs a little HYPE for gas.'));
       add(sp.foot, btn('sm-btn is-primary', 'Report', function (ev) { reportPiece(a.piece, ev.currentTarget); }));
       add(sp.foot, btn('sm-btn is-ghost', 'Close', function () { sp.close(); }));
       sp.open();
@@ -2048,11 +2123,11 @@
     }
     var sh = sheetOf('alert', a.card ? 'A card did not match' : 'Something did not check out');
     add(sh.body, h('p', 'pk-sub', a.card ? 'After this hand the deck was dealt again, and a card this page was shown is not the deck’s. The proof below can be verified by anyone.'
-      : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you. You can leave the table and take your stack with you at any time.'));
+      : 'This page checks everything the table tells it. Something it was told did not check, so it stopped playing that hand for you.' + (T() ? '' : ' You can leave the table and take your stack with you at any time.')));
     /* the technical reason, small and grey (words of this page's library: drawn as text) */
     if (!a.card && (a.text || a.detail)) add(sh.body, h('p', 'pk-alert-why', String(a.text || '') + (a.detail ? ' · ' + String(a.detail).slice(0, 300) : '')));
     if (a.card) add(sh.foot, btn('sm-btn', 'Copy the proof', function (ev) { window.ConfettiGameWallet.copyText(JSON.stringify(a.proof, function (k, v2) { return typeof v2 === 'bigint' ? v2.toString() : v2; }), ev.currentTarget); }));
-    if (mySeat() >= 0) add(sh.foot, btn('sm-btn is-primary', 'Cash out', function () { sh.close(); setTimeout(openLeave, 180); }));
+    if (mySeat() >= 0 && !T()) add(sh.foot, btn('sm-btn is-primary', 'Cash out', function () { sh.close(); setTimeout(openLeave, 180); }));
     add(sh.foot, btn('sm-btn is-ghost', 'Close', function () { sh.close(); }));
     sh.open();
   }
@@ -2060,10 +2135,363 @@
   function reportPiece(f, b) {
     if (!S.player) return;
     if (b) b.disabled = true;
-    S.player.reportFalsePiece(f).then(function () { if (b) { txt(b, 'Reported'); } notice('Report', 'The evidence is on chain. The dealers\u2019 book verified it and took the penalty.'); }, function (e) {
+    S.player.reportFalsePiece(f).then(function () { if (b) { txt(b, 'Reported'); } notice('Report', 'The evidence is on chain. The dealers\u2019 book verified it' + (noBond() ? '.' : ' and took the penalty.')); }, function (e) {
       if (b) b.disabled = false;
       if (!WALLET.rejected(e)) notice('Report', e && e.code === 'no_wallet' ? 'Connect a wallet with a little HYPE for gas to send the report.' : plainError(e));
     });
+  }
+
+  /* =====================================================================================================================
+     A TOURNAMENT TABLE (T()): the strip, the queue (take a seat, give it back), the words between hands, the end.
+     The price a player pays is one amount, shown whole; the prizes are shown as they are paid. Stacks are chips.
+     ===================================================================================================================== */
+  /* the table to show with none named (this wallet's own seat came first, in afterConnect): the open queue of the level
+     the lobby's key asked for (none: nobody has entered it yet), else any queue or running tournament of the room */
+  function tourneyTable() {
+    return PK.getJson(S.level.http + '/lobby').then(function (l) {
+      var levels = l.levels || [], has = function (x) { return x && x.queue && x.queue.tables && x.queue.tables[0] ? x.queue.tables[0] : 0; };
+      if (S.enterLevel) return has(levels.filter(function (x) { return x.level === S.enterLevel; })[0]);
+      var q = levels.filter(has)[0], run = (l.running || [])[0];
+      return q ? has(q) : run && run.tables && run.tables[0] ? run.tables[0] : 0;
+    }, function () { return 0; });
+  }
+  function fromLobby() { try { var r = new URL(document.referrer); return r.origin === location.origin && /\/poker(\.html)?$/.test(r.pathname); } catch (e) { return false; } }
+  function myStanding(q) { return S.acct && q && q.standing ? q.standing.filter(function (r) { return r.player === S.acct; })[0] || null : null; }
+  function seatsWords(n) { return n === 6 ? 'Six players.' : n === 2 ? 'Two players, heads-up.' : n + ' players.'; }
+  function resultSeen(id, set) {
+    var k = 'confetti.poker.tres.' + S.poker.chainId + '.' + S.level.contract + '.' + id;
+    try { if (set) sessionStorage.setItem(k, '1'); return sessionStorage.getItem(k) === '1'; } catch (e) { return false; }
+  }
+
+  /* ---- what the table says of the tournament ---- */
+  function onRawT(m) {
+    if (m.t === 'tourney_out') {
+      /* this player is out (or won): his place and prize, from the settle that decided it */
+      if (S.acct && String(m.player).toLowerCase() === S.acct) showResult({ tourney: Number(m.tourney), place: Number(m.place), prize: String(m.prize), tx: m.tx || '' });
+      return true;
+    }
+    if (m.t === 'tourney_aborted') { if (m.table === undefined || Number(m.table) === S.table) stoppedSheet(); return true; }
+    return false;
+  }
+  function onTableT(m) {
+    var q = m.tourney; if (!q) return;
+    S.unit = big(q.chipUnit); S.tid = q.id;
+    S.nextAt = q.nextLevelIn == null ? null : Date.now() + Number(q.nextLevelIn) * 1000;
+    paintName();
+    /* from the lobby's key "Leave, $5.50 back": the seat is given back at once */
+    if (S.leaveAsk) { var mineNow = mySnap(); if (q.state !== 'queue') S.leaveAsk = false; else if (mineNow) { S.leaveAsk = false; setTimeout(leaveQueue, 300); } }
+    /* a player who was not here when he went out (or comes back to a table that is over) is told how it ended, once */
+    var mine = myStanding(q);
+    if (mine && mine.place && !(S.result && S.result.tourney === q.id) && !resultSeen(q.id)) { resultSeen(q.id, true); seekResult(q.id); }
+  }
+  function onUnseatedT() {
+    var p = S.player, t = S.table, id = S.tid;
+    saveStore(); S.hand = S.hand && S.hand.me >= 0 ? null : S.hand; dropPending();
+    if (p && t) p.watch(t).catch(function () {});          /* (the seat is gone; the table stays on screen) */
+    readBalance();
+    if (S.leftQueue) { S.leftQueue = false; render(); return; }
+    /* out, or over: the table tells this player (tourney_out); when that was missed, the tournament's result is read */
+    setTimeout(function () { if (S.player === p && id && !(S.result && S.result.tourney === id)) seekResult(id); }, 2500);
+    render();
+  }
+  function onMoved(m) {
+    if (m.from !== S.table) return;
+    var p = S.player;
+    if (p) p.request({ t: 'unwatch', table: m.from }).catch(function () {});
+    setTable(m.table); saveStore(); S.movedAt = Date.now();
+    if (p) p.watch(m.table).catch(function () {});
+    render();
+  }
+  function seekResult(id) {
+    if (!id || !S.acct) return;
+    var a = S.acct;
+    PK.getJson(S.level.http + '/tourney/' + id).then(function (r) {
+      if (S.acct !== a) return;
+      var is = function (x) { return String(x.player).toLowerCase() === a; }, mine = (r.players || r.standing || []).filter(is)[0], out = (r.outs || []).filter(is)[0];
+      if (mine && mine.place) showResult({ tourney: id, place: Number(mine.place), prize: String(mine.prize || '0'), tx: out ? out.tx : '' });
+    }, function () { /* the strip says the place */ });
+  }
+
+  /* ---- THE STRIP over the table: level, blinds, next level, players left, your place, the prizes ---- */
+  function paintStrip() {
+    var box = el.strip; if (!box) return;
+    var q = T() ? tq() : null;
+    if (!q) { if (!box.hidden) { box.hidden = true; box._sig = ''; box.textContent = ''; } return; }
+    var blinds = n3(q.smallBlind) + ' / ' + n3(q.bigBlind), mine = myStanding(q), a = [], b = [], prizes = (q.prizes || []).filter(function (p) { return big(p) > 0n; });
+    /* a cell: [words, the figure, words] */
+    if (q.state === 'queue') {
+      a = [['', q.entered + ' of ' + q.seats, ' seated'], ['Starts when the table is full', '', '']];
+      b = [['Blinds ', blinds, ''], ['', n3(q.startStack), ' chips each']];
+    } else if (q.state === 'running') {
+      var left = S.nextAt == null ? 0 : S.nextAt - Date.now();
+      a = [['Level ', String(q.step + 1), ''], ['Blinds ', blinds, ''], q.nextLevelIn == null ? ['Top level', '', ''] : left > 0 ? ['Next level ', mmss(left), ''] : ['Blinds go up ', 'next hand', '']];
+      b = [['', String(q.left), ' players left']];
+      if (mine && mine.place) b.push(['You finished ', PK.ordinal(mine.place), '']);
+      else if (mine && mine.rank) b.push(['You are ', PK.ordinal(mine.rank), '']);
+    } else {
+      a = [[q.state === 'finished' ? 'This tournament is over' : q.state === 'refunded' ? 'This queue was closed' : 'This tournament was stopped', '', '']];
+      if (q.hands) a.push(['', String(q.hands), q.hands === 1 ? ' hand played' : ' hands played']);
+      if (mine && mine.place) b.push(mine.place === 1 ? ['You ', 'won', ''] : ['You finished ', PK.ordinal(mine.place), '']);
+      if (q.state !== 'finished') prizes = [];
+    }
+    var shown = prizes.slice(0, 2), sig = JSON.stringify([a, b, shown, prizes.length]);
+    if (box._sig === sig) return;
+    box._sig = sig; box.textContent = '';
+    var cell = function (c) { return h('span', null, [c[0] || null, c[1] ? h('b', null, c[1]) : null, c[2] || null]); };
+    var pz = shown.length ? h('span', null, PK.prizeNodes(shown).concat(prizes.length > 2 ? [' · ' + prizes.length + ' paid'] : [])) : null;
+    add(box, [h('div', null, a.map(cell)), h('div', null, b.map(cell).concat([pz]))]);
+    if (box.hidden) box.hidden = false;
+  }
+
+  /* ---- the keys by the thumb at a tournament table that is in its queue, between hands, or over ---- */
+  function tourneyAct(me, ms) {
+    var q = tq(), lobbyKey = function () { return h('div', 'pk-act-b pk-k1', PK.link('pk-key pk-dark', 'Back to the lobby', 'poker.html')); };
+    if (S.sitBusy) return { sig: 'sit' + S.sitBusy, kids: [line(S.sitBusy)] };
+    if (!q) {
+      /* a level nobody has entered yet has no table: the first seat is taken from here */
+      if (S.conn === 'on' && !S.table && S.enterLevel) return { sig: 'tnone', kids: [line('Nobody is seated yet. The first seat is yours to take.'), h('div', 'pk-act-b pk-k1', key('pk-dark', 'Take a seat', function () { openEnter(S.enterLevel); }))] };
+      return { sig: 'tq0', kids: [] };
+    }
+    var seated = me >= 0 && !!ms, price = big(q.price), sig = '', kids = [];
+    /* this wallet's seat, taken in another browser: its key is there, so it is played from there */
+    var other = !seated && !!S.acct && S.snap.seats.some(function (s) { return !s.free && s.player === S.acct; });
+    if (q.state === 'queue') {
+      var need = q.seats - q.entered;
+      if (seated) {
+        sig = 'tqin' + need + (S.leaveBusy ? 'b' : '');
+        var lk = key('pk-quiet' + (S.leaveBusy ? ' is-busy' : ''), S.leaveBusy ? 'Leaving…' : price > 0n ? 'Leave, ' + usdTrim(price) + ' back' : 'Leave', leaveQueue); lk.disabled = !!S.leaveBusy;
+        kids = [line('You’re in. ' + (q.startAt ? 'It starts when its time comes.' : need + ' more to start.')), h('div', 'pk-act-b pk-k1', lk)];
+      } else if (other) {
+        sig = 'tqother';
+        kids = [line('This wallet took this seat in another browser, and it is played from there.'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Leave with your wallet', openWalletLeaveQueue))];
+      } else {
+        sig = 'tqopen' + q.entered + ':' + q.seats;
+        kids = [line(q.entered + ' of ' + q.seats + ' seated. It starts when the table is full.'), h('div', 'pk-act-b pk-k1', key('pk-dark', 'Take a seat', function () { openEnter(q.level); }))];
+      }
+    } else if (q.state === 'running') {
+      if (seated) {
+        var away = !!(ms.away || ms.out), moved = Date.now() - (S.movedAt || 0) < 8000, playing = handInPlay();
+        sig = 'trun' + (away ? 'a' : '') + (moved ? 'm' : '') + (playing ? 'p' : '');
+        kids = [line(away ? 'You were away. You are dealt in again from the next hand.' : moved ? 'You were moved to another table of the tournament.' : playing ? 'A hand is being played. You are in the next one.' : 'The next hand is being dealt.')];
+      } else if (other) {
+        sig = 'trother'; kids = [line('This wallet plays this seat from another browser.')];
+      } else {
+        var res = S.result && S.result.tourney === q.id ? S.result : null;
+        sig = 'twatch' + q.left + (res ? ':' + res.place : '');
+        kids = res ? [line('You finished ' + PK.ordinal(res.place) + '. ' + q.left + ' players are still playing.'), lobbyKey()] : [line('You are watching. ' + q.left + ' players are left.')];
+      }
+    } else {
+      sig = 't' + q.state;
+      kids = [line(q.state === 'finished' ? 'This tournament is over.' : q.state === 'refunded' ? 'This queue was closed. Every entry was paid back.' : 'This tournament was stopped. The money in it was paid back to its players.'), lobbyKey()];
+    }
+    return { sig: sig, kids: kids };
+  }
+
+  /* ---- TAKE A SEAT: enter a level's queue. One amount, shown whole; the price, the prizes and the seats are read from
+     the chain by this page (the entry the session key signs is made from the same read) ---- */
+  function openEnter(level) {
+    level = Number(level) || 0;
+    /* (never a second sheet while an entry is on its way; and one seat at a time in a room: this page plays one table) */
+    if (!T() || !level || S.conn !== 'on' || !S.player || S.flow || S.player.sittings.size) return;
+    var sh = sheetOf('sit', 'Take a seat'), busy = false, L = null, say;
+    var sub = h('p', 'pk-sub', 'Reading the tournament…'), bigB = h('b', null, '$—'), bigI = h('i', null, ''), prizeB = h('b', null, '—'), seatedB = h('b', null, '—'), walletB = h('b', null, '$—'), go = btn('sm-btn is-primary', 'Take a seat');
+    SHEETS.sitOpen = true; sh.onClose = function () { SHEETS.sitOpen = false; render(); };
+    add(sh.body, [sub, h('div', 'pk-big', [bigB, bigI]), rows([['Prizes', prizeB], ['Seated now', seatedB], ['Your wallet', walletB]])]);
+    add(sh.foot, go); say = sayOf(sh);
+    function paint() {
+      var known = S.acct && S.bal != null, who = WALLET.who(), q = tq();
+      txt(walletB, !S.acct ? 'Not connected' : known ? usd(S.bal) : '$—');
+      if (!L) { go.disabled = true; return; }
+      txt(sub, seatsWords(L.seats) + ' It starts the moment the last seat is taken.');
+      txt(bigB, L.price > 0n ? usdTrim(L.price) : 'Free'); txt(bigI, n3(L.startStack) + ' chips');
+      txt(prizeB, PK.prizeWords(L.prizes) || '—');
+      txt(seatedB, (q && q.level === level && q.state === 'queue' ? q.entered : 0) + ' of ' + L.seats);
+      if (busy) return;
+      go.disabled = false;
+      if (!L.open) { txt(go, 'Closed for now'); go.disabled = true; }
+      else if (!who || who.account !== S.acct || !S.acct) txt(go, 'Connect your wallet to take a seat');
+      else if (known && S.bal < L.price) { txt(go, 'Add money to take a seat'); say('Your wallet holds ' + usd(S.bal) + '.'); }
+      else { txt(go, L.price > 0n ? 'Take a seat for ' + usdTrim(L.price) : 'Take a seat'); say(''); }
+    }
+    S.player.readT.levelOf(level).then(function (x) {
+      if (!x.version) throw new Error('no such level');
+      L = { price: x.price, seats: x.seats, startStack: x.startStack, open: !!x.open, prizes: P.tourney.prizesOf(x.payoutBps, x.buyIn * BigInt(x.seats) + x.added, x.seats) };
+      paint();
+    }).catch(function () { txt(sub, 'This tournament could not be read just now. Close this and try again.'); });
+    SHEETS.repaint = paint;
+    go.addEventListener('click', function () {
+      if (busy || !L) return;
+      var who = WALLET.who(), price = L.price;
+      if (who && who.account === S.acct && S.bal != null && S.bal < price) { location.href = 'flip.html?add=1'; return; }
+      busy = true; S.flow = true; go.classList.add('is-busy'); say('');
+      var step = function (w) { txt(go, w); };
+      Promise.resolve().then(function () {
+        if (who && who.account === S.acct) return who;
+        step('Opening your wallet…');
+        return WALLET.connect({ onStep: function (st2, name) { step(st2 === 'chain' ? 'Switching network…' : 'Confirm in ' + name + '…'); } });
+      }).then(function (w) {
+        if (!w) throw Object.assign(new Error('closed'), { quiet: true });
+        /* a wallet that was just connected: the sheet shows what it holds, and the next press takes the seat */
+        var fresh = !who || who.account !== S.acct;
+        var ready = w.account !== S.acct || !S.player ? (step('Connecting…'), useAccount(w.account).then(function () { return readBalance(); })) : Promise.resolve();
+        return ready.then(function () { if (fresh && S.player && !S.player.sittings.size) throw Object.assign(new Error('connected'), { quiet: true }); return w; });
+      }).then(function (w) {
+        if (S.conn !== 'on' || !S.player) throw Object.assign(new Error('The table is not answering. Try again.'), { plain: true });
+        if (S.player.sittings.size) throw Object.assign(new Error('seated'), { quiet: true, done: true });      /* (this wallet has its seat already) */
+        if (S.bal != null && S.bal < price) throw Object.assign(new Error('Your wallet holds ' + usd(S.bal) + '.'), { plain: true });
+        var p = S.player, name = w.name;
+        /* 1: the playing session (a signature, asked once for this amount; every action in the tournament needs no wallet) */
+        return p.read.sessions(p.address).then(function (s) {
+          var ok = s.key === p.sessionAddress && s.expiry > p.now() + 900 && s.stakeLeft >= price;
+          if (ok) return p.loggedIn ? null : p.login();
+          step('Confirm in ' + name + '…'); say('First, ' + name + ' asks you to start a playing session for this ' + usd(price) + ' tournament, for 12 hours. It is a signature, not a payment.');
+          return p.ensureSession(price, 43200);
+        }).then(function () {
+          /* 2: the money. Within the spending cap this wallet already gave: no signature. Else one permit (no gas) */
+          return allowanceOf(p.address);
+        }).then(function (allowed) {
+          S.sitBusy = 'Taking your seat…';
+          var o = { permit: !(allowed >= price) };
+          if (o.permit) {
+            o.permitValue = price * CAP_BUYINS;
+            step('Confirm in ' + name + '…'); say('Now ' + name + ' asks you to let the tournaments take up to ' + usdTrim(o.permitValue) + ' of your USDC: this one and your next ones here, so it doesn\u2019t ask every time. It is a signature, with no gas.');
+            S.afterSign = function () { step('Taking your seat…'); say(''); };
+          } else { step('Taking your seat…'); say(''); }
+          return p.enter(level, o).finally(function () { S.afterSign = null; });
+        }).then(function (sit) {
+          if (S.player !== p) return;
+          saveStore(); S.enterLevel = 0;
+          if (sit.table !== S.table) { if (S.table) p.request({ t: 'unwatch', table: S.table }).catch(function () {}); setTable(sit.table); }
+          else setTable(S.table);
+          p.watch(sit.table).catch(function () {});       /* (the table as it stands now, at once) */
+        });
+      }).then(function () {
+        busy = false; S.flow = false; S.sitBusy = ''; go.classList.remove('is-busy'); sh.close(); readBalance(); render();
+      }, function (e) {
+        busy = false; S.flow = false; S.sitBusy = ''; go.classList.remove('is-busy');
+        if (e && e.done) { sh.close(); render(); return; }
+        paint(); if (!(e && e.quiet)) say(plainError(e), true); render();
+      });
+    });
+    paint(); if (S.acct && S.bal == null) readBalance();
+    sh.open(); render();
+  }
+
+  /* ---- LEAVE A QUEUE before it started: the seat's key signs, the table brings it, the whole price comes back at once ---- */
+  function leaveQueue() {
+    var p = S.player, t = S.table, q = tq();
+    if (!p || !q || S.leaveBusy || !sitting()) return;
+    var price = big(q.price);
+    S.leaveBusy = true; S.leftQueue = true; paintAct();
+    p.leaveQueue(t).then(function (out) {
+      S.leaveBusy = false; saveStore();
+      var back = out && out.amount != null ? big(out.amount) : price;
+      p.watch(t).catch(function () {});
+      readBalance().then(function () { leftQueueSheet(back); });
+      render();
+    }, function (e) {
+      S.leaveBusy = false; S.leftQueue = false; render();
+      notice('Leave', plainError(e));
+    });
+  }
+  function leftQueueSheet(back) {
+    var sh = sheetOf('leave', 'You left');
+    add(sh.body, [h('p', 'pk-sub', back > 0n ? usd(back) + ' is back in your wallet.' : 'Your seat is given up.'), rows([['Your wallet', S.bal == null ? '$—' : usd(S.bal)]])]);
+    add(sh.foot, [PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html'), btn('sm-btn is-ghost', 'Stay and watch', function () { sh.close(); })]);
+    if (!sh.isOpen) sh.open();
+    render();
+  }
+  /* the same with nobody's help but the chain's: leaveQueue(table) as a transaction of the wallet's own (it needs gas) */
+  function openWalletLeaveQueue() {
+    var p = S.player, q = tq(); if (!p || !S.acct || !q) return;
+    var sh = sheetOf('wleave', 'Leave with your wallet'), go = btn('sm-btn is-primary', 'Leave with your wallet'), say, busy = false, price = big(q.price), t = S.table;
+    add(sh.body, [h('p', 'pk-sub', 'This asks the chain directly, without the table. Your wallet sends the request itself, so it needs a little HYPE for gas. Your seat is given up and what you paid for it comes back to your wallet at once.'),
+      rows([['You take back', usd(price)], ['To', S.acct.slice(0, 6) + '…' + S.acct.slice(-4)]])]);
+    add(sh.foot, [go, btn('sm-btn is-ghost', 'Close', function () { sh.close(); })]); say = sayOf(sh);
+    go.addEventListener('click', function () {
+      if (busy) return;
+      busy = true; go.classList.add('is-busy'); say(''); S.leftQueue = true;
+      needWallet(function (w) { txt(go, w); }).then(function (w) { txt(go, 'Confirm in ' + w.name + '…'); return p.leaveQueueOnChain(t); }).then(function () {
+        busy = false; go.classList.remove('is-busy'); p.sittings.delete(t); saveStore(); sh.close();
+        readBalance().then(function () { leftQueueSheet(price); });
+      }, function (e) {
+        busy = false; S.leftQueue = false; go.classList.remove('is-busy'); txt(go, 'Leave with your wallet');
+        if (!(e && e.quiet)) say(WALLET.rejected(e) ? 'You closed the request. Nothing was sent.' : e && e.plain ? e.message : 'That did not go through. Your wallet needs a little HYPE for gas. Nothing was changed.', true);
+      });
+    });
+    sh.open();
+  }
+
+  /* ---- THE END: "You finished 4th", "2nd place, $10.50 paid", "You won, $19.50 paid to your wallet" ---- */
+  function confetti() {       /* the house motif, for the winner: paper pieces in a fixed scatter round the place (the same picture every time) */
+    var cols = ['#a33d4a', '#cf9a2e', '#2a2520', '#27693f', '#2c4f86', '#e2b458'], o = '', x = 7, n = 0;
+    for (var i = 0; i < 120 && n < 58; i++) {
+      x = (x * 73 + 41) % 997;
+      var px = 4 + (x % 306), py = 5 + ((x * 7) % 92), w = 5 + (x % 5), hh = 2.2 + (x % 3) * 0.7;
+      if (px > 82 && px < 232 && py > 12 && py < 92) continue;                 /* (the middle stays clear for the words) */
+      o += '<rect x="' + px + '" y="' + py + '" width="' + w + '" height="' + f1(hh) + '" rx="0.6" fill="' + cols[n++ % cols.length] + '" transform="rotate(' + ((x * 13) % 180) + ' ' + f1(px + w / 2) + ' ' + f1(py + hh / 2) + ')"/>';
+    }
+    return '<svg class="pk-confetti" viewBox="0 0 320 104" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + o + '</svg>';
+  }
+  function showResult(res) {
+    if (!res || !res.place || (S.result && S.result.tourney === res.tourney)) return;
+    S.result = { tourney: res.tourney, place: res.place, prize: String(res.prize || '0'), tx: res.tx || '' };
+    resultSeen(res.tourney, true);
+    closeAll();
+    var q = tq(), same = !!q && q.id === res.tourney, prize = big(res.prize), paid = prize > 0n, won = paid && res.place === 1;
+    /* (who placed better is still in: with one of them left the tournament is over) */
+    var entered = same ? q.entered : 0, left = Math.max(0, res.place - 1);
+    var title = won ? 'You won, ' + usd(prize) + ' paid to your wallet' : paid ? PK.ordinal(res.place) + ' place, ' + usd(prize) + ' paid' : 'You finished ' + PK.ordinal(res.place);
+    var sh = sheetOf('result', title), walB = h('b', null, S.bal == null ? '$—' : usd(S.bal)), list = [];
+    sh.d.classList.add('pk-endsheet');
+    /* the place, large (the winner's among the house's paper pieces) */
+    var hero = h('div', 'pk-endhero' + (won ? ' is-won' : ''));
+    if (won) hero.innerHTML = confetti();
+    add(hero, [h('b', null, PK.ordinal(res.place)), entered ? h('i', null, 'of ' + entered + ' players') : null]);
+    add(sh.body, hero);
+    if (!paid) add(sh.body, h('p', 'pk-sub pk-endsub', 'You are out of chips.' + (left > 1 ? ' ' + left + ' players are still playing.' : '')));
+    if (paid) {
+      list.push(['Prize', usd(prize)], ['Your wallet', walB]);
+      if (res.tx && !S.poker.explorer) { var raw = h('span', 'pk-raw', res.tx.slice(0, 10) + '…' + res.tx.slice(-8)); raw.title = res.tx; list.push(['Transaction', raw]); }
+    } else {
+      if (same && PK.prizeWords(q.prizes)) list.push(['Prizes', PK.prizeWords(q.prizes)]);
+    }
+    if (list.length) add(sh.body, rows(list));
+    add(sh.foot, PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html'));
+    if (paid && res.tx && S.poker.explorer) { var a = PK.link('sm-btn', 'See the payment on chain', S.poker.explorer + '/tx/' + res.tx); a.target = '_blank'; a.rel = 'noopener'; add(sh.foot, a); }
+    add(sh.foot, btn('sm-btn is-ghost', left > 1 ? 'Stay and watch' : 'Close', function () { sh.close(); }));
+    sh.open();
+    if (paid) readBalance().then(function () { txt(walB, S.bal == null ? '$—' : usd(S.bal)); });
+    render();
+  }
+  /* a tournament in which no hand could be settled for three hours is ended on chain by anyone: the money goes back */
+  function stoppedSheet() {
+    if (S.stoppedShown || !S.acct || !myStanding(tq())) return;
+    S.stoppedShown = true; closeAll();
+    var sh = sheetOf('result', 'This tournament was stopped'), walB = h('b', null, S.bal == null ? '$—' : usd(S.bal));
+    add(sh.body, [h('p', 'pk-sub', 'No hand could be settled for three hours, so the tournament was ended on chain and the money in it was paid back to its players. With nobody out yet, that is every player’s whole payment.'), rows([['Your wallet', walB]])]);
+    add(sh.foot, [PK.link('sm-btn is-primary', 'Back to the lobby', 'poker.html'), btn('sm-btn is-ghost', 'Close', function () { sh.close(); })]);
+    sh.open();
+    readBalance().then(function () { txt(walB, S.bal == null ? '$—' : usd(S.bal)); });
+  }
+  /* every player of the tournament: chips while in, the place and the prize once out */
+  function openStanding() {
+    var q = tq(), sh = sheetOf('standing', 'Players and prizes');
+    if (!q) { add(sh.body, h('p', 'pk-empty', 'Not known yet.')); sh.open(); return; }
+    if (PK.prizeWords(q.prizes)) add(sh.body, h('p', 'pk-sub', PK.prizeNodes(q.prizes)));
+    var list = (q.standing || []).slice().sort(function (x, y) {
+      if (!x.place !== !y.place) return x.place ? 1 : -1;                    /* still in first */
+      if (x.place) return x.place - y.place;
+      var cx = big(x.chips), cy = big(y.chips); return cx > cy ? -1 : cx < cy ? 1 : x.entry - y.entry;
+    }), box = h('div', 'pk-rows');
+    if (NAMES) NAMES.want(list.map(function (r) { return r.player; }));
+    list.forEach(function (r) {
+      var words = r.place ? PK.ordinal(r.place) + (big(r.prize) > 0n ? ' · ' + usd(r.prize) : '') : q.state === 'queue' ? 'Seated' : n3(r.chips) + ' chips';
+      add(box, h('div', null, [h('span', null, r.player === S.acct ? 'You' : nameOf(r.player)), h('b', null, words)]));
+    });
+    add(sh.body, box);
+    add(sh.foot, btn('sm-btn', 'Close', function () { sh.close(); }));
+    sh.open();
   }
 
   /* =====================================================================================================================
@@ -2073,13 +2501,18 @@
     S.cfg = got.cfg; S.poker = got.poker;
     var q = new URLSearchParams(location.search), sid = q.get('s');
     if (!S.poker.open) { location.replace('poker.html'); return; }
-    S.level = S.poker.levels.filter(function (l) { return l.id === sid; })[0] || S.poker.levels[0];
+    var rooms = S.poker.levels.concat(S.poker.tourneys || []);      /* (the cash rooms, then the tournament rooms) */
+    S.level = rooms.filter(function (l) { return l.id === sid; })[0] || rooms[0];
     S.table = Number(q.get('t')) > 0 ? Number(q.get('t')) : 0;
     S.play = q.get('play') === '1' || !S.table;
     S.cashAsk = q.get('cash') === '1';      /* from the lobby's Withdraw key: open Cash out once the seat is known */
+    /* a tournament room, from the lobby's keys: enter=<level> opens Take a seat; leave=1 gives a queue's seat back */
+    S.enterLevel = T() && Number(q.get('enter')) > 0 ? Number(q.get('enter')) : 0;
+    S.leaveAsk = T() && q.get('leave') === '1' && fromLobby();
+    if (T()) { S.play = false; S.cashAsk = false; var ik = document.getElementById('pkInvite'); if (ik) ik.hidden = true; }
     /* a private game: the link's code (k), or a host starting one (private=new) */
-    S.privCode = /^[A-Za-z0-9_-]{16,64}$/.test(q.get('k') || '') ? q.get('k') : '';
-    S.privNew = q.get('private') === 'new' && !S.privCode;
+    S.privCode = !T() && /^[A-Za-z0-9_-]{16,64}$/.test(q.get('k') || '') ? q.get('k') : '';
+    S.privNew = !T() && q.get('private') === 'new' && !S.privCode;
     if (S.privNew) S.play = true;
     S.rpc = chainReader(S.poker);
     loadHist(); applyLook();
@@ -2107,7 +2540,7 @@
     }, 250);
   }
   function start() {
-    ['stage:pkStage', 'fit:pkFit', 'act:pkAct', 'pill:pkPill', 'name:pkName', 'menu:pkMenu'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
+    ['stage:pkStage', 'fit:pkFit', 'act:pkAct', 'pill:pkPill', 'name:pkName', 'menu:pkMenu', 'strip:pkStrip'].forEach(function (p) { var kv = p.split(':'); el[kv[0]] = $(kv[1]); });
     inviteKey();
     PK.loadConfig().then(boot);
   }

@@ -1,6 +1,6 @@
 /* confetti_ — poker-client.js
    The poker client library for a page: ops/poker/client/poker-client.browser.js of the game repository, copied as it is
-   (branch games/poker-launch, after the RPC fix of 2026-12-06: a settle the chain does not show yet is looked at again, not called a violation). Do not edit here: build it there
+   (branch games/poker-tourney, 2026-12-09: the library also carries a tournament room's reader, calls and rules; a cash room plays as before). Do not edit here: build it there
    and copy it again. Global: ConfettiPoker. Phase 2: the dealers deal; the library checks every piece. */
 // confetti poker, the client library for a page. MADE BY ops/poker/tools/build-client.js: do not edit by hand.
 // Defines the global ConfettiPoker (the same object as require('ops/poker/client') in Node).
@@ -9,7 +9,7 @@
 'use strict';
 var defs = [];
 // ---- poker/client/index.js
-defs[0] = [{"./sign":1,"./eip712":16,"./seeds":17,"./hand":18,"./cards":21,"./chain":23,"./abi":24,"./player":25,"../lib/rules":19,"../lib/deck":22,"../lib/keccak":15,"../../games/lib/handrank":20}, function (module, exports, require) {
+defs[0] = [{"./sign":1,"./eip712":16,"./seeds":17,"./hand":18,"./cards":22,"./chain":24,"./abi":25,"./player":26,"../lib/rules":19,"./tourney":27,"../lib/rulesT":21,"../lib/deck":23,"../lib/keccak":15,"../../games/lib/handrank":20}, function (module, exports, require) {
 'use strict';
 
 const keys = require('./sign');
@@ -21,6 +21,8 @@ const chain = require('./chain');
 const abi = require('./abi');
 const player = require('./player');
 const rules = require('../lib/rules');
+const tourney = require('./tourney');
+const rulesT = require('../lib/rulesT');
 const deck = require('../lib/deck');
 const keccak = require('../lib/keccak');
 const handrank = require('../../games/lib/handrank');
@@ -87,7 +89,7 @@ function signPermit(tokenDomain, m, ownKey) {
 
 module.exports = {
   ...keys, ...eip712, ...seeds, ...hand, ...cards, ...player,
-  chain, abi, rules, deck, keccak, handrank,
+  chain, abi, rules, deck, keccak, handrank, tourney, rulesT,
   signSetSession, signRevokeSession, signSit, signTopUp, signReseed, signLeave, signClaim, signLogin, signPermit,
 };
 
@@ -3093,6 +3095,10 @@ const TYPES = {
   DealIn: 'DealIn(uint256 table,uint256 handId,bytes32 commit,bytes32 playerSeed,uint256 stackBefore,uint8 seat,uint32 sitId,bytes32 lineup)',
   Reseed: 'Reseed(address player,uint256 table,uint32 sitId,bytes32 oldCommit,bytes32 seedCommit,uint64 deadline)',
   Action: 'Action(uint256 table,uint256 handId,uint256 index,uint8 kind,uint256 amount,bytes32 prev)',
+  Enter: 'Enter(address player,uint256 level,uint256 amount,bytes32 seedCommit,uint64 nonce,uint64 deadline)',
+  LeaveQueue: 'LeaveQueue(uint256 table,uint32 sitId,uint64 deadline)',
+  Away: 'Away(uint256 table,uint256 handId,uint256 seat,uint32 sitId,uint64 until)',
+  Here: 'Here(uint256 table,uint256 handId,uint32 sitId)',
   Cards: 'Cards(uint256 table,uint256 handId,bytes32 commit,bytes32 lineup,uint8 seat,uint32 sitId,uint8 first,bytes cards)',
   Login: 'Login(address player,bytes32 challenge)',
   Permit: 'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)',
@@ -3155,6 +3161,27 @@ function dealInDigest(domain, m) {
 /** m: { table, handId, index, kind, amount, prev }. */
 function actionDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Action), word(m.table), word(m.handId), word(m.index), word(m.kind), word(m.amount), bytes32(m.prev)]);
+}
+
+
+/** m: { player, level, amount, seedCommit, nonce, deadline }: an entry into a level's queue (buy-in + fee). */
+function enterDigest(domain, m) {
+  return digestOf(domain, [typeHash(TYPES.Enter), addr(m.player), word(m.level), word(m.amount), bytes32(m.seedCommit), word(m.nonce), word(m.deadline)]);
+}
+
+/** m: { table, sitId, deadline }: the seat's key leaves a queue (the money goes to the seat's player only). */
+function leaveQueueDigest(domain, m) {
+  return digestOf(domain, [typeHash(TYPES.LeaveQueue), word(m.table), word(m.sitId), word(m.deadline)]);
+}
+
+/** m: { table, handId, seat, sitId, until }: what two dealers sign to say a seat gave no deal-in for the pending hand. */
+function awayDigest(domain, m) {
+  return digestOf(domain, [typeHash(TYPES.Away), word(m.table), word(m.handId), word(m.seat), word(m.sitId), word(m.until)]);
+}
+
+/** m: { table, handId, sitId }: the seat's key says it is here for the table's pending hand. */
+function hereDigest(domain, m) {
+  return digestOf(domain, [typeHash(TYPES.Here), word(m.table), word(m.handId), word(m.sitId)]);
 }
 
 /** m: { table, handId, commit, lineup, seat, sitId, first, cards: [0..51, ...] }. The server's card message. */
@@ -3226,7 +3253,7 @@ function chainNext(prev, kind, amount) {
 module.exports = {
   TYPES, NAME, VERSION, domainSeparator, domainSeparatorOf,
   sitDigest, topUpDigest, setSessionDigest, revokeSessionDigest, leaveDigest, claimDigest, reseedDigest,
-  dealInDigest, actionDigest, cardsDigest, loginDigest, permitDigest,
+  dealInDigest, actionDigest, cardsDigest, loginDigest, permitDigest, enterDigest, leaveQueueDigest, awayDigest, hereDigest,
   lineupItem, lineupOf, chainStart, chainNext, typedData, walletDomain, fieldsOf,
 };
 
@@ -3332,10 +3359,11 @@ module.exports = { SeedChain, hashTimes, seedFits, MAX_SEED_GAP, DEFAULT_LENGTH 
 
 }];
 // ---- poker/client/hand.js
-defs[18] = [{"../lib/rules":19,"./eip712":16,"./sign":1,"./seeds":17}, function (module, exports, require) {
+defs[18] = [{"../lib/rules":19,"../lib/rulesT":21,"./eip712":16,"./sign":1,"./seeds":17}, function (module, exports, require) {
 'use strict';
 
 const R = require('../lib/rules');
+const RT = require('../lib/rulesT');
 const E = require('./eip712');
 const { sign, recover, sameAddress } = require('./sign');
 const { seedFits } = require('./seeds');
@@ -3363,9 +3391,11 @@ class HandView {
   /**
    * o: { domain: { chainId, contract }, table, handId, commit, smallBlind, bigBlind, rakeBps, rakeCap, lastButton,
    *      seats: [{ seat, sitId, seedCommit, seedHand, stack, key }] }   the seats dealt in, ascending, FROM THE CHAIN.
+   *      rules: 'T' for a tournament's hand (lib/rulesT.js: a blind is posted short); else the cash table's rules.
    */
   constructor(o) {
     this.domain = o.domain;
+    this.R = o.rules === 'T' ? RT : R;
     this.table = BigInt(o.table);
     this.handId = BigInt(o.handId);
     this.commit = String(o.commit).toLowerCase();
@@ -3432,7 +3462,7 @@ class HandView {
     this.deals = ordered.map((d) => ({ seat: Number(d.seat), playerSeed: String(d.playerSeed).toLowerCase(), r: d.r, vs: d.vs }));
     this.start = E.chainStart(digests);
     this.prev = this.start;
-    this.state = R.start(this.cfg, this.stacks, this.button);
+    this.state = this.R.start(this.cfg, this.stacks, this.button);
     return this;
   }
 
@@ -3455,11 +3485,11 @@ class HandView {
 
   /** What the seat to act may do: [{ kind, min?, max? }] (rules.legal). */
   legal() {
-    return R.legal(this.state);
+    return this.R.legal(this.state);
   }
 
   owes() {
-    return this.state.over ? 0n : R.owes(this.state);
+    return this.state.over ? 0n : this.R.owes(this.state);
   }
 
   actionMessage(kind, amount) {
@@ -3469,7 +3499,7 @@ class HandView {
   /** Whether (kind, amount) is a legal next action: throws the rules' own error when it is not. */
   probe(kind, amount) {
     if (Number(kind) === R.TIMEOUT) throw new R.RulesError('BadKind', this.state.count);
-    R.act(cloneState(this.state), kind, amount || 0n);
+    this.R.act(cloneState(this.state), kind, amount || 0n);
   }
 
   /** Sign the next action for the seat whose turn it is. Refuses an action that is not legal. */
@@ -3510,7 +3540,7 @@ class HandView {
       entry = { kind, amount, r: a.r, vs: a.vs, seat };
     }
     const next = cloneState(this.state);
-    R.act(next, kind, amount); // throws the rules' error when it is not legal: nothing changed
+    this.R.act(next, kind, amount); // throws the rules' error when it is not legal: nothing changed
     this.state = next;
     this.prev = E.chainNext(this.prev, kind, amount);
     this.actions.push(entry);
@@ -3525,7 +3555,7 @@ class HandView {
 
   /** The finished hand's result by the rules (needs the 2n + 5 cards). */
   result(cards) {
-    return R.finish(cloneState(this.state), this.cfg, this.stacks, cards);
+    return this.R.finish(cloneState(this.state), this.cfg, this.stacks, cards);
   }
 
   /** The seats still in the hand (not folded), as seat numbers. */
@@ -4085,8 +4115,406 @@ function describe(score) {
 module.exports = { CAT_NAMES, valueOf, straightTop, rank7, rank5Brute, best7Brute, describe };
 
 }];
+// ---- poker/lib/rulesT.js
+defs[21] = [{"../../games/lib/handrank":20}, function (module, exports, require) {
+'use strict';
+
+const { rank7 } = require('../../games/lib/handrank');
+
+const FOLD = 1;
+const CHECK = 2;
+const CALL = 3;
+const BET = 4;
+const RAISE = 5;
+const ALLIN = 6;
+const TIMEOUT = 7;
+const KINDS = { fold: FOLD, check: CHECK, call: CALL, bet: BET, raise: RAISE, allin: ALLIN, timeout: TIMEOUT };
+const KIND_NAMES = { 1: 'fold', 2: 'check', 3: 'call', 4: 'bet', 5: 'raise', 6: 'allin', 7: 'timeout' };
+
+const MIN_PLAYERS = 2;
+const MAX_PLAYERS = 6;
+const MAX_RAISES_PER_ROUND = 4;
+const MAX_ACTIONS = 104;
+const BPS = 10000n;
+
+const FLAGS = {
+  vpip: 1 << 0, pfr: 1 << 1, threeBet: 1 << 2, sawFlop: 1 << 3, sawTurn: 1 << 4, sawRiver: 1 << 5,
+  showdown: 1 << 6, wonShowdown: 1 << 7, wonNoShowdown: 1 << 8, allIn: 1 << 9, folded: 1 << 10, timedOut: 1 << 11,
+  smallBlind: 1 << 12, bigBlind: 1 << 13, button: 1 << 14,
+};
+
+/** The names of the bits set in a player's flags. */
+function flagNames(f) {
+  return Object.keys(FLAGS).filter((k) => (f & FLAGS[k]) !== 0);
+}
+
+class RulesError extends Error {
+  constructor(name, index) {
+    super(index === undefined ? name : name + '(' + index + ')');
+    this.name = name;
+    this.index = index;
+  }
+}
+
+const count = (mask) => { let c = 0; for (; mask !== 0; mask >>= 1) c += mask & 1; return c; };
+const liveOf = (s) => ((1 << s.n) - 1) & ~s.folded;
+
+function put(s, i, x) {
+  s.stack[i] -= x;
+  s.roundBet[i] += x;
+  s.committed[i] += x;
+  if (s.stack[i] === 0n) s.allIn |= 1 << i;
+}
+
+/** T: the bet player i has to match: the round's bet, but never more than the largest bet of the players still in
+ *  when every one of them is all-in (PokerRulesT._bet). */
+function betOf(s, i) {
+  let bet = s.currentBet;
+  const others = liveOf(s) & ~(1 << i);
+  if ((others & ~s.allIn) !== 0) return bet;
+  let top = 0n;
+  for (let j = 0; j < s.n; j++) {
+    if ((others & (1 << j)) !== 0 && s.roundBet[j] > top) top = s.roundBet[j];
+  }
+  if (top < bet) bet = top;
+  return bet;
+}
+
+function advance(s, from) {
+  const n = s.n;
+  for (;;) {
+    const live = liveOf(s);
+    if (count(live) === 1) { s.over = true; return; }
+    const active = live & ~s.allIn;
+    const many = count(active) >= 2;
+    let again = false;
+    for (let k = 0; k < n; k++) {
+      const i = (from + k) % n;
+      const bit = 1 << i;
+      if ((active & bit) === 0) continue;
+      if (s.roundBet[i] < betOf(s, i) || (many && (s.acted & bit) === 0)) { // T
+        if ((s.timedOut & bit) !== 0) { s.folded |= bit; again = true; break; }
+        s.next = i;
+        return;
+      }
+    }
+    if (again) continue;
+    if (s.street === 3 || !many) { s.over = true; return; }
+    s.street++;
+    s.seen |= live << (6 * s.street);
+    for (let i = 0; i < n; i++) s.roundBet[i] = 0n;
+    s.currentBet = 0n;
+    s.lastRaise = s.bigBlind;
+    s.raises = 0;
+    s.acted = 0;
+    s.timedOut = 0;
+    s.open = (1 << n) - 1;
+    from = (s.button + 1) % n;
+  }
+}
+
+/** cfg: { smallBlind, bigBlind, rakeBps, rakeCap }. The hand after the blinds. */
+function start(cfg, stacks, button) {
+  const n = stacks.length;
+  if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new RulesError('BadPlayerCount');
+  if (!Number.isInteger(button) || button < 0 || button >= n) throw new RulesError('BadButton');
+  const smallBlind = BigInt(cfg.smallBlind);
+  const bigBlind = BigInt(cfg.bigBlind);
+  if (smallBlind <= 0n || smallBlind > bigBlind) throw new RulesError('BadBlinds');
+  if (BigInt(cfg.rakeBps) > BPS || BigInt(cfg.rakeBps) < 0n) throw new RulesError('BadRake');
+  const s = {
+    n, button, bigBlind, street: 0, over: false, next: 0, currentBet: 0n, lastRaise: 0n, raises: 0,
+    folded: 0, allIn: 0, acted: 0, open: 0, timedOut: 0, count: 0,
+    vpip: 0, pfr: 0, threeBet: 0, everTimedOut: 0, seen: 0,
+    stack: [], roundBet: [], committed: [],
+  };
+  for (let i = 0; i < n; i++) {
+    const x = BigInt(stacks[i]);
+    if (x <= 0n) throw new RulesError('StackBelowBigBlind', i); // T: every seat with chips is dealt
+    s.stack.push(x);
+    s.roundBet.push(0n);
+    s.committed.push(0n);
+  }
+  const sb = n === 2 ? button : (button + 1) % n;
+  const bb = (sb + 1) % n;
+  put(s, sb, smallBlind < s.stack[sb] ? smallBlind : s.stack[sb]);
+  put(s, bb, bigBlind < s.stack[bb] ? bigBlind : s.stack[bb]);
+  s.currentBet = bigBlind;
+  s.lastRaise = bigBlind;
+  s.open = (1 << n) - 1;
+  advance(s, n === 2 ? button : (bb + 1) % n);
+  return s;
+}
+
+/** Apply the next action; returns the player it belongs to. */
+function act(s, kind, amount = 0n) {
+  kind = Number(kind);
+  amount = BigInt(amount);
+  const idx = s.count;
+  if (s.over) throw new RulesError('HandAlreadyOver', idx);
+  if (idx >= MAX_ACTIONS) throw new RulesError('TooManyActions', idx);
+  const i = s.next;
+  const bit = 1 << i;
+  const toCall = betOf(s, i) - s.roundBet[i]; // T
+  if (kind === TIMEOUT) {
+    if ((s.timedOut & bit) !== 0) throw new RulesError('SecondTimeout', idx);
+    s.timedOut |= bit;
+    s.everTimedOut |= bit;
+    kind = toCall === 0n ? CHECK : FOLD;
+  }
+  if (kind === FOLD) {
+    if (amount !== 0n) throw new RulesError('BadAmount', idx);
+    s.folded |= bit;
+  } else if (kind === CHECK) {
+    if (amount !== 0n) throw new RulesError('BadAmount', idx);
+    if (toCall !== 0n) throw new RulesError('CannotCheck', idx);
+  } else if (kind === CALL) {
+    if (amount !== 0n) throw new RulesError('BadAmount', idx);
+    if (toCall === 0n) throw new RulesError('NothingToCall', idx);
+    put(s, i, toCall < s.stack[i] ? toCall : s.stack[i]);
+    if (s.street === 0) s.vpip |= bit;
+  } else if (kind === BET || kind === RAISE || kind === ALLIN) {
+    let to;
+    if (kind === ALLIN) {
+      if (amount !== 0n) throw new RulesError('BadAmount', idx);
+      to = s.roundBet[i] + s.stack[i];
+    } else {
+      if (kind === BET && s.currentBet !== 0n) throw new RulesError('CannotBet', idx);
+      if (kind === RAISE && s.currentBet === 0n) throw new RulesError('NothingToRaise', idx);
+      to = amount;
+      if (to > s.roundBet[i] + s.stack[i]) throw new RulesError('BetAboveStack', idx);
+      if (to < s.currentBet + s.lastRaise) throw new RulesError('BetBelowMinimum', idx);
+    }
+    if (to <= s.currentBet) {
+      put(s, i, s.stack[i]);
+      if (s.street === 0) s.vpip |= bit;
+    } else {
+      if ((s.open & bit) === 0) throw new RulesError('BettingNotReopened', idx);
+      if (s.raises >= MAX_RAISES_PER_ROUND) throw new RulesError('RaiseCapReached', idx);
+      if ((liveOf(s) & ~s.allIn & ~bit) === 0) throw new RulesError('NobodyToRaise', idx);
+      if (s.street === 0) {
+        s.vpip |= bit;
+        s.pfr |= bit;
+        if (s.raises !== 0) s.threeBet |= bit;
+      }
+      const size = to - s.currentBet;
+      put(s, i, to - s.roundBet[i]);
+      if (size >= s.lastRaise) {
+        s.lastRaise = size;
+        s.open = (1 << s.n) - 1;
+      }
+      s.currentBet = to;
+      s.raises++;
+    }
+  } else {
+    throw new RulesError('BadKind', idx);
+  }
+  s.acted |= bit;
+  s.open &= ~bit;
+  s.count = idx + 1;
+  advance(s, (i + 1) % s.n);
+  return i;
+}
+
+function checkCards(cards, n) {
+  if (cards.length !== 2 * n + 5) throw new RulesError('BadDeck');
+  const seen = new Set();
+  for (const c of cards) {
+    if (!Number.isInteger(c) || c < 0 || c > 51 || seen.has(c)) throw new RulesError('BadDeck');
+    seen.add(c);
+  }
+}
+
+/** The finished hand's result. `stacks`: what the hand started with. */
+function finish(s, cfg, stacks, cards) {
+  if (!s.over) throw new RulesError('HandNotFinished', s.count);
+  const n = s.n;
+  checkCards(cards, n);
+  const live = liveOf(s);
+  const showdown = count(live) > 1;
+  const street = showdown ? 3 : s.street;
+  const boardCount = street === 0 ? 0 : street + 2;
+  const shownMask = showdown ? live : 0;
+
+  const got = new Array(n).fill(0n);
+  const c = [];
+  let putIn = 0n;
+  let top = 0n;
+  let topAt = 0;
+  let second = 0n;
+  for (let i = 0; i < n; i++) {
+    const x = s.committed[i];
+    c.push(x);
+    putIn += x;
+    if (x > top) { second = top; top = x; topAt = i; } else if (x > second) { second = x; }
+  }
+  if (top > second) { got[topAt] = top - second; c[topAt] = second; }
+  const pot = putIn - (top - second);
+  let rake = 0n;
+  if (showdown || s.street !== 0) {
+    rake = pot * BigInt(cfg.rakeBps) / BPS;
+    if (rake > BigInt(cfg.rakeCap)) rake = BigInt(cfg.rakeCap);
+  }
+
+  const score = new Array(n).fill(0);
+  if (showdown) {
+    const board = cards.slice(2 * n, 2 * n + 5);
+    for (let i = 0; i < n; i++) {
+      if ((live & (1 << i)) === 0) continue;
+      score[i] = rank7([cards[2 * i], cards[2 * i + 1], ...board]) + 1;
+    }
+  }
+
+  const pots = [];
+  let won = 0;
+  let prev = 0n;
+  let cum = 0n;
+  let rakeCum = 0n;
+  for (;;) {
+    let level = null;
+    let highest = 0n;
+    for (let i = 0; i < n; i++) {
+      if ((live & (1 << i)) === 0) continue;
+      const x = c[i];
+      if (x > prev && (level === null || x < level)) level = x;
+      if (x > highest) highest = x;
+    }
+    if (level === null) break;
+    let amount = 0n;
+    let eligible = 0;
+    let best = 0;
+    for (let i = 0; i < n; i++) {
+      const x = c[i];
+      const upTo = (level === highest || x < level) ? x : level;
+      if (upTo > prev) amount += upTo - prev;
+      if ((live & (1 << i)) !== 0 && x >= level) {
+        eligible |= 1 << i;
+        if (score[i] > best) best = score[i];
+      }
+    }
+    cum += amount;
+    const upToHere = rake * cum / pot;
+    const potRake = upToHere - rakeCum;
+    amount -= potRake;
+    rakeCum = upToHere;
+    let winners = 0;
+    let w = 0n;
+    for (let i = 0; i < n; i++) {
+      if ((eligible & (1 << i)) !== 0 && score[i] === best) { winners |= 1 << i; w++; }
+    }
+    won |= winners;
+    const share = amount / w;
+    let oddGiven = false;
+    for (let k = 1; k <= n; k++) {
+      const i = (s.button + k) % n;
+      if ((winners & (1 << i)) === 0) continue;
+      got[i] += share;
+      if (!oddGiven) { got[i] += amount - share * w; oddGiven = true; }
+    }
+    pots.push({ level, amount, rake: potRake, eligible, winners });
+    prev = level;
+  }
+
+  const stacksAfter = [];
+  const deltas = [];
+  let back = 0n;
+  for (let i = 0; i < n; i++) {
+    back += got[i];
+    stacksAfter.push(s.stack[i] + got[i]);
+    deltas.push(stacksAfter[i] - BigInt(stacks[i]));
+    if (s.stack[i] + s.committed[i] !== BigInt(stacks[i])) throw new RulesError('ChipsNotConserved');
+  }
+  if (back + rake !== putIn) throw new RulesError('ChipsNotConserved');
+  const flags = [];
+  const sb = n === 2 ? s.button : (s.button + 1) % n;
+  for (let i = 0; i < n; i++) {
+    const bit = 1 << i;
+    let f = 0;
+    if (s.vpip & bit) f |= FLAGS.vpip;
+    if (s.pfr & bit) f |= FLAGS.pfr;
+    if (s.threeBet & bit) f |= FLAGS.threeBet;
+    for (let k = 1; k <= street; k++) {
+      if (((s.seen >> (6 * k)) & bit) !== 0 || (showdown && (live & bit) !== 0)) f |= FLAGS.sawFlop << (k - 1);
+    }
+    if (showdown && (live & bit) !== 0) f |= FLAGS.showdown;
+    if (won & bit) f |= showdown ? FLAGS.wonShowdown : FLAGS.wonNoShowdown;
+    if (s.allIn & bit) f |= FLAGS.allIn;
+    if (s.folded & bit) f |= FLAGS.folded;
+    if (s.everTimedOut & bit) f |= FLAGS.timedOut;
+    if (i === sb) f |= FLAGS.smallBlind;
+    if (i === (sb + 1) % n) f |= FLAGS.bigBlind;
+    if (i === s.button) f |= FLAGS.button;
+    flags.push(f);
+  }
+  return { stacksAfter, deltas, rake, pot, boardCount, shownMask, showdown, street, putIn: c, flags, pots, uncalled: top - second };
+}
+
+/**
+ * A whole hand. hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, cards, actions: [{ kind, amount }] }.
+ * cards: player i holds cards[2i], cards[2i + 1]; the board is the five after the last player's.
+ */
+function play(hand) {
+  const s = start(hand, hand.stacks, hand.button);
+  const actors = [];
+  for (const a of hand.actions) actors.push(act(s, a.kind, a.amount || 0n));
+  const r = finish(s, hand, hand.stacks, hand.cards);
+  r.actors = actors;
+  return r;
+}
+
+/**
+ * Whether (kind, amount) is a legal next action after `actions` (PokerRules.probe): returns when it is, throws the
+ * rules' own error when it is not. The contract asks this of a player's answer to an announced time-out.
+ * hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, actions }.
+ */
+function probe(hand, kind, amount = 0n) {
+  const s = start(hand, hand.stacks, hand.button);
+  for (const a of hand.actions) act(s, a.kind, a.amount || 0n);
+  if (Number(kind) === TIMEOUT) throw new RulesError('BadKind', hand.actions.length);
+  act(s, kind, amount);
+}
+
+/** What the player to act must add to call (0n: a check is free). */
+function owes(s) {
+  return betOf(s, s.next) - s.roundBet[s.next]; // T
+}
+
+/** Whether the player to act may bet or raise, and the bounds of a BET / RAISE "to" (min > max: ALLIN only). */
+function raiseBounds(s) {
+  const i = s.next;
+  const bit = 1 << i;
+  const max = s.roundBet[i] + s.stack[i];
+  const min = s.currentBet + s.lastRaise;
+  const can = !s.over && max > s.currentBet && (s.open & bit) !== 0 && s.raises < MAX_RAISES_PER_ROUND
+    && (liveOf(s) & ~s.allIn & ~bit) !== 0;
+  return { can, min, max };
+}
+
+/** Every legal action for the player to act, for the server and the page: [{ kind, min?, max? }]. */
+function legal(s) {
+  if (s.over) return [];
+  const out = [{ kind: FOLD }];
+  const call = owes(s);
+  if (call === 0n) out.push({ kind: CHECK }); else out.push({ kind: CALL });
+  const { can, min, max } = raiseBounds(s);
+  if (can) {
+    if (min <= max) out.push({ kind: s.currentBet === 0n ? BET : RAISE, min, max });
+    out.push({ kind: ALLIN });
+  } else if (call !== 0n && s.stack[s.next] <= call) {
+    out.push({ kind: ALLIN });
+  }
+  return out;
+}
+
+module.exports = {
+  FOLD, CHECK, CALL, BET, RAISE, ALLIN, TIMEOUT, KINDS, KIND_NAMES,
+  FLAGS, flagNames, MIN_PLAYERS, MAX_PLAYERS, MAX_RAISES_PER_ROUND, MAX_ACTIONS,
+  RulesError, start, act, finish, play, probe, owes, raiseBounds, legal,
+};
+
+}];
 // ---- poker/client/cards.js
-defs[21] = [{"./eip712":16,"./sign":1,"../lib/deck":22,"./seeds":17}, function (module, exports, require) {
+defs[22] = [{"./eip712":16,"./sign":1,"../lib/deck":23,"./seeds":17}, function (module, exports, require) {
 'use strict';
 
 const E = require('./eip712');
@@ -4239,7 +4667,7 @@ module.exports = { signCards, verifyCards, CardBook, makeProof, checkProof, WATC
 
 }];
 // ---- poker/lib/deck.js
-defs[22] = [{"./keccak":15}, function (module, exports, require) {
+defs[23] = [{"./keccak":15}, function (module, exports, require) {
 'use strict';
 
 const { keccak256, keccak256Bytes, word, bytes32, concat, toHex } = require('./keccak');
@@ -4317,7 +4745,7 @@ module.exports = { commitOf, deal, cardName, cardOf, hashTimes, chainTip, seedOf
 
 }];
 // ---- poker/client/chain.js
-defs[23] = [{"./abi":24,"../lib/keccak":15}, function (module, exports, require) {
+defs[24] = [{"./abi":25,"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
 const A = require('./abi');
@@ -4579,7 +5007,7 @@ module.exports = { decodeSettle2, reader, bookReader, calls, parse, events, deco
 
 }];
 // ---- poker/client/abi.js
-defs[24] = [{"../lib/keccak":15}, function (module, exports, require) {
+defs[25] = [{"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
 const { keccak256, fromHex, toHex, word, concat } = require('../lib/keccak');
@@ -4714,7 +5142,7 @@ module.exports = { encode, decode, selector, callData, topic };
 
 }];
 // ---- poker/client/player.js
-defs[25] = [{"./eip712":16,"./sign":1,"./seeds":17,"./hand":18,"./cards":21,"./chain":23,"./abi":24,"../lib/rules":19,"../lib/deck":22,"./p2":26,"./book2":30}, function (module, exports, require) {
+defs[26] = [{"./eip712":16,"./sign":1,"./seeds":17,"./hand":18,"./cards":22,"./chain":24,"./tourney":27,"./abi":25,"../lib/rules":19,"../lib/deck":23,"./p2":28,"./book2":32}, function (module, exports, require) {
 'use strict';
 
 const E = require('./eip712');
@@ -4723,6 +5151,7 @@ const { SeedChain } = require('./seeds');
 const { HandView } = require('./hand');
 const { CardBook, makeProof, WATCHER_SEAT } = require('./cards');
 const chainLib = require('./chain');
+const tourneyLib = require('./tourney');
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const A = require('./abi');
 const R = require('../lib/rules');
@@ -4772,8 +5201,10 @@ class Player {
     if (pin.operator !== undefined && pin.operator !== null && !ADDR.test(String(pin.operator))) throw new Error('pin.operator is not an address');
     this.pin = { chainId: Number(pin.chainId), contract: String(pin.contract).toLowerCase(), operator: pin.operator ? String(pin.operator).toLowerCase() : null };
     this.phase2 = Number(pin.phase) !== 1;
+    this.tourney = pin.tourney === true;
     this.domain = { chainId: this.pin.chainId, contract: this.pin.contract };
     this.read = chainLib.reader(this.ethCall, this.domain.contract);
+    this.readT = this.tourney ? tourneyLib.reader(this.ethCall, this.domain.contract) : null;
     this.facts = null; // the level's facts, read from the pinned contract at the first connection
     this.ownKey = o.ownKey;
     this.address = o.ownKey ? K.addressOf(o.ownKey) : String(o.address).toLowerCase();
@@ -4879,6 +5310,10 @@ class Player {
       this.emit('close');
       if (!this.closed && this.o.reconnect) this.reconnectSoon();
     });
+    if (!this.facts && this.tourney) {
+      const [operator, usdc, noticeSeconds, book] = await Promise.all([this.read.operator(), this.read.usdc(), this.read.noticeSeconds(), this.read.book()]);
+      this.facts = { operator, smallBlind: 0n, bigBlind: 0n, usdc, minBuyIn: 0n, maxBuyIn: 0n, exitDelay: 10800, noticeSeconds, book };
+    }
     if (!this.facts) {
       const [operator, st, usdc, minBuyIn, maxBuyIn, exitDelay, noticeSeconds] = await Promise.all([
         this.read.operator(), this.read.status(), this.read.usdc(), this.read.minBuyIn(), this.read.maxBuyIn(), this.read.exitDelay(), this.read.noticeSeconds(),
@@ -5128,6 +5563,138 @@ class Player {
     }
   }
 
+
+  /** The blinds and the rules a hand of `table` is played with: a cash room's own, or a tournament table's for its pending hand, FROM THE CHAIN. */
+  async handTerms(table) {
+    if (!this.tourney) return { smallBlind: this.smallBlind, bigBlind: this.bigBlind };
+    const b = await this.readT.blindsOf(table);
+    return { smallBlind: b.smallBlind, bigBlind: b.bigBlind, rules: 'T' };
+  }
+
+  /**
+   * ENTER A LEVEL'S QUEUE: the session key signs Enter(player, level, amount, seedCommit, nonce, deadline) with the
+   * price READ FROM THE CHAIN (buy-in + fee: the whole amount paid) and the tip of a fresh seed chain; the server brings
+   * it, the contract names the table and the seat, and the entry that fills the queue starts the tournament.
+   * opts.permit: also sign the token's permit (no approve transaction). Resolves the sitting, with `tourney`, `entered`,
+   * `seats` and `started`.
+   */
+  async enter(level, opts = {}) {
+    if (!this.tourney) throw Object.assign(new Error('not a tournament room'), { code: 'not_tourney' });
+    if (this.buyingIn) throw Object.assign(new Error('an entry is on its way'), { code: 'already_sitting' });
+    this.buyingIn = true;
+    try {
+      const L = await this.readT.levelOf(level);
+      if (!L.version) throw Object.assign(new Error('no such level'), { code: 'NoSuchLevel' });
+      const permit = opts.permit ? await this.permitFor(opts.permitValue || L.price) : null;
+      const chain = SeedChain.random(opts.chainLength || this.chainLength);
+      const s = await this.read.sessions(this.address);
+      const msg = { player: this.address, level: str(level), amount: str(L.price), seedCommit: chain.tip, nonce: str(s.nonce), deadline: str(this.now() + 3600) };
+      const req = { t: 'enter', msg, sig: K.sign(E.enterDigest(this.domain, msg), this.sessionKey).sig };
+      if (permit) req.permit = permit;
+      let out;
+      try {
+        out = await this.request(req);
+      } catch (e) {
+        out = await this.entryLanded(chain, e).catch(() => null);
+        if (!out) throw e;
+      }
+      const sitting = { table: out.table, seat: out.seat, sitId: out.sitId, chain, nextChain: null, tourney: out.tourney, level: Number(level) };
+      this.sittings.set(out.table, sitting);
+      await this.attach(sitting);
+      this.emit('seated', sitting);
+      return { ...sitting, entered: out.entered, seats: out.seats || L.seats, started: !!out.started, tx: out.tx, price: L.price };
+    } finally {
+      this.buyingIn = false;
+    }
+  }
+
+  /** Whether an entry whose answer was an error took a seat after all: the seat that holds this entry's fresh commit (the newest tables are looked at). */
+  async entryLanded(chain, err) {
+    const late = err && ['closed', 'chain_timeout', 'chain_rpc', 'server_error'].includes(err.code);
+    for (let i = 0; i < (late ? 6 : 1); i++) {
+      if (i) await nap(1500);
+      const last = (await this.readT.room()).lastTable;
+      for (let table = last; table >= Math.max(1, last - 5); table--) {
+        const st = await this.read.getTable(table);
+        const seat = st.seats.find((s) => s.taken && s.player === this.address && String(s.seedCommit).toLowerCase() === String(chain.tip).toLowerCase());
+        if (seat) return { table, seat: seat.seat, sitId: seat.sitId, tourney: (await this.readT.tableOf(table)).tourney };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * LEAVE A QUEUE before it started: the seat's key signs LeaveQueue(table, sitting, deadline), the server brings it,
+   * and buy-in and fee come back to the player's wallet in full. (With no server: `leaveQueueOnChain`.)
+   */
+  async leaveQueue(table) {
+    table = Number(table);
+    const sitting = this.sittings.get(table);
+    if (!sitting) throw Object.assign(new Error('no seat at that table'), { code: 'NotSeated' });
+    const seat = await this.read.getSeat(table, sitting.seat);
+    if (!seat.taken || seat.player !== this.address) throw Object.assign(new Error('no seat at that table'), { code: 'NotSeated' });
+    const deadline = str(this.now() + 3600);
+    const sig = K.sign(E.leaveQueueDigest(this.domain, { table, sitId: seat.sitId, deadline }), this.sessionKey).sig;
+    const out = await this.request({ t: 'leave_queue', table, seat: sitting.seat, deadline, sig });
+    await this.checkSeat(table);
+    return out;
+  }
+
+  /** `leaveQueue(table)` as the player's own transaction: needs no server, and no signature but the transaction's. */
+  leaveQueueOnChain(table) { return this.ownTransaction(tourneyLib.calls.leaveQueue(table)); }
+
+  /**
+   * "I AM HERE" for the table's pending hand (read from the chain): the seat's key signs Here(table, hand, sitting). It
+   * cancels an away notice that runs against the seat; opts.force: bring an away seat's return on chain too.
+   */
+  async here(table, opts = {}) {
+    table = Number(table);
+    const sitting = this.sittings.get(table);
+    if (!sitting) return null;
+    const st = await this.read.getTable(table);
+    const seat = st.seats[sitting.seat];
+    if (!seat.taken || seat.player !== this.address) return null;
+    const g = K.sign(E.hereDigest(this.domain, { table, handId: st.table.handId, sitId: seat.sitId }), this.sessionKey);
+    return this.request({ t: 'here', table, handId: st.table.handId, r: g.r, vs: g.vs, force: opts.force === true ? true : undefined });
+  }
+
+  /** `here` as the player's own transaction (the server is silent or will not carry it): once a tournament for a return. */
+  async hereOnChain(table) {
+    const sitting = this.sittings.get(Number(table));
+    if (!sitting) throw Object.assign(new Error('no seat at that table'), { code: 'NotSeated' });
+    const st = await this.read.getTable(table);
+    return this.ownTransaction(tourneyLib.calls.here(table, sitting.seat, st.table.handId));
+  }
+
+  /**
+   * An away notice was announced against a seat (two dealers signed that it gave no deal-in). When it is mine, it is
+   * true on chain and this page is playing, the page answers at once: the notice is cancelled and the seat is dealt.
+   */
+  async onAwayAnnounced(m) {
+    this.emit('away_announced', m);
+    const sitting = this.sittings.get(m.table);
+    if (!this.tourney || !sitting || sitting.seat !== Number(m.seat) || this.mute || this.o.autoHere === false) return;
+    const key = m.table + ':' + m.handId;
+    if (sitting.hereFor === key) return;
+    const n = await this.readT.noticeOf(m.table, sitting.seat);
+    if (n.handId !== Number(m.handId) || n.at === 0 || n.answeredHand === n.handId) return; // (no notice the chain shows, or one that cannot be answered)
+    sitting.hereFor = key;
+    try { await this.here(m.table); } catch (e) { this.emit('error', e); }
+  }
+
+  /** The contract moved my seat to another table of the tournament (its own rule): the chain says where I sit now. */
+  async onMoved(m) {
+    const sitting = this.sittings.get(m.table);
+    if (!this.tourney || !sitting) return;
+    const seat = await this.read.getSeat(m.toTable, m.toSeat);
+    if (!seat.taken || seat.player !== this.address || (sitting.sitId !== null && seat.sitId !== sitting.sitId)) return;
+    this.sittings.delete(m.table);
+    const now = { ...sitting, table: Number(m.toTable), seat: Number(m.toSeat), sitId: seat.sitId };
+    this.sittings.set(now.table, now);
+    if (now.chain) now.chain.attach(seat.seedCommit, seat.seedHand);
+    this.emit('moved', { from: Number(m.table), table: now.table, seat: now.seat, sitId: now.sitId });
+  }
+
   /** Leave a table: the player's own key signs where the stack goes (himself unless `to`). */
   async leave(table, to) {
     const s = await this.read.sessions(this.address);
@@ -5258,6 +5825,8 @@ class Player {
       case 'hand_skipped': await this.onSkipped(m); break;
       case 'unseated': await this.checkSeat(m.table); break;
       case 'reseed_needed': this.reseed(m.table).catch((e) => this.emit('error', e)); break;
+      case 'away_announced': this.onAwayAnnounced(m).catch((e) => this.violation('away', String(e && e.message || e))); break; // (not awaited: it answers on its own)
+      case 'moved': await this.onMoved(m); break;
       default: this.emit(m.t, m);
     }
   }
@@ -5282,7 +5851,7 @@ class Player {
     if (!mine.taken || mine.player !== this.address || !numbers.includes(sitting.seat)) return refuse('my seat is not in the line-up');
     sitting.sitId = mine.sitId;
     const view = new HandView({
-      domain: this.domain, table: m.table, handId: st.table.handId, commit: st.table.commit, smallBlind: this.smallBlind, bigBlind: this.bigBlind,
+      domain: this.domain, table: m.table, handId: st.table.handId, commit: st.table.commit, ...(await this.handTerms(m.table)),
       rakeBps: st.table.rakeBps, rakeCap: st.table.rakeCap, lastButton: st.table.lastButton, seats,
     });
     const before = this.signed.get(key);
@@ -5367,7 +5936,7 @@ class Player {
       const seats = m.seats.map((s) => st.seats[Number(s.seat)]);
       if (seats.some((s) => !s.taken)) return;
       view = new HandView({
-        domain: this.domain, table: m.table, handId: m.handId, commit: st.table.commit, smallBlind: this.smallBlind, bigBlind: this.bigBlind,
+        domain: this.domain, table: m.table, handId: m.handId, commit: st.table.commit, ...(await this.handTerms(m.table)),
         rakeBps: st.table.rakeBps, rakeCap: st.table.rakeCap, lastButton: st.table.lastButton, seats,
       });
     }
@@ -5605,7 +6174,7 @@ class Player {
     return {
       table: hand.table, handId: Number(v.handId), index: v.index, seat: v.seats[i].seat, hole: hand.book.hole(i), board: hand.book.board(),
       street: st.street, toCall: v.owes(), legal: v.legal(), stack: st.stack[i], bet: st.roundBet[i], pot: st.committed.reduce((a, b) => a + b, 0n),
-      bigBlind: this.bigBlind, view: v, R,
+      bigBlind: v.cfg.bigBlind, view: v, R,
     };
   }
 
@@ -5909,8 +6478,174 @@ function rpcCaller(url) {
 module.exports = { Player, rpcCaller };
 
 }];
+// ---- poker/client/tourney.js
+defs[27] = [{"./abi":25}, function (module, exports, require) {
+'use strict';
+
+const A = require('./abi');
+
+const U = 'uint';
+const LEVEL = { tup: [U, U, U, U, U, U, U, 'bool', U, U, { arr: U }, { arr: U }] };
+const TOURNEY = { tup: [U, U, U, U, U, U, U, U, U, U, U, U, U, U] };
+const TBL = { tup: [U, U, U, U, U, 'bool', U] };
+const ROOM = { tup: ['address', 'bool', 'address', U, U, U, U, U, U, U] };
+const NOTICE = { tup: [U, U, U] };
+
+const SIG = {
+  room: 'room()',
+  levelOf: 'levelOf(uint256)',
+  levelAt: 'levelAt(uint256,uint256)',
+  tourneyOf: 'tourneyOf(uint256)',
+  tableOf: 'tableOf(uint256)',
+  blindsOf: 'blindsOf(uint256)',
+  noticeOf: 'noticeOf(uint256,uint256)',
+  leaveQueue: 'leaveQueue(uint256)',
+  here: 'here(uint256,uint256,uint256,bytes32,bytes32)',
+  walk: 'walk(uint256)',
+  abort: 'abort(uint256)',
+  refundQueue: 'refundQueue(uint256)',
+};
+
+const STATES = ['none', 'queue', 'running', 'finished', 'aborted', 'refunded'];
+const low = (a) => String(a).toLowerCase();
+
+function levelOfTuple(v) {
+  return {
+    buyIn: v[0], fee: v[1], price: v[0] + v[1], chipUnit: v[2], startStack: Number(v[3]), levelSecs: Number(v[4]), startAt: Number(v[5]), seats: Number(v[6]),
+    funded: v[7], added: v[8], guarantee: v[9], payoutBps: v[10].map(Number), blinds: v[11].map(Number),
+  };
+}
+
+/** The prizes of `entered` players and this pool, first place first (PokerTourneyLib.prizeOf): BigInts. */
+function prizesOf(payoutBps, pool, entered) {
+  const paid = Math.min(payoutBps.length, Number(entered));
+  const out = [];
+  let rest = 0n;
+  for (let p = 2; p <= paid; p++) {
+    const x = (BigInt(pool) * BigInt(payoutBps[p - 1])) / 10000n;
+    out[p - 1] = x;
+    rest += x;
+  }
+  if (paid >= 1) out[0] = BigInt(pool) - rest;
+  return out;
+}
+
+const calls = {
+  room: () => A.callData(SIG.room, [], []),
+  levelOf: (level) => A.callData(SIG.levelOf, [U], [level]),
+  levelAt: (level, version) => A.callData(SIG.levelAt, [U, U], [level, version]),
+  tourneyOf: (table) => A.callData(SIG.tourneyOf, [U], [table]),
+  tableOf: (table) => A.callData(SIG.tableOf, [U], [table]),
+  blindsOf: (table) => A.callData(SIG.blindsOf, [U], [table]),
+  noticeOf: (table, seat) => A.callData(SIG.noticeOf, [U, U], [table, seat]),
+  /** The player's own wallet leaves a queue: buy-in and fee back, with nobody's help. */
+  leaveQueue: (table) => A.callData(SIG.leaveQueue, [U], [table]),
+  /** Sent by the seat's player or key (r and vs may then be zero), or by anyone with the seat key's signature over Here. */
+  here: (table, seat, handId, r, vs) => A.callData(SIG.here, [U, U, U, 'bytes32', 'bytes32'], [table, seat, handId, r || '0x' + '00'.repeat(32), vs || '0x' + '00'.repeat(32)]),
+  walk: (table) => A.callData(SIG.walk, [U], [table]),
+  abort: (table) => A.callData(SIG.abort, [U], [table]),
+  refundQueue: (table) => A.callData(SIG.refundQueue, [U], [table]),
+};
+
+/** Read a PokerTourney through any eth_call function. */
+function reader(ethCall, contract) {
+  const call = (data) => ethCall(contract, data);
+  return {
+    /** -> { operator, paused, feeWallet, lastTable, lastLevel, queued, inPlay, eventHeld, feesAccrued, owedTotal } */
+    room: async () => {
+      const [r] = A.decode([ROOM], await call(calls.room()));
+      return { operator: low(r[0]), paused: r[1], feeWallet: low(r[2]), lastTable: Number(r[3]), lastLevel: Number(r[4]), queued: r[5], inPlay: r[6], eventHeld: r[7], feesAccrued: r[8], owedTotal: r[9] };
+    },
+    /** A level as it is now -> { ...terms, version (0: no such level), open, queue (the tournament that is its open queue, 0: none) } */
+    levelOf: async (level) => {
+      const v = A.decode([LEVEL, U, 'bool', U], await call(calls.levelOf(level)));
+      return { level: Number(level), ...levelOfTuple(v[0]), version: Number(v[1]), open: v[2], queue: Number(v[3]) };
+    },
+    /** One version of a level (what a queue or a tournament made with it keeps). */
+    levelAt: async (level, version) => ({ level: Number(level), version: Number(version), ...levelOfTuple(A.decode([LEVEL], await call(calls.levelAt(level, version)))[0]) }),
+    /** The tournament a table belongs to -> { tourney, level, version, state, entered, left, tables, pool, paid, fees, clock, lastAt, players, places, prizes ... } */
+    tourneyOf: async (table) => {
+      const v = A.decode([U, TOURNEY, { arr: U, n: 3 }, { arr: 'address', n: 18 }, { arr: U, n: 18 }, { arr: U, n: 18 }], await call(calls.tourneyOf(table)));
+      const q = v[1];
+      return {
+        tourney: Number(v[0]), level: Number(q[0]), version: Number(q[1]), state: STATES[Number(q[2])] || 'none', entered: Number(q[3]), left: Number(q[4]),
+        open: Number(q[6]), startedAt: Number(q[7]), lastAt: Number(q[8]), clock: Number(q[9]), hands: Number(q[10]), pool: q[11], paid: q[12], fees: q[13],
+        tables: v[2].map(Number).filter((n) => n !== 0), players: v[3].map(low), places: v[4].map(Number), prizes: v[5],
+      };
+    },
+    /** A table of a tournament -> { tourney, count, blind (the ladder step), awayMask, hereMask, closed, walkAt, smallBlind, bigBlind, entryOf, backAt } */
+    tableOf: async (table) => {
+      const v = A.decode([TBL, U, U, { arr: U, n: 6 }, { arr: U, n: 6 }], await call(calls.tableOf(table)));
+      const b = v[0];
+      return {
+        tourney: Number(b[0]), count: Number(b[1]), blind: Number(b[2]), awayMask: Number(b[3]), hereMask: Number(b[4]), closed: b[5], walkAt: Number(b[6]),
+        smallBlind: v[1], bigBlind: v[2], entryOf: v[3].map(Number), backAt: v[4].map(Number),
+      };
+    },
+    /** The blinds of the table's pending hand, in stack units -> { smallBlind, bigBlind } */
+    blindsOf: async (table) => { const v = A.decode([U, U], await call(calls.blindsOf(table))); return { smallBlind: v[0], bigBlind: v[1] }; },
+    /** The away notice against a seat -> { handId, at (0: none runs), answeredHand } */
+    noticeOf: async (table, seat) => { const [n] = A.decode([NOTICE], await call(calls.noticeOf(table, seat))); return { handId: Number(n[0]), at: Number(n[1]), answeredHand: Number(n[2]) }; },
+  };
+}
+
+const events = {
+  Entered: {
+    topic: A.topic('Entered(uint256,uint256,uint256,address,uint256,uint256,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U, U, U], log.data);
+      return { tourney: BigInt(log.topics[1]), player: '0x' + log.topics[2].slice(26), level: BigInt(log.topics[3]), table: Number(v[0]), seat: Number(v[1]), buyIn: v[2], fee: v[3], entered: Number(v[4]) };
+    },
+  },
+  LeftQueue: {
+    topic: A.topic('LeftQueue(uint256,uint256,uint256,address,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U], log.data);
+      return { tourney: BigInt(log.topics[1]), player: '0x' + log.topics[2].slice(26), table: Number(v[0]), seat: Number(v[1]), amount: v[2] };
+    },
+  },
+  PlayerOut: {
+    topic: A.topic('PlayerOut(uint256,uint256,uint256,uint256,address,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U, U, U], log.data);
+      return { tourney: BigInt(log.topics[1]), player: '0x' + log.topics[2].slice(26), table: Number(v[0]), handId: Number(v[1]), seat: Number(v[2]), place: Number(v[3]), prize: v[4] };
+    },
+  },
+  AwayCharged: {
+    topic: A.topic('AwayCharged(uint256,uint256,uint256,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U], log.data);
+      return { table: BigInt(log.topics[1]), handId: BigInt(log.topics[2]), seat: Number(v[0]), amount: v[1], to: Number(v[2]) };
+    },
+  },
+  AwayAnnounced: {
+    topic: A.topic('AwayAnnounced(uint256,uint256,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U], log.data);
+      return { table: BigInt(log.topics[1]), handId: BigInt(log.topics[2]), seat: Number(v[0]), until: Number(v[1]) };
+    },
+  },
+  BlindsSet: {
+    topic: A.topic('BlindsSet(uint256,uint256,uint256,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U], log.data);
+      return { table: BigInt(log.topics[1]), handId: BigInt(log.topics[2]), step: Number(v[0]), smallBlind: v[1], bigBlind: v[2] };
+    },
+  },
+  TournamentFinished: {
+    topic: A.topic('TournamentFinished(uint256,uint256,uint256,uint256,uint256)'),
+    parse(log) {
+      const v = A.decode([U, U, U], log.data);
+      return { tourney: BigInt(log.topics[1]), level: BigInt(log.topics[2]), pool: v[0], fees: v[1], hands: Number(v[2]) };
+    },
+  },
+};
+
+module.exports = { reader, calls, events, prizesOf, SIG, STATES };
+
+}];
 // ---- poker/client/p2.js
-defs[26] = [{"../lib/mental":27,"../lib/hand2":29,"../lib/keccak":15,"./sign":1}, function (module, exports, require) {
+defs[28] = [{"../lib/mental":29,"../lib/hand2":31,"../lib/keccak":15,"./sign":1}, function (module, exports, require) {
 'use strict';
 
 const M = require('../lib/mental');
@@ -6129,7 +6864,7 @@ module.exports = {
 
 }];
 // ---- poker/lib/mental.js
-defs[27] = [{"@noble/curves/bn254":28,"./keccak":15}, function (module, exports, require) {
+defs[29] = [{"@noble/curves/bn254":30,"./keccak":15}, function (module, exports, require) {
 'use strict';
 
 const { bn254 } = require('@noble/curves/bn254');
@@ -6593,7 +7328,7 @@ module.exports = {
 
 }];
 // ---- poker/node_modules/@noble/curves/bn254.js
-defs[28] = [{"@noble/hashes/sha256":3,"./abstract/weierstrass.js":10,"./_shortw_utils.js":13,"./abstract/modular.js":8}, function (module, exports, require) {
+defs[30] = [{"@noble/hashes/sha256":3,"./abstract/weierstrass.js":10,"./_shortw_utils.js":13,"./abstract/modular.js":8}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bn254 = void 0;
@@ -6620,13 +7355,17 @@ exports.bn254 = (0, weierstrass_js_1.weierstrass)({
 });
 }];
 // ---- poker/lib/hand2.js
-defs[29] = [{"../client/eip712":16,"../client/sign":1,"../client/seeds":17,"./rules":19,"./deck":22}, function (module, exports, require) {
+defs[31] = [{"../client/eip712":16,"../client/sign":1,"../client/seeds":17,"./rules":19,"./rulesT":21,"./deck":23}, function (module, exports, require) {
 'use strict';
 
 const E = require('../client/eip712');
 const { recover, sameAddress } = require('../client/sign');
 const { seedFits } = require('../client/seeds');
 const rules = require('./rules');
+const rulesT = require('./rulesT');
+
+/** The rules a hand is played by: the cash table's, or the tournament's (`facts.rules === 'T'`: a blind is posted short). */
+const rulesOf = (facts) => (facts && facts.rules === 'T' ? rulesT : rules);
 const deck = require('./deck');
 
 class RecordError extends Error {
@@ -6638,6 +7377,7 @@ class RecordError extends Error {
 
 /**
  * facts: { domain: { chainId, contract }, table, handId, commit, lastButton, smallBlind, bigBlind, rakeBps, rakeCap,
+ *          rules ('T': a tournament's hand, PokerRulesT; else the cash table's),
  *          seats: [{ seat, sitId, key, player, stack, seedCommit, seedHand, leaving }] } (the chain's, for the seats
  *          of the line-up, ascending).
  * record: { deals: [{ seat, playerSeed, r, vs }], actions: [{ kind, amount, r, vs }] }.
@@ -6672,13 +7412,13 @@ function checkRecord(facts, record, opts = {}) {
     if (!sameAddress(recover(digests[i], d.r, d.vs), seats[i].key)) throw new RecordError('BadDealInSignature', i);
   });
   const start = E.chainStart(digests);
-  const state = rules.start(facts, seats.map((s) => BigInt(s.stack)), button);
+  const state = rulesOf(facts).start(facts, seats.map((s) => BigInt(s.stack)), button);
   const actors = [];
   const prevs = [start];
   let prev = start;
   (record.actions || []).forEach((a, i) => {
     let actor;
-    try { actor = rules.act(state, a.kind, a.amount || 0n); } catch (e) { throw new RecordError('IllegalAction', i + ' ' + e.message); }
+    try { actor = rulesOf(facts).act(state, a.kind, a.amount || 0n); } catch (e) { throw new RecordError('IllegalAction', i + ' ' + e.message); }
     if (Number(a.kind) === rules.TIMEOUT) {
       if (!opts.timeoutStands || !opts.timeoutStands(i, prev, seats[actor])) throw new RecordError('TimeoutNotAnnounced', i);
     } else {
@@ -6736,6 +7476,7 @@ function factsOf(domain, level, table, got) {
   return {
     domain, table: Number(table), handId, commit: String(t.commit).toLowerCase(), lastButton: Number(t.lastButton),
     rakeBps: Number(t.rakeBps), rakeCap: BigInt(t.rakeCap), smallBlind: BigInt(level.smallBlind), bigBlind: BigInt(level.bigBlind), seats,
+    ...(level.rules ? { rules: level.rules } : {}),
   };
 }
 
@@ -6762,11 +7503,11 @@ async function timeoutChecker(facts, record, clockOf, now) {
   return (index, prev) => ok.has(index + ':' + prev);
 }
 
-module.exports = { checkRecord, cardsOfSettle, factsOf, timeoutChecker, RecordError };
+module.exports = { checkRecord, cardsOfSettle, factsOf, timeoutChecker, RecordError, rulesOf };
 
 }];
 // ---- poker/client/book2.js
-defs[30] = [{}, function (module, exports, require) {
+defs[32] = [{}, function (module, exports, require) {
 'use strict';
 
 class PieceBook {
