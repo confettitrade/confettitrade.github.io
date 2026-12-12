@@ -399,7 +399,7 @@
     WALLET.connect({ onStep: function (step, name) { S.busy = step === 'chain' ? 'Switching network…' : 'Confirm in ' + name + '…'; paintWallet(); } }).then(function (who) {
       S.busy = ''; paintWallet();
       if (who && who.say) txt(el.say, who.say);
-    }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet did not connect. Try again.'); });
+    }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet didn’t connect. Try again.'); });
   }
 
   function openTables(l) { return ((l.lobby && l.lobby.tables) || []).filter(function (t) { return !t.closed; }); }
@@ -742,7 +742,7 @@
     txt(el.tnote, in_ ? in_ + ' seated' : '');
     S.tv.forEach(function (r) {
       var lob = r.lobby, id = r.room.id, listed = {};
-      if (!lob) { lines.push(line('x' + id, 0, function () { return mute('This tournament is not answering. Trying again.'); })); return; }
+      if (!lob) { lines.push(line('x' + id, 0, function () { return mute('This tournament isn’t answering. Trying again.'); })); return; }
       (r.seats || []).forEach(function (s) {
         var x = s.state === 'running' && ((lob.running || []).filter(function (y) { return y.tourney === s.tourney; })[0] || {}), lv = x && levelOf(r, x.level);
         if (x) lines.push(line('m' + id + s.tourney, [x.left, x.entered, s.table], function () {
@@ -789,7 +789,7 @@
   /* a cash game: the game and the way to sit, then its tables with players, each with the way to watch */
   function room(l, mark) {
     var lev = l.level, lob = l.lobby, box = h('section', 'pk-room' + (l.live ? ' is-live' : '')), href = at(lev);
-    if (!lob) { add(box, mute((l.sb != null ? stakes(l.sb, l.bb) + ' is' : 'This table is') + ' not answering. Trying again.')); return box; }
+    if (!lob) { add(box, mute((l.sb != null ? stakes(l.sb, l.bb) : 'This table') + ' isn’t answering. Trying again.')); return box; }
     var st = stakes(lob.smallBlind, lob.bigBlind), tabs = tablesOf(l), n = playing(l), mine = l.mine || [], free = tabs.some(function (t) { return t.free > 0; });
     var on = tabs.filter(function (t) { return t.seated > 0 || mine.indexOf(t.table) >= 0; });
     var state = lev.closing ? 'Closing' : n ? n + ' playing' : free ? '' : 'Full', buy = mine.length ? (l.seats[0] ? usd(l.seats[0].stack) + ' on the table' : '') : 'Buy-in ' + bring(lob);
@@ -831,7 +831,7 @@
         return a;
       }));
     });
-    if (lost) lines.push(line('lost', lost, function () { return h('div', 'pk-lost', mute(lost > 1 ? lost + ' cash rooms are not answering. Trying again.' : 'A cash room is not answering. Trying again.')); }));
+    if (lost) lines.push(line('lost', lost, function () { return h('div', 'pk-lost', mute(lost > 1 ? lost + ' cash rooms aren’t answering. Trying again.' : 'A cash room isn’t answering. Trying again.')); }));
     sync(box, lines);
     order.forEach(function (w, i) {
       var a = areas[w].sort(function (x, y) { return x.ord - y.ord; }), node = box.children[i], got = a.filter(function (l) { return l.lobby && !l.level.closing; });
@@ -1030,7 +1030,7 @@
     el.how.addEventListener('click', function (ev) { ev.preventDefault(); openHow(); });
     if (!S.poker.open) {
       el.card.hidden = el.book.hidden = true;
-      txt(el.note, 'The tables are not open yet. The casino and the trading screen are.');
+      txt(el.note, 'The poker tables aren’t open yet, but the casino and the trading screen are.');
       paintWallet();
       return;
     }
