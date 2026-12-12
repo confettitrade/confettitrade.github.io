@@ -817,3 +817,23 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 }
 @media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-opt:hover { background: rgba(42,37,32,.05); } }
 @media (prefers-reduced-motion: reduce) { .pk-stub { transition: none; } }
+
+/* the host sheet of the next release, as it is there */
+dialog.sm-sheet .pk-hostsheet .pk-label { margin: 16px 0 8px; }
+dialog.sm-sheet .pk-hostsheet .pk-chipsrow { margin: 0; padding-bottom: 2px; }
+.pk-chipsrow.pk-c2 { grid-template-columns: repeat(2, 1fr); }
+.pk-chipsrow.pk-c3 { grid-template-columns: repeat(3, 1fr); }
+dialog.sm-sheet .pk-hostsheet .pk-chipsrow .sm-btn { min-height: 48px; font-size: 16px; line-height: 1.15; white-space: normal; padding: 0 6px; }
+.pk-hostwhen { display: block; width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); font: 500 16px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.pk-hostwhen:focus-visible { outline: none; box-shadow: var(--focus); }
+dialog.sm-sheet .pk-hostsheet .pk-rows { margin-top: 16px; }
+dialog.sm-sheet .pk-hostsheet .pk-rows div { align-items: baseline; }
+dialog.sm-sheet .pk-hostsheet .pk-rows div b b { font-weight: 600; }
+.pk-hostnote { margin-top: 12px; font-size: 14.5px; line-height: 1.45; }
+dialog.sm-sheet .sm-btn.is-off { opacity: .55; box-shadow: none; transform: translateY(3px); cursor: default; }
+@media (max-width: 359px) {
+  dialog.sm-sheet .pk-hostsheet .pk-chipsrow .sm-btn { font-size: 15px; padding: 0 4px; }
+}
+.pk-hostearn { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line2); font: 500 15px/1.35 var(--ui); color: var(--soft); }
+.pk-hostearn b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pk-hostearn[hidden] { display: none; }
