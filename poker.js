@@ -333,6 +333,7 @@
   function paintWallet() {
     var who = S.who, hold = S.hint && !S.asked;
     el.w.hidden = !who && !hold; el.signIn.hidden = !!who || hold || !S.poker || !S.poker.open;
+    el.lede.hidden = !el.w.hidden;
     txt(el.bal, known() ? usd(S.bal) : '$—');
     txt(el.signIn, S.busy || 'Sign in');
     el.signIn.disabled = !!S.busy;
@@ -545,7 +546,7 @@
       p = at(j * per / of); i = order.indexOf(j); deg = f(Math.atan2(p[3], p[2]) * 180 / Math.PI - 90);
       cls = j ? (i < others ? 'on' : 'off') : o.me ? 'me' : n < of ? 'me off' : 'on';
       out = cls.indexOf('off') < 0 ? 8.5 : 12.5;
-      ch += G(p, out, deg, '<g class="ch ' + cls + '"><rect x="-6.5" y="-5.5" width="13" height="11" rx="3"/><rect x="-7.5" y="4.3" width="15" height="3.8" rx="1.9"/></g>');
+      ch += G(p, out, deg, '<g class="ch ' + cls + '"><rect x="-6.5" y="-5.5" width="13" height="11" rx="3.2"/><path d="M-6.4 4.8q6.4 3.2 12.8 0"/><path class="in" d="M-6.4 4.8q6.4 3.2 12.8 0"/></g>');
       pq += G(p, -4.2, deg, '<rect class="pq" x="-3.2" y="-1.2" width="6.4" height="2.4" rx="1.2"/>');
       if (out < 9 && hand-- > 0) cd += G(p, -19, deg, '<rect class="cd" x="-6.4" y="-4.4" width="6.2" height="8.8" rx="1" transform="rotate(-9)"/><rect class="cd" x=".2" y="-4.4" width="6.2" height="8.8" rx="1" transform="rotate(8)"/>');
     }
@@ -723,8 +724,8 @@
   function ticket(r, lv, mine, live, own) {
     var n = entered(lv), seats = Number(lv.seats) || 6, ev = Number(lv.startAt) > 0, pw = priceWord(lv), seatWord = ev ? n + ' seated' : n + ' of ' + seats + ' seated', who = live && n ? whoIn(lv) : '';
     var more = [own || ev ? h('p', 'pk-tc-f', (own ? facts(lv) : '') + (own && ev ? ', ' : '') + (ev ? (own ? 's' : 'S') + 'tarts ' + clockWord(Number(lv.startAt)) : '')) : null,
-      mine ? h('p', 'pk-tc-in', 'You’re in. ' + (ev ? 'It starts at ' + clockWord(Number(lv.startAt)) + '.' : (seats - n) + ' more to start.')) : null];
-    var card = tk(' pk-tcard' + (live ? ' is-live' : ''), pw, prizeNodes(lv.prizes), seatWord + (who ? ', ' + who : ''),
+      mine ? h('p', 'pk-tc-in', 'You’re in. ' + (ev ? 'It starts at ' + clockWord(Number(lv.startAt)) + '.' : (seats - n) + ' more to start.')) : null, who ? h('p', 'pk-tc-f', who) : null];
+    var card = tk(' pk-tcard' + (live ? ' is-live' : ''), pw, prizeNodes(lv.prizes), seatWord,
       mine ? link('pk-go pk-own', big(lv.price) > 0n ? 'Leave, ' + usdTrim(lv.price) + ' back' : 'Leave', tourHref(r, '&t=' + mine.table + '&leave=1'))
         : lv.open ? go('Take a seat', tourHref(r, '&enter=' + lv.level), 'Take a seat in the ' + pw + ' tournament') : h('i', null, 'Closed for now'), more);
     card.setAttribute('aria-label', 'Tournament, ' + pw + ', ' + seatWord + '. ' + prizeWords(lv.prizes));
@@ -792,7 +793,7 @@
     var st = stakes(lob.smallBlind, lob.bigBlind), tabs = tablesOf(l), n = playing(l), mine = l.mine || [], free = tabs.some(function (t) { return t.free > 0; });
     var on = tabs.filter(function (t) { return t.seated > 0 || mine.indexOf(t.table) >= 0; });
     var state = lev.closing ? 'Closing' : n ? n + ' playing' : free ? '' : 'Full', buy = mine.length ? (l.seats[0] ? usd(l.seats[0].stack) + ' on the table' : '') : 'Buy-in ' + bring(lob);
-    var way = mine.length ? go('Back to your seat', href + '&t=' + mine[0]) : free && !lev.closing ? go('Sit down', href + '&play=1', 'Sit down at ' + st + ', buy-in ' + bring(lob)) : null;
+    var way = mine.length ? go('Back to your seat', href + '&t=' + mine[0]) : free && !lev.closing ? go('Sit', href + '&play=1', 'Sit down at ' + st + ', buy-in ' + bring(lob)) : null;
     if (l.live || mine.length) add(box, h('div', 'pk-ln pk-game', [mark ? h('u', 'pk-mark') : null, h('p', 'pk-g1', [h('b', null, st), h('i', 'pk-state', state)]), h('p', 'pk-g2', [h('i', null, buy), way])]));
     else add(box, h('div', 'pk-ln pk-one', [mark ? h('u', 'pk-mark') : null, h('b', null, st), h('i', null, (state ? state + ', ' : '') + buy), way]));
     on.forEach(function (t) {

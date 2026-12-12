@@ -454,7 +454,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-stage .pk-plate b { font-size: 16px; }
   .pk-stage .pk-plate em { font-size: 15px; }
   .pk-stage .pk-plate i { font-size: 19px; }
-  /* the keys stand right under the table (the mockup's place), not at the foot of a tall window */
+  /* the keys stand right under the table, not at the foot of a tall window */
   .pk-fit { flex: 0 1 648px; }
   .pk-act { max-width: 592px; height: auto; min-height: 88px; padding: 16px 16px 16px; justify-content: flex-start; }
   body.pk-page dialog.sm-sheet { inset: 0 0 0 auto; width: 400px; max-width: 100%; height: auto; max-height: none; margin: 0; border-top: 0; border-left: 1px solid var(--line2); box-shadow: -14px 0 34px -16px rgba(42,37,32,.4); }
@@ -463,7 +463,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   @keyframes pk-side-in { from { transform: translateX(100%); } } @keyframes pk-side-out { to { transform: translateX(100%); } }
   .sm-sh-head { min-height: 62px; padding: 14px 20px 0; }
   .sm-sh-head::before { content: none; }
-  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds, as in the mockup) */
+  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds) */
   .sm-sh-foot { padding: 12px 20px 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -674,7 +674,7 @@ p.pk-who b { color: var(--ink); font-weight: 600; }
 /* ======================= THE LOBBY: A SEAT CARD OVER THE BOOK =======================
    the desk is the site's paper without its dots. on it lies a bristol seat card with a kraft stub; under it the book,
    one stock an area, edge to edge: kraft tickets, newsprint, bristol, the ink of a board. all text hangs on one edge
-   (--m in from the screen) and a second edge stands 112px further in. four sizes of type: the name on the card (64),
+   (--m in from the screen) and a second edge stands 124px further in. four sizes of type: the name on the card (64),
    the heads and what has players (28), the text (17), the small print (13). red marks what is yours: a choice, a chair. */
 body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; --perf: #6e5a33; --news: #dedbd1; --red: #a33d4a; --m: 20px; background-image: none; }
 .pk-lobby-page .pk-wrap { padding-left: var(--m); padding-right: var(--m); }
@@ -685,13 +685,13 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-lobby-page .pk-pagehead .pk-w { grid-area: 2 / 1; align-items: center; min-height: 48px; font: 400 17px/1.2 var(--ui); }
 .pk-lobby-page .pk-pagehead .pk-w b { font-weight: 600; }
 .pk-wd { grid-area: 2 / 2; font-variant-numeric: tabular-nums; }
-.pk-lobby-page .pk-lede { margin: 6px 0 16px; max-width: 30em; font-size: 17px; line-height: 24px; }
-.pk-lobby-page .pk-say { margin: -6px 0 12px; font-size: 17px; line-height: 24px; }
-:where(.pk-lobby-page main) :where(p, h2, h3) { margin: 0; }
+.pk-lobby-page .pk-lede { margin: 6px 0; max-width: 30em; font-size: 17px; line-height: 24px; }
+.pk-lobby-page .pk-say { margin: 0 0 6px; font-size: 17px; line-height: 24px; }
+:where(.pk-lobby-page main) :where(p, h2, h3, dl, dd) { margin: 0; }
 :where(.pk-lobby-page main) i { color: var(--soft); }
 
 /* the card: it lies 12px over the text edge on both sides, and its words keep the edge */
-.pk-card { margin: 0 -12px; background: var(--bristol); font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.pk-card { margin: 10px -12px 0; background: var(--bristol); font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
 .pk-ask { padding: 0 12px; border-bottom: 1px solid var(--line); }
 .pk-buy { padding-top: 9px; border-bottom: 3px solid var(--ink); }
 .pk-buy > p { font-size: 13px; line-height: 16px; color: var(--soft); }
@@ -715,7 +715,7 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-artb i { display: block; margin-top: -2px; font-size: 13px; line-height: 18px; color: var(--ink); }
 .pk-zc { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--soft); }
 /* the table: the rail, its seam and piping, the cloth, the chairs, two cards a hand */
-.pk-art :is(.rs, .rl, .cl, .ch rect) { stroke: var(--ink); stroke-width: 1.4; }
+.pk-art :is(.rs, .rl, .cl) { stroke: var(--ink); stroke-width: 1.4; }
 .pk-art .rs { fill: #c3ae82; }
 .pk-art .rl { fill: #f1e6cd; }
 .pk-art .cl { fill: #e3d5b4; stroke-width: 1.1; }
@@ -725,9 +725,12 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-art pattern circle { fill: rgba(42,37,32,.2); }
 .pk-art .cr { font: 700 7.5px/1 var(--brand); fill: rgba(42,37,32,.6); }
 .pk-art .pq { fill: var(--ink); }
-.pk-art .ch rect { fill: var(--bristol); stroke-width: 1.7; }
-.pk-art .ch.on rect { fill: #b5aa90; stroke: var(--soft); stroke-width: 1; }
-.pk-art .ch.me rect { fill: var(--red); }
+.pk-art .ch { --c: var(--bristol); --e: var(--ink); --w: 1.7px; }
+.pk-art .ch.on { --c: #b5aa90; --e: var(--soft); --w: 1px; }
+.pk-art .ch.me { --c: var(--red); }
+.pk-art .ch rect { fill: var(--c); stroke: var(--e); stroke-width: var(--w); }
+.pk-art .ch path { fill: none; stroke: var(--e); stroke-width: calc(3px + 2 * var(--w)); stroke-linecap: round; }
+.pk-art .ch .in { stroke: var(--c); stroke-width: 3px; }
 .pk-art .cd { fill: var(--red); stroke: #fdfaf3; stroke-width: 1.2; }
 /* the stub: the one way in on a screen; it presses like a key */
 .pk-stub { --soft: #43371f; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; align-items: last baseline; column-gap: 12px; min-height: 59px; padding: 12px; background: var(--kraft); border-top: 2px dotted var(--perf); border-bottom: 3px solid var(--kraft-d);
@@ -766,7 +769,7 @@ h2.pk-head { display: block; }
 .pk-a-high .pk-go:focus-visible::after { box-shadow: inset 0 0 0 2px var(--paper); }
 /* tickets: one strip, a perforation between two, the price on the stub */
 .pk-tix { margin: 0 calc(0px - var(--m)); border-bottom: 1px dashed var(--perf); }
-.pk-tk { position: relative; display: grid; grid-template-columns: calc(var(--m) + 102px) minmax(0, 1fr); min-height: 68px; border-top: 1px dashed var(--perf); }
+.pk-tk { position: relative; display: grid; grid-template-columns: calc(var(--m) + 116px) minmax(0, 1fr); min-height: 68px; border-top: 1px dashed var(--perf); }
 .pk-tc-price { display: flex; align-items: center; padding-left: var(--m); border-right: 2px dotted var(--perf); }
 .pk-tc-price b { font-weight: 600; }
 .pk-tk.is-live .pk-tc-price b { margin-left: -.03em; font: 700 28px/1 var(--brand); letter-spacing: -.03em; }
@@ -788,12 +791,12 @@ h2.pk-head { display: block; }
 .pk-g1, .pk-g2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .pk-g1 b { margin-left: -.02em; font: 700 28px/36px var(--brand); letter-spacing: -.03em; }
 .pk-g1 .pk-state { font-size: 17px; font-weight: 600; color: inherit; white-space: nowrap; }
-.pk-one { display: grid; grid-template-columns: minmax(112px, auto) minmax(0, 1fr) auto; align-items: baseline; align-content: center; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+.pk-one { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: baseline; align-content: center; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
 .pk-one b { padding-right: 10px; font-weight: 600; white-space: nowrap; }
 .pk-one .pk-go { padding-left: 10px; }
 .pk-tab .pk-go { font-weight: 400; }
 .pk-priv { padding-top: 11px; }
-.pk-priv > p:first-child { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: baseline; }
+.pk-priv > p:first-child { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-items: baseline; }
 .pk-priv b { font-weight: 600; }
 .pk-priv i { font-size: 13px; line-height: 20px; }
 .pk-page .pk-pvl { display: inline-block; margin-right: 18px; padding: 10px 0 14px; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -802,8 +805,9 @@ h2.pk-head { display: block; }
 .pk-lost { --hair: transparent; background: var(--news); }
 .pk-mark { position: absolute; left: calc(var(--m) - 14px); top: 22px; border: solid transparent; border-width: 6px 0 6px 8px; border-left-color: var(--red); }
 .pk-one .pk-mark { top: 50%; margin-top: -6px; }
-.pk-rules { padding: 26px var(--m) 0; }
-.pk-rules p { max-width: 34em; padding: 3px 0; }
+.pk-rules { padding: 26px var(--m) 0; font-size: 17px; line-height: 24px; }
+.pk-rules div { display: grid; grid-template-columns: 124px minmax(0, 1fr); max-width: 44em; padding: 10px 0; border-top: 1px solid var(--line); }
+.pk-rules dt { font-weight: 600; }
 .pk-colophon { max-width: 44em; margin: 30px var(--m) 0; color: var(--soft); }
 .pk-colophon span { display: block; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .is-blank .pk-stakes { background: var(--news); }
@@ -824,6 +828,7 @@ h2.pk-head { display: block; }
   .is-wide .pk-artb { flex-basis: 176px; }
   .pk-lobby-page .pk-pagehead h1 { line-height: 60px; }
   .is-blank .pk-facts { min-height: 20px; }
+  .pk-facts { max-width: none; }
 }
 @media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-a-high .pk-go:hover::after { background: rgba(244,236,216,.08); } .pk-opt:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pk-stub { transition: none; } }

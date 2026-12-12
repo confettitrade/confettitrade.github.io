@@ -41,7 +41,7 @@
           <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
           <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
         </div>
-        <p class="pk-lede" id="pkLede">You play hold&rsquo;em against other players from your own wallet, so there&rsquo;s nothing to deposit.</p>
+        <p class="pk-lede" id="pkLede">You play hold&rsquo;em against other players from your wallet, so there&rsquo;s no deposit.</p>
         <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
         <section class="pk-card" id="pkCard" aria-label="Your seat"></section>
         <p class="pk-else" id="pkElse"></p>
@@ -52,9 +52,11 @@
         <div class="pk-stakes" id="pkStakes"></div>
         <section class="pk-rules" id="pkRules" aria-labelledby="pkRulesH">
           <h2 class="pk-head" id="pkRulesH">House rules</h2>
-          <p>Your buy-in leaves your wallet when you sit down and comes back when you get up.</p>
-          <p>The two figures of a game are its blinds, the forced bets of every hand.</p>
-          <p>A tournament has one price, and it starts when its last seat is taken.</p>
+          <dl>
+            <div><dt>Buy-in</dt><dd>What you bring to a table. It leaves your wallet when you sit down and comes back when you get up.</dd></div>
+            <div><dt>Blinds</dt><dd>The two figures of a game, the forced bets of every hand.</dd></div>
+            <div><dt>Tournament</dt><dd>One price for every player, and it starts when its last seat is taken.</dd></div>
+          </dl>
         </section>
         <p class="pk-colophon">Every hand is settled on chain and you can <a class="pk-plain" id="pkHow" href="#check">verify one</a> after it&rsquo;s played. <span id="pkDealt"></span></p>
       </div>
