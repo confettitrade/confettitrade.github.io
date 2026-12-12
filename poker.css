@@ -79,7 +79,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-say:empty { display: none; }
 .pk-note { margin: 0 0 10px; padding: 14px 16px; border: 1px dashed var(--line2); border-radius: 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
 .pk-note b { display: block; margin-bottom: 2px; font: 600 17px/1.3 var(--ui); color: var(--ink); }
-.pk-foot { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft); }
 
 /* ======================= THE TABLE =======================
    Fewer things on the table, each drawn. The stage is laid out at one size (390 x 600 on a phone, 1320 x 628 on a wide
@@ -673,13 +672,11 @@ p.pk-who b { color: var(--ink); font-weight: 600; }
 }
 
 /* ======================= THE LOBBY: A SEAT CARD OVER THE BOOK =======================
-   three stocks on plain paper: the card is bristol white with a kraft stub under a perforation; the tournaments are a
-   strip of kraft tickets; the cash games are a newsprint register with a red margin rule. flat, square, no frames.
-   four sizes of type: the name on the card (78), the heads (28), the text (17), the small print (13).
-   only the stub and the keys press. */
+   three stocks on plain paper: a bristol card with a kraft stub, a strip of kraft tickets, a newsprint register with
+   a red margin rule. four sizes of type: the name on the card (78), the heads (28), the text (17), the small print (13). */
 body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; --perf: #6e5a33; --news: #dedbd1; --red: #a33d4a; background-image: none; }
 .pk-lobby-page .pk-pagehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 18px 0 0; }
-.pk-lobby-page .pk-pagehead h1 { grid-area: 1 / 1; margin-left: -1px; font-size: 28px; line-height: 44px; letter-spacing: -.015em; }
+.pk-lobby-page .pk-pagehead h1 { grid-area: 1 / 1; line-height: 44px; }
 .pk-lobby-page #pkSignIn { grid-area: 1 / 2; }
 .pk-lobby-page .pk-pagehead .pk-w { grid-area: 2 / 1; align-items: center; min-height: 44px; font: 400 17px/1.2 var(--ui); }
 .pk-lobby-page .pk-pagehead .pk-w b { font-weight: 600; }
@@ -697,12 +694,13 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-ask { padding: 2px 14px 0; border-bottom: 1px solid var(--line); }
 .pk-ask + .pk-ask { padding-top: 7px; border-bottom: 0; }
 .pk-ask > p { color: var(--soft); }
-.pk-opts { display: flex; justify-content: space-between; min-height: 44px; margin: 0 -6px; }
+.pk-opts { display: flex; justify-content: space-between; min-height: 46px; margin: 0 -6px; }
 .pk-ask:not(:has(p)) .pk-opts { justify-content: flex-start; gap: 16px; }
-.pk-opt { display: inline-flex; flex-direction: column; align-items: center; min-width: 44px; min-height: 44px; padding: 3px 6px 0; border-radius: 8px; font-weight: 600; }
+.pk-opt { display: inline-flex; flex-direction: column; align-items: center; min-width: 44px; min-height: 46px; padding: 3px 6px 0; border-radius: 8px; font-weight: 600; color: var(--soft); }
+.pk-opt[aria-pressed="true"] { color: var(--ink); }
 .pk-opt:active { background: var(--sunken); }
-/* the punch: a hole in the card under the chosen word, the paper showing through */
-.pk-punch { width: 12px; height: 12px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 1.5px 1px rgba(42,37,32,.6), inset 0 0 0 1px rgba(42,37,32,.32); visibility: hidden; }
+/* the punch: a hole under the chosen word */
+.pk-punch { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink), inset 0 2px 1px rgba(42,37,32,.35); visibility: hidden; }
 .pk-opt[aria-pressed="true"] .pk-punch { visibility: visible; }
 .pk-zone { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; min-height: 136px; padding: 14px 14px 12px; border-top: 3px double var(--ink); }
 .pk-zone.is-wide { grid-template-columns: minmax(0, 1fr); }
@@ -717,8 +715,8 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-chairs u { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--ink); }
 .pk-chairs u.on { background: var(--ink); }
 .pk-zb .pk-chairs { margin-bottom: 6px; }
-/* the stub: kraft under the perforation, the one way in on a screen; it presses like a key */
-.pk-stub { --soft: #43371f; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 84px; padding: 11px 16px 12px 14px; background: var(--kraft); border-top: 2px dotted var(--perf);
+/* the stub: the one way in on a screen; it presses like a key */
+.pk-stub { --soft: #43371f; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 72px; padding: 6px 16px 8px 14px; background: var(--kraft); border-top: 2px dotted var(--perf);
   box-shadow: 0 3px 0 var(--kraft-d); transition: transform 80ms ease-out, box-shadow 80ms ease-out; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .pk-stub::before, .pk-stub::after { content: ""; position: absolute; top: -8px; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); }
 .pk-stub::before { left: -7px; }
@@ -728,6 +726,7 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-stub[aria-disabled] { box-shadow: none; }
 .pk-do i { display: block; font-size: 13px; line-height: 16px; }
 .pk-do b { display: block; margin-left: -.03em; font: 700 28px/32px var(--brand); letter-spacing: -.015em; }
+.pk-do i + b { line-height: 28px; }
 .pk-cost { grid-column: 1; font-weight: 600; }
 .pk-arrow { grid-area: 1 / 2 / span 2; font: 500 28px/1 var(--ui); }
 .pk-leave { margin-top: 14px; }
@@ -742,13 +741,14 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-head i, .pk-facts, .pk-state, .pk-g2 i, .pk-tc-s i, .pk-tc-f, .pk-mute i, .pk-colophon { font-size: 13px; line-height: 20px; }
 .pk-head i { text-align: right; }
 .pk-facts { margin: -4px 16px 10px; color: var(--soft); }
-.pk-go, .pk-word { font-weight: 600; white-space: nowrap; }
+.pk-go { font-weight: 600; white-space: nowrap; }
 .pk-go::after { content: ""; position: absolute; inset: 0; }
 .pk-go.pk-own::after { content: none; }
+.pk-go.pk-own, .pk-colophon a { display: inline-block; margin: -12px 0; padding: 12px 0; }
 .pk-go:active::after { background: rgba(42,37,32,.08); }
 .pk-go:focus-visible { box-shadow: none; }
 .pk-go:focus-visible::after { box-shadow: inset 0 0 0 2px #8b2020; }
-/* tickets: one kraft strip, a perforation between two, the price on the stub end */
+/* tickets: one strip, a perforation between two */
 .pk-tix { --soft: #43371f; background: var(--kraft); }
 .pk-tk { position: relative; display: grid; grid-template-columns: 116px minmax(0, 1fr); min-height: 68px; }
 .pk-tk + .pk-tk { border-top: 1px dashed var(--perf); }
@@ -763,9 +763,9 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-tc-s > :last-child:not(:first-child) { margin-left: auto; }
 .pk-tc-f { color: var(--soft); }
 .pk-thost { padding: 18px 16px 7px; border-top: 1px dashed var(--perf); font: 600 17px/24px var(--ui); }
-/* the register: newsprint, a margin left of the red rule, one entry a game, its tables under it */
+/* the register: a margin left of the red rule, one entry a game */
 .pk-leaf { position: relative; background: var(--news); }
-.pk-leaf::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: 1px; border: solid var(--red); border-width: 0 1px; }
+.pk-leaf::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: 2px; background: var(--red); }
 .pk-ln { position: relative; padding: 0 16px 0 49px; border-top: 1px solid rgba(42,37,32,.16); }
 .pk-room:first-child > .pk-ln:first-child { border-top: 0; }
 .pk-game { padding-top: 9px; padding-bottom: 7px; }
@@ -775,12 +775,16 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-room.is-live .pk-g1 .pk-state { font-size: 17px; font-weight: 600; color: var(--ink); }
 .pk-state { white-space: nowrap; }
 .pk-tab { align-items: center; justify-content: flex-start; min-height: 44px; }
-.pk-tab b { font-weight: 500; }
-.pk-tab.is-on b { font-weight: 600; }
+.pk-tab b { font-weight: 600; }
 .pk-tab .pk-chairs { display: inline-flex; gap: 4px; }
 .pk-tab .pk-chairs u { width: 10px; height: 10px; }
 .pk-tab > :last-child { margin-left: auto; }
-.pk-tab .pk-go, .pk-word { font-weight: 500; }
+.pk-tab .pk-go { font-weight: 500; }
+.pk-pvl { font-weight: 600; }
+.pk-priv { padding-top: 10px; }
+.pk-priv b { margin-right: 10px; font-weight: 500; }
+.pk-pvl { display: inline-block; margin-right: 18px; padding: 12px 0; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.pk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pk-mute { display: flex; align-items: center; min-height: 44px; }
 .pk-lost { margin-top: 44px; }
 .pk-mark { position: absolute; left: 12px; top: 21px; border: solid transparent; border-width: 6px 0 6px 9px; border-left-color: var(--red); }
@@ -789,20 +793,24 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-rules ol { padding: 0 0 0 22px; }
 .pk-rules li { padding: 2px 0 2px 2px; }
 .pk-colophon { margin: 44px 16px 0; color: var(--soft); }
-/* before the rooms answer: the stocks stand, unprinted */
+.pk-colophon span { display: block; margin-top: 8px; }
 .is-blank .pk-stakes { margin-top: 44px; background: var(--news); }
+.is-blank .pk-facts { min-height: 40px; }
 .is-blank :is(.pk-rules, .pk-colophon, .pk-head i) { visibility: hidden; }
-@media (max-width: 389px) { .pk-lobby-page .pk-top { gap: 6px; padding: 0 10px; } .pk-lobby-page .pk-logo { font-size: 17px; } }
+@media (max-width: 389px) { .pk-lobby-page .pk-top { gap: 8px; padding: 0 8px; } .pk-lobby-page .pk-logo { font-size: 17px; } }
 @media (min-width: 900px) {
-  /* twelve columns: the card on four, one left empty, the book on seven */
-  .pk-lobby-page main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; padding-top: 22px; }
-  .pk-stand { grid-column: 1 / span 4; }
-  .pk-book { grid-column: 6 / span 7; margin: 0; }
-  .pk-lobby-page .pk-pagehead h1, .pk-head h2, h2.pk-head { font-size: 32px; line-height: 36px; }
-  .pk-lobby-page .pk-pagehead h1 { line-height: 44px; }
+  /* the card stays in sight while the book scrolls */
+  .pk-lobby-page main { display: grid; grid-template-columns: 440px minmax(0, 1fr); column-gap: 72px; align-items: start; padding-top: 22px; }
+  .pk-stand { position: sticky; top: 12px; }
+  .pk-book { margin: 0; }
+  .pk-head h2, h2.pk-head { font-size: 32px; line-height: 36px; }
   .pk-head, .pk-facts, .pk-rules, .pk-colophon { margin-left: 0; margin-right: 0; }
-  .pk-tours > .pk-head { margin-top: 9px; }
+  .pk-tours > .pk-head { margin-top: 30px; }
+  .pk-name { font-size: 104px; }
+  .pk-lobby-page .pk-pagehead h1 { line-height: 60px; }
+  .pk-card-h, .pk-ask, .pk-zone, .pk-stub { padding-left: 20px; padding-right: 20px; }
+  .pk-zone { min-height: 164px; padding-top: 18px; }
+  .is-blank .pk-facts { min-height: 20px; }
 }
-@media (min-width: 900px) and (min-height: 760px) { .pk-stand { position: sticky; top: 16px; } }
 @media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-opt:hover { background: rgba(42,37,32,.05); } }
 @media (prefers-reduced-motion: reduce) { .pk-stub { transition: none; } }

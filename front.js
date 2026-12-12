@@ -214,7 +214,7 @@
 
   /* ---- the menu ---- */
   var MENU = null;
-  var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Poker', 'cash tables', 'poker.html'], ['Casino', 'the ten games', 'casino.html'], ['Sportsbook', 'NFL, NBA, NHL and more', 'sports.html'], ['Portfolio', 'your trades', 'portfolio.html'],
+  var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Poker', 'tournaments, cash tables', 'poker.html'], ['Casino', 'the ten games', 'casino.html'], ['Sportsbook', 'NFL, NBA, NHL and more', 'sports.html'], ['Portfolio', 'your trades', 'portfolio.html'],
     ['$FETTI', '', 'confetti.html'], ['Leaderboard', 'top traders', 'leaderboard.html'], ['Docs', '', 'docs.html']];
   function openMenu() {
     if (!GW) return;
@@ -250,7 +250,7 @@
     var a = document.createElement('a');
     a.className = 'fd-door is-casino'; a.id = 'fdPoker'; a.href = 'poker.html';
     while (d.firstChild) a.appendChild(d.firstChild);
-    var pill = a.querySelector('.fd-pill'); if (pill) pill.textContent = 'Cash tables · six seats';
+    var pill = a.querySelector('.fd-pill'); if (pill) pill.textContent = (S.cfg.poker.tournaments || []).length ? 'Tournaments · cash tables' : 'Cash tables';
     a.appendChild(h('span', 'fd-go', '›')).setAttribute('aria-hidden', 'true');
     d.parentNode.replaceChild(a, d);
   }

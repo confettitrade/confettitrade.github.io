@@ -320,13 +320,13 @@
   };
 
   /* ========================================= the lobby =========================================
-     a seat card (the kind of game and the amount punched on it, the seat on offer, a stub that leads to it) over the
-     book: tournaments as tickets, cash games as entries of a register. every way in is a plain link to the table page.
-     nothing is filled in until every room has answered or four seconds have passed; after that a line is made again
-     only where its own figures change, and no line changes its place or its size. */
+     a seat card (the game and the amount punched on it, the seat on offer, a stub that leads to it) over the book:
+     tournaments as tickets, cash games as entries of a register. every way in is a plain link to the table page.
+     nothing is filled in until every room has answered or four seconds have passed; after that a line is made
+     again only where its figures change, and no line changes its place or its size. */
   var S = { poker: null, cfg: null, lv: [], tv: [], who: null, bal: null, balFor: '', busy: '', ready: false, asked: false, t0: 0, epoch: 0 };
   var el = {};
-  var HOST = { cash: [], tour: [], game: 'cash', key: '', last: {}, pick: null, auto: true, epoch: -1 };
+  var HOST = { cash: [], tour: [], game: 'cash', key: '', pick: null, auto: true, epoch: -1 };
   var NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
   function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
   function n3(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -351,7 +351,7 @@
     if (!k) {
       k = el.wd = btn('pk-key pk-wd', 'Withdraw', function () {
         var seats = onTables();
-        if (seats.length) { location.href = 'poker-table.html?s=' + encodeURIComponent(seats[0].level.id) + '&t=' + seats[0].table + '&cash=1'; return; }
+        if (seats.length) { location.href = at(seats[0].level, '&t=' + seats[0].table + '&cash=1'); return; }
         txt(el.say, 'You have nothing on a table' + (S.bal != null ? ' and your ' + usd(S.bal) + ' is in your wallet.' : '.'));
       });
       k.id = 'pkWd';
@@ -403,9 +403,7 @@
     }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet did not connect. Try again.'); });
   }
 
-  /* ---- what the rooms say ---- */
   function openTables(l) { return ((l.lobby && l.lobby.tables) || []).filter(function (t) { return !t.closed; }); }
-  /* a room's tables in the order they were first drawn */
   function tablesOf(l) {
     var o = l.tord || [], at = function (t) { var i = o.indexOf(t.table); return i < 0 ? 1e3 + t.table : i; };
     return openTables(l).sort(function (a, b) { return at(a) - at(b); });
@@ -416,10 +414,9 @@
   function minOf(l) { return big(l.lobby.minBuyIn); }
   function bring(lob) { return usdTrim(lob.minBuyIn) + ' to ' + usdTrim(lob.maxBuyIn); }
   function covers(l) { return !known() || S.bal >= minOf(l); }
-  /* the fullest table of a room that still has a seat */
   function top(l) { return openTables(l).reduce(function (m, t) { return t.free > 0 && t.seated > m ? t.seated : m; }, 0); }
-  /* the table the server is sure to seat a newcomer at (it seats where somebody sits and picks among such tables
-     itself); null when it could be one of several */
+  /* the table the server is sure to seat a newcomer at; null when it could be one of several (it picks among the
+     tables where somebody sits) */
   function sureTable(l) {
     var free = openTables(l).filter(function (t) { return t.free > 0; }), busy = free.filter(function (t) { return t.seated > 0; });
     return busy.length === 1 ? busy[0] : !busy.length && free.length === 1 ? free[0] : null;
@@ -427,9 +424,11 @@
   function levelOf(r, n) { return ((r.lobby && r.lobby.levels) || []).concat((r.lobby && r.lobby.hosted) || []).filter(function (x) { return x.level === n; })[0] || null; }
   function entered(lv) { return lv && lv.queue ? Number(lv.queue.entered) || 0 : 0; }
   function priceWord(lv) { return big(lv.price) > 0n ? usdTrim(lv.price) : 'Free'; }
-  function tourHref(r, extra) { return 'poker-table.html?s=' + encodeURIComponent(r.room.id) + (extra || ''); }
+  function at(room, extra) { return 'poker-table.html?s=' + encodeURIComponent(room.id) + (extra || ''); }
+  function tourHref(r, extra) { return at(r.room, extra); }
+  function queueSeat(r, level) { return (r.seats || []).filter(function (s) { return s.state === 'queue' && s.level === level; })[0] || null; }
   function clockWord(sec) { var d = new Date(sec * 1000), far = Math.abs(d.getTime() - Date.now()) > 20 * 3600000; return (far ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' : '') + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-  /* who waits in a queue, by name where a name is known: "Mia, Dre", "Mia and 2 more"; '' when no name is known */
+  /* who waits in a queue, by name where a name is known: "Mia, Dre", "Mia and 2 more" */
   function whoIn(lv) {
     var list = (lv.queue && lv.queue.players) || [], n = entered(lv), me = S.who ? S.who.account : '', out = [];
     if (NAMES) NAMES.want(list);
@@ -484,7 +483,7 @@
     x = nearest(all, key.v, priceOf);
     return x ? { r: x.r, level: x.level, far: true } : null;
   }
-  /* the figure the card opens on: within the wallet's reach when it is known, among the small games when it is not */
+  /* the figure the card opens on: within the wallet's reach when that is known, else among the small games */
   function startCash() {
     var all = S.lv.filter(hasSeat), fit = known() ? all.filter(covers) : [];
     var pool = fit.length ? fit : all.filter(function (l) { return levelWord(l.lobby.bigBlind) === 'Micro'; });
@@ -497,13 +496,12 @@
   function choose() {
     var kept = String(lsGet('confetti.poker.host') || '').split('|'), k = kept[0] === 'cash' || kept[0] === 'tour' ? byId(HOST[kept[0]], kept[1]) : null;
     var ok = k && (!known() || (kept[0] === 'tour' ? k.v <= S.bal : k.its.some(function (l) { return l.lobby && covers(l); })));
-    HOST.auto = !ok; HOST.epoch = S.epoch; HOST.pick = null; HOST.last = {};
+    HOST.auto = !ok; HOST.epoch = S.epoch; HOST.pick = null;
     HOST.game = ok ? kept[0] : HOST.cash.length ? 'cash' : 'tour';
     HOST.key = ok ? k.id : HOST.game === 'cash' ? startCash() : startTour();
   }
   function press(game, id) {
-    if (game !== HOST.game) HOST.last[HOST.game] = HOST.key;
-    if (id == null) id = game === HOST.game ? HOST.key : HOST.last[game] || (game === 'cash' ? startCash() : startTour());
+    if (id == null) id = game === HOST.game ? HOST.key : game === 'cash' ? startCash() : startTour();
     HOST.game = game; HOST.key = id; HOST.auto = false; HOST.pick = null;
     lsSet('confetti.poker.host', game + '|' + id);
     draw();
@@ -516,7 +514,7 @@
     if (p && (p.l ? !hasSeat(p.l) : !((lv = levelOf(p.r, p.level)) && lv.open))) p = null;
     return p || (HOST.pick = HOST.game === 'cash' ? pickCash(key) : pickTour(key));
   }
-  /* a seat this wallet already has comes before any offer: a tournament being played, a cash seat, a queue */
+  /* a seat this wallet has comes before any offer: a tournament being played, a cash seat, a queue */
   function mineNow() {
     var out = null;
     S.tv.forEach(function (r) { (r.seats || []).forEach(function (s) { if (!out && s.state === 'running') out = { kind: 'run', r: r, s: s }; }); });
@@ -525,7 +523,6 @@
     return out;
   }
 
-  /* ---- the seat card ---- */
   function chairs(n, of) {
     var d = h('span', 'pk-chairs' + (of > 6 ? ' pk-ch4' : '')), i;
     d.setAttribute('aria-hidden', 'true');
@@ -556,7 +553,6 @@
     }
     Array.prototype.forEach.call(box.children, function (b) { var on = String(b._v === cur); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); });
   }
-  /* the largest type the name's column takes: set big, then brought down until it fits */
   function fitName() {
     var n = el.name, w;
     if (!n || !n.parentNode) return;
@@ -564,32 +560,34 @@
     w = n.parentNode.clientWidth;
     if (w && n.scrollWidth > w) n.style.fontSize = Math.max(26, Math.floor(parseFloat(getComputedStyle(n).fontSize) * w / n.scrollWidth)) + 'px';
   }
-  /* what the card says now, as plain words and figures */
+  function tourOn(v, lv) {
+    var seats = Number(lv.seats) || 6, n = v.has = entered(lv), ev = Number(lv.startAt) > 0;
+    v.fig = true; v.name = priceWord(lv); v.need = seats - n;
+    if (!ev && seats <= 10) { v.n = n; v.of = seats; }
+    v.who = [ev ? n + ' seated' : n + ' of ' + seats, whoIn(lv)];
+    return ev ? clockWord(Number(lv.startAt)) : '';
+  }
   function cardView() {
     var m = mineNow(), v = { q: !m, name: '', fig: false, wide: false, sub: [], n: 0, of: 0, who: [], pre: '', go: '', cost: '', href: '', aria: '', leave: null, note: '', has: 0 };
-    var l, lob, lv, t, st, p, r, s, x, seats, n, tabs;
-    if (m && m.kind === 'seat') {
-      l = m.l; lob = l.lobby; st = lob ? stakes(lob.smallBlind, lob.bigBlind) : l.sb != null ? stakes(l.sb, l.bb) : '';
+    var l, lob, lv, t, st, p, r, s, x, tabs;
+    if (m && m.l) {
+      l = m.l; lob = l.lobby; st = l.sb != null ? stakes(l.sb, l.bb) : '';
       t = ((lob && lob.tables) || []).filter(function (y) { return y.table === m.table; })[0];
       s = (l.seats || []).filter(function (y) { return y.table === m.table; })[0];
       v.name = tableName(l.level, m.table); v.sub = st ? [[st, 'blinds']] : [];
       if (t && !l.level.closing) { v.n = v.has = t.seated; v.of = seatsOf(l, t); v.who = [t.seated + ' of ' + v.of]; }
       v.pre = 'Back to your'; v.go = 'seat'; v.cost = s ? usd(s.stack) + ' on the table' : '';
-      v.href = 'poker-table.html?s=' + encodeURIComponent(l.level.id) + '&t=' + m.table;
-      v.aria = 'Back to your seat at ' + v.name + (st ? ', ' + st : '');
+      v.href = at(l.level, '&t=' + m.table); v.aria = 'Back to your seat at ' + v.name;
       if (l.level.closing) v.note = 'This room is closing' + (s ? ', and Withdraw puts your ' + usd(s.stack) + ' back in your wallet.' : '.');
     } else if (m && m.kind === 'queue') {
       r = m.r; s = m.s; lv = levelOf(r, s.level);
       if (lv) {
-        seats = Number(lv.seats) || 6; n = v.has = entered(lv); x = Number(lv.startAt) > 0;
-        v.fig = true; v.name = priceWord(lv);
-        v.sub = [[prizeWords(lv.prizes), ''], ['You’re in.', x ? 'It starts at ' + clockWord(Number(lv.startAt)) + '.' : (seats - n) + ' more to start.']];
-        if (!x && seats <= 10) { v.n = n; v.of = seats; }
-        v.who = [x ? n + ' seated' : n + ' of ' + seats, whoIn(lv)];
-        v.cost = big(lv.price) > 0n ? usdTrim(lv.price) + ' paid' : '';
-        v.leave = [big(lv.price) > 0n ? 'Leave, ' + usdTrim(lv.price) + ' back' : 'Leave', tourHref(r, '&t=' + s.table + '&leave=1')];
+        x = tourOn(v, lv);
+        v.sub = [[prizeWords(lv.prizes), ''], ['You’re in.', x ? 'It starts at ' + x + '.' : v.need + ' more to start.']];
+        v.cost = big(lv.price) > 0n ? v.name + ' paid' : '';
+        v.leave = [big(lv.price) > 0n ? 'Leave, ' + v.name + ' back' : 'Leave', tourHref(r, '&t=' + s.table + '&leave=1')];
       } else { v.name = 'You’re in'; v.sub = [['', 'Your invite-only tournament is waiting to start.']]; }
-      v.go = 'Your table'; v.href = tourHref(r, '&t=' + s.table); v.aria = 'Go to your table in the tournament';
+      v.go = 'Your table'; v.href = tourHref(r, '&t=' + s.table); v.aria = 'Your table in the tournament';
       v.note = 'It starts by itself and this page takes you to your table.';
     } else if (m) {
       r = m.r; s = m.s; x = ((r.lobby && r.lobby.running) || []).filter(function (y) { return y.tourney === s.tourney; })[0]; lv = x && levelOf(r, x.level);
@@ -604,20 +602,15 @@
         v.fig = v.wide = true; v.name = st; v.has = playing(l);
         v.sub = [[tabs.length > 3 ? v.has + ' playing at ' + tabs.length + ' tables' : tabs.map(function (y) { return tableName(l.level, y.table) + ' ' + y.seated + ' of ' + seatsOf(l, y); }).join(' · '), ''], ['', 'The room picks your table.']];
       }
-      v.go = 'Sit down'; v.cost = 'Bring ' + bring(lob);
-      v.href = 'poker-table.html?s=' + encodeURIComponent(l.level.id) + '&play=1';
+      v.go = 'Sit down'; v.cost = 'Bring ' + bring(lob); v.href = at(l.level, '&play=1');
       v.aria = 'Sit down at ' + (t ? v.name + ', ' : '') + st + ', bring ' + bring(lob);
       v.note = p.far ? 'No seat at that size just now, so this is the nearest.' : known() && S.bal < minOf(l) ? 'Your wallet holds ' + usd(S.bal) + ' and this game takes ' + usdTrim(lob.minBuyIn) + ' or more.' : '';
     } else if (p) {
-      lv = levelOf(p.r, p.level); seats = Number(lv.seats) || 6; n = v.has = entered(lv); x = Number(lv.startAt) > 0;
-      v.fig = true; v.name = priceWord(lv);
-      v.sub = [[prizeWords(lv.prizes), ''], ['', facts(lv) + (x ? ' · starts ' + clockWord(Number(lv.startAt)) : '')]];
-      if (!x && seats <= 10) { v.n = n; v.of = seats; }
-      v.who = [x ? n + ' seated' : n + ' of ' + seats, whoIn(lv)];
-      v.go = 'Take a seat'; v.cost = big(lv.price) > 0n ? 'Entry ' + usdTrim(lv.price) : 'Free entry';
-      v.href = tourHref(p.r, '&enter=' + lv.level);
-      v.aria = 'Take a seat in the ' + v.name + ' tournament, ' + seats + ' players, ' + prizeWords(lv.prizes);
-      v.note = p.far ? 'That one is closed just now, so this is the nearest.' : known() && S.bal < big(lv.price) ? 'Your wallet holds ' + usd(S.bal) + ' and this one costs ' + usdTrim(lv.price) + '.' : '';
+      lv = levelOf(p.r, p.level); x = tourOn(v, lv);
+      v.sub = [[prizeWords(lv.prizes), ''], ['', facts(lv) + (x ? ' · starts ' + x : '')]];
+      v.go = 'Take a seat'; v.cost = big(lv.price) > 0n ? 'Entry ' + v.name : 'Free entry'; v.href = tourHref(p.r, '&enter=' + lv.level);
+      v.aria = 'Take a seat in the ' + v.name + ' tournament, ' + prizeWords(lv.prizes);
+      v.note = p.far ? 'That one is closed just now, so this is the nearest.' : known() && S.bal < big(lv.price) ? 'Your wallet holds ' + usd(S.bal) + ' and this one costs ' + v.name + '.' : '';
     } else v.sub = [['', 'No table is answering. Trying again.']];
     return v;
   }
@@ -645,7 +638,7 @@
     if (v.leave) { txt(el.leave, v.leave[0]); el.leave.href = v.leave[1]; }
     return v;
   }
-  /* the line under the card when the card needs nothing said: where the other players are */
+  /* under the card, when it needs nothing said: where the other players are */
   function elsewhere(v) {
     var skip = mineNow() || HOST.pick || {}, list = [], P = 0, T = 0, Q = 0, R = 0, out;
     S.lv.forEach(function (l) {
@@ -665,11 +658,10 @@
     });
     if (!list.length) return v.has ? 'Nobody else is in the room.' : v.fig && !v.wide ? 'Nobody is in yet.' : 'Nobody is sitting yet, and a hand is dealt when a second player sits down.';
     if (list.length < 3) out = list.sort(function (a, b) { return b[0] - a[0]; }).map(function (x) { return x[1]; });
-    else out = [P ? P + ' at ' + T + ' other tables' : '', Q ? Q + ' waiting on tournaments' : '', R ? R + ' left in tournaments' : ''].filter(Boolean);
-    return out.slice(0, -1).join(', ') + (out.length > 1 ? ' and ' : '') + out[out.length - 1] + '.';
+    else out = [P ? P + ' playing at ' + T + ' other tables' : '', Q + R ? (Q + R) + ' in tournaments' : ''].filter(Boolean);
+    return out.join(' and ') + '.';
   }
 
-  /* ---- the book ---- */
   /* the lines of a list, kept in place: a line is made again only when what it says has changed */
   function sync(box, lines) {
     var old = {};
@@ -687,11 +679,9 @@
   function mute(words) { return h('div', 'pk-ln pk-mute', h('i', null, words)); }
   function go(words, href, label) { var a = link('pk-go', words, href); if (label) a.setAttribute('aria-label', label); return a; }
 
-  /* a line of the ticket strip: a figure on the stub, a row of words, then what it is now and the way in */
   function tk(cls, fig, a, b, act, more) {
     return h(cls ? 'section' : 'div', 'pk-tk' + cls, [h('span', 'pk-tc-price', h('b', null, fig)), h('div', 'pk-tc-b', [h('p', 'pk-tc-prizes', a)].concat(more || [], h('p', 'pk-tc-s', [h('i', null, b), act])))]);
   }
-  /* a house tournament: its price, its prizes, who is in, the way to a seat */
   function ticket(r, lv, mine, live, own) {
     var n = entered(lv), seats = Number(lv.seats) || 6, ev = Number(lv.startAt) > 0, pw = priceWord(lv), seatWord = ev ? n + ' seated' : n + ' of ' + seats + ' seated', who = live && n ? whoIn(lv) : '';
     var more = [own || ev ? h('p', 'pk-tc-f', (own ? facts(lv) : '') + (own && ev ? ' · ' : '') + (ev ? (own ? 's' : 'S') + 'tarts ' + clockWord(Number(lv.startAt)) : '')) : null,
@@ -720,11 +710,11 @@
         }));
       });
       lob.levels.forEach(function (lv) {
-        var mine = (r.seats || []).filter(function (s) { return s.state === 'queue' && s.level === lv.level; })[0] || null, live = !!(r.live && r.live[lv.level]) || !!mine;
+        var mine = queueSeat(r, lv.level), live = !!(r.live && r.live[lv.level]) || !!mine;
         lines.push(line('l' + id + lv.level, [lv.version, lv.open, lv.price, lv.seats, lv.prizes, lv.startAt, entered(lv), live && whoIn(lv), mine && mine.table, live, same, nm], function () { return ticket(r, lv, mine, live, !same); }));
       });
       (lob.hosted || []).forEach(function (x) {
-        var mine = (r.seats || []).filter(function (s) { return s.state === 'queue' && s.level === x.level; })[0] || null, who = NAMES ? NAMES.peek(x.host) : '', by = 'Hosted by ' + (who || short(x.host));
+        var mine = queueSeat(r, x.level), who = NAMES ? NAMES.peek(x.host) : '', by = 'Hosted by ' + (who || short(x.host));
         listed[x.level] = 1;
         (mine ? own : hosted).push(line('h' + id + x.level, [x.price, x.seats, by, entered(x), x.startAt, mine && mine.table], function () {
           return tk('', usdTrim(x.price), [h('b', null, x.seats + ' players'), ' · ' + by], entered(x) + ' of ' + x.seats + ' seated · ' + startWords(x.startAt),
@@ -733,7 +723,7 @@
       });
       (r.seats || []).forEach(function (s) {
         if (s.state === 'queue' && s.hosted && !listed[s.level] && !levelOf(r, s.level)) own.push(line('o' + id + s.tourney, [s.table], function () {
-          return tk('', '', 'Your invite-only tournament', s.hosted.host === (S.who && S.who.account) ? 'You host it' : 'Waiting to start', go('Open', tourHref(r, '&t=' + s.table), 'Open your invite-only tournament'));
+          return tk('', '', 'Your invite-only tournament', s.hosted.host === (S.who && S.who.account) ? 'You host it' : 'Waiting to start', go('Open', tourHref(r, '&t=' + s.table), 'Open your tournament'));
         }));
       });
     });
@@ -743,7 +733,7 @@
         if (watch > 2 || !x.tables || !x.tables.length || (r.seats || []).some(function (s) { return s.tourney === x.tourney; })) return;
         watch++;
         lines.push(line('w' + r.room.id + x.tourney, [x.left, x.entered, x.tables[0]], function () {
-          return tk('', lv ? priceWord(lv) : '', h('b', null, x.left + ' of ' + x.entered + ' left'), 'Being played', go('Watch', tourHref(r, '&t=' + x.tables[0]), 'Watch the tournament, ' + x.left + ' of ' + x.entered + ' left'));
+          return tk('', lv ? priceWord(lv) : '', h('b', null, x.left + ' of ' + x.entered + ' left'), 'Being played', go('Watch', tourHref(r, '&t=' + x.tables[0]), 'Watch the tournament'));
         }));
       });
     });
@@ -756,33 +746,34 @@
     sync(box, lines);
   }
 
-  /* a cash game is an entry of the register: the game and the way to sit, then its tables, each with the way to watch */
+  /* a cash game: the game and the way to sit, then its tables with players, each with the way to watch */
   function room(l, mark) {
-    var lev = l.level, lob = l.lobby, box = h('section', 'pk-room' + (l.live ? ' is-live' : '')), href = 'poker-table.html?s=' + encodeURIComponent(lev.id);
+    var lev = l.level, lob = l.lobby, box = h('section', 'pk-room' + (l.live ? ' is-live' : '')), href = at(lev);
     if (!lob) { add(box, mute((l.sb != null ? stakes(l.sb, l.bb) + ' is' : 'This table is') + ' not answering. Trying again.')); return box; }
-    var st = stakes(lob.smallBlind, lob.bigBlind), tabs = tablesOf(l), n = playing(l);
-    var seated = (l.mine || []).length > 0, free = tabs.some(function (t) { return t.free > 0; }), one = tabs.length === 1 && !n && !seated;
+    var st = stakes(lob.smallBlind, lob.bigBlind), tabs = tablesOf(l), n = playing(l), mine = l.mine || [], free = tabs.some(function (t) { return t.free > 0; });
+    var on = tabs.filter(function (t) { return t.seated > 0 || mine.indexOf(t.table) >= 0; });
+    var off = tabs.filter(function (t) { return on.indexOf(t) < 0; }).map(function (t) { return tableName(lev, t.table); }).join(', ');
     add(box, h('div', 'pk-ln pk-game', [mark ? h('u', 'pk-mark') : null,
       h('p', 'pk-g1', [h('b', null, st), h('i', 'pk-state', lev.closing ? 'Closing' : n ? n + ' playing' : free ? 'Empty' : 'Full')]),
-      h('p', 'pk-g2', [h('i', null, 'Bring ' + bring(lob) + (one ? ' · ' + tableName(lev, tabs[0].table) : '')),
-        seated ? go('Back to your seat', href + '&t=' + l.mine[0], 'Back to your seat at ' + tableName(lev, l.mine[0]) + ', ' + st)
-          : free && !lev.closing ? go('Sit down', href + '&play=1', 'Sit down at ' + st + ', bring ' + bring(lob)) : null])]));
-    if (!one) tabs.forEach(function (t) {
-      var of = seatsOf(l, t), mine = (l.mine || []).indexOf(t.table) >= 0, nm = tableName(lev, t.table);
-      add(box, h('div', 'pk-ln pk-tab' + (t.seated ? ' is-on' : ''), [h('b', null, nm), t.seated ? chairs(t.seated, of) : null,
-        h('i', 'pk-state', (t.seated ? t.seated + ' of ' + of : 'Empty') + (mine ? ' · your seat' : t.free ? '' : ' · full')),
-        go(mine ? 'Open' : 'Watch', href + '&t=' + t.table, (mine ? 'Open ' : 'Watch ') + nm + ', ' + st + ', ' + t.seated + ' of ' + of + ' seated')]));
+      h('p', 'pk-g2', [h('i', null, 'Bring ' + bring(lob) + (off ? ' · ' + off + (on.length ? ' empty' : '') : '')),
+        mine.length ? go('Back to your seat', href + '&t=' + mine[0])
+          : free && !lev.closing ? go('Sit down', href + '&play=1', 'Sit down at ' + st) : null])]));
+    on.forEach(function (t) {
+      var of = seatsOf(l, t), my = mine.indexOf(t.table) >= 0, nm = tableName(lev, t.table);
+      add(box, h('div', 'pk-ln pk-tab', [h('b', null, nm), chairs(t.seated, of), h('i', 'pk-state', t.seated + ' of ' + of + (my ? ' · your seat' : t.free ? '' : ' · full')),
+        go(my ? 'Open' : 'Watch', href + '&t=' + t.table, (my ? 'Open ' : 'Watch ') + nm + ', ' + st)]));
     });
-    if (S.poker.private && l.conf && l.conf.private === true && !lev.closing) {
-      add(box, h('div', 'pk-ln pk-tab pk-priv', [go('Private game', href + '&private=new', 'Start a private game at ' + st + ', by invitation'),
-        h('i', 'pk-state', lob.privateGames > 0 ? lob.privateGames + ' being played' : 'By invitation'), h('u', 'pk-word', 'Start')]));
-    }
     return box;
+  }
+  /* private games, once an area: the games that offer one, each a link */
+  function priv(list) {
+    var n = list.reduce(function (x, l) { return x + (Number(l.lobby.privateGames) || 0); }, 0);
+    return h('div', 'pk-ln pk-priv', [h('p', null, [h('b', null, 'Private game'), h('i', 'pk-state', 'By invitation' + (n ? ' · ' + n + ' being played' : ''))]),
+      h('p', null, list.map(function (l) { return link('pk-pvl', [h('u', 'pk-sr', 'Private game '), stakes(l.sb, l.bb)], at(l.level, '&private=new')); }))]);
   }
   function roomSig(l, mark) {
     var lob = l.lobby;
-    return [mark, l.live, l.tord, l.mine, lob && [lob.smallBlind, lob.bigBlind, lob.minBuyIn, lob.maxBuyIn, lob.privateGames, openTables(l).map(function (t) { return [t.table, t.seated, t.free, t.seats]; })],
-      !!(l.conf && l.conf.private), l.conf && l.conf.seats];
+    return [mark, l.live, l.tord, l.mine, lob && [lob.smallBlind, lob.bigBlind, lob.minBuyIn, lob.maxBuyIn, openTables(l).map(function (t) { return [t.table, t.seated, t.free, t.seats]; })], l.conf && l.conf.seats];
   }
   function paintCash() {
     var box = el.stakes, m = mineNow(), mark = m ? m.l : (HOST.pick || {}).l, areas = {}, order = ['Micro', 'Low', 'Mid', 'High'], lost = 0, lines = [], sets = [];
@@ -808,14 +799,16 @@
       var a = areas[w].sort(function (x, y) { return x.ord - y.ord; }), node = box.children[i], got = a.filter(function (l) { return l.lobby && !l.level.closing; });
       var lo = got.map(minOf).sort(cmp)[0], hi = got.map(function (l) { return big(l.lobby.maxBuyIn); }).sort(cmp).pop();
       txt(node._note, got.length ? 'Bring ' + usdTrim(lo) + ' to ' + usdTrim(hi) : '');
-      sync(node._rooms, a.map(function (l) { return line(l.level.id, roomSig(l, l === mark), function () { return room(l, l === mark); }); }));
+      var pv = got.filter(function (l) { return S.poker.private && l.conf && l.conf.private === true; }).sort(function (x, y) { return cmp(big(x.bb), big(y.bb)); });
+      sync(node._rooms, a.map(function (l) { return line(l.level.id, roomSig(l, l === mark), function () { return room(l, l === mark); }); })
+        .concat(pv.length ? line('pv', pv.map(function (l) { return [l.level.id, l.lobby.privateGames]; }), function () { return priv(pv); }) : []));
     });
     if (el.dealt && sets.length && sets.every(function (x) { return x === sets[0]; }) && el.dealt._w !== sets[0]) {
       el.dealt._w = sets[0]; el.dealt.textContent = '';
       add(el.dealt, [sets[0] + ', powered by ', link('pk-plain', 'Blockfront', 'blockfront.html'), '.']);
     }
   }
-  /* the order and the size of every line, set once: games with players first and large, then by size of game */
+  /* the order and size of every line, set once: games with players first and large, then by size of game */
   function rank() {
     S.lv.forEach(function (l) {
       l.live = playing(l) > 0;
@@ -825,7 +818,6 @@
     S.tv.forEach(function (r) { r.live = {}; ((r.lobby && r.lobby.levels) || []).forEach(function (lv) { r.live[lv.level] = entered(lv) > 0; }); });
   }
 
-  /* ---- drawing ---- */
   function settled() {
     var all = S.lv.concat(S.tv);
     if (Date.now() - S.t0 > 4000) return true;
@@ -833,7 +825,7 @@
     return !S.who || ((S.bal != null || S.balFail || !all.some(function (x) { return x.conf; })) && all.every(function (x) { return x.sat; }));
   }
   function draw() {
-    var v, kept = {};
+    var v;
     if (!S.poker || !S.poker.open) return;
     if (!S.ready) {
       if (!settled()) return;
@@ -846,9 +838,6 @@
     txt(el.note, v.note || elsewhere(v));
     paintTours(); paintCash();
     el.rules.hidden = !!mineNow();
-    S.lv.forEach(function (l) { if (l.bb != null) kept[l.level.id] = [String(l.sb), String(l.bb)]; });
-    kept = JSON.stringify(kept);
-    if (S.kept !== kept) { S.kept = kept; lsSet('confetti.poker.rooms', kept); }
   }
   var due = 0;
   function paint() { if (!due) due = requestAnimationFrame(function () { due = 0; draw(); }); }
@@ -997,7 +986,6 @@
   }
 
   function startLobby(got) {
-    var kept = {}, h0 = String(lsGet('confetti.poker.h') || '').split(':');
     S.cfg = got.cfg; S.poker = got.poker; S.t0 = Date.now();
     el.menu.addEventListener('click', openMenu);
     el.signIn.addEventListener('click', signIn);
@@ -1010,17 +998,16 @@
     }
     startChat();
     if (window.ConfettiNames && S.poker.names) { NAMES = window.ConfettiNames.create({ url: S.poker.names, chainId: S.poker.chainId }); NAMES.onChange(paint); }
-    try { kept = JSON.parse(lsGet('confetti.poker.rooms') || '{}') || {}; } catch (e) { kept = {}; }
-    S.lv = S.poker.levels.map(function (level) { var k = kept[level.id] || []; return { level: level, lobby: null, conf: null, mine: [], seats: [], sb: k[0], bb: k[1] }; });
+    S.lv = S.poker.levels.map(function (level) { return { level: level, lobby: null, conf: null, mine: [], seats: [] }; });
     S.tv = S.poker.tourneys.map(function (room) { return { room: room, lobby: null, conf: null, seats: [], waited: {} }; });
     S.hint = lsGet('confetti.poker.in') === '1';
-    /* the page before any room has answered: the card unfilled, the book ruled and empty, both at the height they had last time */
+    /* before any room has answered: the card unprinted, the stocks of the book at about their height */
     buildCard();
     el.tix = h('div', 'pk-tix'); el.tfacts = h('p', 'pk-facts'); 
     el.tours.hidden = !S.tv.length;
     add(el.tours, [head('Tournaments'), el.tfacts, el.tix]);
     el.tix.style.minHeight = S.tv.length * 68 + 'px';
-    el.stakes.style.minHeight = (Number(h0[0]) === window.innerWidth && Number(h0[1]) > 0 ? Number(h0[1]) : S.lv.length * 62 + 180) + 'px';
+    el.stakes.style.minHeight = S.lv.length * 100 + 'px';
     WALLET.onChange(setWho);
     setTimeout(function () { var done = function () { S.asked = true; paintWallet(); paint(); }; WALLET.restore().then(done, done); }, 250);
     paintWallet();
@@ -1030,12 +1017,11 @@
     setTimeout(paint, 4050);
     /* a wallet waiting in a queue: its room is read every two seconds, so the start is seen at once */
     setInterval(function () { if (document.hidden || !S.who) return; S.tv.forEach(function (r) { if ((r.seats || []).some(function (s) { return s.state === 'queue'; })) { readRoom(r); readRoomSeats(r); } }); }, 2000);
-    /* back from another tab: the lines may take a new order and size, nobody is reaching for them */
+    /* back from another tab: the lines may take a new order and size */
     document.addEventListener('visibilitychange', function () { if (!document.hidden && S.ready) rank(); round(); });
     window.addEventListener('pageshow', function (ev) { if (ev.persisted) round(); });
     window.addEventListener('resize', fitName);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitName);
-    setTimeout(function () { if (S.ready) lsSet('confetti.poker.h', window.innerWidth + ':' + el.stakes.offsetHeight); }, 6000);
   }
   function boot() {
     el.root = $('pkLobby');
