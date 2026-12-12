@@ -8,7 +8,7 @@
   <!-- first of all: a poker page shows nothing and runs nothing inside another site's frame (poker-guard.js) -->
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ poker</title>
+  <title>Poker - confetti_</title>
   <meta name="description" content="Hold’em tournaments and cash games on confetti_. Player against player, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -18,13 +18,13 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ poker">
+  <meta property="og:title" content="Poker - confetti_">
   <meta property="og:description" content="Hold’em tournaments and cash games. Player against player.">
   <link rel="stylesheet" href="poker.css?v=poker25">
 </head>
 <body class="pk-page pk-lobby-page">
 
-  <!-- the lobby: a seat card (poker.js fills it in) and under it the book, tournaments first, then the cash games -->
+  <!-- the lobby: a seat card (poker.js fills it in) and under it the book, one stock an area -->
   <div class="pk-wrap" id="pkLobby">
     <header class="pk-top">
       <a class="pk-key pk-back" href="index.html" aria-label="Back to the entrance"><span class="pk-arr" aria-hidden="true">←</span> Entrance</a>
@@ -43,7 +43,7 @@
         </div>
         <p class="pk-lede" id="pkLede">You play hold&rsquo;em against other players from your own wallet, so there&rsquo;s nothing to deposit.</p>
         <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
-        <section class="pk-card" id="pkCard" aria-label="Seat card"></section>
+        <section class="pk-card" id="pkCard" aria-label="Your seat"></section>
         <p class="pk-else" id="pkElse"></p>
       </div>
 
@@ -52,11 +52,9 @@
         <div class="pk-stakes" id="pkStakes"></div>
         <section class="pk-rules" id="pkRules" aria-labelledby="pkRulesH">
           <h2 class="pk-head" id="pkRulesH">House rules</h2>
-          <ol>
-            <li>Your money stays in your wallet until you sit down and goes back when you get up.</li>
-            <li>The two figures of a game are its blinds, which are the forced bets of each hand.</li>
-            <li>A tournament has one price and starts when its last seat is taken.</li>
-          </ol>
+          <p>Your buy-in leaves your wallet when you sit down and comes back when you get up.</p>
+          <p>The two figures of a game are its blinds, the forced bets of every hand.</p>
+          <p>A tournament has one price, and it starts when its last seat is taken.</p>
         </section>
         <p class="pk-colophon">Every hand is settled on chain and you can <a class="pk-plain" id="pkHow" href="#check">verify one</a> after it&rsquo;s played. <span id="pkDealt"></span></p>
       </div>
@@ -66,6 +64,6 @@
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
-  <script src="poker.js?v=poker17" defer></script>
+  <script src="poker.js?v=poker18" defer></script>
 </body>
 </html>

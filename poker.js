@@ -91,9 +91,9 @@
         operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: false, tourney: true });
     });
     if (!out.levels.length && !out.tourneys.length) out.open = false;
-    out.private = p.private !== false;                /* the owner's switch: "private": false = no private games on the pages */
-    out.autocash = p.autocash !== false;              /* the owner's switch: "autocash": false = no auto cash-out on the pages */
-    out.chat = p.chat !== false;                     /* the owner's switch: "chat": false in config.json = no chat anywhere */
+    out.private = p.private !== false;                /* "private": false in config.json = no private games on the pages */
+    out.autocash = p.autocash !== false;              /* "autocash": false = no auto cash-out on the pages */
+    out.chat = p.chat !== false;                     /* "chat": false = no chat anywhere */
     /* confetti names: ONE service for every room and page (the first room's server unless config.json names another) */
     out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : out.tourneys.length ? out.tourneys[0].http : '';
     return out;
@@ -132,8 +132,8 @@
   function usdcOf(rpc, usdc, account) { return callWord(rpc, usdc, '0x70a08231' + '000000000000000000000000' + String(account).slice(2).toLowerCase()); }
 
   /* ---- the chain, read with a time limit and backups ----
-     (the owner, 2026-12-10: "forced to stand up for no reason": a seat's page has 15 s to sign its deal-in and checks
-     the hand on chain first; one stalled public endpoint with no time limit cost a player three hands in four minutes.)
+     (a seat's page has 15 s to sign its deal-in and checks the hand on chain first, so one stalled public endpoint
+     with no time limit costs a player hands.)
      Same calls as ConfettiPoker.rpcCaller. Each read goes to the endpoint that answered last; when it has not answered
      in hedgeMs the next one is asked too, and the first good answer wins. An endpoint that refuses (an HTTP error, a
      rate limit) passes the read on at once. An error that is the chain's own answer (a revert) is returned as it is. */
@@ -239,9 +239,8 @@
   })();
 
   /* ---- what this TAB keeps for a wallet at one stake level: the playing session's key and the sitting's secrets.
-     sessionStorage: one tab's, gone when it closes, and it comes back after a reload of the same tab. (An earlier
-     build kept these in localStorage, which every page of the site can read: what it left there is moved here once
-     and taken away.) ---- */
+     sessionStorage: one tab's, gone when it closes, and it comes back after a reload of the same tab. (What a browser
+     still holds in localStorage, which every page of the site can read, is moved here once and taken away.) ---- */
   function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function ssSet(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* storage blocked: the key lives as long as the page */ } }
   function storeKey(poker, level, account) { return 'confetti.poker.' + poker.chainId + '.' + level.contract + '.' + String(account).toLowerCase(); }
@@ -250,7 +249,7 @@
       var k = storeKey(poker, level, account), old = lsGet(k);
       /* a seat's key outlives the tab WHILE THE SEAT IS HELD (kept by set below): a phone that drops the tab in the background
          (the home button) comes back with an empty sessionStorage, and without its key the seat could only be cashed out
-         (a friend's phone, 2026-12-06: 'the back to your seat button did nothing'). With no seat the key is the tab's alone. */
+         through another page. With no seat the key is the tab's alone. */
       if (old != null && ssGet(k) == null) ssSet(k, old);
       try { return JSON.parse(ssGet(k) || 'null'); } catch (e) { return null; }
     },
@@ -285,7 +284,7 @@
     var list = (dealers || []).map(function (d) { return String(d && d.signer || d).toLowerCase(); });
     if (!list.length) return '';
     var house = poker && poker.house || [];
-    /* the owner, 2026-12-06, on the house line here: "this will freak people out don't": the lobby and the table say the count; who runs them is in the Dealers sheet */
+    /* the lobby and the table say the count; who runs them is in the Dealers sheet */
     /* every dealer is an active Blockfront operator: the dealers' book takes no other (its registry check) */
     return 'Dealt by ' + list.length + ' Blockfront operators';
   }
@@ -435,7 +434,7 @@
     out = out.slice(0, 3);
     return out.join(', ') + (out.length && n > out.length ? ' and ' + (n - out.length) + ' more' : '');
   }
-  function facts(lv) { var s = Number(lv.levelSecs); return (Number(lv.seats) || 6) + ' players · ' + n3(lv.startStack) + ' chips · blinds up every ' + (s % 60 ? s + ' s' : s / 60 + ' min'); }
+  function facts(lv) { var s = Number(lv.levelSecs); return (Number(lv.seats) || 6) + ' players, ' + n3(lv.startStack) + ' chips each, blinds up every ' + (s % 60 ? s + ' s' : s / 60 + ' min'); }
 
   /* ---- the choices on the card: at most five figures a game, read from the rooms ---- */
   function fold(list) {
@@ -522,67 +521,100 @@
     return out;
   }
 
-  function chairs(n, of) {
-    var d = h('span', 'pk-chairs' + (of > 6 ? ' pk-ch4' : '')), i;
-    d.setAttribute('aria-hidden', 'true');
-    for (i = 0; i < of; i++) add(d, h('u', i < n ? 'on' : null));
-    return d;
+  /* a table seen from above, the small sibling of the one you sit at: the rail and its seam, the cloth with its printed
+     dot, a chair a seat. the lobby is told counts only, so the places are set by rule: the foot is yours (red when it is
+     yours or on offer) and the others fill from the far side. a taken chair is quiet and has two cards while it is in
+     the hand; a free chair is drawn strong and stands back from the rail */
+  var ARTN = 0;
+  function art(n, of, o) {
+    var W = 136, H = 76, r = H / 2, a = (W - H) / 2, cx = 90, cy = 60, arc = Math.PI * r, per = 4 * a + 2 * arc, id = 'pkd' + (++ARTN);
+    var k = Math.floor(of / 2), order = [k], others = o.me ? n - 1 : n, hand = Number(o.hand) || 0, ch = '', pq = '', cd = '', j, p, i, cls, out, deg, box;
+    function f(x) { return Math.round(x * 10) / 10; }
+    function at(d) {
+      var t;
+      if (d < a) return [cx - d, cy + r, 0, 1];
+      if ((d -= a) < arc) { t = Math.PI / 2 + d / r; return [cx - a + r * Math.cos(t), cy + r * Math.sin(t), Math.cos(t), Math.sin(t)]; }
+      if ((d -= arc) < 2 * a) return [cx - a + d, cy - r, 0, -1];
+      if ((d -= 2 * a) < arc) { t = d / r - Math.PI / 2; return [cx + a + r * Math.cos(t), cy + r * Math.sin(t), Math.cos(t), Math.sin(t)]; }
+      return [cx + a - (d - arc), cy + r, 0, 1];
+    }
+    function R(i, cls, more) { return '<rect class="' + cls + '" x="' + f(cx - W / 2 + i) + '" y="' + f(cy - r + i) + '" width="' + f(W - 2 * i) + '" height="' + f(H - 2 * i) + '" rx="' + f(r - i) + '"' + (more || '') + '/>'; }
+    function G(p, d, deg, kids) { return '<g transform="translate(' + f(p[0] + p[2] * d) + ' ' + f(p[1] + p[3] * d) + ') rotate(' + deg + ')">' + kids + '</g>'; }
+    for (j = 1; order.length < of - 1; j++) { if (k + j < of) order.push(k + j); if (k - j > 0) order.push(k - j); }
+    for (j = 0; j < of; j++) {
+      p = at(j * per / of); i = order.indexOf(j); deg = f(Math.atan2(p[3], p[2]) * 180 / Math.PI - 90);
+      cls = j ? (i < others ? 'on' : 'off') : o.me ? 'me' : n < of ? 'me off' : 'on';
+      out = cls.indexOf('off') < 0 ? 8.5 : 12.5;
+      ch += G(p, out, deg, '<g class="ch ' + cls + '"><rect x="-6.5" y="-5.5" width="13" height="11" rx="3"/><rect x="-7.5" y="4.3" width="15" height="3.8" rx="1.9"/></g>');
+      pq += G(p, -4.2, deg, '<rect class="pq" x="-3.2" y="-1.2" width="6.4" height="2.4" rx="1.2"/>');
+      if (out < 9 && hand-- > 0) cd += G(p, -19, deg, '<rect class="cd" x="-6.4" y="-4.4" width="6.2" height="8.8" rx="1" transform="rotate(-9)"/><rect class="cd" x=".2" y="-4.4" width="6.2" height="8.8" rx="1" transform="rotate(8)"/>');
+    }
+    box = h('span', 'pk-artb');
+    box.innerHTML = '<svg class="pk-art" viewBox="0 0 180 124" role="img" aria-label="Table, ' + n + ' of ' + of + ' seats taken"><defs><pattern id="' + id + '" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".5"/><circle cx="3.7" cy="3.7" r=".5"/></pattern></defs>'
+      + ch + R(0, 'rs', ' transform="translate(0 4)"') + R(0, 'rl') + R(3.6, 'st') + R(7.4, 'pp') + pq + R(9, 'cl') + R(9, 'dt', ' fill="url(#' + id + ')"') + R(15, 'ln')
+      + '<circle class="ln" cx="' + cx + '" cy="' + cy + '" r="7.5"/><text class="cr" x="' + (cx - .4) + '" y="' + (cy + 2.9) + '" text-anchor="middle">c_</text>' + cd + '</svg>';
+    return box;
   }
   function buildCard() {
-    el.o1 = h('div', 'pk-opts'); el.o2 = h('div', 'pk-opts'); el.q2p = h('p', null, 'Bringing');
+    el.o1 = h('div', 'pk-opts'); el.o2 = h('div', 'pk-opts'); el.q2p = h('p', null, 'Buy-in');
     el.o1.setAttribute('role', 'group'); el.o1.setAttribute('aria-label', 'Cash game or tournament');
-    el.o2.setAttribute('role', 'group'); el.o2.setAttribute('aria-label', 'How much');
-    el.q1 = h('div', 'pk-ask', el.o1); el.q2 = h('div', 'pk-ask', [el.q2p, el.o2]);
+    el.o2.setAttribute('role', 'group');
+    el.q1 = h('div', 'pk-ask', el.o1); el.q2 = h('div', 'pk-ask pk-buy', [el.q2p, el.o2]);
     el.zone = h('div', 'pk-zone'); el.stub = h('a', 'pk-stub');
     el.q1.hidden = !(S.lv.length && S.tv.length);
-    add(el.card, [h('div', 'pk-card-h', [h('b', null, 'Seat card'), h('i', null, 'confetti_ poker')]), el.q1, el.q2, el.zone, el.stub]);
+    add(el.card, [el.q1, el.q2, el.zone, el.stub]);
     el.leave = link('pk-key pk-leave', '', '#'); el.leave.hidden = true;
     el.card.parentNode.insertBefore(el.leave, el.card.nextSibling);
     opts(el.o1, [['cash', 'Cash game'], ['tour', 'Tournament']], '', '');
   }
-  /* the choices as buttons; the chosen one is punched. made again only when the words change */
+  /* the choices as buttons; a red point stands under the chosen one. made again only when the words change */
   function opts(box, list, cur, game) {
     var ids = list.map(function (x) { return x[0]; }).join('|');
     if (box._ids !== ids) {
       box._ids = ids; box.textContent = '';
       list.forEach(function (x) {
-        var b = btn('pk-opt', [x[1], h('u', 'pk-punch')], function () { press(game || x[0], game ? x[0] : null); });
+        var b = btn('pk-opt', x[1], function () { press(game || x[0], game ? x[0] : null); });
         b._v = x[0]; add(box, b);
       });
     }
     Array.prototype.forEach.call(box.children, function (b) { var on = String(b._v === cur); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); });
   }
   function fitName() {
-    var n = el.name, w;
+    var n = el.name, z = el.zone, cs, w;
     if (!n || !n.parentNode) return;
     n.style.fontSize = '';
-    w = n.parentNode.clientWidth;
-    if (w && n.scrollWidth > w) n.style.fontSize = Math.max(26, Math.floor(parseFloat(getComputedStyle(n).fontSize) * w / n.scrollWidth)) + 'px';
+    cs = getComputedStyle(z); w = z.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (w > 0 && n.scrollWidth > w) n.style.fontSize = Math.max(26, Math.floor(parseFloat(getComputedStyle(n).fontSize) * w / n.scrollWidth)) + 'px';
   }
-  function tourOn(v, lv) {
-    var seats = Number(lv.seats) || 6, n = v.has = entered(lv), ev = Number(lv.startAt) > 0;
+  /* a tournament on the card: its price as the name, who is seated, the table when it is one table */
+  function tourOn(v, lv, me) {
+    var seats = Number(lv.seats) || 6, n = v.has = entered(lv), ev = Number(lv.startAt) > 0, who = ev ? 'Starts ' + clockWord(Number(lv.startAt)) : whoIn(lv);
     v.fig = true; v.name = priceWord(lv); v.need = seats - n;
-    if (!ev && seats <= 10) { v.n = n; v.of = seats; }
-    v.who = [ev ? n + ' seated' : n + ' of ' + seats, ev ? 'Starts ' + clockWord(Number(lv.startAt)) : whoIn(lv)];
+    if (!ev && seats <= 10) v.art = [[n, seats, { me: !!me }]];
+    v.sub.push(ev ? [n, 'seated'] : [n + ' of ' + seats, 'seated']);
+    if (who) v.sub.push(['', who]);
     return ev ? clockWord(Number(lv.startAt)) : '';
   }
+  function prizeLines(lv, one) {
+    return one ? [[prizeWords(lv.prizes), '']] : (lv.prizes || []).map(function (p, i) { return big(p) > 0n ? [ordinal(i + 1) + ' ' + usdTrim(p), ''] : null; }).filter(Boolean);
+  }
   function cardView() {
-    var m = mineNow(), v = { q: !m, name: '', fig: false, wide: false, sub: [], n: 0, of: 0, who: [], pre: '', go: '', cost: '', href: '', aria: '', leave: null, note: '', has: 0 };
-    var l, lob, lv, t, st, p, r, s, x, tabs;
+    var m = mineNow(), v = { q: !m, name: '', fig: false, wide: false, sub: [], art: [], foot: '', go: '', cost: '', href: '', aria: '', leave: null, note: '', has: 0 };
+    var l, lob, lv, t, st, p, r, s, x, tabs, of;
     if (m && m.l) {
       l = m.l; lob = l.lobby; st = l.sb != null ? stakes(l.sb, l.bb) : '';
       t = ((lob && lob.tables) || []).filter(function (y) { return y.table === m.table; })[0];
       s = (l.seats || []).filter(function (y) { return y.table === m.table; })[0];
-      v.name = tableName(l.level, m.table); v.sub = st ? [[st, 'blinds']] : [];
-      if (t && !l.level.closing) { v.n = v.has = t.seated; v.of = seatsOf(l, t); v.who = [t.seated + ' of ' + v.of]; }
-      v.pre = 'Back to your'; v.go = 'seat'; v.cost = s ? usd(s.stack) + ' on the table' : '';
+      v.name = tableName(l.level, m.table); if (st) v.sub.push([st, 'blinds']);
+      if (t && !l.level.closing) { of = seatsOf(l, t); v.has = t.seated; v.sub.push([t.seated + ' of ' + of, 'seated']); v.art = [[t.seated, of, { me: true, hand: t.inHand }]]; }
+      v.go = 'Your seat'; v.cost = s ? usd(s.stack) + ' on the table' : '';
       v.href = at(l.level, '&t=' + m.table); v.aria = 'Back to your seat at ' + v.name;
       if (l.level.closing) v.note = 'This room is closing' + (s ? ', and Withdraw puts your ' + usd(s.stack) + ' back in your wallet.' : '.');
     } else if (m && m.kind === 'queue') {
       r = m.r; s = m.s; lv = levelOf(r, s.level);
       if (lv) {
-        x = tourOn(v, lv);
-        v.sub = [['You’re in.', x ? 'It starts at ' + x + '.' : v.need + ' more to start.'], [prizeWords(lv.prizes), '']];
+        x = tourOn(v, lv, true);
+        v.sub.unshift(['You’re in.', ''], ['', x ? 'It starts at ' + x + '.' : v.need + ' more to start.']);
         v.cost = big(lv.price) > 0n ? v.name + ' paid' : '';
         v.leave = [big(lv.price) > 0n ? 'Leave, ' + v.name + ' back' : 'Leave', tourHref(r, '&t=' + s.table + '&leave=1')];
       } else { v.name = 'You’re in'; v.sub = [['', 'Your invite-only tournament is waiting to start.']]; }
@@ -591,47 +623,54 @@
     } else if (m) {
       r = m.r; s = m.s; x = ((r.lobby && r.lobby.running) || []).filter(function (y) { return y.tourney === s.tourney; })[0]; lv = x && levelOf(r, x.level);
       v.fig = !!lv; v.name = lv ? priceWord(lv) : 'Playing'; v.has = x ? x.left : 1;
-      v.sub = [[x ? x.left + ' of ' + x.entered + ' left' : 'Your tournament is being played', '']];
-      v.pre = 'Back to your'; v.go = 'tournament'; v.href = tourHref(r, '&t=' + s.table); v.aria = 'Back to your tournament';
+      v.sub = [x ? [x.left + ' of ' + x.entered, 'left'] : ['', 'Your tournament is being played']];
+      if (x && x.entered <= 10) v.art = [[x.left, x.entered, { me: true, hand: x.left }]];
+      v.go = 'Your tournament'; v.href = tourHref(r, '&t=' + s.table); v.aria = 'Back to your tournament';
     } else if ((p = pickNow()) && p.l) {
       l = p.l; lob = l.lobby; st = stakes(lob.smallBlind, lob.bigBlind); t = sureTable(l);
-      tabs = openTables(l).filter(function (y) { return y.free > 0; });
-      if (t) { v.name = tableName(l.level, t.table); v.sub = [[st, 'blinds']]; v.n = v.has = t.seated; v.of = seatsOf(l, t); v.who = [t.seated + ' of ' + v.of]; }
-      else {
+      if (t) {
+        of = seatsOf(l, t); v.name = tableName(l.level, t.table); v.has = t.seated;
+        v.sub = [[st, 'blinds'], [t.seated + ' of ' + of, 'seated'], ['', 'Buy-in ' + bring(lob)]]; v.art = [[t.seated, of, { hand: t.inHand }]];
+      } else {
+        tabs = openTables(l).filter(function (y) { return y.free > 0 && y.seated > 0; });
         v.fig = v.wide = true; v.name = st; v.has = playing(l);
-        v.sub = [[tabs.length > 3 ? v.has + ' playing at ' + tabs.length + ' tables' : tabs.map(function (y) { return tableName(l.level, y.table) + ' ' + y.seated + ' of ' + seatsOf(l, y); }).join(', '), ''], ['', 'The room picks your table.']];
+        if (!tabs.length || tabs.length > 3) v.sub = [[v.has + ' playing', tabs.length ? 'at ' + tabs.length + ' tables' : '']];
+        else v.art = tabs.map(function (y) { var z = seatsOf(l, y); return [y.seated, z, { hand: y.inHand, cap: tableName(l.level, y.table) + ', ' + y.seated + ' of ' + z }]; });
+        v.foot = 'The room picks your table. Buy-in ' + bring(lob) + '.';
       }
-      v.go = 'Sit down'; v.cost = 'Bring ' + bring(lob); v.href = at(l.level, '&play=1');
-      v.aria = 'Sit down at ' + (t ? v.name + ', ' : '') + st + ', bring ' + bring(lob);
+      v.go = 'Sit down'; v.cost = 'from ' + usdTrim(lob.minBuyIn); v.href = at(l.level, '&play=1');
+      v.aria = 'Sit down at ' + (t ? v.name + ', ' : '') + st + ', buy-in ' + bring(lob);
       v.note = p.far ? 'No seat at that size just now, so this is the nearest.' : known() && S.bal < minOf(l) ? 'Your wallet holds ' + usd(S.bal) + ' and this game takes ' + usdTrim(lob.minBuyIn) + ' or more.' : '';
     } else if (p) {
-      lv = levelOf(p.r, p.level); x = tourOn(v, lv);
-      v.sub = [[prizeWords(lv.prizes), ''], ['', facts(lv)]];
-      v.go = 'Take a seat'; v.cost = big(lv.price) > 0n ? 'Entry ' + v.name : 'Free entry'; v.href = tourHref(p.r, '&enter=' + lv.level);
+      lv = levelOf(p.r, p.level); tourOn(v, lv);
+      v.sub = prizeLines(lv, !v.art.length).concat(v.sub);
+      v.go = 'Take a seat'; v.cost = big(lv.price) > 0n ? v.name : 'Free'; v.href = tourHref(p.r, '&enter=' + lv.level);
       v.aria = 'Take a seat in the ' + v.name + ' tournament, ' + prizeWords(lv.prizes);
       v.note = p.far ? 'That one is closed just now, so this is the nearest.' : known() && S.bal < big(lv.price) ? 'Your wallet holds ' + usd(S.bal) + ' and this one costs ' + v.name + '.' : '';
     } else v.sub = [['', 'No table is answering. Trying again.']];
     return v;
   }
   function paintCard() {
-    var v = cardView(), sig = JSON.stringify([v, HOST.game, HOST.key]), a;
+    var v = cardView(), sig = JSON.stringify([v, HOST.game, HOST.key]);
     if (el.card._sig === sig) return v;
     el.card._sig = sig;
     el.q1.hidden = !v.q || !(HOST.cash.length && HOST.tour.length); el.q2.hidden = !v.q;
     if (v.q) {
       opts(el.o1, [['cash', 'Cash game'], ['tour', 'Tournament']], HOST.game, '');
-      txt(el.q2p, HOST.game === 'cash' ? 'Bringing' : 'Entry');
+      txt(el.q2p, HOST.game === 'cash' ? 'Buy-in' : 'Entry'); el.o2.setAttribute('aria-label', el.q2p.textContent);
       opts(el.o2, HOST[HOST.game].map(function (k) { return [k.id, k.id]; }), HOST.key, HOST.game);
     }
     el.name = v.name ? h('b', 'pk-name' + (v.fig ? ' pk-fig' : ''), v.name) : null;
-    a = v.sub.map(function (x, i) { return h('p', i ? 'pk-zc' : null, [x[0] ? h('b', null, x[0]) : null, x[0] && x[1] ? ' ' : null, x[1] ? h('i', null, x[1]) : null]); });
     el.zone.textContent = ''; el.zone.classList.toggle('is-wide', v.wide);
-    add(el.zone, [h('div', 'pk-za', [el.name, a[0]]), v.who.length ? h('div', 'pk-zb', [v.of ? chairs(v.n, v.of) : null].concat(v.who.map(function (w, i) { return w ? h('p', null, i ? h('i', null, w) : w) : null; }))) : null, a[1]]);
+    add(el.zone, [el.name,
+      v.sub.length ? h('div', 'pk-za', v.sub.map(function (x) { return h('p', null, [x[0] !== '' ? h('b', null, String(x[0])) : null, x[0] !== '' && x[1] ? ' ' : null, x[1] ? h('i', null, x[1]) : null]); })) : null,
+      v.art.length ? h('div', 'pk-zb', v.art.map(function (x) { var b = art(x[0], x[1], x[2]); if (x[2].cap) add(b, h('i', null, x[2].cap)); return b; })) : null,
+      v.foot ? h('p', 'pk-zc', v.foot) : null]);
     fitName();
     el.stub.textContent = '';
     if (v.go) {
       el.stub.href = v.href; el.stub.setAttribute('aria-label', v.aria); el.stub.removeAttribute('aria-disabled');
-      add(el.stub, [h('span', 'pk-do', [v.pre ? h('i', null, v.pre) : null, h('b', null, v.go)]), v.cost ? h('span', 'pk-cost', v.cost) : null, h('span', 'pk-arrow', '→')]);
+      add(el.stub, [h('b', 'pk-do', v.go), h('span', 'pk-cost', v.cost), h('span', 'pk-arrow', '→')]);
     } else { el.stub.removeAttribute('href'); el.stub.removeAttribute('aria-label'); el.stub.setAttribute('aria-disabled', 'true'); }
     el.leave.hidden = !v.leave;
     if (v.leave) { txt(el.leave, v.leave[0]); el.leave.href = v.leave[1]; }
@@ -641,8 +680,8 @@
   function elsewhere(v) {
     var skip = mineNow() || HOST.pick || {}, list = [], P = 0, T = 0, Q = 0, R = 0, out;
     S.lv.forEach(function (l) {
-      if (!l.lobby || l.level.closing || skip.l === l) return;
-      openTables(l).forEach(function (t) { if (t.seated > 0) { P += t.seated; T++; list.push([t.seated, t.seated + ' at ' + tableName(l.level, t.table) + ', ' + stakes(l.lobby.smallBlind, l.lobby.bigBlind)]); } });
+      var n = l.lobby && !l.level.closing && skip.l !== l ? playing(l) : 0;
+      if (n) { P += n; T += openTables(l).filter(function (t) { return t.seated > 0; }).length; list.push([n, n + ' playing ' + stakes(l.lobby.smallBlind, l.lobby.bigBlind)]); }
     });
     S.tv.forEach(function (r) {
       if (!r.lobby) return;
@@ -657,7 +696,7 @@
     });
     if (!list.length) return v.has ? 'Nobody else is in the room.' : v.fig && !v.wide ? 'Nobody is in yet.' : 'Nobody is sitting yet, and a hand is dealt when a second player sits down.';
     if (list.length < 3) out = list.sort(function (a, b) { return b[0] - a[0]; }).map(function (x) { return x[1]; });
-    else out = [P ? P + ' playing at ' + T + ' other tables' : '', Q + R ? (Q + R) + ' in tournaments' : ''].filter(Boolean);
+    else out = [P ? P + ' playing at ' + T + (skip.l ? ' other' : '') + ' tables' : '', Q + R ? (Q + R) + ' in tournaments' : ''].filter(Boolean);
     return out.join(' and ') + '.';
   }
 
@@ -683,7 +722,7 @@
   }
   function ticket(r, lv, mine, live, own) {
     var n = entered(lv), seats = Number(lv.seats) || 6, ev = Number(lv.startAt) > 0, pw = priceWord(lv), seatWord = ev ? n + ' seated' : n + ' of ' + seats + ' seated', who = live && n ? whoIn(lv) : '';
-    var more = [own || ev ? h('p', 'pk-tc-f', (own ? facts(lv) : '') + (own && ev ? ' · ' : '') + (ev ? (own ? 's' : 'S') + 'tarts ' + clockWord(Number(lv.startAt)) : '')) : null,
+    var more = [own || ev ? h('p', 'pk-tc-f', (own ? facts(lv) : '') + (own && ev ? ', ' : '') + (ev ? (own ? 's' : 'S') + 'tarts ' + clockWord(Number(lv.startAt)) : '')) : null,
       mine ? h('p', 'pk-tc-in', 'You’re in. ' + (ev ? 'It starts at ' + clockWord(Number(lv.startAt)) + '.' : (seats - n) + ' more to start.')) : null];
     var card = tk(' pk-tcard' + (live ? ' is-live' : ''), pw, prizeNodes(lv.prizes), seatWord + (who ? ', ' + who : ''),
       mine ? link('pk-go pk-own', big(lv.price) > 0n ? 'Leave, ' + usdTrim(lv.price) + ' back' : 'Leave', tourHref(r, '&t=' + mine.table + '&leave=1'))
@@ -694,11 +733,12 @@
   function hostRooms() { return S.tv.filter(function (r) { return r.lobby && r.lobby.host && r.lobby.host.on && (r.lobby.host.kinds || []).length; }); }
   function startWords(sec) { return Number(sec) > 0 ? 'Starts ' + clockWord(Number(sec)) : 'Starts when full'; }
   function paintTours() {
-    var box = el.tix, lines = [], all = [], hosted = [], own = [], watch = 0, nm = NAMES ? 1 : 0, same, seats;
+    var box = el.tix, lines = [], all = [], hosted = [], own = [], watch = 0, nm = NAMES ? 1 : 0, in_ = 0, same, seats;
     if (!box) return;
-    S.tv.forEach(function (r) { ((r.lobby && r.lobby.levels) || []).forEach(function (lv) { all.push(Number(lv.startAt) > 0 ? '' : facts(lv)); seats = Number(lv.seats) || 6; }); });
+    S.tv.forEach(function (r) { ((r.lobby && r.lobby.levels) || []).forEach(function (lv) { all.push(Number(lv.startAt) > 0 ? '' : facts(lv)); seats = Number(lv.seats) || 6; in_ += entered(lv); }); });
     same = all.length && all.every(function (x) { return x && x === all[0]; }) ? all[0] : '';
-    txt(el.tfacts, same ? same + ' · starts when the ' + (NTH[seats] || ordinal(seats)) + ' seat is taken' : ''); el.tfacts.hidden = !same;
+    txt(el.tfacts, same ? same + '. It starts when the ' + (NTH[seats] || ordinal(seats)) + ' seat is taken.' : ''); el.tfacts.hidden = !same;
+    txt(el.tnote, in_ ? in_ + ' seated' : '');
     S.tv.forEach(function (r) {
       var lob = r.lobby, id = r.room.id, listed = {};
       if (!lob) { lines.push(line('x' + id, 0, function () { return mute('This tournament is not answering. Trying again.'); })); return; }
@@ -751,15 +791,13 @@
     if (!lob) { add(box, mute((l.sb != null ? stakes(l.sb, l.bb) + ' is' : 'This table is') + ' not answering. Trying again.')); return box; }
     var st = stakes(lob.smallBlind, lob.bigBlind), tabs = tablesOf(l), n = playing(l), mine = l.mine || [], free = tabs.some(function (t) { return t.free > 0; });
     var on = tabs.filter(function (t) { return t.seated > 0 || mine.indexOf(t.table) >= 0; });
-    var off = on.length ? '' : tabs.map(function (t) { return tableName(lev, t.table); }).join(' or ');
-    add(box, h('div', 'pk-ln pk-game', [mark ? h('u', 'pk-mark') : null,
-      h('p', 'pk-g1', [h('b', null, st), h('i', 'pk-state', lev.closing ? 'Closing' : n ? n + ' playing' : free ? 'Empty' : 'Full')]),
-      h('p', 'pk-g2', [h('i', null, mine.length ? (l.seats[0] ? usd(l.seats[0].stack) + ' on the table' : '') : 'Bring ' + bring(lob) + (off ? ' at ' + off : '')),
-        mine.length ? go('Back to your seat', href + '&t=' + mine[0])
-          : free && !lev.closing ? go('Sit down', href + '&play=1', 'Sit down at ' + st) : null])]));
+    var state = lev.closing ? 'Closing' : n ? n + ' playing' : free ? '' : 'Full', buy = mine.length ? (l.seats[0] ? usd(l.seats[0].stack) + ' on the table' : '') : 'Buy-in ' + bring(lob);
+    var way = mine.length ? go('Back to your seat', href + '&t=' + mine[0]) : free && !lev.closing ? go('Sit down', href + '&play=1', 'Sit down at ' + st + ', buy-in ' + bring(lob)) : null;
+    if (l.live || mine.length) add(box, h('div', 'pk-ln pk-game', [mark ? h('u', 'pk-mark') : null, h('p', 'pk-g1', [h('b', null, st), h('i', 'pk-state', state)]), h('p', 'pk-g2', [h('i', null, buy), way])]));
+    else add(box, h('div', 'pk-ln pk-one', [mark ? h('u', 'pk-mark') : null, h('b', null, st), h('i', null, (state ? state + ', ' : '') + buy), way]));
     on.forEach(function (t) {
       var of = seatsOf(l, t), my = mine.indexOf(t.table) >= 0, nm = tableName(lev, t.table);
-      add(box, h('div', 'pk-ln pk-tab', [h('b', null, nm), chairs(t.seated, of), h('i', 'pk-state', t.seated + ' of ' + of + (my ? ', your seat' : t.free ? '' : ', full')),
+      add(box, h('div', 'pk-ln pk-one pk-tab', [h('b', null, nm), h('i', null, t.seated + ' of ' + of + (my ? ', your seat' : t.free ? '' : ', full')),
         go(my ? 'Open' : 'Watch', href + '&t=' + t.table, (my ? 'Open ' : 'Watch ') + nm + ', ' + st)]));
     });
     return box;
@@ -787,24 +825,24 @@
     order = order.filter(function (w) { return areas[w]; });
     order.forEach(function (w) {
       lines.push(line('a' + w, 0, function () {
-        var a = h('section', 'pk-area'), hd = head(w);
+        var a = h('section', 'pk-area pk-a-' + w.toLowerCase().replace(/[^a-z]/g, '')), hd = head(w);
         a._note = hd._note; a._rooms = h('div', 'pk-leaf'); add(a, [hd, a._rooms]);
         return a;
       }));
     });
-    if (lost) lines.push(line('lost', lost, function () { return h('div', 'pk-leaf pk-lost', mute(lost > 1 ? lost + ' cash rooms are not answering. Trying again.' : 'A cash room is not answering. Trying again.')); }));
+    if (lost) lines.push(line('lost', lost, function () { return h('div', 'pk-lost', mute(lost > 1 ? lost + ' cash rooms are not answering. Trying again.' : 'A cash room is not answering. Trying again.')); }));
     sync(box, lines);
     order.forEach(function (w, i) {
       var a = areas[w].sort(function (x, y) { return x.ord - y.ord; }), node = box.children[i], got = a.filter(function (l) { return l.lobby && !l.level.closing; });
-      var lo = got.map(minOf).sort(cmp)[0], hi = got.map(function (l) { return big(l.lobby.maxBuyIn); }).sort(cmp).pop();
-      txt(node._note, got.length ? 'Bring ' + usdTrim(lo) + ' to ' + usdTrim(hi) : '');
+      var np = got.reduce(function (x, l) { return x + playing(l); }, 0);
+      txt(node._note, got.length ? (np ? np + ' playing' : 'Nobody yet') : '');
       var pv = got.filter(function (l) { return S.poker.private && l.conf && l.conf.private === true; }).sort(function (x, y) { return cmp(big(x.bb), big(y.bb)); });
       sync(node._rooms, a.map(function (l) { return line(l.level.id, roomSig(l, l === mark), function () { return room(l, l === mark); }); })
         .concat(pv.length ? line('pv', pv.map(function (l) { return [l.level.id, l.lobby.privateGames]; }), function () { return priv(pv); }) : []));
     });
     if (el.dealt && sets.length && sets.every(function (x) { return x === sets[0]; }) && el.dealt._w !== sets[0]) {
       el.dealt._w = sets[0]; el.dealt.textContent = '';
-      add(el.dealt, [sets[0] + ', powered by ', link('pk-plain', 'Blockfront', 'blockfront.html'), '.']);
+      add(el.dealt, [sets[0] + '. ', link('pk-plain', 'Powered by Blockfront', 'blockfront.html')]);
     }
   }
   /* the order and size of every line, set once: games with players first and large, then by size of game */
@@ -1004,9 +1042,10 @@
     buildCard();
     el.tix = h('div', 'pk-tix'); el.tfacts = h('p', 'pk-facts'); 
     el.tours.hidden = !S.tv.length;
-    add(el.tours, [head('Tournaments'), el.tfacts, el.tix]);
-    el.tix.style.minHeight = S.tv.length * 68 + 'px';
-    el.stakes.style.minHeight = S.lv.length * 100 + 'px';
+    el.thead = head('Tournaments'); el.tnote = el.thead._note;
+    add(el.tours, [el.thead, el.tfacts, el.tix]);
+    el.tix.style.minHeight = S.tv.length * 69 + 'px';
+    el.stakes.style.minHeight = S.lv.length * 80 + 'px';
     WALLET.onChange(setWho);
     setTimeout(function () { var done = function () { S.asked = true; if (!S.who) lsSet('confetti.poker.in', null); paintWallet(); paint(); }; WALLET.restore().then(done, done); }, 250);
     paintWallet();
