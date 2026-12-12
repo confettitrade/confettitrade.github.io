@@ -9,7 +9,7 @@
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>confetti_ — poker</title>
-  <meta name="description" content="Hold’em cash tables on confetti_. Players against players, six seats, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
+  <meta name="description" content="Hold’em tournaments and cash games on confetti_. Player against player, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
@@ -19,13 +19,12 @@
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
   <meta property="og:title" content="confetti_ — poker">
-  <meta property="og:description" content="Hold’em cash tables. Players against players, six seats.">
-  <link rel="stylesheet" href="poker.css?v=poker24">
+  <meta property="og:description" content="Hold’em tournaments and cash games. Player against player.">
+  <link rel="stylesheet" href="poker.css?v=poker25">
 </head>
 <body class="pk-page pk-lobby-page">
 
-  <!-- The poker lobby: the stake levels, each with its Play key and its tables. poker.js fills in every number;
-       until the tables are open (config.json poker.open) it says so and shows none. -->
+  <!-- the lobby: a seat card (poker.js fills it in) and under it the book, tournaments first, then the cash games -->
   <div class="pk-wrap" id="pkLobby">
     <header class="pk-top">
       <a class="pk-key pk-back" href="index.html" aria-label="Back to the entrance"><span class="pk-arr" aria-hidden="true">←</span> Entrance</a>
@@ -36,22 +35,37 @@
     </header>
 
     <main>
-      <div class="pk-pagehead">
-        <h1>Poker</h1>
-        <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
-        <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
+      <div class="pk-stand">
+        <div class="pk-pagehead">
+          <h1>Poker</h1>
+          <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
+          <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
+        </div>
+        <p class="pk-lede" id="pkLede">You play hold&rsquo;em against other players from your own wallet, so there is nothing to deposit.</p>
+        <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
+        <section class="pk-card" id="pkCard" aria-label="Seat card"></section>
+        <p class="pk-else" id="pkElse"></p>
       </div>
-      <p class="pk-lede" id="pkLede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">verify it</a> after it is played.</p>
-      <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
-      <!-- tournaments (open queues): one card a level, above the cash tables; empty and hidden until config.json names a tournament room -->
-      <div class="pk-tours" id="pkTours" hidden></div>
-      <div class="pk-stakes" id="pkStakes"></div>
+
+      <div class="pk-book" id="pkBook">
+        <div class="pk-tours" id="pkTours"></div>
+        <div class="pk-stakes" id="pkStakes"></div>
+        <section class="pk-rules" id="pkRules" aria-labelledby="pkRulesH">
+          <h2 class="pk-head" id="pkRulesH">House rules</h2>
+          <ol>
+            <li>Your money stays in your wallet until you sit down and goes back when you get up.</li>
+            <li>The two figures of a game are its blinds, which are the forced bets of each hand.</li>
+            <li>A tournament has one price and starts when its last seat is taken.</li>
+          </ol>
+        </section>
+        <p class="pk-colophon">Every hand is settled on chain and you can <a class="pk-plain" id="pkHow" href="#check">verify one</a> after it is played. <span id="pkDealt"></span></p>
+      </div>
     </main>
   </div>
 
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
-  <script src="poker.js?v=poker16" defer></script>
+  <script src="poker.js?v=poker17" defer></script>
 </body>
 </html>
