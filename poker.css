@@ -702,19 +702,21 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 /* the punch: a hole under the chosen word */
 .pk-punch { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink), inset 0 2px 1px rgba(42,37,32,.35); visibility: hidden; }
 .pk-opt[aria-pressed="true"] .pk-punch { visibility: visible; }
-.pk-zone { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; min-height: 136px; padding: 14px 14px 12px; border-top: 3px double var(--ink); }
+.pk-zone { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-content: start; min-height: 144px; padding: 14px 14px 12px; border-top: 3px double var(--ink); }
 .pk-zone.is-wide { grid-template-columns: minmax(0, 1fr); }
 .pk-za { min-width: 0; }
 .pk-name { display: inline-block; margin: 0 0 4px -.045em; font: 700 78px/.92 var(--brand); letter-spacing: -.02em; white-space: nowrap; }
-.pk-name.pk-fig { margin-left: -.02em; letter-spacing: -.03em; }
-.pk-za b { font-weight: 600; }
+.pk-name.pk-fig { margin-left: -.02em; font-size: 64px; letter-spacing: -.03em; }
+.pk-za b, .pk-zc b { font-weight: 600; }
+.pk-zc { grid-column: 1 / -1; font-size: 13px; line-height: 20px; }
 .pk-zb { padding-top: 7px; text-align: right; white-space: nowrap; font-weight: 600; }
 .pk-zb i { font-size: 13px; font-weight: 400; }
 .pk-chairs { display: inline-grid; grid-template-columns: repeat(3, 13px); gap: 6px; }
 .pk-chairs.pk-ch4 { grid-template-columns: repeat(4, 13px); }
 .pk-chairs u { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--ink); }
 .pk-chairs u.on { background: var(--ink); }
-.pk-zb .pk-chairs { margin-bottom: 6px; }
+.pk-zb .pk-chairs { display: grid; justify-content: end; margin-bottom: 6px; }
+.pk-zb p + p { line-height: 20px; }
 /* the stub: the one way in on a screen; it presses like a key */
 .pk-stub { --soft: #43371f; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 72px; padding: 6px 16px 8px 14px; background: var(--kraft); border-top: 2px dotted var(--perf);
   box-shadow: 0 3px 0 var(--kraft-d); transition: transform 80ms ease-out, box-shadow 80ms ease-out; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -779,7 +781,7 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-tab .pk-chairs { display: inline-flex; gap: 4px; }
 .pk-tab .pk-chairs u { width: 10px; height: 10px; }
 .pk-tab > :last-child { margin-left: auto; }
-.pk-tab .pk-go { font-weight: 500; }
+.pk-tab .pk-go { font-weight: 400; }
 .pk-pvl { font-weight: 600; }
 .pk-priv { padding-top: 10px; }
 .pk-priv b { margin-right: 10px; font-weight: 500; }
@@ -807,6 +809,7 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
   .pk-head, .pk-facts, .pk-rules, .pk-colophon { margin-left: 0; margin-right: 0; }
   .pk-tours > .pk-head { margin-top: 30px; }
   .pk-name { font-size: 104px; }
+  .pk-name.pk-fig { font-size: 84px; }
   .pk-lobby-page .pk-pagehead h1 { line-height: 60px; }
   .pk-card-h, .pk-ask, .pk-zone, .pk-stub { padding-left: 20px; padding-right: 20px; }
   .pk-zone { min-height: 164px; padding-top: 18px; }
