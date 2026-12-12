@@ -23,7 +23,6 @@
 
   var GW = window.ConfettiGameWallet || null;
   var OFFICIAL_RPC = 'https://rpc.hyperliquid.xyz/evm';
-  var PAPERS = ['Kraft', 'Manila', 'Linen', 'Vellum', 'Bond', 'Ledger', 'Laid', 'Wove', 'Cotton', 'Bristol', 'Onionskin', 'Parchment'];
 
   /* ---- small things ---- */
   function $(id) { return document.getElementById(id); }
@@ -51,7 +50,7 @@
   function usdTrim(units) { var s = usd(units); return s.slice(-3) === '.00' ? s.slice(0, -3) : s; }
   function stakes(sb, bb) { return usdTrim(sb) + ' / ' + usdTrim(bb); }
   function levelWord(bb) { bb = big(bb); return bb <= 1000000n ? 'Micro' : bb <= 2000000n ? 'Low' : bb <= 10000000n ? 'Mid' : 'High'; }
-  function tableName(level, n) { return PAPERS[(2 * level.i + Number(n) - 1) % PAPERS.length]; }
+  function tableName(level, n) { return 'Table ' + Number(n); }
   /* a place as a word (1st, 2nd, 3rd, 4th, 11th, 22nd), and the prizes of a tournament by place: "1st $19.50 · 2nd $10.50" */
   function ordinal(n) { n = Number(n) || 0; var t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'); }
   function prizeWords(prizes) { return (prizes || []).map(function (p, i) { return big(p) > 0n ? ordinal(i + 1) + ' ' + usdTrim(p) : ''; }).filter(Boolean).join(' · '); }
