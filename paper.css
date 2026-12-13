@@ -1,10 +1,3 @@
-/* ==========================================================================
-   confetti_  —  paper.css
-   Design tokens and components only. No page content lives here.
-   Source of truth: docs/DESIGN.md section 10.
-   ========================================================================== */
-
-/* Söhne (Klim order 26100774) on every aspect: the interface in Söhne, every number in Söhne Mono, the confetti_ wordmark in Söhne Breit. */
 @font-face { font-family: "Soehne Breit"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/soehne-breit-700.woff2") format("woff2"); }
 @font-face { font-family: "Soehne"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/soehne-400.woff2") format("woff2"); }
 @font-face { font-family: "Soehne"; font-weight: 400; font-style: italic; font-display: swap; src: url("fonts/soehne-400i.woff2") format("woff2"); }
@@ -17,43 +10,32 @@
 @font-face { font-family: "Soehne Mono"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/soehne-mono-600.woff2") format("woff2"); }
 
 
-/* --------------------------------------------------------------------------
-   1. Tokens
-   -------------------------------------------------------------------------- */
-
 :root {
-  /* surfaces */
   --page: #f4ecd8;
   --panel: #f4ecd8;
   --raised: #faf6ed;
   --sunken: #e8dec8;
 
-  /* ink */
   --ink: #2a2520;
   --ink-muted: #5f564b;
   --ink-faint: #7a7060;
 
-  /* rules */
   --rule: #d4cbba;
   --rule-strong: #b8ad92;
 
-  /* semantic */
   --pos: #2e7a4c;
   --neg: #b44855;
   --accent: #8b2020;
 
-  /* tints derived from the above, used for soft fills */
   --pos-soft: rgba(46, 122, 76, 0.12);
   --neg-soft: rgba(180, 72, 85, 0.12);
   --accent-soft: rgba(139, 32, 32, 0.10);
 
-  /* paper texture dot */
   --dot: rgba(42, 37, 32, 0.09);
   --dot-size: 14px;
 
-  /* type */
   --font-display: "Soehne", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-brand: "Soehne Breit", "Soehne", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;   /* the confetti_ wordmark and brand canvas text */
+  --font-brand: "Soehne Breit", "Soehne", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-ui: "Soehne", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "Soehne Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -65,11 +47,9 @@
   --text-2xl: 28px;
   --text-3xl: 40px;
 
-  /* controls */
   --slider-track: linear-gradient(90deg, var(--pos), var(--ink-muted), var(--neg));
   --focus: 0 0 0 2px var(--page), 0 0 0 4px var(--accent);
 
-  /* layout */
   --gutter: 16px;
   --gap: 12px;
   --max-width: 1280px;
@@ -106,10 +86,6 @@
   color-scheme: dark;
 }
 
-/* --------------------------------------------------------------------------
-   2. Base
-   -------------------------------------------------------------------------- */
-
 *,
 *::before,
 *::after {
@@ -139,7 +115,6 @@ body {
   overflow-x: hidden;
 }
 
-/* Reusable texture for panels that want their own dots on a different surface. */
 .paper {
   background-color: var(--page);
   background-image: radial-gradient(var(--dot) 1px, transparent 1.3px);
@@ -228,7 +203,6 @@ pre {
   box-shadow: var(--focus);
 }
 
-/* Text utilities */
 .display   { font-family: var(--font-display); }
 .ui        { font-family: var(--font-ui); }
 .muted     { color: var(--ink-muted); }
@@ -246,7 +220,6 @@ pre {
 .nowrap    { white-space: nowrap; }
 .truncate  { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Section label: small caps rule-aligned heading used above panels and stats. */
 .label {
   font-family: var(--font-ui);
   font-size: var(--text-xs);
@@ -256,17 +229,13 @@ pre {
   color: var(--ink-faint);
 }
 
-/* --------------------------------------------------------------------------
-   3. Wordmark and cursor
-   -------------------------------------------------------------------------- */
-
 .wordmark {
   display: inline-flex;
   align-items: baseline;
   gap: 0;
   font-family: var(--font-brand);
   font-weight: 700;
-  font-size: calc(var(--text-xl) * 0.72);   /* Söhne Breit is wide: same footprint as the old serif */
+  font-size: calc(var(--text-xl) * 0.72);
   letter-spacing: -0.04em;
   color: var(--ink);
   text-decoration: none;
@@ -277,7 +246,6 @@ pre {
   font-size: clamp(48px, 10vw, 112px);
 }
 
-/* The red cursor block that follows the wordmark: confetti_ */
 .cursor {
   display: inline-block;
   width: 0.5em;
@@ -303,10 +271,6 @@ pre {
 @media (prefers-reduced-motion: reduce) {
   .cursor { animation: none; }
 }
-
-/* --------------------------------------------------------------------------
-   4. Buttons  —  bracketed text, 1px ink border, no radius
-   -------------------------------------------------------------------------- */
 
 .btn {
   -webkit-appearance: none;
@@ -374,7 +338,6 @@ pre {
   }
 }
 
-/* Filled primary */
 .btn-primary {
   background: var(--ink);
   color: var(--page);
@@ -391,7 +354,6 @@ pre {
   .btn-primary:hover::after { color: var(--ink); }
 }
 
-/* Long / short action buttons */
 .btn-long {
   border-color: var(--pos);
   color: var(--pos);
@@ -422,7 +384,6 @@ pre {
   .btn-short:hover::after { color: var(--page); }
 }
 
-/* Accent (auth / connect) */
 .btn-accent {
   border-color: var(--accent);
   color: var(--accent);
@@ -438,7 +399,6 @@ pre {
   .btn-accent:hover::after { color: var(--page); }
 }
 
-/* Borderless text button, keeps the brackets */
 .btn-ghost {
   border-color: transparent;
 }
@@ -452,7 +412,6 @@ pre {
   .btn-ghost:hover::after { color: var(--ink); }
 }
 
-/* Sizes */
 .btn-sm {
   min-height: 28px;
   padding: 0 10px;
@@ -470,13 +429,8 @@ pre {
   width: 100%;
 }
 
-/* No brackets variant for icon-ish buttons */
 .btn-plain::before,
 .btn-plain::after { content: none; }
-
-/* --------------------------------------------------------------------------
-   5. Panels
-   -------------------------------------------------------------------------- */
 
 .panel {
   background: var(--panel);
@@ -523,7 +477,6 @@ pre {
   border-top: 1px solid var(--rule);
 }
 
-/* Key/value rows inside panels (Account Equity, Order Value, Bust Price ...) */
 .kv {
   display: flex;
   align-items: baseline;
@@ -549,10 +502,6 @@ pre {
   color: var(--ink);
   text-align: right;
 }
-
-/* --------------------------------------------------------------------------
-   6. Chips, badges, status
-   -------------------------------------------------------------------------- */
 
 .chip {
   display: inline-flex;
@@ -584,7 +533,6 @@ pre {
 .chip-pos .chip-value { color: var(--pos); }
 .chip-neg .chip-value { color: var(--neg); }
 
-/* Live dot */
 .chip-live {
   border-color: var(--pos);
   color: var(--pos);
@@ -611,7 +559,6 @@ pre {
   .dot-pulse { animation: none; }
 }
 
-/* Tier badges: A 1000x, B 250x, C 50x */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -632,7 +579,6 @@ pre {
 .badge-b { border-color: var(--ink-muted); color: var(--ink-muted); }
 .badge-c { border-color: var(--pos); color: var(--pos); background: var(--pos-soft); }
 
-/* Current price pill on the chart */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -647,10 +593,6 @@ pre {
 
 .pill-pos { background: var(--pos); }
 .pill-neg { background: var(--neg); }
-
-/* --------------------------------------------------------------------------
-   7. Inputs, segmented toggle, slider
-   -------------------------------------------------------------------------- */
 
 .input,
 .select {
@@ -691,7 +633,6 @@ pre {
   appearance: textfield;
 }
 
-/* Input with trailing unit or quick buttons */
 .input-group {
   display: flex;
   align-items: stretch;
@@ -716,7 +657,6 @@ pre {
   border-left: 1px solid var(--rule);
 }
 
-/* Quick-size row: ½x 2x Max */
 .quick {
   display: flex;
   gap: 6px;
@@ -729,7 +669,6 @@ pre {
   font-size: var(--text-xs);
 }
 
-/* Segmented control (Long / Short, tabs in header) */
 .seg {
   display: inline-flex;
   width: 100%;
@@ -769,7 +708,6 @@ pre {
 .seg-short[aria-pressed="true"],
 .seg-short.is-active { background: var(--neg); }
 
-/* Leverage slider: green-to-red track, square ink thumb */
 .slider {
   -webkit-appearance: none;
   appearance: none;
@@ -825,7 +763,6 @@ pre {
   box-shadow: var(--focus);
 }
 
-/* x1 Safe ...... Wild x1000 */
 .slider-scale {
   display: flex;
   justify-content: space-between;
@@ -837,10 +774,6 @@ pre {
 
 .slider-scale .safe { color: var(--pos); }
 .slider-scale .wild { color: var(--neg); }
-
-/* --------------------------------------------------------------------------
-   8. Tabs, tables, ticker
-   -------------------------------------------------------------------------- */
 
 .tabs {
   display: flex;
@@ -855,7 +788,6 @@ pre {
   display: none;
 }
 
-/* the standing consent to the automatic fallback fill, in the tab bar next to Close all */
 .tabs .auto-fill {
   display: inline-flex;
   align-items: center;
@@ -941,7 +873,6 @@ pre {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Ticker tape across the top of the landing page */
 .ticker {
   position: relative;
   overflow: hidden;
@@ -988,10 +919,6 @@ pre {
   }
 }
 
-/* --------------------------------------------------------------------------
-   9. Layout  —  16px gutters, single column on phones
-   -------------------------------------------------------------------------- */
-
 .container {
   width: 100%;
   max-width: var(--max-width);
@@ -1037,7 +964,6 @@ pre {
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
-/* Site header */
 .header {
   position: sticky;
   top: 0;
@@ -1086,7 +1012,6 @@ pre {
   text-decoration-color: var(--accent);
 }
 
-/* Trade page: chart + side panel on top, positions table below */
 .trade-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--side-panel);
@@ -1115,7 +1040,6 @@ pre {
   right: 8px;
 }
 
-/* Landing hero */
 .hero {
   padding: clamp(40px, 10vh, 120px) 0 clamp(32px, 6vh, 72px);
 }
@@ -1138,7 +1062,6 @@ pre {
   gap: var(--gap);
 }
 
-/* Screenshot-style preview card */
 .preview {
   margin-top: 40px;
   border: 1px solid var(--rule-strong);
@@ -1147,7 +1070,6 @@ pre {
   overflow: hidden;
 }
 
-/* Spacing helpers */
 .mt-0 { margin-top: 0; }
 .mt-1 { margin-top: 4px; }
 .mt-2 { margin-top: 8px; }
@@ -1174,10 +1096,6 @@ pre {
   white-space: nowrap;
   border: 0;
 }
-
-/* --------------------------------------------------------------------------
-   10. Breakpoints
-   -------------------------------------------------------------------------- */
 
 @media (max-width: 1024px) {
   :root {
@@ -1230,10 +1148,6 @@ pre {
   }
 }
 
-/* --------------------------------------------------------------------------
-   11. Print
-   -------------------------------------------------------------------------- */
-
 @media print {
   body {
     background-image: none;
@@ -1246,12 +1160,6 @@ pre {
   }
 }
 
-/* --------------------------------------------------------------------------
-   12. Landing page  (appended for index.html; nothing above this line changed)
-   -------------------------------------------------------------------------- */
-
-/* Page scaffold: content sits above the confetti layer; the tilted preview is
-   clipped horizontally so a phone never gets a sideways scroll. */
 .landing-main {
   position: relative;
   z-index: 1;
@@ -1266,8 +1174,6 @@ pre {
   z-index: 2;
 }
 
-/* Seamless tape: the content is rendered twice and the track slides by half
-   its own width, so the loop point is invisible. */
 .ticker-track.is-loop {
   gap: 0;
   padding-left: 0;
@@ -1327,7 +1233,6 @@ pre {
   .ticker-item .px { transition: none; }
 }
 
-/* Hero: copy on the left, tilted preview on the right */
 .hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 10fr) minmax(0, 11fr);
@@ -1385,8 +1290,6 @@ pre {
   margin-top: 0;
 }
 
-/* Preview card internals: a miniature of the trade page, drawn with the
-   same components at a smaller scale. Prefix: .pv */
 .pv {
   font-size: 10px;
   line-height: 1.3;
@@ -1603,8 +1506,6 @@ pre {
   font-size: 7px;
 }
 
-/* Confetti scatter: a few dozen paper-coloured rectangles drifting down
-   behind the content. Pieces are positioned by custom properties set from JS. */
 .confetti-layer {
   position: fixed;
   inset: 0;
@@ -1646,7 +1547,6 @@ pre {
   }
 }
 
-/* Footer */
 .landing-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1672,7 +1572,6 @@ pre {
   flex: 1 1 auto;
 }
 
-/* Landing breakpoints */
 @media (max-width: 900px) {
   .hero-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1704,9 +1603,6 @@ pre {
   }
 }
 
-/* --------------------------------------------------------------------------
-   Position lines: one row per position, no table
-   -------------------------------------------------------------------------- */
 .pos-line {
   display: flex;
   align-items: center;
@@ -1721,16 +1617,11 @@ pre {
 .pos-line .sym { font-weight: 600; color: var(--ink); }
 .pos-line .grow { flex: 1 1 auto; }
 .pos-line .btn { flex: 0 0 auto; }
-/* A list of lines scrolls as one unit; the page never widens. */
 .pos-lines { min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .pos-lines .pos-line { overflow: visible; min-width: max-content; }
 .pos-lines .empty { padding: 12px 0; color: var(--ink-faint); font-size: var(--text-sm); }
 @media (max-width: 480px) { .pos-line { gap: 10px; font-size: var(--text-xs); } }
-/* --------------------------------------------------------------------------
-   Refinements 2026-10-15 (with Söhne). The paper look stays; these tighten it.
-   -------------------------------------------------------------------------- */
 
-/* type: Söhne runs a touch wide, so labels sit at 500 with a little tracking, numbers always tabular */
 body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .nav a, .tab, .seg-item, .btn, .chip-label, .table th, .kv-key, .panel-head { font-family: var(--font-ui); }
 .nav a { font-weight: 500; letter-spacing: 0.08em; font-size: 12px; }
@@ -1752,35 +1643,24 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .tab[aria-selected="true"], .tab.is-active { font-weight: 600; border-bottom-color: var(--accent); }
 .panel-head { font-weight: 500; letter-spacing: 0.08em; }
 
-/* the wordmark: a hair tighter so the block sits on the baseline like a cursor */
 .wordmark { letter-spacing: -0.01em; }
 
-/* ticker tape: fade the ends so the loop never shows a cut */
 .ticker { -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
 
-/* focus and selection in the paper palette */
 :focus-visible { outline: none; box-shadow: var(--focus); }
 ::selection { background: var(--accent-soft); color: var(--ink); }
 
-/* the landing: the trade button is the one to press */
 .hero-actions .btn:first-child { background: var(--ink); color: var(--page); border-color: var(--ink); }
 .hero-actions .btn:first-child::before, .hero-actions .btn:first-child::after { color: var(--page); }
 .hero-actions .btn:first-child:hover { background: var(--accent); border-color: var(--accent); }
 
-/* phones: nothing may push the page sideways */
 @media (max-width: 640px) {
   html, body { overflow-x: hidden; }
   .header { flex-wrap: wrap; height: auto; min-height: var(--header-h); padding-top: 6px; padding-bottom: 6px; }
-  /* the five tabs on their own row, all in view */
   .nav-main { flex: 1 1 100%; justify-content: space-between; gap: 0; }
   .nav-main a { padding: 6px 3px; font-size: 11px; letter-spacing: 0.04em; }
 }
 
-/* --------------------------------------------------------------------------
-   Shared page furniture: header actions, line lists, status grids, toasts,
-   footer. Used by trade.html and the Portfolio / House / Confetti /
-   Leaderboard pages.
-   -------------------------------------------------------------------------- */
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .hint { min-height: 1.4em; font-size: var(--text-xs); line-height: 1.4; color: var(--ink-faint); text-align: center; }
 .hint.is-err { color: var(--neg); }
@@ -1793,7 +1673,7 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; padding: 4px 12px 8px; }
 .status-grid .kv-val a { text-decoration-color: var(--rule); }
 .status-grid h4 { margin: 12px 0 2px; }
-.toasts { position: fixed; right: var(--gutter); bottom: var(--gutter); z-index: 92;   /* above First steps (84-90): a message during the guide was blurred behind it */ display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 2 * var(--gutter))); pointer-events: none; }
+.toasts { position: fixed; right: var(--gutter); bottom: var(--gutter); z-index: 92;   display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 2 * var(--gutter))); pointer-events: none; }
 .toast { pointer-events: auto; padding: 8px 12px; border: 1px solid var(--ink); background: var(--raised); color: var(--ink); font-size: var(--text-sm); line-height: 1.4; box-shadow: 4px 4px 0 var(--sunken); overflow-wrap: anywhere; }
 .toast-ok { border-color: var(--pos); }
 .toast-err { border-color: var(--neg); }
@@ -1808,10 +1688,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
   .toasts { right: var(--gutter); left: var(--gutter); width: auto; }
 }
 
-/* --------------------------------------------------------------------------
-   Tab pages: Portfolio, House, Confetti, Leaderboard. Panels of kv rows and
-   line lists, no tables.
-   -------------------------------------------------------------------------- */
 .tab-main { padding-top: var(--gap); padding-bottom: 32px; }
 .tab-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0 0 var(--gap); min-width: 0; }
 .tab-title h1 { margin: 0; font-size: var(--text-2xl); line-height: 1.1; }
@@ -1833,7 +1709,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .act .btn { flex: none; }
 .act-block { margin-top: 10px; }
 .act-block .hint { text-align: left; margin-top: 6px; }
-/* Confetti tab: FETTI / HYPE swap box (pool lines left, the form right; stacked when narrow) */
 .swap-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px calc(var(--gap) * 2); align-items: start; }
 .swap-body > div { min-width: 0; }
 .swap-body .kv-val { overflow-wrap: anywhere; }
@@ -1851,12 +1726,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
   .act .btn { flex: 1 1 0; }
 }
 
-/* --------------------------------------------------------------------------
-   Trade page (intuitive1): the ticket's BUY / LONG and SELL / SHORT, OPEN
-   POSITION, the progress card, position cards with CLOSE POSITION, the
-   phone bar and sheet, and the first-trade tour. New classes only: nothing
-   above changes, so the pages that share this file are untouched.
-   -------------------------------------------------------------------------- */
 :root {
   --warn: #9a6400;
   --warn-soft: rgba(154, 100, 0, 0.12);
@@ -1871,7 +1740,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
   --close-ink: #0d1229;
 }
 
-/* Direction: two big buttons, green BUY / LONG and red SELL / SHORT. The picked one is filled. */
 .side-pair,
 .mbar-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .dir-btn {
@@ -1902,13 +1770,11 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .dir-btn:active { transform: translateY(1px); }
 .dir-btn:focus-visible { outline: none; box-shadow: var(--focus); }
 .dir-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; filter: none; }
-/* narrow phones: no decorative brackets, so SELL / SHORT fits a 160 px button; the picked one keeps its check */
 @media (max-width: 400px) {
   .dir-label::before, .dir-label::after { content: none; }
   .dir-btn[aria-pressed="true"] .dir-label::before { content: "\2713\00a0"; margin-right: 0; }
 }
 
-/* Ticket fields */
 .ticket .order-form { border-top: 0; }
 .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .field-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
@@ -1936,7 +1802,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 #levSlider::-moz-range-thumb { width: 22px; height: 28px; }
 .lev-note { font-size: var(--text-sm); line-height: 1.4; color: var(--ink-muted); }
 
-/* The trade in dollars */
 .tp { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--rule); background: var(--sunken); }
 .tp-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: var(--text-sm); }
 .tp-k { color: var(--ink-muted); }
@@ -1946,7 +1811,6 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .tp-warn[hidden] { display: none; }
 .tp-amber { color: var(--warn); }
 
-/* OPEN POSITION and CLOSE POSITION: big, filled, unmistakable */
 .btn-go { min-height: 56px; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; }
 .btn-go.go-setup { border-color: var(--accent); color: var(--accent); border-width: 2px; }
 .btn-go.go-setup::before, .btn-go.go-setup::after { color: var(--accent); }
@@ -1965,16 +1829,13 @@ body { font-weight: 400; -webkit-font-smoothing: antialiased; text-rendering: op
 .close-btn { min-height: 52px; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; }
 .btn-go:disabled, .close-btn:disabled { filter: none; }
 
-/* The button area: notice, OPEN POSITION (or its progress card) and the line under it */
 .ticket-go { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 
-/* A notice above the button: paused markets, low HYPE; and page banners */
 .ticket-notice, .notice { padding: 8px 10px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
 .ticket-notice[hidden], .notice[hidden] { display: none; }
 .ticket-notice .btn, .notice .btn { margin-top: 6px; }
 main > .notice { margin-bottom: var(--gap); }
 
-/* The progress card: where the button was, Sent -> Opening / Closing -> Open / Closed */
 .ticket-progress[hidden] { display: none; }
 .prog { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--rule-strong); background: var(--raised); }
 .prog-title { font-size: var(--text-md); font-weight: 600; }
@@ -2006,7 +1867,6 @@ main > .notice { margin-bottom: var(--gap); }
 .prog-auto input, .details-chk input { margin: 2px 0 0; flex: none; }
 @media (prefers-reduced-motion: reduce) { .prog-steps li.is-on::before { animation: none; } }
 
-/* Position cards: everything labelled, CLOSE POSITION full width */
 .pos-cards { display: flex; flex-direction: column; gap: 10px; padding: 10px; min-width: 0; }
 .pos-cards > .empty { padding: 14px 4px; }
 .pos-cards > .empty[hidden] { display: none; }
@@ -2024,7 +1884,6 @@ main > .notice { margin-bottom: var(--gap); }
 .pc-sym { font-size: var(--text-lg); font-weight: 700; }
 .pc-lev { font-family: var(--font-mono); color: var(--ink-muted); }
 .pc-pnl { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 700; text-align: right; }
-/* no fresh price: the P&L slot says so quietly (not an error colour) */
 .pc-pnl.is-delayed, .dk-pnl.is-delayed { color: var(--ink-muted); font-size: var(--text-sm); font-weight: 500; }
 .pc-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 16px; }
 .pc-cell { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 4px 0; border-bottom: 1px dotted var(--rule); font-size: var(--text-sm); }
@@ -2036,10 +1895,7 @@ main > .notice { margin-bottom: var(--gap); }
 .pc-act { display: flex; flex-direction: column; gap: 6px; }
 .pc-est { text-align: center; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-muted); }
 @media (max-width: 340px) { .pc-rows { grid-template-columns: minmax(0, 1fr); } }
-/* (CF_PNL) every figure on a position card in tabular digits: a tick never moves the line */
 .pc-pnl, .pc-v, .pc-est, .dk-num, .dk-liq-px, .dk-away { font-variant-numeric: tabular-nums; }
-/* An order on its way in is drawn as the position it becomes; CLOSE POSITION's place holds the fill countdown at the
-   button's own 52 px, so nothing on the card moves when the fill lands */
 .pos-card.is-filling .pc-pnl { opacity: 0.85; }
 .pc-fill { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 12px 3px; border: 1px solid var(--close); background: color-mix(in srgb, var(--close) 7%, var(--raised)); overflow: hidden; }
 .pc-fill.has-btn { justify-content: space-between; }
@@ -2055,15 +1911,12 @@ main > .notice { margin-bottom: var(--gap); }
 .pc-fill.is-done { border-color: var(--pos); background: color-mix(in srgb, var(--pos) 8%, var(--raised)); }
 .pc-fill.is-done .pc-fill-say { color: var(--pos); }
 .pc-fill.is-done .pc-fill-bar > i { background: var(--pos); }
-/* a P&L that just moved with the settlement price: a soft wash for 700 ms, the way it went */
 @keyframes pnl-tick-up { from { background-color: color-mix(in srgb, var(--pos) 26%, transparent); } to { background-color: transparent; } }
 @keyframes pnl-tick-down { from { background-color: color-mix(in srgb, var(--neg) 22%, transparent); } to { background-color: transparent; } }
 [data-tick="up"] { animation: pnl-tick-up 700ms ease-out; }
 [data-tick="down"] { animation: pnl-tick-down 700ms ease-out; }
-/* the line while a send is still on its way to the chain: a soft sweep, so Sending reads as working */
 @keyframes pnl-sending { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .pc-fill.is-sending .pc-fill-bar > i, .ph-row-prog.is-sending i { width: 34% !important; animation: pnl-sending 1.1s ease-in-out infinite; transition: none; }
-/* the live beat by Your positions: once a block, while the cards are held to the contract */
 .pnl-beat { display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--pos); opacity: 0.5; vertical-align: middle; flex: none; }
 .pnl-beat[hidden] { display: none; }
 .pnl-beat.is-quiet { background: var(--ink-faint); opacity: 0.35; }
@@ -2071,7 +1924,6 @@ main > .notice { margin-bottom: var(--gap); }
 .pnl-beat[data-beat] { animation: pnl-beat 650ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .pc-fill-bar > i { transition: none; } [data-tick] { animation: none; } .pnl-beat[data-beat] { animation: none; } .pc-fill.is-sending .pc-fill-bar > i, .ph-row-prog.is-sending i { animation: none; width: 0 !important; } }
 
-/* Results that stay where the position was: closed, liquidated, while you were away */
 .result-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--rule-strong); background: var(--raised); }
 .result-card.is-win { border-color: var(--pos); background: var(--pos-soft); }
 .result-card.is-loss { border-color: var(--neg); background: var(--neg-soft); }
@@ -2079,7 +1931,6 @@ main > .notice { margin-bottom: var(--gap); }
 .rc-line { font-size: var(--text-sm); line-height: 1.4; }
 .rc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 
-/* Account line at the top of the ticket */
 .acct-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
 .acct-strip[hidden] { display: none; }
 .acct-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-sm); color: var(--ink-muted); }
@@ -2089,7 +1940,6 @@ main > .notice { margin-bottom: var(--gap); }
 .acct-btns { display: flex; gap: 6px; margin-left: auto; }
 .acct-owed { flex-basis: 100%; font-size: var(--text-sm); line-height: 1.4; color: var(--warn); }
 .acct-owed[hidden] { display: none; }
-/* Phones: the same account line at the top of Your positions, with + Deposit and Withdraw */
 .acct-mini { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border-bottom: 1px solid var(--rule); font-size: var(--text-sm); color: var(--ink-muted); }
 .acct-mini[hidden] { display: none; }
 .acct-mini b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
@@ -2098,7 +1948,6 @@ main > .notice { margin-bottom: var(--gap); }
 .acct-mini-owed { order: 3; flex-basis: 100%; line-height: 1.4; color: var(--warn); }
 .acct-mini-owed[hidden] { display: none; }
 
-/* Details: closed until asked for */
 .details { padding-top: 4px; border-top: 1px solid var(--rule); }
 .details > summary {
   display: flex; align-items: center; gap: 6px; min-height: 36px; list-style: none; cursor: pointer;
@@ -2116,7 +1965,6 @@ main > .notice { margin-bottom: var(--gap); }
 .confirm-body .pos { color: var(--pos); }
 .steps-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: var(--text-sm); line-height: 1.45; }
 
-/* Phones: the bar pinned to the bottom, the ticket sheet's head and the scrim (switched on from trade.html) */
 .mbar {
   display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
   padding: 8px var(--gutter) calc(8px + env(safe-area-inset-bottom));
@@ -2143,7 +1991,6 @@ main > .notice { margin-bottom: var(--gap); }
 .sheet-scrim { display: none; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.5); }
 .toast-warn { border-color: var(--warn); }
 
-/* The first-trade tour: a ring on the real button, a card above or below it */
 .coach-ring { position: fixed; z-index: 85; pointer-events: none; border: 2px solid var(--warn); box-shadow: 0 0 0 9999px rgba(4, 6, 18, 0.6); transition: left 160ms ease, top 160ms ease, width 160ms ease, height 160ms ease; }
 .coach-dim { position: fixed; inset: 0; z-index: 85; pointer-events: none; background: rgba(4, 6, 18, 0.6); }
 .coach-card { position: fixed; z-index: 90; width: min(340px, calc(100vw - 24px)); padding: 12px 14px; border: 1px solid var(--ink); background: var(--raised); color: var(--ink); box-shadow: 6px 6px 0 var(--sunken); }
@@ -2156,10 +2003,6 @@ main > .notice { margin-bottom: var(--gap); }
 .coach-btns .grow { flex: 1 1 auto; flex-basis: 0; }
 @media (prefers-reduced-motion: reduce) { .coach-ring { transition: none; } }
 
-/* First steps (2026-11-02): the one part of the page a new trader needs next is lit; the rest is blurred and cannot
-   be tapped. Four panels around the lit box (one over everything when nothing on the page is the step), a ring with
-   the step number, a card with the words, the Phantom fold and the six steps; a strip inside Add USDC for the
-   steps that run there. */
 .setup-dim { position: fixed; z-index: 84; background: color-mix(in srgb, var(--page) 64%, transparent); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
 .setup-dim[hidden] { display: none; }
 .setup-ring { position: fixed; z-index: 85; pointer-events: none; border: 2px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); transition: left 160ms ease, top 160ms ease, width 160ms ease, height 160ms ease; }
@@ -2168,7 +2011,6 @@ main > .notice { margin-bottom: var(--gap); }
 .setup-ring[hidden] { display: none; }
 .setup-card { position: fixed; z-index: 90; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; padding: 12px 14px; border: 1px solid var(--ink); background: var(--raised); color: var(--ink); box-shadow: 6px 6px 0 var(--sunken); }
 .setup-card[hidden] { display: none; }
-/* (2026-11-05, the owner: "heavily visible in the blurred area") the X: a big solid button in a blurred corner, out of the card */
 .setup-x { position: fixed; z-index: 91; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 72px; height: 72px; padding: 0; border: 2px solid var(--page); background: var(--ink); color: var(--page); box-shadow: 0 0 0 3px var(--ink), 6px 6px 0 3px var(--accent); cursor: pointer; transition: transform 90ms ease, background 90ms ease; }
 .setup-x[hidden] { display: none; }
 .setup-x-mark { position: relative; width: 30px; height: 30px; }
@@ -2179,7 +2021,6 @@ main > .notice { margin-bottom: var(--gap); }
 .setup-x:hover { background: var(--accent); transform: translate(-1px, -1px); }
 .setup-x:active { transform: translate(2px, 2px); box-shadow: 0 0 0 3px var(--ink), 2px 2px 0 3px var(--accent); }
 .setup-x:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-/* which wallet the guide reads, with Switch wallet (2026-11-05) */
 .setup-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 0 0 8px; border-bottom: 1px solid var(--rule); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
 .setup-who[hidden] { display: none; }
 .setup-who-txt { min-width: 0; line-height: 1.35; }
@@ -2218,7 +2059,6 @@ main > .notice { margin-bottom: var(--gap); }
 .setup-strip .setup-strip-text { flex: 1 1 100%; color: var(--ink-muted); }
 .setup-strip .setup-strip-ph { flex: 1 1 100%; font-size: var(--text-xs); color: var(--ink); }
 dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(1px); }
-/* Add USDC's Apple Pay panel kept showing under the deposit form: .panel-body's display beat its hidden attribute (seen 2026-11-02 while lighting the deposit step) */
 #depFromCard[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .setup-ring, .setup-x { transition: none; } }
 @media (max-width: 640px) {
@@ -2230,57 +2070,38 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 }
 
 
-/* --------------------------------------------------------------------------
-   Phone layer (<= 640 px only; desktop and tablets untouched).
-   Build 3: phone tokens and the type floor. Inputs are 16 px so iOS never
-   zooms on focus, and no text goes below 12 px.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
   :root {
-    /* type: 12 / 14 / 16 / 18 / 22 / 32; the old 11 px step becomes 12 */
     --text-xs: 12px;
     --ph-12: 12px; --ph-14: 14px; --ph-16: 16px; --ph-18: 18px; --ph-22: 22px; --ph-32: 32px;
-    /* 4-pt space scale */
     --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
-    /* tap targets: everything, money actions, the one primary action */
     --tap: 44px; --tap-money: 52px; --tap-primary: 56px;
-    /* motion */
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
     --t-press: 90ms; --t-sheet-in: 280ms; --t-sheet-out: 200ms;
   }
   :root[data-theme="night"] {
-    /* small text a step lighter on the night page; a field edge you can see */
     --ink-faint: #9a93ae;
     --field-line: #6670b4;
   }
 
-  /* every real input is 16 px: iOS zooms the page on focus below that */
   .input, .select, select, textarea,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]) { font-size: 16px !important; }
 
-  /* the type floor: nothing under 12 px */
   .chip-label, .table th, .ticker-status { font-size: 12px; }
   .nav-main a { font-size: 12px; }
   .prog-steps li::before { font-size: 12px; }
 
-  /* hero numbers in Söhne 600 with tabular figures; words leave mono */
   .pc-pnl { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; }
   .dir-liq { font-family: var(--font-ui); }
   .dir-liq b { font-variant-numeric: tabular-nums; }
   .tab-title .sub { font-family: var(--font-ui); }
   .panel-head { letter-spacing: 0; }
 }
-/* the smallest phones: the five tabs still fit one row at 12 px */
 @media (max-width: 359px) {
   .nav-main a { padding-left: 1px; padding-right: 1px; letter-spacing: 0; }
 }
 
-/* --------------------------------------------------------------------------
-   Build 4: a 44 px tap floor on every page (moved here from trade.html, where
-   it was scoped to body.trade). body:not(.tap-free) keeps the specificity the
-   rule had under body.trade, so the trade page lays out as before.
-   -------------------------------------------------------------------------- */
 @media (pointer: coarse), (max-width: 900px) {
   body:not(.tap-free) .btn, body:not(.tap-free) .pick, body:not(.tap-free) .tab, body:not(.tap-free) .select, body:not(.tap-free) .market-row { min-height: 44px; }
   body:not(.tap-free) .input-group .input { min-height: 44px; }
@@ -2292,12 +2113,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body:not(.tap-free) .details-chk input, body:not(.tap-free) .prog-auto input { width: 20px; height: 20px; margin: 0; }
   body:not(.tap-free) .hist-line a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
   body:not(.tap-free) .status-box .kv-val a, body:not(.tap-free) .header .wordmark { display: inline-flex; align-items: center; min-height: 44px; }
-  /* the big actions keep their own height over the 44 px floor */
   body:not(.tap-free) .btn-go { min-height: 56px; }
   body:not(.tap-free) .close-btn { min-height: 52px; }
 }
 
-/* Phones: a calm press (no jump) and disabled buttons as an outline, never a filled block */
 @media (max-width: 640px) {
   .btn, .pick, .dir-btn { -webkit-tap-highlight-color: transparent; }
   .btn:active, .pick:active, .dir-btn:active { transform: scale(0.98); filter: brightness(0.9); transition: transform var(--t-press, 90ms) ease-out, filter var(--t-press, 90ms) ease-out; }
@@ -2313,15 +2132,8 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .btn:active, .pick:active, .dir-btn:active { transform: none; transition: none; }
 }
 
-/* Phone-only markup (class ph-only) never shows above 640 px. */
 @media (min-width: 641px) { .ph-only { display: none !important; } }
 
-/* --------------------------------------------------------------------------
-   Build 7: the phone feedback layer. A fresh position flashes once (600 ms)
-   and a closed win throws a small confetti burst (900 ms). trade.js adds the
-   classes only on phones and never under reduced motion; the rules below are
-   gated the same way.
-   -------------------------------------------------------------------------- */
 .pos-card.is-fresh { animation: fx-fresh 600ms var(--ease-out, ease-out); }
 @media (max-width: 640px) {
   .fx-burst { position: fixed; z-index: 95; width: 0; height: 0; pointer-events: none; }
@@ -2341,12 +2153,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .fx-burst { display: none; }
 }
 
-/* --------------------------------------------------------------------------
-   Build 8: the compact phone header (<= 640 px). One 48 px sticky row under
-   the safe-area inset: wordmark, points pill (points.css), account button,
-   Menu. The new markup is ph-only; .nav-main and .header-actions keep their
-   place above 640 px and are folded into the Menu and Account sheets here.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
   .header.ph-head {
     position: sticky; top: 0; z-index: 40;
@@ -2357,10 +2163,8 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   }
   .ph-head .nav-main, .ph-head .header-actions { display: none; }
   .ph-head .wordmark { order: 0; flex: 0 1 auto; min-width: 0; min-height: 44px; margin-right: auto; font-size: 16px; overflow: hidden; }
-  /* the cursor blinks three times, then stays */
   .ph-head .wordmark .cursor { animation-iteration-count: 3; }
 
-  /* ACCOUNT: the balance (signed in), Connect (signed out), today's words while connecting or on the wrong chain */
   .ph-acct {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
     order: 2; flex: none; position: relative; display: inline-flex; align-items: center; gap: 6px;
@@ -2374,12 +2178,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-acct.is-out::after { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
   .ph-acct.is-warn { color: var(--warn); }
   .ph-acct.is-warn .ph-acct-caret { border-top-color: var(--warn); }
-  /* something is owed to you: an amber dot on the button, the line in the sheet */
   .ph-acct-owed { display: none; position: absolute; top: 9px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
   .ph-acct.has-owed .ph-acct-owed { display: block; }
   .ph-acct:focus-visible, .ph-menu:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* MENU: three 18 x 2 bars in a 44 x 44 button, its bars on the gutter line */
   .ph-menu {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
     order: 3; flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
@@ -2392,19 +2194,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 @media (max-width: 374px) {
   .ph-head .wordmark { font-size: 15px; }
 }
-/* phones: clip, not hidden, so the page is no scroll container and the header can stick (where clip
-   is not supported the declaration is dropped and the hidden above stays) */
 @media (max-width: 640px) {
   html, body { overflow-x: clip; }
 }
 
-/* --------------------------------------------------------------------------
-   Build 6: native sheets on phones (<= 640 px) for the trade ticket, every
-   .sheet-modal and the Menu and Account sheets. A 36 x 4 grab handle; the
-   handle and the head drag the sheet down (trade.js, tabs.js); a scrim tap
-   closes it; the 44 px close stays for screen readers. 280 ms ease-out in,
-   200 ms ease-in out, and no motion under prefers-reduced-motion.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
   .sheet-grab { position: relative; height: 16px; touch-action: none; cursor: grab; }
   .sheet-grab::before { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rule-strong); }
@@ -2420,14 +2213,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   dialog.sheet-modal[open]::backdrop { animation: ph-fade-in var(--t-sheet-in, 280ms) var(--ease-out, ease-out); }
   dialog.sheet-modal.is-out::backdrop { animation: ph-fade-out var(--t-sheet-out, 200ms) var(--ease-in, ease-in) forwards; }
 
-  /* the Menu and Account sheets (their own look: the tab pages have no .modal rules) */
   dialog.ph-sheet { padding: 0 0 env(safe-area-inset-bottom); border: 1px solid var(--ink); border-width: 1px 0 0; background: var(--raised); color: var(--ink); }
   dialog.ph-sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
   dialog.ph-sheet > .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--rule); font-size: var(--text-lg); font-weight: 600; letter-spacing: 0; text-transform: none; }
   .ph-x { -webkit-appearance: none; appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink-muted); font-size: 18px; cursor: pointer; }
   .ph-x:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* MENU sheet: 52 px rows, the page you are on marked with a 3 px accent bar */
   .ph-menu-list { display: flex; flex-direction: column; padding: 4px 0 8px; }
   .ph-menu-list a {
     position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px;
@@ -2444,7 +2235,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-menu-list a:not(.ph-menu-sub) + .ph-menu-sub { margin-top: 8px; }
   .ph-menu-list a:last-child { border-bottom: 0; }
 
-  /* ACCOUNT sheet: three numbers, the owed line, Deposit and Withdraw, the address */
   .ph-acct-body { display: flex; flex-direction: column; padding: 8px 16px 12px; }
   .ph-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 32px; font-size: 14px; color: var(--ink-muted); }
   .ph-kv[hidden], .ph-owed[hidden] { display: none; }
@@ -2471,12 +2261,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-disc { color: var(--ink-muted); }
   .ph-btn:focus-visible, .ph-quiet:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* the BUY / SELL bar: 56 px buttons, the safe-area inset once */
   :root { --mbar-h: 72px; }
   .mbar { padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom)); }
   .mbar .dir-btn { min-height: 56px; }
 }
-/* bold on hover only where there is hover */
 @media (max-width: 640px) and (hover: hover) {
   .ph-menu-list a:hover { font-weight: 700; }
 }
@@ -2488,19 +2276,7 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   dialog.sheet-modal[open], dialog.sheet-modal.is-out, dialog.sheet-modal[open]::backdrop, dialog.sheet-modal.is-out::backdrop { animation: none; }
 }
 
-/* phone piece 11: position sheet */
-/* --------------------------------------------------------------------------
-   Phones (<= 640 px). A row's details and the close check in one sheet: the
-   money coming back sits over the Close button, and Close all uses the same
-   sheet with the count and the total. While a close is in flight the button
-   pair gives way to the status slot (one sentence, a 3 px line that fills
-   over the fill time); the rows carry the same sentence. Results are compact
-   rows. The sheet mechanics (handle, swipe, scrim, X, timings, reduced
-   motion) are build 6's: dialog.sheet-modal.ph-sheet. Nothing here reaches a
-   wider screen; the markup is ph-only.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
-  /* head: side tag, coin, leverage (the row's own pieces) */
   .ph-ps-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .ph-ps-who .ph-side { flex: none; }
   .ph-ps-who .ph-side[hidden], .ph-ps-who .ph-lev[hidden] { display: none; }
@@ -2512,26 +2288,22 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-ps-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 16px 12px; }
   .ph-ps-body > [hidden] { display: none; }
 
-  /* P&L: Soehne 600 at 28 px, the % in mono 15; tabular, so a tick never shifts the line */
   .ph-ps-pnl { display: flex; align-items: baseline; gap: 10px; min-height: 34px; }
   .ph-ps-pnl-n { font-size: 28px; font-weight: 600; line-height: 34px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
   .ph-ps-pct { font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
   .ph-ps-pnl-n.pos, .ph-ps-pct.pos { color: var(--pos); }
   .ph-ps-pnl-n.neg, .ph-ps-pct.neg { color: var(--neg); }
 
-  /* the 6 px liquidation bar and the distance, in the row's colours (liqRoom) */
   .ph-ps-liq { display: flex; flex-direction: column; gap: 7px; }
   .ph-ps-liq .ph-bar { display: block; width: 100%; height: 6px; }
   .ph-ps-liqrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-muted); }
   .ph-ps-liqrow b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
   .ph-ps-liqrow .ph-away { font-size: 14px; }
 
-  /* Entry, Now, Put in, Size: a 2 x 2 grid of 14 px rows (today's card rows, nothing lost) */
   .ph-ps-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; padding-top: 4px; border-top: 1px solid var(--rule); }
   .ph-ps-cell { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; min-height: 28px; font-size: 14px; color: var(--ink-muted); }
   .ph-ps-cell b { font-family: var(--font-mono); font-size: 14px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-  /* Close all: each position with its P&L */
   .ph-ps-list { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
   .ph-ps-item { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--rule); font-size: 14px; }
   .ph-ps-item:last-child { border-bottom: 0; }
@@ -2540,12 +2312,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-ps-item b.pos { color: var(--pos); }
   .ph-ps-item b.neg { color: var(--neg); }
 
-  /* the money coming back: 18 px mono, live; the one line to read before Close */
   .ph-ps-back { padding-top: 10px; border-top: 1px solid var(--rule); font-size: 16px; line-height: 24px; color: var(--ink-muted); }
   .ph-ps-back b { font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
   .ph-ps-note { margin-top: -4px; font-size: 13px; line-height: 1.4; color: var(--ink-muted); }
 
-  /* Keep open (a ghost) and Close (the close blue), 52 px, Close on the right under the thumb */
   .ph-ps-btns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
   .ph-ps-btns.is-one { grid-template-columns: minmax(0, 1fr); }
   .ph-ps-btns .ph-btn { min-height: 52px; padding: 0 10px; white-space: nowrap; }
@@ -2555,8 +2325,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-ps-close:disabled, .ph-ps-act:disabled { border-color: var(--rule-strong); background: transparent; color: var(--ink-faint); filter: none; }
   .ph-ps-done { border-color: var(--rule-strong); }
 
-  /* the status slot in the buttons' place: one sentence, the 3 px line that fills over the fill
-     time, the note under it, and Finish now / Try again, or Done once the close has landed */
   .ph-ps-status { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 52px; }
   .ph-ps-line { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--close); }
   .ph-ps-status.is-warn .ph-ps-line { color: var(--warn); }
@@ -2572,8 +2340,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-ps-sub { font-size: 12px; line-height: 1.4; color: var(--ink-muted); }
   .ph-ps-status > [hidden], .ph-ps-btns > [hidden] { display: none; }
 
-  /* the rows: the same sentence (up to two lines) and the 3 px line under it; the action the
-     sheet offers, named, so the trader knows what the tap is for */
   .ph-row .ph-row-note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 16px; }
   .ph-row .ph-row-note[hidden] { display: none; }
   .ph-row-prog { grid-column: 1 / -1; display: block; position: relative; height: 3px; margin-top: -5px; overflow: hidden; background: var(--sunken); }
@@ -2588,7 +2354,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-row-note.is-plain { color: var(--ink); }
   .ph-row-act { font-weight: 700; color: var(--close); }
 
-  /* results, about 120 px: the money on the title line, one short line, 44 px buttons */
   body.trade #posLines > .result-card { gap: 4px; padding: 10px 12px; border-left-width: 4px; }
   .result-card .rc-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 15px; }
   .rc-money { flex: none; font-family: var(--font-mono); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -2602,35 +2367,21 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   .ph-ps-prog i, .ph-row-prog i { transition: none; }
 }
-/* phone piece 9: stake card */
-/* --------------------------------------------------------------------------
-   Build 9: $FETTI on phones (<= 640 px, the confetti page only). The You
-   panel is one card: its kv rows become the compact facts block, the ph-only
-   #cfCard (Stake / Unstake toggle, the 32 px amount, 25 / 50 / 75 / Max, one
-   56 px button that names the action) sits under them, the page's one hint
-   under the button, and the Unclaimed row joins claimBtn as the Claim row.
-   The two act-blocks are the card's engine here (hidden) and untouched above
-   640 px. #swapBox stays and gets the 16 px input and 44 px tap floors.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
-  /* the title: $FETTI 22, the one-line subtitle 14 in Soehne */
   [data-page="confetti"] .tab-title { flex-direction: column; align-items: flex-start; gap: 2px; margin-bottom: 12px; }
   [data-page="confetti"] .tab-title h1 { font-size: 22px; }
   [data-page="confetti"] .tab-title .sub { font-size: 14px; color: var(--ink-muted); }
 
-  /* the card: no head; the body is a 3-column grid that every child spans unless placed below */
   .cf-you > .panel-head { display: none; }
   .cf-you > .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; padding: 14px 16px 16px; }
   .cf-you > .panel-body > * { grid-column: 1 / -1; min-width: 0; }
 
-  /* the facts: FETTI, Staked and Warming side by side (a 12 px key over a 14 px mono value), Share of pool under them */
   .cf-you .cf-fact { order: 1; grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 0 0 10px; border: 0; }
   .cf-you .cf-fact .kv-key { font-size: 12px; line-height: 1.2; color: var(--ink-muted); }
   .cf-you .cf-fact .kv-val { font-size: 14px; line-height: 1.3; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
   .cf-you .cf-fact-share { order: 2; grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: 8px; padding-bottom: 0; }
   .cf-you .cf-fact-share .kv-key { font-size: 14px; }
 
-  /* a v3 stake to move: the block stays above the card, its button 52 px, the v3 link a 44 px tap */
   .cf-you #moveBlock { order: 3; margin: 12px 0 0; padding-top: 4px; border-top: 1px solid var(--rule); }
   .cf-you #moveBlock .kv { padding: 8px 0; }
   .cf-you #moveBlock .kv-key, .cf-you #moveBlock .kv-val { font-size: 14px; }
@@ -2638,13 +2389,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .cf-you #moveBtn { min-height: 52px; font-size: 14px; }
   .cf-you #v3BalRow a { display: inline-flex; align-items: center; min-height: 44px; }
 
-  /* the two forms are the card's engine here, not its face */
   .cf-you .cf-act-stake, .cf-you .cf-act-unstake { display: none; }
 
-  /* THE CARD */
   .cf-card { order: 4; display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--rule); }
 
-  /* Stake / Unstake: a 44 px segmented toggle, the chosen side filled */
   .cf-seg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--ink); }
   .cf-seg-item {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
@@ -2656,8 +2404,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .cf-seg-item:disabled { color: var(--ink-faint); cursor: default; }
   .cf-seg-item:focus-visible { outline: none; box-shadow: inset var(--focus); }
 
-  /* the amount: a real input, 32 px Soehne 600 centred with the unit beside it, as wide as its figures
-     (a hidden mirror in the same font measures them); the field edge is one line that lights on focus */
   .cf-amt { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 8px; min-height: 52px; margin: 2px 0 0; padding: 0 0 4px; border-bottom: 1px solid var(--rule); cursor: text; }
   .cf-amt:focus-within { border-bottom-color: var(--field-line, var(--ink)); }
   #cfAmount {
@@ -2668,13 +2414,11 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   #cfAmount::placeholder { color: var(--ink-faint); }
   #cfAmount:focus { outline: none; box-shadow: none; }
   .cf-amt-mirror { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: pre; font-family: var(--font-mono); font-size: 32px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  /* long figures step down, never under 18 px (iOS zooms under 16) */
   #cfAmount.is-long, .cf-amt-mirror.is-long { font-size: 24px !important; }
   #cfAmount.is-xlong, .cf-amt-mirror.is-xlong { font-size: 18px !important; }
   .cf-amt-unit { flex: none; font-family: var(--font-ui); font-size: 16px; font-weight: 600; color: var(--ink-muted); }
   .cf-bal { margin-top: -4px; text-align: center; font-family: var(--font-ui); font-size: 13px; line-height: 1.3; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 
-  /* 25 / 50 / 75 / Max: 44 px chips, the chosen one filled; without a balance they are an outline */
   .cf-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .cf-chip {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
@@ -2684,7 +2428,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .cf-chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); }
   .cf-chip:disabled { background: transparent; border-color: var(--rule); color: var(--ink-faint); cursor: default; }
 
-  /* one 56 px button that says what it does; disabled is a 1 px --rule outline with faint text, never a filled block */
   .cf-cta {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
     min-height: 56px; padding: 8px 16px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--page);
@@ -2694,23 +2437,19 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .cf-chip:active:not(:disabled), .cf-cta:active:not(:disabled), .cf-seg-item:active:not(:disabled) { transform: scale(0.98); filter: brightness(0.9); transition: transform var(--t-press, 90ms) ease-out, filter var(--t-press, 90ms) ease-out; }
   .cf-chip:focus-visible, .cf-cta:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* the reason, or the next step, 12 px under the button: the page's one hint (aria-live), laid in from the Claim block */
   .cf-you .cf-act-claim { display: contents; }
   .cf-you #cfHint { order: 5; grid-column: 1 / -1; margin: 8px 0 0; text-align: center; font-size: 12px; line-height: 1.4; }
 
-  /* the Claim row: Unclaimed $X on the left, [ CLAIM ] on the right, 52 px */
   .cf-you .cf-fact-earned { order: 6; grid-column: 1 / 3; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; margin-top: 12px; padding: 0; border-top: 1px solid var(--rule); }
   .cf-you .cf-fact-earned .kv-key { font-size: 14px; }
   .cf-you .cf-fact-earned .kv-val { font-size: 16px; text-align: right; }
   .cf-you .cf-act-claim > .act { order: 7; grid-column: 3 / 4; align-items: center; min-height: 52px; margin: 12px 0 0 -8px; padding-left: 8px; border-top: 1px solid var(--rule); }
   .cf-you #claimBtn { width: 100%; min-height: 44px; padding: 0 6px; }
 
-  /* the Pool rows at 14 px */
   .cf-pool .kv { padding: 8px 0; }
   .cf-pool .kv-key, .cf-pool .kv-val { font-size: 14px; }
   .cf-pool .kv-val { overflow-wrap: anywhere; }
 
-  /* #swapBox stays: its inputs 16 px, its taps 44 px */
   #swapBox .input-group .input, #swapBox .swap-slip .input { min-height: 44px; font-size: 16px; }
   #swapBox .swap-slip { width: 108px; }
   #swapBox .seg-item { min-height: 44px; font-size: 14px; }
@@ -2718,28 +2457,13 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   .cf-chip:active, .cf-cta:active, .cf-seg-item:active { transform: none; filter: none; transition: none; }
 }
-/* phone piece 12: portfolio and history */
-/* --------------------------------------------------------------------------
-   Build 12: Portfolio on phones (<= 640 px) and the outcome-first history
-   rows on the trade and Portfolio pages. The Portfolio's account panel keeps
-   its elements (the same ids tabs.js writes) and only re-flows them: Equity
-   is the hero, Open P&L and Realised P&L sit under it, the other facts are
-   14 px rows, FETTI gets a heading row that links to the $FETTI page. The
-   open positions are the trade page's 64 px rows (build 10's markup; the
-   rules below are that block's, scoped to .pf-rows) as links to
-   trade.html#pos=<id>. History rows: what happened, the money, when.
-   Nothing here reaches a wider screen; the new markup is ph-only.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
-  /* the title: Portfolio 22, the address (pfWho) under it, the v2 / v3 buttons 44 px when shown */
   [data-page="portfolio"] .tab-title { flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 12px; }
   [data-page="portfolio"] .tab-title h1 { font-size: 22px; }
   [data-page="portfolio"] .tab-title .sub { font-size: 12px; line-height: 1.4; }
   [data-page="portfolio"] .tab-title .btn { min-height: 44px; }
   [data-page="portfolio"] .tab-title .btn[hidden] { display: none; }
 
-  /* the account panel: one ordered list. The three columns flatten (display: contents) and the
-     Exchange / Realised / FETTI heads go, so every fact stays the same element, read once. */
   [data-page="portfolio"] .status-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; padding: 14px 16px 4px; }
   [data-page="portfolio"] .status-grid > div { display: contents; }
   [data-page="portfolio"] .status-grid h4 { display: none; }
@@ -2749,7 +2473,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   [data-page="portfolio"] .status-grid .kv-val.pos { color: var(--pos); }
   [data-page="portfolio"] .status-grid .kv-val.neg { color: var(--neg); }
 
-  /* HERO: Equity in Soehne 600 at 32 px, tabular; Open P&L and Realised P&L side by side under it */
   [data-page="portfolio"] .status-grid .pf-equity { order: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 0; padding: 0 0 10px; border-bottom: 0; }
   [data-page="portfolio"] .status-grid .pf-equity .kv-key { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
   [data-page="portfolio"] .status-grid .pf-equity .kv-val { font-family: var(--font-mono); font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-align: left; }
@@ -2757,13 +2480,11 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   [data-page="portfolio"] .status-grid .pf-openpnl .kv-key, [data-page="portfolio"] .status-grid .pf-realised .kv-key { font-size: 12px; }
   [data-page="portfolio"] .status-grid .pf-openpnl .kv-val, [data-page="portfolio"] .status-grid .pf-realised .kv-val { font-size: 16px; text-align: left; }
 
-  /* the rows: Available, Margin in use, Fees paid, Closed */
   [data-page="portfolio"] .status-grid .pf-avail { order: 3; }
   [data-page="portfolio"] .status-grid .pf-margin { order: 4; }
   [data-page="portfolio"] .status-grid .pf-fees { order: 5; }
   [data-page="portfolio"] .status-grid .pf-closed { order: 6; }
 
-  /* FETTI: its heading row is the 44 px link to the $FETTI page, then Wallet, Staked, Unclaimed */
   [data-page="portfolio"] .pf-fetti {
     order: 7; grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
     min-height: 44px; margin-top: 10px; border-bottom: 1px solid var(--rule);
@@ -2776,12 +2497,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   [data-page="portfolio"] .status-grid .pf-staked { order: 9; }
   [data-page="portfolio"] .status-grid .pf-earned { order: 10; border-bottom: 0; }
 
-  /* OPEN: the desktop lines give way to the rows; the empty text (Loading…, No open positions.) is shared */
   [data-page="portfolio"] #pfOpen .pos-line { display: none; }
   [data-page="portfolio"] #pfOpen { overflow: visible; }
   [data-page="portfolio"] .panel-head .count { font-size: 14px; }
 
-  /* the rows: build 10's rules (trade.html's phone block), as links */
   .pf-rows { display: flex; flex-direction: column; }
   .pf-rows:empty { display: none; }
   .pf-rows .ph-row {
@@ -2816,10 +2535,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .pf-rows .ph-away.is-amber { color: var(--warn); font-weight: 600; }
   .pf-rows .ph-away.is-red { color: var(--neg); font-weight: 700; }
 
-  /* HISTORY (trade and Portfolio): outcome first. Line 1 is what happened and the position in
-     15 px sans with the money in 15 px bold mono on the right; line 2 the price, what came back
-     and when, 12 px muted mono; a liquidation adds its one sentence in pink and a pink edge. The
-     row is the explorer link; Share on a win is a 44 px tap beside it. 56 px minimum. */
   #histLines .pos-line.hist-line.ph-hist, #pfHist .pos-line.hist-line.ph-hist {
     display: flex; flex-wrap: nowrap; align-items: stretch; gap: 4px; min-width: 0; min-height: 56px; padding: 0 4px 0 12px;
     font-family: var(--font-ui); font-size: 15px; white-space: normal; overflow: visible;
@@ -2847,21 +2562,7 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-hist-share:focus-visible, #histLines .ph-hist-main:focus-visible, #pfHist .ph-hist-main:focus-visible { outline: none; box-shadow: var(--focus); }
 }
 
-/* phone piece 14: keypad and coin page */
-/* --------------------------------------------------------------------------
-   Piece 14 (<= 640 px, the trade ticket): no system keyboard for money by
-   default. The amount's $… chip and the leverage's Custom open a keypad drawn
-   inside the sheet, in the controls' place; it writes the real inputs. 'Use
-   keyboard' shows the real input instead. The sheet head carries a coin pill
-   (the symbol and a caret) with the live quote beside it; the pill, or the
-   market strip's coin button, opens the coin page inside the same sheet: the
-   list anchored to the thumb (Recent last, All coins above it), the 16 px
-   search pinned under it, '< Trade' to come back. The sheet keeps its height
-   while a page is open. Nothing here reaches a wider screen: the markup is
-   ph-only, desktop keeps its dropdown, its inputs and its slider.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
-  /* THE HEAD: the grab strip, the coin pill (44 px), the quote, the 44 px X */
   body.trade .sheet-head { gap: 8px; padding: 14px 6px 4px 12px; }
   body.trade .sheet-head .sheet-title { display: none; }
   .ph-tk-pill {
@@ -2879,7 +2580,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-tk-chg { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
   .ph-tk-chg.pos { color: var(--pos); }
   .ph-tk-chg.neg { color: var(--neg); }
-  /* a page inside the sheet: '< Trade' (44 px) and the page's title take the pill's place */
   .ph-tk-back {
     -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
     flex: none; display: inline-flex; align-items: center; gap: 5px; height: 44px; margin-left: -6px; padding: 0 8px 0 4px;
@@ -2892,7 +2592,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-tk-page-title { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.trade .ticket.is-page .ph-tk-pill, body.trade .ticket.is-page .ph-tk-quote { display: none; }
 
-  /* THE AMOUNT: the chips plus $…; the real input stays in the DOM and shows only on 'Use keyboard' */
   body.trade #amountBox .input-group { display: none; }
   body.trade .ticket.is-kbd-amt #amountBox .input-group { display: flex; }
   body.trade #amtChips { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
@@ -2900,14 +2599,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade #amtChips .pick { min-height: 44px; padding: 0 2px; font-size: 13px; }
   body.trade #amtChips .pick[hidden] { display: none; }
   body.trade #amtChips .pick-amt-custom { font-family: var(--font-mono); font-size: 15px; letter-spacing: 0; text-transform: none; }
-  /* THE CUSTOM LEVERAGE: the keypad, never the slider; the box shows only on 'Use keyboard' */
   body.trade #levCustom { display: none; }
   body.trade .ticket.is-kbd-lev #levCustom { display: block; }
   body.trade .ticket.is-kbd-lev #levCustom .slider, body.trade .ticket.is-kbd-lev #levCustom .slider-scale { display: none; }
   body.trade .ticket.is-kbd-lev #levCustom .lev-box { flex: 1 1 auto; width: auto; }
   body.trade .ticket.is-kbd-lev #levCustom .lev-input { width: auto; text-align: left; }
 
-  /* THE KEYPAD, in the controls' place: what is above it and OPEN below it stay put */
   body.trade .ticket.is-keypad #sidePair, body.trade .ticket.is-keypad #amountBox, body.trade .ticket.is-keypad #levBox { display: none; }
   .ph-kp { display: flex; flex-direction: column; gap: 8px; }
   .ph-kp[hidden] { display: none; }
@@ -2937,12 +2634,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-kp-kbd:active, .ph-kp-done:active { filter: brightness(0.9); }
   .ph-kp-kbd:focus-visible, .ph-kp-done:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* A PAGE INSIDE THE SHEET: the ticket keeps the height it had (trade.js sets it) and the page fills it */
   html body.trade .trade-side.ph-page { overflow: hidden; }
   body.trade .ticket.is-page { display: flex; flex-direction: column; height: 100%; }
   body.trade .ticket.is-page > .sheet-head { flex: none; position: static; }
   body.trade .ticket.is-page .acct-strip, body.trade .ticket.is-page .order-form { display: none; }
-  /* THE COIN PAGE: Recent nearest the thumb, All coins above it, the search pinned under the list */
   .ph-cp { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; animation: ph-page-in var(--t-sheet-out, 200ms) var(--ease-out, ease-out); }
   .ph-cp[hidden] { display: none; }
   .ph-cp-list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
@@ -2975,29 +2670,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-key:active { transform: none; transition: none; }
 }
 
-/* phone piece 13: the one-screen ticket */
-/* --------------------------------------------------------------------------
-   Piece 13 (<= 640 px, the trade ticket): read up, act down. The receipt
-   (rows A-E: what you risk and the position, the liquidation and the move to
-   it, the 1% outcome, the open price and timing or a notice in its place, the
-   costs and More) sits at the top of the sheet; the controls (the side toggle
-   with both liquidations, the amount chips, the leverage ladder, OPEN that
-   says the trade, the hint) sit in the thumb's half. The sheet does not
-   scroll at default text size; overflow-y: auto and the sticky OPEN stay as
-   the fallback for large text. The armed OPEN is an outline in the side
-   colour; row B gets the amber outline. More is a page inside the sheet
-   (piece 14's page mechanics) showing the real Details lines, the account
-   numbers and the settings. Nothing here reaches a wider screen: the markup
-   is ph-only, desktop keeps its form, Details and the modal.
-   -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
-  /* THE SHEET: the form is the one column; the old pieces that the receipt replaces are hidden */
   body.trade .ticket .order-form { gap: 8px; padding: 0 12px 0; }
   body.trade .ticket .acct-strip, body.trade .ticket #previewBox, body.trade .ticket #levNote, body.trade .ticket #ticketNotice,
   body.trade .ticket #detailsBox, body.trade .ticket #sessionRow, body.trade .ticket #phMoreTop, body.trade .ticket #amountBox .field-note { display: none; }
   body.trade .ticket .field { gap: 6px; }
 
-  /* THE RECEIPT, read-only, tabular figures */
   .ph-rc { display: flex; flex-direction: column; gap: 0; padding: 8px 0 2px; font-variant-numeric: tabular-nums; }
   .ph-rc-a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: end; padding-bottom: 6px; }
   .ph-rc-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -3005,10 +2683,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-rc-k { font-size: 12px; line-height: 14px; color: var(--ink-muted); }
   .ph-rc-risk { font-family: var(--font-mono); font-size: 24px; font-weight: 600; line-height: 28px; letter-spacing: -0.01em; color: var(--ink); }
   .ph-rc-size { font-family: var(--font-mono); font-size: 15px; font-weight: 600; line-height: 28px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-  /* the position line never clips (the lead's 375 px check: '$1,000 · 12,513 D…'): trade.js measures it and steps it
-     down to 14 px when the line is long (is-tight), or puts the coin amount on its own line under the dollar figure
-     (is-wrap: the figure whole and first, no dot). The wrapped cell is 46 px instead of 44, taken from the row's 6 px
-     padding, so the row stays 50 px: You risk keeps its size and place, and nothing below moves. */
   .ph-rc-size.is-tight { font-size: 14px; }
   .ph-rc-size.is-wrap { font-size: 14px; line-height: 16px; white-space: normal; }
   .ph-rc-size.is-wrap > span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3037,7 +2711,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-rc-more:active { opacity: 0.7; }
   .ph-rc-more:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* THE SIDE TOGGLE, 56 px halves: '▲ LONG · up' over 'liq 0.19858'; the picked half filled, the other outlined */
   body.trade .ticket .side-pair { gap: 8px; }
   body.trade .ticket .dir-btn { min-height: 56px; gap: 2px; padding: 6px 4px; border-width: 2px; }
   body.trade .ticket .dir-btn .dir-label, body.trade .ticket .dir-btn .dir-hint { display: none; }
@@ -3051,7 +2724,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .ticket .dir-btn[aria-pressed="false"] .dir-liq { opacity: 1; }
   body.trade .ticket .dir-btn[aria-pressed="true"] { box-shadow: none; }
 
-  /* THE AMOUNT ROW: 'Amount $25' on the left, 'Balance $40.00' on the right, then the chips */
   body.trade .ticket .field-head { align-items: baseline; gap: 6px; min-height: 18px; }
   body.trade .ticket .field-head .label { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-muted); }
   .ph-amt-now { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -3059,7 +2731,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .ph-amt-bal b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
   body.trade .ticket .field-bal { font-size: 13px; font-weight: 600; color: var(--ink); }
 
-  /* THE LEVERAGE LADDER: one 44 px row; base 5 10 20 50 Higher ›, or ‹ 100 250 500 1000 Custom with an amber top rule */
   body.trade .ticket .lev-chips { display: flex; gap: 5px; }
   body.trade .ticket .lev-chips .pick { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 14px; }
   body.trade .ticket .lev-chips .lev-high, body.trade .ticket .lev-chips.is-high .lev-base { display: none; }
@@ -3070,11 +2741,9 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .ticket .lev-chips .pick-custom { font-size: 12px; letter-spacing: 0.04em; }
   body.trade .ticket .lev-chips .lev-over { border-color: var(--rule); color: var(--ink-faint); background: transparent; cursor: default; }
   body.trade .ticket .lev-chips .lev-over:active { transform: none; filter: none; }
-  /* the picked leverage fills in the side's colour; the amount chips keep the ink fill */
   body.trade .ticket .lev-chips .pick[aria-pressed="true"] { background: var(--pos); border-color: var(--pos); color: var(--page); }
   body.trade .ticket .order-form.is-short .lev-chips .pick[aria-pressed="true"] { background: var(--neg); border-color: var(--neg); }
 
-  /* OPEN says the trade; setup states are a neutral primary; armed is an outline in the side colour; the hint reserves two lines */
   body.trade .ticket .ticket-go { gap: 4px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
   body.trade .ticket .btn-go { min-height: 56px; font-size: 16px; letter-spacing: 0.02em; text-transform: none; }
   body.trade .ticket .btn-go::before, body.trade .ticket .btn-go::after { content: none; }
@@ -3085,14 +2754,10 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .ticket #actionHint { min-height: 34px; font-size: 13px; line-height: 17px; color: var(--ink-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   body.trade .ticket #actionHint.is-err { color: var(--neg); }
 
-  /* while a request is out: the receipt stays as the record, the controls give way to the progress card */
   body.trade .ticket.is-going #sidePair { display: none; }
-  /* the keypad (piece 14) in this ticket: rows A and B and a notice stay over it, the open line and the 1% line
-     give it their room, so the sheet still does not scroll at 664 px */
   body.trade .ticket.is-keypad .ph-rc-c, body.trade .ticket.is-keypad .ph-rc-d.is-default { display: none; }
   body.trade .ticket.is-keypad .ph-kp { gap: 6px; }
 
-  /* THE MORE PAGE: the real Details lines as 14 px rows, the open line, the account numbers, the settings; it scrolls */
   body.trade .ticket.is-page.is-more .order-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 0; padding: 0 16px 12px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; animation: ph-page-in var(--t-sheet-out, 200ms) var(--ease-out, ease-out); }
   body.trade .ticket.is-more #phReceipt, body.trade .ticket.is-more #sidePair, body.trade .ticket.is-more #amountBox, body.trade .ticket.is-more #levBox,
   body.trade .ticket.is-more #phKeypad, body.trade .ticket.is-more .ticket-go { display: none; }
@@ -3118,7 +2783,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .ticket.is-more #sessionRow .btn { min-height: 44px; }
   body.trade .ticket.is-more #sessionRow #sessionState { flex: 1 1 100%; text-align: left; font-size: 13px; white-space: normal; }
 }
-/* short screens: rows C and D (when it is only the open line) move to More, the hint keeps one line, so the controls still never scroll */
 @media (max-width: 640px) and (max-height: 619px) {
   body.trade .ticket .ph-rc-c, body.trade .ticket .ph-rc-d.is-default { display: none; }
   body.trade .ticket #actionHint { min-height: 17px; -webkit-line-clamp: 1; }
@@ -3128,21 +2792,16 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .ticket.is-page.is-more .order-form { animation: none; }
 }
 
-/* ===== desk piece A ===== */
-/* desktop piece A: trade grid and strip (the confetti desktop pass, DESKTOP_SPEC.md "The trade page"). Every rule
-   sits in a min-width: 901px query (or hides A's own dk-only markup below it); phones and tablets render as before. */
 @media (max-width: 640px) { .dk-only { display: none !important; } }
 @media (max-width: 900px) { body.trade .dk-acct, body.trade .dk-owed { display: none !important; } }
 @media (min-width: 901px) {
   :root { --dk-strip-h: 48px; --dk-owed-h: 0px; --dk-row: 40px; --dk-head: 36px; --dk-gap: 8px; --dk-table-num: 13px; }
   body.trade.dk-owing { --dk-owed-h: 40px; }
 
-  /* THE PAGE: full-bleed at 901 and up (the 1,280 cap goes), 16 px gutters, 8 px between the bands */
   body.trade main.container { max-width: none; padding-left: var(--gutter); padding-right: var(--gutter); }
   body.trade .trade-main { padding-top: 8px; }
   body.trade .trade-layout { gap: 8px; }
 
-  /* THE STRIP: one 48 px line. coin · price · HOUSE LP · open bets · traded 24h ·········· your money · ? */
   body.trade .market-bar {
     display: grid; grid-template-columns: repeat(5, max-content) minmax(0, 1fr) max-content max-content;
     align-items: center; gap: 0; height: var(--dk-strip-h); margin: 0 0 8px; padding: 0 6px;
@@ -3159,20 +2818,17 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .market-bar .market-change { font-size: 13px; font-variant-numeric: tabular-nums; }
   body.trade .market-bar .market-tag { font-size: 11px; padding: 2px 5px; }
   body.trade .market-bar .chip-live:not(.is-stale) { min-height: 0; padding: 0; border: 0; background: transparent; }
-  /* the three numbers about the market: a 1 px rule before each, label 11 px caps, value 13 px mono */
   body.trade .market-bar .chips > .chip {
     align-self: stretch; height: auto; min-height: 0; margin: 0; padding: 0 20px; gap: 8px;
     border: 0; border-left: 1px solid var(--rule); background: transparent;
   }
   body.trade .market-bar .chip-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-faint); }
   body.trade .market-bar .chip-value { font-size: 13px; font-variant-numeric: tabular-nums; }
-  /* HOUSE LP: the owner's line, in the win colour, a link to the House page */
   body.trade .market-bar .chips > .chip-house { grid-column: 3; }
   body.trade .market-bar .chip-house .chip-label { color: var(--pos); }
   body.trade .market-bar .chip-house .chip-value { font-size: 14px; font-weight: 600; color: var(--pos); }
   body.trade .market-bar .chip-house:focus-visible { outline: none; box-shadow: var(--focus); }
   @media (hover: hover) { body.trade .market-bar .chip-house:hover { background: var(--sunken); filter: none; } }
-  /* the trader's money, right-aligned; the help square last */
   body.trade .dk-acct { grid-column: 7; display: inline-flex; align-items: baseline; gap: 6px; padding: 0 16px 0 20px; white-space: nowrap; }
   body.trade .dk-acct[hidden] { display: none; }
   body.trade .dk-acct-k { font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
@@ -3184,15 +2840,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .market-bar .tour-btn::before, body.trade .market-bar .tour-btn::after { content: none; }
   body.trade .market-bar .tour-btn .tour-word, body.trade .market-bar .tour-btn .tour-short { display: none; }
 
-  /* Owed to you: the sentence, never a dot alone, a 32 px row under the strip */
   body.trade .dk-owed {
     position: relative; z-index: 2; display: flex; align-items: center; height: 32px; margin: 0 0 8px; padding: 0 12px;
     border-left: 3px solid var(--warn); background: var(--warn-soft); color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums;
   }
   body.trade .dk-owed[hidden] { display: none; }
 
-  /* THE CHART: a 32 px toolbar (timeframes left, Indicators / Line right, the middle free for the trading tools),
-     11 px buttons, 12 px legend and axis (trade.js chartFontSize) */
   body.trade .chart-bar { min-height: 32px; padding: 0 4px; gap: 0 8px; }
   body.trade .chart-bar .chart-tools { flex: 1 1 auto; margin-left: 0; flex-wrap: nowrap; }
   body.trade .chart-bar #indBtn { margin-left: auto; }
@@ -3200,18 +2853,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .chart-menu-item { font-size: 12px; }
   body.trade .chart-legend { font-size: 12px; }
 
-  /* THE TAIL: Contracts & status, the Points panel and the footer run edge to edge with the grid above them (a centred
-     1,440 px tail under a full-bleed grid read as a misaligned second page at 1920; the header is full-bleed too) */
 }
-/* 1,440-1,599: "Traded here 24h" moves into the Open bets title (trade.js renderMarketHeader), one hover away
-   (measured at 1440: coin 172 + price 160 + house 177 + open bets 348 + traded 212 + money 367 + ? 36 = 1,472 of 1,396) */
 @media (min-width: 1440px) and (max-width: 1599px) {
   body.trade .market-bar .chips > .chip:nth-child(3) { display: none; }
   body.trade .market-bar .chips > .chip { padding: 0 14px; }
   body.trade .market-bar .market-quote { padding: 0 14px 0 10px; }
 }
-/* 901-1,439: two lines (one needs 1,363 px with five-figure balances; 1,366 has 1,334): the coin, the price, the
-   house and the trader's money on the first, open bets and traded here 24h on the second, nothing hidden */
 @media (min-width: 901px) and (max-width: 1439px) {
   :root { --dk-strip-h: 84px; }
   body.trade .market-bar { grid-template-columns: repeat(3, max-content) minmax(0, 1fr) max-content max-content; grid-template-rows: 44px 38px; }
@@ -3227,29 +2874,20 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .header .nav { gap: 8px; }
 }
 
-/* ===== desk piece B ===== */
-/* desktop piece B: the ticket (DESKTOP_SPEC "The ticket at >= 901"). Every rule sits inside min-width: 901px, so
-   phones (<= 640) and tablets (641-900) render exactly as before. The new markup (#dkReceipt, the trading tools
-   rows) carries the hidden attribute, so below 901 px it never shows whatever any rule says. */
 @media (min-width: 901px) {
-  /* the ticket's own strip: A's top strip carries Balance / In trades / P&L and the owed line once A's
-     markup is in (A sets body.dk-ready); a build without A keeps the strip in the ticket (skeptic 3) */
   body.trade.dk-ready #acctStrip { display: none !important; }
 
   body.trade #orderForm { gap: 6px; padding-bottom: 8px; font-variant-numeric: tabular-nums; }
 
-  /* (1) the side pair: 56 px, the label and the liquidation (12 px mono, full ink) */
   body.trade #sidePair { margin-bottom: 4px; }
   body.trade #sidePair .dir-btn { min-height: 56px; padding: 6px 6px; gap: 2px; }
   body.trade #sidePair .dir-hint { display: none; }
   body.trade #sidePair .dir-liq { font-size: 12px; opacity: 1; }
   body.trade #sidePair .dir-btn[aria-pressed="false"] .dir-liq { opacity: 1; }
 
-  /* field heads: 11 px caps label, the note beside it */
   body.trade #amountBox, body.trade #levBox { gap: 6px; }
   body.trade #amountBox .field-head, body.trade #levBox .field-head { min-height: 14px; line-height: 14px; }
 
-  /* (2) the amount on one row: the typed box and the four chips */
   body.trade #amountBox { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 6px; align-items: stretch; }
   body.trade #amountBox > .field-head { grid-column: 1 / -1; }
   body.trade #amountBox .input-group .input { min-height: 44px; font-family: var(--font-mono); font-size: 16px; font-weight: 600; padding-left: 10px; }
@@ -3258,9 +2896,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade #amtChips { display: grid; grid-template-columns: repeat(4, 46px); gap: 4px; }
   body.trade #amtChips .pick { min-height: 44px; padding: 0; font-size: 12px; }
 
-  /* (3) leverage: the label, the slider and the typed box on one line (the box is always there at 901 and up, so
-     Custom goes), then the chips in one row, then the note. No markup moves: #levCustom and its .lev-row flatten
-     into #levBox's grid. */
   body.trade #levBox { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; align-items: center; }
   body.trade #levBox > .field-head { grid-column: 1; grid-row: 1; }
   body.trade #levBox .field-bal { display: none; }
@@ -3274,14 +2909,13 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade #levChips .pick-custom { display: none; }
   body.trade #levCustom .lev-row { gap: 8px; }
   body.trade #levCustom .slider { height: 24px; }
-  body.trade #levSlider::-webkit-slider-thumb { width: 14px; height: 20px; margin-top: -8px; }   /* the base thumb, not the phone-sized block */
+  body.trade #levSlider::-webkit-slider-thumb { width: 14px; height: 20px; margin-top: -8px; }
   body.trade #levSlider::-moz-range-thumb { width: 14px; height: 20px; }
   body.trade #levCustom .lev-box .input { min-height: 28px; width: 56px; padding: 0 2px 0 8px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
   body.trade #levCustom .lev-box .unit { padding: 0 8px 0 2px; font-size: 13px; color: var(--ink-muted); }
   body.trade #levCustom .slider-scale { display: none; }
   body.trade #levNote { font-size: 12px; line-height: 16px; }
 
-  /* (4) the receipt replaces the sunken preview box (its ids keep being written for the tablet) */
   body.trade #previewBox { display: none; }
   body.trade #dkReceipt { display: flex; }
   .dk-rc { flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
@@ -3308,7 +2942,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   @media (hover: hover) { .dk-rc-more:hover { color: var(--ink); } }
   .dk-rc-more[aria-expanded="true"] { color: var(--ink); }
 
-  /* (5) OPEN says the trade; the hint is what happens next, 12 px */
   html body.trade #ticketGo { gap: 6px; padding-top: 4px; padding-bottom: 4px; }
   body.trade #actionBtn { letter-spacing: 0.05em; white-space: nowrap; }
   body.trade .btn-go.dk-trade { text-transform: none; }
@@ -3316,25 +2949,20 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade #actionHint.is-err { color: var(--neg); }
   body.trade #ticketNotice { font-size: 12px; line-height: 16px; }
 
-  /* Details: opened from the receipt's costs row; its summary goes, the lines open under the button area at
-     12 px and fit the ticket */
   body.trade #detailsBox > summary { display: none; }
   body.trade #detailsBox:not([open]) { display: none; }
   body.trade #detailsBox { padding-top: 4px; }
-  body.trade #detailsBox .dl { margin: 0 0 1px; padding-left: 10px; text-indent: -10px; font-size: 12px; line-height: 15px; }   /* a hanging indent: each line of Details reads as its own item, at no height */
+  body.trade #detailsBox .dl { margin: 0 0 1px; padding-left: 10px; text-indent: -10px; font-size: 12px; line-height: 15px; }
   body.trade #detailsBox .details-chk { margin-top: 4px; font-size: 12px; line-height: 15px; }
 
-  /* the session row (Trade without popups), 12 px */
   body.trade #sessionRow { min-height: 28px; font-size: 12px; }
   body.trade #sessionRow .btn { min-height: 28px; }
   body.trade #sessionRow #sessionState { font-size: 12px; }
 
-  /* (6) the check before a big trade: the receipt, 440 px */
   body.trade #confirmModal.is-dk-check { width: 440px; }
   #confirmModal.is-dk-check .confirm-body .dk-rc { display: flex; padding-top: 0; border-top: 0; }
   #confirmModal.is-dk-check .modal-actions .btn-go { flex: 2 1 auto; letter-spacing: 0.05em; white-space: nowrap; }
 
-  /* (7) the coin list: 480 px, four columns (coin, price, 24h, leverage), a head row, keys */
   body.trade .market-menu { width: 480px; }
   body.trade .market-filter .input { min-height: 40px; font-size: 14px; }
   body.trade .market-cols,
@@ -3349,7 +2977,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .market-row[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--accent); }
   body.trade .market-group { padding: 10px 10px 4px; }
 
-  /* (9) room for the trading tools job: nothing renders until <html data-tools="1"> */
   html[data-tools="1"] body.trade #dkOrderType { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   html[data-tools="1"] body.trade #dkOrderType .pick { min-height: 28px; font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
   html[data-tools="1"] body.trade #dkLimitBox,
@@ -3358,13 +2985,8 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade .dk-tool-row .dk-tool-k { width: 120px; padding: 0 10px; white-space: nowrap; font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
 }
 
-/* ===== desk piece C ===== */
-/* desktop piece C: tables (positions, history, portfolio, stake). Every rule inside min-width 901 px;
-   phones and tablets (<= 900) keep the cards and lines. The dk-only line and the :root tokens are A's
-   (same as A; A's copy wins on merge). */
 @media (min-width: 901px) {
 
-  /* ---- the shared table pieces: a 24 px caps head, 40 px rows, numbers right in tabular mono ---- */
   .dk-head, .dk-row, .dk-cell { font-variant-numeric: tabular-nums; }
   .dk-head { display: grid; align-items: center; min-height: 24px; border-bottom: 1px solid var(--rule); font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; }
   .dk-head[hidden] { display: none; }
@@ -3379,11 +3001,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
     .dk-row:hover { background: var(--raised); }
   }
 
-  /* ---- Your positions as a table (trade.html #posPanel) ---- */
-  /* nine columns at 1,040 px (the chart's width at 1440 once the grid is full-bleed); the panel is a
-     container, so a narrower window steps down: under 1,010 px the "away" word, the brackets on Close
-     and some padding go; under 864 px SIZE and PUT IN leave (both stay in the row's title and the
-     card on a tablet); under 724 px the table scrolls sideways inside the panel */
   #posPanel { container: dkpos / inline-size; overflow-x: auto; --dk-pos-cols: minmax(156px, 1.4fr) minmax(84px, 1fr) minmax(72px, 0.8fr) minmax(84px, 1fr) minmax(84px, 1fr) minmax(202px, 1.6fr) minmax(80px, 0.9fr) minmax(64px, 0.7fr) minmax(184px, 1.5fr); }
   @container dkpos (max-width: 1009px) {
     #dkPosHead, #posLines { --dk-pos-cols: minmax(148px, 1.3fr) minmax(76px, 1fr) minmax(64px, 0.8fr) minmax(76px, 1fr) minmax(76px, 1fr) minmax(144px, 1.4fr) minmax(66px, 0.9fr) minmax(54px, 0.7fr) minmax(160px, 1.4fr); }
@@ -3416,7 +3033,7 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   #posLines.dk-table > .empty[hidden] { display: none; }
   #posLines.dk-table > .dk-row { display: grid; align-items: stretch; min-height: var(--dk-row); box-sizing: border-box; padding: 0; gap: 0; border: 0; border-bottom: 1px solid var(--rule); background: transparent; }
   #posLines.dk-table > .dk-row.is-near { box-shadow: inset 0 1px var(--neg), inset 0 -1px var(--neg); }
-  #posLines .dk-row > .dk-cell { min-height: calc(var(--dk-row) - 1px); }   /* 39 + the 1 px rule = 40 */
+  #posLines .dk-row > .dk-cell { min-height: calc(var(--dk-row) - 1px); }
   .dk-who { gap: 8px; }
   .dk-who .pc-side { padding: 2px 6px; font-size: 11px; line-height: 16px; }
   .dk-who .pc-sym { font-family: var(--font-ui); font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -3436,7 +3053,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .dk-liq.is-red .dk-away, .dk-liq.is-red .dk-away-w, .dk-liq.is-red .dk-liq-px { color: var(--neg); font-weight: 700; }
   .dk-act { justify-content: flex-end; }
   .dk-row .close-btn { width: 100%; min-height: 32px; padding: 0 8px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; }
-  /* a close or an open in flight: the sentence, its note, its button; the row stays one line (two at most) */
   .dk-status { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; width: 100%; padding: 4px 0; }
   .dk-say-wrap { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.3; }
   .dk-say { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -3446,7 +3062,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .dk-note:empty { display: none; }
   .dk-status .btn { flex: none; min-height: 28px; }
   .dk-status .btn[hidden] { display: none; }
-  /* the wide rows: a request still opening, a close being checked, a result */
   #posLines.dk-table > .dk-wide { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 0 10px; }
   #posLines.dk-table > .dk-wide > .dk-cell { padding: 0; }
   #posLines.dk-table > .dk-wide > .dk-who { flex: none; }
@@ -3460,8 +3075,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .dk-wide .rc-btns { flex: none; margin: 0; flex-wrap: nowrap; }
   .dk-wide .rc-btns .btn { min-height: 28px; }
 
-  /* ---- History as a table (trade.html #histLines) ---- */
-  /* under 660 px of panel the History table scrolls sideways inside #histLines (its own overflow-x) */
   .trade-bottom { container: dkhist / inline-size; }
   #histLines.dk-table { --dk-hist-cols: 104px 88px minmax(136px, 168px) 88px minmax(0, 1fr) 56px 48px; }
   @container dkhist (max-width: 659px) { #histLines.dk-table > .dk-row, #dkHistHead { min-width: 660px; } }
@@ -3479,7 +3092,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .dk-link { font-size: 12px; }
   .dk-link a, #cfPushes.dk-table > .pos-line > a { display: inline-flex; align-items: center; min-height: 28px; color: var(--ink-muted); text-decoration-color: var(--rule); }
 
-  /* ---- Portfolio (portfolio.html): the account band, Open and History as the trade page's tables ---- */
   body[data-page="portfolio"] .status-grid { grid-template-columns: minmax(150px, auto) repeat(9, minmax(0, auto)); justify-content: space-between; align-items: end; gap: 0 20px; padding: 12px; }
   body[data-page="portfolio"] .status-grid > div { display: contents; }
   body[data-page="portfolio"] .status-grid h4 { display: none; }
@@ -3514,7 +3126,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   #pfOpen .dk-act .btn { min-height: 28px; }
   body[data-page="portfolio"] .hist-foot { padding: 8px 10px; }
 
-  /* ---- $FETTI (confetti.html): two columns, Pushes beside You, Pool under it beside the swap ---- */
   body[data-page="confetti"] main.tab-main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 12px; align-items: start; }
   body[data-page="confetti"] main.tab-main > .tab-title { grid-column: 1 / -1; grid-row: 1; }
   body[data-page="confetti"] main.tab-main > .tab-grid { display: contents; }
@@ -3523,13 +3134,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body[data-page="confetti"] #swapBox { grid-column: 1; grid-row: 4; margin: 0; }
   body[data-page="confetti"] .cf-pool { grid-column: 1; grid-row: 3; }
   body[data-page="confetti"] main.tab-main > .trade-foot { grid-column: 1 / -1; grid-row: 5; }
-  /* You: the five facts as one band (key over value), Stake and Unstake side by side, Claim across */
   body[data-page="confetti"] .cf-you .panel-body { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 20px; align-items: start; }
   body[data-page="confetti"] .cf-you .cf-fact { grid-column: span 2; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 0 0 12px; border: 0; }
   body[data-page="confetti"] .cf-you .cf-fact .kv-key { font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
   body[data-page="confetti"] .cf-you .cf-fact .kv-val { text-align: left; font-size: 16px; font-weight: 600; }
   body[data-page="confetti"] .cf-you #moveBlock, body[data-page="confetti"] .cf-you .cf-act-claim { grid-column: 1 / -1; }
-  body[data-page="confetti"] .cf-you .cf-fact:nth-child(3) { grid-column: span 4; }   /* Warming: "500 · active 24 Oct 12:00" on one line */
+  body[data-page="confetti"] .cf-you .cf-fact:nth-child(3) { grid-column: span 4; }
   body[data-page="confetti"] .cf-you .cf-act-stake, body[data-page="confetti"] .cf-you .cf-act-unstake { grid-column: span 6; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule); }
   body[data-page="confetti"] .cf-you .kv-val { font-size: 13px; }
   body[data-page="confetti"] .cf-you .act .input-group .input { min-height: 44px; font-size: 16px; }
@@ -3540,7 +3150,7 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body[data-page="confetti"] .cf-pool .kv-key { font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
   body[data-page="confetti"] .cf-pool .kv-val { text-align: left; font-size: 16px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
   #cfPushHead, #cfPushes.dk-table > .pos-line { grid-template-columns: 150px minmax(0, 1fr) 100px 0 112px; }
-  #cfPushHead { display: grid; }   /* always on desktop (hidden below 901 by its attribute) */
+  #cfPushHead { display: grid; }
   #cfPushes.dk-table { overflow: visible; }
   #cfPushes.dk-table > .pos-line { display: grid; align-items: center; min-width: 0; min-height: 36px; padding: 0; gap: 0; border-top: 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
   #cfPushes.dk-table > .pos-line > * { padding: 0 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3550,34 +3160,21 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   #cfPushes.dk-table > .empty { padding: 12px 10px; text-align: left; font-size: 12px; }
 }
 
-/* ===== desk piece D ===== */
-/* desktop piece D: landing, house, leaderboard, points, reading pages. Every rule sits in a min-width query (901 px,
-   641 px for the reading pages' nav, 1600 px for the container); new markup carries `hidden` and is shown here, so
-   nothing a phone draws changes. */
-
-/* THE CONTAINER: 1,440 px at 1600 and up (today 1,280 at every width). The only width rule outside piece A's
-   full-bleed trade page (body.trade main.container), which overrides it. The Points panel sits inside it. */
 @media (min-width: 1600px) {
   .container { max-width: 1440px; }
-  /* the landing's preview takes the extra width (the copy column keeps the 112 px wordmark whole) */
   .hero-grid { grid-template-columns: minmax(0, 9fr) minmax(0, 12fr); }
 }
 
-/* THE READING PAGES (docs, terms, contracts): the app's five links, then Docs / Terms / Contracts after a rule */
 @media (min-width: 641px) {
   .nav .dk-nav[hidden] { display: block; }
   .nav .dk-nav-rule[hidden] { display: block; flex: none; align-self: center; width: 1px; height: 16px; margin: 0 8px; background: var(--rule-strong); }
 }
 
 @media (min-width: 901px) {
-  /* the reading pages' header spans the window like every app page's (wordmark at the 16 px gutter) */
   body.docs .header > .container { max-width: none; }
 
-  /* ---- LANDING: the fact line and the preview drawn as today's trade page ---- */
   .hero-live[data-ready] { display: block; margin: -14px 0 28px; font-family: var(--font-ui); font-size: 14px; line-height: 1.5; color: var(--ink-muted); }
   .hero-live b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
-  /* the first screen is the hero and the points banner, whole: no blank band under the footer at 900 or 1080 tall
-     (the 44 px points bar, the 28 px tape and the 65 px banner are what sits outside the hero) */
   .landing .hero { display: grid; align-content: center; min-height: calc(100vh - 137px); }
   .hero-grid > .hero-preview { display: none; }
   .hero-grid > .dk-pv-wrap[hidden] { display: block; }
@@ -3645,9 +3242,7 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .dk-pv-sess { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--rule); white-space: nowrap; }
   .dk-pv-sess i { font-family: var(--font-mono); font-size: 7px; color: var(--ink-faint); }
 
-  /* ---- HOUSE and LEADERBOARD: tables (heads are static markup, shown here; rows are built by tabs.js) ---- */
   [data-page="house"] .status-grid .kv-key, [data-page="house"] .status-grid .kv-val { font-size: 13px; }
-  /* the 11 px floor goes for what a trader reads: the panel heads' totals and counts, the page's sub line, the terms' date */
   [data-page="house"] .panel-head .count, [data-page="leaderboard"] .panel-head .count, [data-page="house"] .tab-title .sub, [data-page="leaderboard"] .tab-title .sub { font-size: 12px; }
   body.docs .dated { font-size: 12px; }
   [data-page="house"] .pos-lines .empty, [data-page="leaderboard"] .pos-lines .empty { padding: 11px 12px; font-size: 12px; }
@@ -3676,20 +3271,12 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   .pos-lines .pos-line.dk-row:hover, #lbPoints .pos-line:hover, #lbPnl .pos-line:hover { background: var(--raised); }
 }
 
-/* ===== cf_FIX ===== */
-/* the fix pass (cf_FIX): the desktop ticket on short screens, the header wordmark's click target, two phone
-   states that scrolled. Desktop rules inside min-width 901 px; the phone rules only touch states that scrolled
-   (armed with a wrapping liquidation line, the keypad under 700 px tall). */
 @media (min-width: 901px) {
-  /* the wordmark: a 32 px click target, the same pixels (the box grows around the text, centred in the header) */
   .header .wordmark { display: inline-flex; align-items: center; min-height: 32px; }
-  /* the other small click targets the hunt measured on desktop (24, 26, 15 and 17 px): the chart's timeframe and
-     tool buttons (28 inside the 32 px toolbar), the modals' Max, the contract links, the footers' links */
   body.trade .chart-bar .chart-btn { min-height: 28px; }
   #depMax, #wdMax { min-height: 28px; }
   body.trade .status-box .kv-val a, .trade-foot a, .landing-foot a { display: inline-flex; align-items: center; min-height: 28px; }
 
-  /* a short screen (trade.js dkFitTicket): when the ticket's content is taller than its room, it tightens */
   body.trade #ticket.dk-tight #orderForm { gap: 4px; padding-top: 8px; }
   body.trade #ticket.dk-tight #sidePair .dir-btn { min-height: 44px; padding: 3px 6px; gap: 0; }
   body.trade #ticket.dk-tight #amountBox .input-group .input,
@@ -3697,13 +3284,9 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   body.trade #ticket.dk-tight #ticketNotice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
   body.trade #ticket.dk-tight #ticketNotice[hidden] { display: none; }
   body.trade #ticket.dk-tight #ticketNotice .btn { width: auto; min-height: 32px; margin-top: 0; padding: 0 10px; white-space: nowrap; }
-  body.trade #ticket.dk-tight #actionHint:empty { display: none; }   /* the hint's empty reserved line (a paused coin) */
-  /* the v2 / v3 banner: one 40 px row like the owed row (its height counts in the ticket's room, trade.js) */
+  body.trade #ticket.dk-tight #actionHint:empty { display: none; }
   body.trade #v2Banner, body.trade #v3Banner { min-height: 40px; margin-bottom: 8px; padding: 4px 12px; font-size: 13px; line-height: 30px; }
   body.trade #v2Banner .btn, body.trade #v3Banner .btn { min-height: 28px; margin: 0 0 0 10px; vertical-align: middle; }
-  /* and when Details still does not fit, it opens beside the ticket, over the chart's right edge, its foot level
-     with the Details ▴ button (trade.js sets --dk-fly-bottom); Details ▴ or Escape closes it. The sticky ticket is a
-     stacking context, so it rises over the chart's canvases while Details is out. */
   body.trade #ticket.dk-det-fly { z-index: 20; }
   body.trade #ticket.dk-det-fly #detailsBox[open] {
     position: fixed; z-index: 30; width: 340px; overflow-y: auto;
@@ -3713,24 +3296,16 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
   }
 }
 @media (max-width: 640px) {
-  /* armed, row B adds ": you lose $10"; where that wraps (360 and 375 wide) it steps down to 14 px (trade.js) */
   .ph-rc-b.is-armed.is-tight { font-size: 14px; }
-  /* signed in with no balance read (the $FETTI page, a wrong network) the account button shows the address, which is
-     wider: the points pill says "Earn" alone, so the wordmark is whole (it was cut to "confe" at 375, "confett" at 390) */
   .ph-head:has(.ph-acct.is-addr) .ph-pts-word { display: none; }
 }
 @media (max-width: 640px) and (max-height: 700px) {
-  /* the keypad under 700 px tall (360 x 640, 375 x 664): 40 px keys and 4 px gaps, so the sheet does not scroll */
   body.trade .ticket.is-keypad .ph-kp-keys, body.trade .ticket.is-keypad .ph-kp-acts { gap: 4px; }
   body.trade .ticket.is-keypad .ph-key, body.trade .ticket.is-keypad .ph-kp-kbd, body.trade .ticket.is-keypad .ph-kp-done { min-height: 40px; }
-  /* and the two reserved second lines give their room while the keypad is up (row D's notice and the empty hint):
-     the worst case, a typed amount over the balance with a 7-digit coin line, fits 360 x 640 */
   body.trade .ticket.is-keypad .ph-rc-d { min-height: 0; }
   body.trade .ticket.is-keypad #actionHint:empty { min-height: 0; }
 }
 
-/* The demo bar under the header (trade.html?demo=1), the 'Try the demo' line under Connect wallet, and the
-   one-tap HYPE to USDC block inside Add USDC (2026-10-25: the funnel converts before eyes are bought). */
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; padding: 8px var(--gutter, 16px); border-bottom: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); text-align: center; }
 .demo-bar[hidden] { display: none; }
 .demo-bar b { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -3740,7 +3315,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 .ticket-demo[hidden] { display: none; }
 .dep-swap { display: flex; flex-direction: column; gap: 8px; }
 .dep-swap .label { margin: 4px 0 -2px; }
-/* Bring ETH: the wallet's ETH on the sending chain and a Max (2026-11-05) */
 .br-bal { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; margin-top: 6px; }
 .br-bal .hint { margin: 0; }
 .br-bal .btn { flex: 0 0 auto; }
@@ -3749,7 +3323,6 @@ dialog[data-setup] .dep-dim { opacity: 0.35; pointer-events: none; filter: blur(
 .empty-demo { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .empty-demo[hidden] { display: none; }
 
-/* desktop: the money strip's 'n open' is a button that jumps to the newest position (the position panel, 2026-10-25) */
 body.trade .dk-acct-go { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: baseline; gap: 6px; margin: 0; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; }
 body.trade .dk-acct-go:hover .dk-acct-v, body.trade .dk-acct-go:focus-visible .dk-acct-v { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
 body.trade .dk-acct-go:focus-visible { outline: none; box-shadow: var(--focus); }

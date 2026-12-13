@@ -1,5 +1,4 @@
 {
-  "$comment": "Copy this file to config.json next to trade.html and fill in the contract addresses after deployment. instrumentIds are NOT stored here: trade.js reads instrumentCount()/instrument(i) from the Exchange and matches each on-chain instrument to a market below by hlAssetIndex, so the deploy order never has to be mirrored by hand. Markets that are not on chain yet show as 'soon' in the selector. szDecimals and hlAssetIndex were read from the Hyperliquid 'meta' endpoint on 12 Oct 2026 and agree with docs/DESIGN.md section 4. THE LAUNCH (MIGRATION_ONE.md step 35): ops/write_config.py builds the new config.json from THIS file and takes only the addresses, the deploy blocks, houseBots, pointsRelay, v2DeployBlock and swap from the config it replaces, so everything else the site reads (rpcUrl, logRpcUrl, fees, ui, fetti, onramp, every market and its fastDelay) must be here as the launch site wants it.",
   "version": 4,
   "chainId": 999,
   "chainIdHex": "0x3e7",
@@ -49,7 +48,6 @@
     "v3UsdcPool": "0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9"
   },
   "poker": {
-    "$comment": "The poker pages (poker.html, poker-table.html). open: false keeps the front page's Poker door at 'Opening soon' with no link, and the lobby shows no tables. levels: one entry for each stake level, that is one game server process and one PokerTable contract: id (the short word in the table page's address), name (the lobby's heading; left empty the page names the level from its big blind: Micro, Low, Mid, High), server (the game server's https address, with its /poker prefix; the page reaches the same host over wss) and contract (that level's PokerTable; the page refuses a server that names another). rpcUrl: the RPC the poker pages read the chain from by themselves; left empty they use rpcUrl above. The server's host must also be in the connect-src of the Content-Security-Policy line in poker.html and poker-table.html (https and wss). tournaments (optional): the tournament rooms, each one game server process in its tournament mode and one PokerTourney contract: id (the short word in the table page's address; not one of the levels' ids), server, contract, and optionally operator. With none, the lobby shows no Tournaments block. A room's levels (the price, the seats, the prizes) come from its server's GET /lobby; the page reads the price it signs from the contract.",
     "open": false,
     "rpcUrl": "",
     "levels": [
@@ -79,7 +77,6 @@
     "simpleDesktop": "default"
   },
   "fetti": {
-    "$comment": "FETTI levels and money back (fetti.js; PLAN.md 3.5). moneyBack: the level key, the level sheet and the lines, on a v5 config only. levels: [FETTI staked, % back], used only when perks.json does not carry the perks bot's own rules. perksUrl: the bot's public books, a file on this site. addShare: the share of the page's own part of an Add money order that stays, by the level held for the last 7 days (levels 0 to 4). draw.on / table.on: the weekly prize draw's and the FETTI table's entries on the pages; both off until the owner turns them on (the draw's line in the terms shows with it).",
     "moneyBack": true,
     "perksUrl": "perks.json",
     "levels": [
@@ -129,7 +126,6 @@
   "borrowFreeHours": 1,
   "maxWinBps": 2500,
   "impactDefaults": {
-    "$comment": "Used for PnL estimates only until the live curve is read from instrument(id). positionMultiplier 130,000,000 reproduces the published 88% / 74% kept-gain targets (1% / 0.1% move).",
     "baseRateBps": 1000,
     "rateMultiplier": 15000,
     "referenceNotionalUsd": 20000,

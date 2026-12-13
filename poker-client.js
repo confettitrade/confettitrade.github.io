@@ -1,14 +1,7 @@
-/* confetti_ — poker-client.js
-   The poker client library for a page: ops/poker/client/poker-client.browser.js of the game repository, copied as it is
-   (branch games/poker-tourney, 2026-12-09: the library also carries a tournament room's reader, calls and rules; a cash room plays as before). Do not edit here: build it there
-   and copy it again. Global: ConfettiPoker. Phase 2: the dealers deal; the library checks every piece. */
-// confetti poker, the client library for a page. MADE BY ops/poker/tools/build-client.js: do not edit by hand.
-// Defines the global ConfettiPoker (the same object as require('ops/poker/client') in Node).
 // Holds @noble/curves 1.2.0 and @noble/hashes 1.3.2 (MIT, Paul Miller).
 (function (root) {
 'use strict';
 var defs = [];
-// ---- poker/client/index.js
 defs[0] = [{"./sign":1,"./eip712":16,"./seeds":17,"./hand":18,"./cards":22,"./chain":24,"./abi":25,"./player":26,"../lib/rules":19,"./tourney":27,"../lib/rulesT":21,"../lib/deck":23,"../lib/keccak":15,"../../games/lib/handrank":20}, function (module, exports, require) {
 'use strict';
 
@@ -30,7 +23,6 @@ const handrank = require('../../games/lib/handrank');
 
 const str = (v) => BigInt(v).toString();
 
-/** With the player's OWN key: name the session key. Sent as { t: 'set_session', msg, sig }. */
 function signSetSession(domain, m, ownKey) {
   const msg = { player: m.player, key: m.key, expiry: str(m.expiry), maxStakeTotal: str(m.maxStakeTotal), nonce: str(m.nonce), deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.setSessionDigest(domain, msg), ownKey).sig };
@@ -41,47 +33,36 @@ function signRevokeSession(domain, m, ownKey) {
   return { msg, sig: keys.sign(eip712.revokeSessionDigest(domain, msg), ownKey).sig };
 }
 
-/** With the SESSION key: a buy-in. `seedCommit` is the tip of a fresh SeedChain. Sent as { t: 'sit', msg, sig, permit? }. */
 function signSit(domain, m, sessionKey) {
   const msg = { player: m.player, table: str(m.table), seat: Number(m.seat), amount: str(m.amount), seedCommit: m.seedCommit, nonce: str(m.nonce), deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.sitDigest(domain, msg), sessionKey).sig };
 }
 
-/** With the SESSION key: a top-up. */
 function signTopUp(domain, m, sessionKey) {
   const msg = { player: m.player, table: str(m.table), amount: str(m.amount), nonce: str(m.nonce), deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.topUpDigest(domain, msg), sessionKey).sig };
 }
 
-/** With the SEAT's key (the session key that signed the buy-in): a new seed chain over the commit it replaces. */
 function signReseed(domain, m, seatKey) {
   const msg = { player: m.player, table: str(m.table), sitId: Number(m.sitId), oldCommit: m.oldCommit, seedCommit: m.seedCommit, deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.reseedDigest(domain, msg), seatKey).sig };
 }
 
-/** With the player's OWN key: leave the table; the stack is paid to `to` (himself, or an address he names). */
 function signLeave(domain, m, ownKey) {
   const msg = { player: m.player, table: str(m.table), to: m.to, nonce: str(m.nonce), deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.leaveDigest(domain, msg), ownKey).sig };
 }
 
-/** With the player's OWN key: collect a payout the token refused earlier. */
 function signClaim(domain, m, ownKey) {
   const msg = { player: m.player, to: m.to, nonce: str(m.nonce), deadline: str(m.deadline) };
   return { msg, sig: keys.sign(eip712.claimDigest(domain, msg), ownKey).sig };
 }
 
-/** With the session key (or the key of a seat he holds): open the connection. Sent as { t: 'login', player, sig }. */
 function signLogin(domain, player, challenge, key) {
   const g = keys.sign(eip712.loginDigest(domain, { player, challenge }), key);
   return { player, r: g.r, vs: g.vs };
 }
 
-/**
- * With the player's OWN key: the money token's EIP-2612 permit to the table contract, for a buy-in or a top-up with
- * no approve transaction. tokenDomain: { name, version, chainId, verifyingContract } (GET /config gives it);
- * m: { owner, spender, value, nonce, deadline }. Returns the `permit` object of a sit / topup message.
- */
 function signPermit(tokenDomain, m, ownKey) {
   const g = keys.sign(eip712.permitDigest(tokenDomain, m), ownKey);
   return { value: str(m.value), deadline: str(m.deadline), v: g.v, r: g.r, s: g.s };
@@ -94,7 +75,6 @@ module.exports = {
 };
 
 }];
-// ---- poker/client/sign.js
 defs[1] = [{"@noble/curves/secp256k1":2,"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -108,12 +88,10 @@ const TOP = 1n << 255n;
 const bytesOf = (x) => (typeof x === 'string' ? fromHex(x) : x);
 const hex32 = (v) => toHex(word(v));
 
-/** A fresh private key (0x hex, 32 bytes) from the platform's random source. */
 function newKey() {
   return toHex(secp256k1.utils.randomPrivateKey());
 }
 
-/** 32 random bytes as 0x hex (seed chain roots). */
 function randomBytes32() {
   const b = new Uint8Array(32);
   globalThis.crypto.getRandomValues(b);
@@ -124,12 +102,10 @@ function addressOfPublicKey(pub65) {
   return toHex(keccak256Bytes(pub65.subarray(1)).subarray(12));
 }
 
-/** The address of a private key, lower-case 0x hex. */
 function addressOf(privateKey) {
   return addressOfPublicKey(secp256k1.getPublicKey(bytesOf(privateKey), false));
 }
 
-/** Sign a 32-byte digest. Returns { r, s, v, vs, sig }: all 0x hex but v (27 or 28); always low-s. */
 function sign(digest, privateKey) {
   const d = bytesOf(digest);
   if (d.length !== 32) throw new Error('a digest is 32 bytes');
@@ -143,7 +119,7 @@ function sign(digest, privateKey) {
 }
 
 function recoverRSV(digest, r, s, recovery) {
-  if (r === 0n || r >= N || s === 0n || s > HALF_N) return null; // high-s is refused, as the contract refuses it
+  if (r === 0n || r >= N || s === 0n || s > HALF_N) return null;
   try {
     const pub = new secp256k1.Signature(r, s).addRecoveryBit(recovery).recoverPublicKey(bytesOf(digest)).toRawBytes(false);
     return addressOfPublicKey(pub);
@@ -152,7 +128,6 @@ function recoverRSV(digest, r, s, recovery) {
   }
 }
 
-/** The address that signed `digest` with (r, vs), or null when the pair is not a valid low-s signature. */
 function recover(digest, r, vs) {
   let rb;
   let vb;
@@ -161,7 +136,6 @@ function recover(digest, r, vs) {
   return recoverRSV(digest, rb, vb & (TOP - 1n), vb >= TOP ? 1 : 0);
 }
 
-/** The address that signed `digest` with a 65-byte signature (v 27 / 28), or null. */
 function recover65(digest, sig) {
   let b;
   try { b = bytesOf(sig); } catch (e) { return null; }
@@ -169,7 +143,6 @@ function recover65(digest, sig) {
   return recoverRSV(digest, BigInt(toHex(b.subarray(0, 32))), BigInt(toHex(b.subarray(32, 64))), b[64] - 27);
 }
 
-/** A 65-byte signature as (r, vs), or null when it is not low-s. */
 function toCompact(sig) {
   const b = bytesOf(sig);
   if (b.length !== 65 || (b[64] !== 27 && b[64] !== 28)) return null;
@@ -178,10 +151,6 @@ function toCompact(sig) {
   return { r: toHex(b.subarray(0, 32)), vs: hex32(b[64] === 28 ? s | TOP : s) };
 }
 
-/**
- * A WALLET's 65-byte signature made fit for the contract: v as 27 / 28 (some wallets answer 0 / 1) and low-s (a high
- * s is turned into its twin, which is the same signature). Returns { r, s, v, vs, sig } as `sign` does.
- */
 function fromWallet(sig) {
   const b = bytesOf(sig);
   if (b.length !== 65) throw new Error('a signature is 65 bytes');
@@ -200,7 +169,6 @@ const sameAddress = (a, b) => typeof a === 'string' && typeof b === 'string' && 
 module.exports = { newKey, randomBytes32, addressOf, sign, recover, recover65, toCompact, fromWallet, sameAddress, N, HALF_N };
 
 }];
-// ---- poker/node_modules/@noble/curves/secp256k1.js
 defs[2] = [{"@noble/hashes/sha256":3,"@noble/hashes/utils":6,"./abstract/modular.js":8,"./abstract/weierstrass.js":10,"./abstract/utils.js":9,"./abstract/hash-to-curve.js":12,"./_shortw_utils.js":13}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -218,16 +186,12 @@ const secp256k1N = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd
 const _1n = BigInt(1);
 const _2n = BigInt(2);
 const divNearest = (a, b) => (a + b / _2n) / b;
-/**
- * √n = n^((p+1)/4) for fields p = 3 mod 4. We unwrap the loop and multiply bit-by-bit.
- * (P+1n/4n).toString(2) would produce bits [223x 1, 0, 22x 1, 4x 0, 11, 00]
- */
 function sqrtMod(y) {
     const P = secp256k1P;
     const _3n = BigInt(3), _6n = BigInt(6), _11n = BigInt(11), _22n = BigInt(22);
     const _23n = BigInt(23), _44n = BigInt(44), _88n = BigInt(88);
-    const b2 = (y * y * y) % P; // x^3, 11
-    const b3 = (b2 * b2 * y) % P; // x^7
+    const b2 = (y * y * y) % P;
+    const b3 = (b2 * b2 * y) % P;
     const b6 = ((0, modular_js_1.pow2)(b3, _3n, P) * b3) % P;
     const b9 = ((0, modular_js_1.pow2)(b6, _3n, P) * b3) % P;
     const b11 = ((0, modular_js_1.pow2)(b9, _2n, P) * b2) % P;
@@ -254,12 +218,6 @@ exports.secp256k1 = (0, _shortw_utils_js_1.createCurve)({
     Gy: BigInt('32670510020758816978083085130507043184471273380659243275938904335757337482424'),
     h: BigInt(1),
     lowS: true,
-    /**
-     * secp256k1 belongs to Koblitz curves: it has efficiently computable endomorphism.
-     * Endomorphism uses 2x less RAM, speeds up precomputation by 2x and ECDH / key recovery by 20%.
-     * For precomputed wNAF it trades off 1/2 init time & 1/3 ram for 20% perf hit.
-     * Explanation: https://gist.github.com/paulmillr/eb670806793e84df628a7c434a873066
-     */
     endo: {
         beta: BigInt('0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee'),
         splitScalar: (k) => {
@@ -268,7 +226,7 @@ exports.secp256k1 = (0, _shortw_utils_js_1.createCurve)({
             const b1 = -_1n * BigInt('0xe4437ed6010e88286f547fa90abfe4c3');
             const a2 = BigInt('0x114ca50f7a8e2f3f657c1108d9d44cfd8');
             const b2 = a1;
-            const POW_2_128 = BigInt('0x100000000000000000000000000000000'); // (2n**128n).toString(16)
+            const POW_2_128 = BigInt('0x100000000000000000000000000000000');
             const c1 = divNearest(b2 * k, n);
             const c2 = divNearest(-b1 * k, n);
             let k1 = (0, modular_js_1.mod)(k - c1 * a1 - c2 * a2, n);
@@ -289,7 +247,6 @@ exports.secp256k1 = (0, _shortw_utils_js_1.createCurve)({
 const _0n = BigInt(0);
 const fe = (x) => typeof x === 'bigint' && _0n < x && x < secp256k1P;
 const ge = (x) => typeof x === 'bigint' && _0n < x && x < secp256k1N;
-/** An object mapping tags to their tagged hash prefix of [SHA256(tag) | SHA256(tag)] */
 const TAGGED_HASH_PREFIXES = {};
 function taggedHash(tag, ...messages) {
     let tagP = TAGGED_HASH_PREFIXES[tag];
@@ -307,82 +264,64 @@ const modN = (x) => (0, modular_js_1.mod)(x, secp256k1N);
 const Point = exports.secp256k1.ProjectivePoint;
 const GmulAdd = (Q, a, b) => Point.BASE.multiplyAndAddUnsafe(Q, a, b);
 function schnorrGetExtPubKey(priv) {
-    let d_ = exports.secp256k1.utils.normPrivateKeyToScalar(priv); // same method executed in fromPrivateKey
-    let p = Point.fromPrivateKey(d_); // P = d'⋅G; 0 < d' < n check is done inside
+    let d_ = exports.secp256k1.utils.normPrivateKeyToScalar(priv);
+    let p = Point.fromPrivateKey(d_);
     const scalar = p.hasEvenY() ? d_ : modN(-d_);
     return { scalar: scalar, bytes: pointToBytes(p) };
 }
-/**
- * lift_x from BIP340. Convert 32-byte x coordinate to elliptic curve point.
- * @returns valid point checked for being on-curve
- */
 function lift_x(x) {
     if (!fe(x))
-        throw new Error('bad x: need 0 < x < p'); // Fail if x ≥ p.
+        throw new Error('bad x: need 0 < x < p');
     const xx = modP(x * x);
-    const c = modP(xx * x + BigInt(7)); // Let c = x³ + 7 mod p.
-    let y = sqrtMod(c); // Let y = c^(p+1)/4 mod p.
+    const c = modP(xx * x + BigInt(7));
+    let y = sqrtMod(c);
     if (y % _2n !== _0n)
-        y = modP(-y); // Return the unique point P such that x(P) = x and
-    const p = new Point(x, y, _1n); // y(P) = y if y mod 2 = 0 or y(P) = p-y otherwise.
+        y = modP(-y);
+    const p = new Point(x, y, _1n);
     p.assertValidity();
     return p;
 }
-/**
- * Create tagged hash, convert it to bigint, reduce modulo-n.
- */
 function challenge(...args) {
     return modN((0, utils_js_1.bytesToNumberBE)(taggedHash('BIP0340/challenge', ...args)));
 }
-/**
- * Schnorr public key is just `x` coordinate of Point as per BIP340.
- */
 function schnorrGetPublicKey(privateKey) {
-    return schnorrGetExtPubKey(privateKey).bytes; // d'=int(sk). Fail if d'=0 or d'≥n. Ret bytes(d'⋅G)
+    return schnorrGetExtPubKey(privateKey).bytes;
 }
-/**
- * Creates Schnorr signature as per BIP340. Verifies itself before returning anything.
- * auxRand is optional and is not the sole source of k generation: bad CSPRNG won't be dangerous.
- */
 function schnorrSign(message, privateKey, auxRand = (0, utils_1.randomBytes)(32)) {
     const m = (0, utils_js_1.ensureBytes)('message', message);
-    const { bytes: px, scalar: d } = schnorrGetExtPubKey(privateKey); // checks for isWithinCurveOrder
-    const a = (0, utils_js_1.ensureBytes)('auxRand', auxRand, 32); // Auxiliary random data a: a 32-byte array
-    const t = numTo32b(d ^ (0, utils_js_1.bytesToNumberBE)(taggedHash('BIP0340/aux', a))); // Let t be the byte-wise xor of bytes(d) and hash/aux(a)
-    const rand = taggedHash('BIP0340/nonce', t, px, m); // Let rand = hash/nonce(t || bytes(P) || m)
-    const k_ = modN((0, utils_js_1.bytesToNumberBE)(rand)); // Let k' = int(rand) mod n
+    const { bytes: px, scalar: d } = schnorrGetExtPubKey(privateKey);
+    const a = (0, utils_js_1.ensureBytes)('auxRand', auxRand, 32);
+    const t = numTo32b(d ^ (0, utils_js_1.bytesToNumberBE)(taggedHash('BIP0340/aux', a)));
+    const rand = taggedHash('BIP0340/nonce', t, px, m);
+    const k_ = modN((0, utils_js_1.bytesToNumberBE)(rand));
     if (k_ === _0n)
-        throw new Error('sign failed: k is zero'); // Fail if k' = 0.
-    const { bytes: rx, scalar: k } = schnorrGetExtPubKey(k_); // Let R = k'⋅G.
-    const e = challenge(rx, px, m); // Let e = int(hash/challenge(bytes(R) || bytes(P) || m)) mod n.
-    const sig = new Uint8Array(64); // Let sig = bytes(R) || bytes((k + ed) mod n).
+        throw new Error('sign failed: k is zero');
+    const { bytes: rx, scalar: k } = schnorrGetExtPubKey(k_);
+    const e = challenge(rx, px, m);
+    const sig = new Uint8Array(64);
     sig.set(rx, 0);
     sig.set(numTo32b(modN(k + e * d)), 32);
     if (!schnorrVerify(sig, m, px))
         throw new Error('sign: Invalid signature produced');
     return sig;
 }
-/**
- * Verifies Schnorr signature.
- * Will swallow errors & return false except for initial type validation of arguments.
- */
 function schnorrVerify(signature, message, publicKey) {
     const sig = (0, utils_js_1.ensureBytes)('signature', signature, 64);
     const m = (0, utils_js_1.ensureBytes)('message', message);
     const pub = (0, utils_js_1.ensureBytes)('publicKey', publicKey, 32);
     try {
-        const P = lift_x((0, utils_js_1.bytesToNumberBE)(pub)); // P = lift_x(int(pk)); fail if that fails
-        const r = (0, utils_js_1.bytesToNumberBE)(sig.subarray(0, 32)); // Let r = int(sig[0:32]); fail if r ≥ p.
+        const P = lift_x((0, utils_js_1.bytesToNumberBE)(pub));
+        const r = (0, utils_js_1.bytesToNumberBE)(sig.subarray(0, 32));
         if (!fe(r))
             return false;
-        const s = (0, utils_js_1.bytesToNumberBE)(sig.subarray(32, 64)); // Let s = int(sig[32:64]); fail if s ≥ n.
+        const s = (0, utils_js_1.bytesToNumberBE)(sig.subarray(32, 64));
         if (!ge(s))
             return false;
-        const e = challenge(numTo32b(r), pointToBytes(P), m); // int(challenge(bytes(r)||bytes(P)||m))%n
-        const R = GmulAdd(P, s, modN(-e)); // R = s⋅G - e⋅P
+        const e = challenge(numTo32b(r), pointToBytes(P), m);
+        const R = GmulAdd(P, s, modN(-e));
         if (!R || !R.hasEvenY() || R.toAffine().x !== r)
-            return false; // -eP == (n-e)P
-        return true; // Fail if is_infinite(R) / not has_even_y(R) / x(R) ≠ r.
+            return false;
+        return true;
     }
     catch (error) {
         return false;
@@ -402,7 +341,7 @@ exports.schnorr = (() => ({
         mod: modular_js_1.mod,
     },
 }))();
-const isoMap = /* @__PURE__ */ (() => (0, hash_to_curve_js_1.isogenyMap)(Fp, [
+const isoMap = (() => (0, hash_to_curve_js_1.isogenyMap)(Fp, [
     [
         '0x8e38e38e38e38e38e38e38e38e38e38e38e38e38e38e38e38e38e38daaaaa8c7',
         '0x7d3d4c80bc321d5b9f315cea7fd44c5d595d2fc0bf63b92dfff1044f17c6581',
@@ -412,7 +351,7 @@ const isoMap = /* @__PURE__ */ (() => (0, hash_to_curve_js_1.isogenyMap)(Fp, [
     [
         '0xd35771193d94918a9ca34ccbb7b640dd86cd409542f8487d9fe6b745781eb49b',
         '0xedadc6f64383dc1df7c4b2d51b54225406d36b641f5e41bbc52a56612a8c6d14',
-        '0x0000000000000000000000000000000000000000000000000000000000000001', // LAST 1
+        '0x0000000000000000000000000000000000000000000000000000000000000001',
     ],
     [
         '0x4bda12f684bda12f684bda12f684bda12f684bda12f684bda12f684b8e38e23c',
@@ -424,15 +363,15 @@ const isoMap = /* @__PURE__ */ (() => (0, hash_to_curve_js_1.isogenyMap)(Fp, [
         '0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffff93b',
         '0x7a06534bb8bdb49fd5e9e6632722c2989467c1bfc8e8d978dfb425d2685c2573',
         '0x6484aa716545ca2cf3a70c3fa8fe337e0a3d21162f0d6299a7bf8192bfd2a76f',
-        '0x0000000000000000000000000000000000000000000000000000000000000001', // LAST 1
+        '0x0000000000000000000000000000000000000000000000000000000000000001',
     ],
 ].map((i) => i.map((j) => BigInt(j)))))();
-const mapSWU = /* @__PURE__ */ (() => (0, weierstrass_js_1.mapToCurveSimpleSWU)(Fp, {
+const mapSWU = (() => (0, weierstrass_js_1.mapToCurveSimpleSWU)(Fp, {
     A: BigInt('0x3f8731abdd661adca08a5558f0f5d272e953d363cb6f0e5d405447c01a444533'),
     B: BigInt('1771'),
     Z: Fp.create(BigInt('-11')),
 }))();
-const htf = /* @__PURE__ */ (() => (0, hash_to_curve_js_1.createHasher)(exports.secp256k1.ProjectivePoint, (scalars) => {
+const htf = (() => (0, hash_to_curve_js_1.createHasher)(exports.secp256k1.ProjectivePoint, (scalars) => {
     const { x, y } = mapSWU(Fp.create(scalars[0]));
     return isoMap(x, y);
 }, {
@@ -447,7 +386,6 @@ const htf = /* @__PURE__ */ (() => (0, hash_to_curve_js_1.createHasher)(exports.
 exports.hashToCurve = (() => htf.hashToCurve)();
 exports.encodeToCurve = (() => htf.encodeToCurve)();
 }];
-// ---- poker/node_modules/@noble/hashes/sha256.js
 defs[3] = [{"./_sha2.js":4,"./utils.js":6}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -456,7 +394,7 @@ const _sha2_js_1 = require("./_sha2.js");
 const utils_js_1 = require("./utils.js");
 const Chi = (a, b, c) => (a & b) ^ (~a & c);
 const Maj = (a, b, c) => (a & b) ^ (a & c) ^ (b & c);
-const SHA256_K = /* @__PURE__ */ new Uint32Array([
+const SHA256_K = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -466,10 +404,10 @@ const SHA256_K = /* @__PURE__ */ new Uint32Array([
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
 ]);
-const IV = /* @__PURE__ */ new Uint32Array([
+const IV = new Uint32Array([
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
 ]);
-const SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+const SHA256_W = new Uint32Array(64);
 class SHA256 extends _sha2_js_1.SHA2 {
     constructor() {
         super(64, 32, 8, false);
@@ -553,14 +491,9 @@ class SHA224 extends SHA256 {
         this.outputLen = 28;
     }
 }
-/**
- * SHA2-256 hash function
- * @param message - data that would be hashed
- */
 exports.sha256 = (0, utils_js_1.wrapConstructor)(() => new SHA256());
 exports.sha224 = (0, utils_js_1.wrapConstructor)(() => new SHA224());
 }];
-// ---- poker/node_modules/@noble/hashes/_sha2.js
 defs[4] = [{"./_assert.js":5,"./utils.js":6}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -667,7 +600,6 @@ class SHA2 extends utils_js_1.Hash {
 }
 exports.SHA2 = SHA2;
 }];
-// ---- poker/node_modules/@noble/hashes/_assert.js
 defs[5] = [{}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -714,7 +646,6 @@ exports.output = output;
 const assert = { number, bool, bytes, hash, exists, output };
 exports.default = assert;
 }];
-// ---- poker/node_modules/@noble/hashes/utils.js
 defs[6] = [{"@noble/hashes/crypto":7}, function (module, exports, require) {
 "use strict";
 /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
@@ -733,10 +664,7 @@ exports.rotr = rotr;
 exports.isLE = new Uint8Array(new Uint32Array([0x11223344]).buffer)[0] === 0x44;
 if (!exports.isLE)
     throw new Error('Non little-endian hardware is not supported');
-const hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-/**
- * @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
- */
+const hexes = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 function bytesToHex(bytes) {
     if (!u8a(bytes))
         throw new Error('Uint8Array expected');
@@ -747,9 +675,6 @@ function bytesToHex(bytes) {
     return hex;
 }
 exports.bytesToHex = bytesToHex;
-/**
- * @example hexToBytes('cafe0123') // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
- */
 function hexToBytes(hex) {
     if (typeof hex !== 'string')
         throw new Error('hex string expected, got ' + typeof hex);
@@ -782,20 +707,12 @@ async function asyncLoop(iters, tick, cb) {
     }
 }
 exports.asyncLoop = asyncLoop;
-/**
- * @example utf8ToBytes('abc') // new Uint8Array([97, 98, 99])
- */
 function utf8ToBytes(str) {
     if (typeof str !== 'string')
         throw new Error(`utf8ToBytes expected string, got ${typeof str}`);
-    return new Uint8Array(new TextEncoder().encode(str)); // https://bugzil.la/1681809
+    return new Uint8Array(new TextEncoder().encode(str));
 }
 exports.utf8ToBytes = utf8ToBytes;
-/**
- * Normalizes (non-hex) string or Uint8Array to Uint8Array.
- * Warning: when Uint8Array is passed, it would NOT get copied.
- * Keep in mind for future mutable operations.
- */
 function toBytes(data) {
     if (typeof data === 'string')
         data = utf8ToBytes(data);
@@ -804,12 +721,9 @@ function toBytes(data) {
     return data;
 }
 exports.toBytes = toBytes;
-/**
- * Copies several Uint8Arrays into one.
- */
 function concatBytes(...arrays) {
     const r = new Uint8Array(arrays.reduce((sum, a) => sum + a.length, 0));
-    let pad = 0; // walk through each item, ensure they have proper type
+    let pad = 0;
     arrays.forEach((a) => {
         if (!u8a(a))
             throw new Error('Uint8Array expected');
@@ -860,9 +774,6 @@ function wrapXOFConstructorWithOpts(hashCons) {
     return hashC;
 }
 exports.wrapXOFConstructorWithOpts = wrapXOFConstructorWithOpts;
-/**
- * Secure PRNG. Uses `crypto.getRandomValues`, which defers to OS.
- */
 function randomBytes(bytesLength = 32) {
     if (crypto_1.crypto && typeof crypto_1.crypto.getRandomValues === 'function') {
         return crypto_1.crypto.getRandomValues(new Uint8Array(bytesLength));
@@ -871,14 +782,12 @@ function randomBytes(bytesLength = 32) {
 }
 exports.randomBytes = randomBytes;
 }];
-// ---- poker/node_modules/@noble/hashes/crypto.js
 defs[7] = [{}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.crypto = void 0;
 exports.crypto = typeof globalThis === 'object' && 'crypto' in globalThis ? globalThis.crypto : undefined;
 }];
-// ---- poker/node_modules/@noble/curves/abstract/modular.js
 defs[8] = [{"./utils.js":9}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -893,12 +802,6 @@ function mod(a, b) {
     return result >= _0n ? result : b + result;
 }
 exports.mod = mod;
-/**
- * Efficiently raise num to power and do modular division.
- * Unsafe in some contexts: uses ladder, so can expose bigint bits.
- * @example
- * pow(2n, 6n, 11n) // 64n % 11n == 9n
- */
 function pow(num, power, modulo) {
     if (modulo <= _0n || power < _0n)
         throw new Error('Expected power/modulo > 0');
@@ -943,14 +846,6 @@ function invert(number, modulo) {
     return mod(x, modulo);
 }
 exports.invert = invert;
-/**
- * Tonelli-Shanks square root search algorithm.
- * 1. https://eprint.iacr.org/2012/685.pdf (page 12)
- * 2. Square Roots from 1; 24, 51, 10 to Dan Shanks
- * Will start an infinite loop if field order P is not prime.
- * @param P field order
- * @returns function that takes field Fp (created from P) and number n
- */
 function tonelliShanks(P) {
     const legendreC = (P - _1n) / _2n;
     let Q, S, Z;
@@ -972,22 +867,22 @@ function tonelliShanks(P) {
         if (Fp.pow(n, legendreC) === Fp.neg(Fp.ONE))
             throw new Error('Cannot find square root');
         let r = S;
-        let g = Fp.pow(Fp.mul(Fp.ONE, Z), Q); // will update both x and b
-        let x = Fp.pow(n, Q1div2); // first guess at the square root
-        let b = Fp.pow(n, Q); // first guess at the fudge factor
+        let g = Fp.pow(Fp.mul(Fp.ONE, Z), Q);
+        let x = Fp.pow(n, Q1div2);
+        let b = Fp.pow(n, Q);
         while (!Fp.eql(b, Fp.ONE)) {
             if (Fp.eql(b, Fp.ZERO))
-                return Fp.ZERO; // https://en.wikipedia.org/wiki/Tonelli%E2%80%93Shanks_algorithm (4. If t = 0, return r = 0)
+                return Fp.ZERO;
             let m = 1;
             for (let t2 = Fp.sqr(b); m < r; m++) {
                 if (Fp.eql(t2, Fp.ONE))
                     break;
-                t2 = Fp.sqr(t2); // t2 *= t2
+                t2 = Fp.sqr(t2);
             }
-            const ge = Fp.pow(g, _1n << BigInt(r - m - 1)); // ge = 2^(r-m-1)
-            g = Fp.sqr(ge); // g = ge * ge
-            x = Fp.mul(x, ge); // x *= ge
-            b = Fp.mul(b, g); // b *= g
+            const ge = Fp.pow(g, _1n << BigInt(r - m - 1));
+            g = Fp.sqr(ge);
+            x = Fp.mul(x, ge);
+            b = Fp.mul(b, g);
             r = m;
         }
         return x;
@@ -1043,10 +938,6 @@ function validateField(field) {
     return (0, utils_js_1.validateObject)(field, opts);
 }
 exports.validateField = validateField;
-/**
- * Same as `pow` but for Fp: non-constant-time.
- * Unsafe in some contexts: uses ladder, so can expose bigint bits.
- */
 function FpPow(f, num, power) {
     if (power < _0n)
         throw new Error('Expected power > 0');
@@ -1065,10 +956,6 @@ function FpPow(f, num, power) {
     return p;
 }
 exports.FpPow = FpPow;
-/**
- * Efficiently invert an array of Field elements.
- * `inv(0)` will return `undefined` here: make sure to throw an error.
- */
 function FpInvertBatch(f, nums) {
     const tmp = new Array(nums.length);
     const lastMultiplied = nums.reduce((acc, num, i) => {
@@ -1092,7 +979,7 @@ function FpDiv(f, lhs, rhs) {
 }
 exports.FpDiv = FpDiv;
 function FpIsSquare(f) {
-    const legendreConst = (f.ORDER - _1n) / _2n; // Integer arithmetic
+    const legendreConst = (f.ORDER - _1n) / _2n;
     return (x) => {
         const p = f.pow(x, legendreConst);
         return f.eql(p, f.ZERO) || f.eql(p, f.ONE);
@@ -1105,18 +992,6 @@ function nLength(n, nBitLength) {
     return { nBitLength: _nBitLength, nByteLength };
 }
 exports.nLength = nLength;
-/**
- * Initializes a finite field over prime. **Non-primes are not supported.**
- * Do not init in loop: slow. Very fragile: always run a benchmark on a change.
- * Major performance optimizations:
- * * a) denormalized operations like mulN instead of mul
- * * b) same object shape: never add or remove keys
- * * c) Object.freeze
- * @param ORDER prime positive bigint
- * @param bitLen how many bits the field consumes
- * @param isLE (def: false) if encoding / decoding should be in little-endian
- * @param redef optional faster redefinitions of sqrt and other methods
- */
 function Field(ORDER, bitLen, isLE = false, redef = {}) {
     if (ORDER <= _0n)
         throw new Error(`Expected Field ORDER > 0, got ${ORDER}`);
@@ -1135,7 +1010,7 @@ function Field(ORDER, bitLen, isLE = false, redef = {}) {
         isValid: (num) => {
             if (typeof num !== 'bigint')
                 throw new Error(`Invalid field element: expected bigint, got ${typeof num}`);
-            return _0n <= num && num < ORDER; // 0 is valid element, but it's not invertible
+            return _0n <= num && num < ORDER;
         },
         is0: (num) => num === _0n,
         isOdd: (num) => (num & _1n) === _1n,
@@ -1179,12 +1054,6 @@ function FpSqrtEven(Fp, elm) {
     return Fp.isOdd(root) ? Fp.neg(root) : root;
 }
 exports.FpSqrtEven = FpSqrtEven;
-/**
- * "Constant-time" private key generation utility.
- * Same as mapKeyToField, but accepts less bytes (40 instead of 48 for 32-byte field).
- * Which makes it slightly more biased, less secure.
- * @deprecated use mapKeyToField instead
- */
 function hashToPrivateScalar(hash, groupOrder, isLE = false) {
     hash = (0, utils_js_1.ensureBytes)('privateHash', hash);
     const hashLen = hash.length;
@@ -1195,12 +1064,6 @@ function hashToPrivateScalar(hash, groupOrder, isLE = false) {
     return mod(num, groupOrder - _1n) + _1n;
 }
 exports.hashToPrivateScalar = hashToPrivateScalar;
-/**
- * Returns total number of bytes consumed by the field element.
- * For example, 32 bytes for usual 256-bit weierstrass curve.
- * @param fieldOrder number of field elements, usually CURVE.n
- * @returns byte length of field
- */
 function getFieldBytesLength(fieldOrder) {
     if (typeof fieldOrder !== 'bigint')
         throw new Error('field order must be bigint');
@@ -1208,31 +1071,11 @@ function getFieldBytesLength(fieldOrder) {
     return Math.ceil(bitLength / 8);
 }
 exports.getFieldBytesLength = getFieldBytesLength;
-/**
- * Returns minimal amount of bytes that can be safely reduced
- * by field order.
- * Should be 2^-128 for 128-bit curve such as P256.
- * @param fieldOrder number of field elements, usually CURVE.n
- * @returns byte length of target hash
- */
 function getMinHashLength(fieldOrder) {
     const length = getFieldBytesLength(fieldOrder);
     return length + Math.ceil(length / 2);
 }
 exports.getMinHashLength = getMinHashLength;
-/**
- * "Constant-time" private key generation utility.
- * Can take (n + n/2) or more bytes of uniform input e.g. from CSPRNG or KDF
- * and convert them into private scalar, with the modulo bias being negligible.
- * Needs at least 48 bytes of input for 32-byte private key.
- * https://research.kudelskisecurity.com/2020/07/28/the-definitive-guide-to-modulo-bias-and-how-to-avoid-it/
- * FIPS 186-5, A.2 https://csrc.nist.gov/publications/detail/fips/186/5/final
- * RFC 9380, https://www.rfc-editor.org/rfc/rfc9380#section-5
- * @param hash hash output from SHA3 or a similar function
- * @param groupOrder size of subgroup - (e.g. secp256k1.CURVE.n)
- * @param isLE interpret hash bytes as LE num
- * @returns valid private scalar
- */
 function mapHashToField(key, fieldOrder, isLE = false) {
     const len = key.length;
     const fieldLen = getFieldBytesLength(fieldOrder);
@@ -1245,7 +1088,6 @@ function mapHashToField(key, fieldOrder, isLE = false) {
 }
 exports.mapHashToField = mapHashToField;
 }];
-// ---- poker/node_modules/@noble/curves/abstract/utils.js
 defs[9] = [{}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -1255,10 +1097,7 @@ const _0n = BigInt(0);
 const _1n = BigInt(1);
 const _2n = BigInt(2);
 const u8a = (a) => a instanceof Uint8Array;
-const hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-/**
- * @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
- */
+const hexes = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 function bytesToHex(bytes) {
     if (!u8a(bytes))
         throw new Error('Uint8Array expected');
@@ -1280,9 +1119,6 @@ function hexToNumber(hex) {
     return BigInt(hex === '' ? '0' : `0x${hex}`);
 }
 exports.hexToNumber = hexToNumber;
-/**
- * @example hexToBytes('cafe0123') // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
- */
 function hexToBytes(hex) {
     if (typeof hex !== 'string')
         throw new Error('hex string expected, got ' + typeof hex);
@@ -1323,15 +1159,6 @@ function numberToVarBytesBE(n) {
     return hexToBytes(numberToHexUnpadded(n));
 }
 exports.numberToVarBytesBE = numberToVarBytesBE;
-/**
- * Takes hex string or Uint8Array, converts to Uint8Array.
- * Validates output length.
- * Will throw error for other types.
- * @param title descriptive title for an error e.g. 'private key'
- * @param hex hex string or Uint8Array
- * @param expectedLength optional, will compare to result array's length
- * @returns
- */
 function ensureBytes(title, hex, expectedLength) {
     let res;
     if (typeof hex === 'string') {
@@ -1354,12 +1181,9 @@ function ensureBytes(title, hex, expectedLength) {
     return res;
 }
 exports.ensureBytes = ensureBytes;
-/**
- * Copies several Uint8Arrays into one.
- */
 function concatBytes(...arrays) {
     const r = new Uint8Array(arrays.reduce((sum, a) => sum + a.length, 0));
-    let pad = 0; // walk through each item, ensure they have proper type
+    let pad = 0;
     arrays.forEach((a) => {
         if (!u8a(a))
             throw new Error('Uint8Array expected');
@@ -1378,19 +1202,12 @@ function equalBytes(b1, b2) {
     return true;
 }
 exports.equalBytes = equalBytes;
-/**
- * @example utf8ToBytes('abc') // new Uint8Array([97, 98, 99])
- */
 function utf8ToBytes(str) {
     if (typeof str !== 'string')
         throw new Error(`utf8ToBytes expected string, got ${typeof str}`);
-    return new Uint8Array(new TextEncoder().encode(str)); // https://bugzil.la/1681809
+    return new Uint8Array(new TextEncoder().encode(str));
 }
 exports.utf8ToBytes = utf8ToBytes;
-/**
- * Calculates amount of bits in a bigint.
- * Same as `n.toString(2).length`
- */
 function bitLen(n) {
     let len;
     for (len = 0; n > _0n; n >>= _1n, len += 1)
@@ -1398,37 +1215,18 @@ function bitLen(n) {
     return len;
 }
 exports.bitLen = bitLen;
-/**
- * Gets single bit at position.
- * NOTE: first bit position is 0 (same as arrays)
- * Same as `!!+Array.from(n.toString(2)).reverse()[pos]`
- */
 function bitGet(n, pos) {
     return (n >> BigInt(pos)) & _1n;
 }
 exports.bitGet = bitGet;
-/**
- * Sets single bit at position.
- */
 const bitSet = (n, pos, value) => {
     return n | ((value ? _1n : _0n) << BigInt(pos));
 };
 exports.bitSet = bitSet;
-/**
- * Calculate mask for N bits. Not using ** operator with bigints because of old engines.
- * Same as BigInt(`0b${Array(i).fill('1').join('')}`)
- */
 const bitMask = (n) => (_2n << BigInt(n - 1)) - _1n;
 exports.bitMask = bitMask;
-const u8n = (data) => new Uint8Array(data); // creates Uint8Array
-const u8fr = (arr) => Uint8Array.from(arr); // another shortcut
-/**
- * Minimal HMAC-DRBG from NIST 800-90 for RFC6979 sigs.
- * @returns function that will call DRBG until 2nd arg returns something meaningful
- * @example
- *   const drbg = createHmacDRBG<Key>(32, 32, hmac);
- *   drbg(seed, bytesToKey); // bytesToKey must return Key or undefined
- */
+const u8n = (data) => new Uint8Array(data);
+const u8fr = (arr) => Uint8Array.from(arr);
 function createHmacDrbg(hashLen, qByteLen, hmacFn) {
     if (typeof hashLen !== 'number' || hashLen < 2)
         throw new Error('hashLen must be a number');
@@ -1436,22 +1234,22 @@ function createHmacDrbg(hashLen, qByteLen, hmacFn) {
         throw new Error('qByteLen must be a number');
     if (typeof hmacFn !== 'function')
         throw new Error('hmacFn must be a function');
-    let v = u8n(hashLen); // Minimal non-full-spec HMAC-DRBG from NIST 800-90 for RFC6979 sigs.
-    let k = u8n(hashLen); // Steps B and C of RFC6979 3.2: set hashLen, in our case always same
-    let i = 0; // Iterations counter, will throw when over 1000
+    let v = u8n(hashLen);
+    let k = u8n(hashLen);
+    let i = 0;
     const reset = () => {
         v.fill(1);
         k.fill(0);
         i = 0;
     };
-    const h = (...b) => hmacFn(k, v, ...b); // hmac(k)(v, ...values)
+    const h = (...b) => hmacFn(k, v, ...b);
     const reseed = (seed = u8n()) => {
-        k = h(u8fr([0x00]), seed); // k = hmac(k || v || 0x00 || seed)
-        v = h(); // v = hmac(k || v)
+        k = h(u8fr([0x00]), seed);
+        v = h();
         if (seed.length === 0)
             return;
-        k = h(u8fr([0x01]), seed); // k = hmac(k || v || 0x01 || seed)
-        v = h(); // v = hmac(k || v)
+        k = h(u8fr([0x01]), seed);
+        v = h();
     };
     const gen = () => {
         if (i++ >= 1000)
@@ -1468,8 +1266,8 @@ function createHmacDrbg(hashLen, qByteLen, hmacFn) {
     };
     const genUntil = (seed, pred) => {
         reset();
-        reseed(seed); // Steps D-G
-        let res = undefined; // Step H: grind until k is in [1..n-1]
+        reseed(seed);
+        let res = undefined;
         while (!(res = pred(gen())))
             reseed();
         reset();
@@ -1509,13 +1307,11 @@ function validateObject(object, validators, optValidators = {}) {
 }
 exports.validateObject = validateObject;
 }];
-// ---- poker/node_modules/@noble/curves/abstract/weierstrass.js
 defs[10] = [{"./modular.js":8,"./utils.js":9,"./curve.js":11}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mapToCurveSimpleSWU = exports.SWUFpSqrtRatio = exports.weierstrass = exports.weierstrassPoints = exports.DER = void 0;
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
-// Short Weierstrass curve. The formula is: y² = x³ + ax + b
 const mod = require("./modular.js");
 const ut = require("./utils.js");
 const utils_js_1 = require("./utils.js");
@@ -1547,10 +1343,8 @@ function validatePointOpts(curve) {
     }
     return Object.freeze({ ...opts });
 }
-// ASN.1 DER encoding utilities
 const { bytesToNumberBE: b2n, hexToBytes: h2b } = ut;
 exports.DER = {
-    // asn.1 DER encoding utils
     Err: class DERErr extends Error {
         constructor(m = '') {
             super(m);
@@ -1564,18 +1358,13 @@ exports.DER = {
         const res = data.subarray(2, len + 2);
         if (!len || res.length !== len)
             throw new E('Invalid signature integer: wrong length');
-        // https://crypto.stackexchange.com/a/57734 Leftmost bit of first byte is 'negative' flag,
-        // since we always use positive integers here. It must always be empty:
-        // - add zero byte if exists
-        // - if next byte doesn't have a flag, leading zero is not allowed (minimal encoding)
         if (res[0] & 0b10000000)
             throw new E('Invalid signature integer: negative');
         if (res[0] === 0x00 && !(res[1] & 0b10000000))
             throw new E('Invalid signature integer: unnecessary leading zero');
-        return { d: b2n(res), l: data.subarray(len + 2) }; // d is data, l is left
+        return { d: b2n(res), l: data.subarray(len + 2) };
     },
     toSig(hex) {
-        // parse DER signature
         const { Err: E } = exports.DER;
         const data = typeof hex === 'string' ? h2b(hex) : hex;
         if (!(data instanceof Uint8Array))
@@ -1592,7 +1381,6 @@ exports.DER = {
         return { r, s };
     },
     hexFromSig(sig) {
-        // Add leading zero if first byte has negative bit enabled. More details in '_parseInt'
         const slice = (s) => (Number.parseInt(s[0], 16) & 0b1000 ? '00' + s : s);
         const h = (num) => {
             const hex = num.toString(16);
@@ -1607,12 +1395,10 @@ exports.DER = {
         return `30${h(rhl + shl + 4)}02${rl}${r}02${sl}${s}`;
     },
 };
-// Be friendly to bad ECMAScript parsers by not using bigint literals
-// prettier-ignore
 const _0n = BigInt(0), _1n = BigInt(1), _2n = BigInt(2), _3n = BigInt(3), _4n = BigInt(4);
 function weierstrassPoints(opts) {
     const CURVE = validatePointOpts(opts);
-    const { Fp } = CURVE; // All curves has same field / group length as for now, but they can differ
+    const { Fp } = CURVE;
     const toBytes = CURVE.toBytes ||
         ((_c, point, _isCompressed) => {
             const a = point.toAffine();
@@ -1620,30 +1406,19 @@ function weierstrassPoints(opts) {
         });
     const fromBytes = CURVE.fromBytes ||
         ((bytes) => {
-            // const head = bytes[0];
             const tail = bytes.subarray(1);
-            // if (head !== 0x04) throw new Error('Only non-compressed encoding is supported');
             const x = Fp.fromBytes(tail.subarray(0, Fp.BYTES));
             const y = Fp.fromBytes(tail.subarray(Fp.BYTES, 2 * Fp.BYTES));
             return { x, y };
         });
-    /**
-     * y² = x³ + ax + b: Short weierstrass curve formula
-     * @returns y²
-     */
     function weierstrassEquation(x) {
         const { a, b } = CURVE;
-        const x2 = Fp.sqr(x); // x * x
-        const x3 = Fp.mul(x2, x); // x2 * x
-        return Fp.add(Fp.add(x3, Fp.mul(x, a)), b); // x3 + a * x + b
+        const x2 = Fp.sqr(x);
+        const x3 = Fp.mul(x2, x);
+        return Fp.add(Fp.add(x3, Fp.mul(x, a)), b);
     }
-    // Validate whether the passed curve params are valid.
-    // We check if curve equation works for generator point.
-    // `assertValidity()` won't work: `isTorsionFree()` is not available at this point in bls12-381.
-    // ProjectivePoint class has not been initialized yet.
     if (!Fp.eql(Fp.sqr(CURVE.Gy), weierstrassEquation(CURVE.Gx)))
         throw new Error('bad generator point: equation left != right');
-    // Valid group elements reside in range 1..n-1
     function isWithinCurveOrder(num) {
         return typeof num === 'bigint' && _0n < num && num < CURVE.n;
     }
@@ -1651,14 +1426,11 @@ function weierstrassPoints(opts) {
         if (!isWithinCurveOrder(num))
             throw new Error('Expected valid bigint: 0 < bigint < curve.n');
     }
-    // Validates if priv key is valid and converts it to bigint.
-    // Supports options allowedPrivateKeyLengths and wrapPrivateKey.
     function normPrivateKeyToScalar(key) {
         const { allowedPrivateKeyLengths: lengths, nByteLength, wrapPrivateKey, n } = CURVE;
         if (lengths && typeof key !== 'bigint') {
             if (key instanceof Uint8Array)
                 key = ut.bytesToHex(key);
-            // Normalize to hex string, pad. E.g. P521 would norm 130-132 char hex to 132-char bytes
             if (typeof key !== 'string' || !lengths.includes(key.length))
                 throw new Error('Invalid key');
             key = key.padStart(nByteLength * 2, '0');
@@ -1674,8 +1446,8 @@ function weierstrassPoints(opts) {
             throw new Error(`private key must be ${nByteLength} bytes, hex or bigint, not ${typeof key}`);
         }
         if (wrapPrivateKey)
-            num = mod.mod(num, n); // disabled by default, enabled for BLS
-        assertGE(num); // num in range [1..N-1]
+            num = mod.mod(num, n);
+        assertGE(num);
         return num;
     }
     const pointPrecomputes = new Map();
@@ -1683,11 +1455,6 @@ function weierstrassPoints(opts) {
         if (!(other instanceof Point))
             throw new Error('ProjectivePoint expected');
     }
-    /**
-     * Projective Point works in 3d / projective (homogeneous) coordinates: (x, y, z) ∋ (x=x/z, y=y/z)
-     * Default Point works in 2d / affine coordinates: (x, y)
-     * We're doing calculations in projective, because its operations don't require costly inversion.
-     */
     class Point {
         constructor(px, py, pz) {
             this.px = px;
@@ -1700,8 +1467,6 @@ function weierstrassPoints(opts) {
             if (pz == null || !Fp.isValid(pz))
                 throw new Error('z required');
         }
-        // Does not validate if the point is on-curve.
-        // Use fromHex instead, or call assertValidity() later.
         static fromAffine(p) {
             const { x, y } = p || {};
             if (!p || !Fp.isValid(x) || !Fp.isValid(y))
@@ -1709,7 +1474,6 @@ function weierstrassPoints(opts) {
             if (p instanceof Point)
                 throw new Error('projective point not allowed');
             const is0 = (i) => Fp.eql(i, Fp.ZERO);
-            // fromAffine(x:0, y:0) would produce (x:0, y:0, z:1), but we need (x:0, y:1, z:0)
             if (is0(x) && is0(y))
                 return Point.ZERO;
             return new Point(x, y, Fp.ONE);
@@ -1720,51 +1484,33 @@ function weierstrassPoints(opts) {
         get y() {
             return this.toAffine().y;
         }
-        /**
-         * Takes a bunch of Projective Points but executes only one
-         * inversion on all of them. Inversion is very slow operation,
-         * so this improves performance massively.
-         * Optimization: converts a list of projective points to a list of identical points with Z=1.
-         */
         static normalizeZ(points) {
             const toInv = Fp.invertBatch(points.map((p) => p.pz));
             return points.map((p, i) => p.toAffine(toInv[i])).map(Point.fromAffine);
         }
-        /**
-         * Converts hash string or Uint8Array to Point.
-         * @param hex short/long ECDSA hex
-         */
         static fromHex(hex) {
             const P = Point.fromAffine(fromBytes((0, utils_js_1.ensureBytes)('pointHex', hex)));
             P.assertValidity();
             return P;
         }
-        // Multiplies generator point by privateKey.
         static fromPrivateKey(privateKey) {
             return Point.BASE.multiply(normPrivateKeyToScalar(privateKey));
         }
-        // "Private method", don't use it directly
         _setWindowSize(windowSize) {
             this._WINDOW_SIZE = windowSize;
             pointPrecomputes.delete(this);
         }
-        // A point on curve is valid if it conforms to equation.
         assertValidity() {
             if (this.is0()) {
-                // (0, 1, 0) aka ZERO is invalid in most contexts.
-                // In BLS, ZERO can be serialized, so we allow it.
-                // (0, 0, 0) is wrong representation of ZERO and is always invalid.
                 if (CURVE.allowInfinityPoint && !Fp.is0(this.py))
                     return;
                 throw new Error('bad point: ZERO');
             }
-            // Some 3rd-party test vectors require different wording between here & `fromCompressedHex`
             const { x, y } = this.toAffine();
-            // Check if x, y are valid field elements
             if (!Fp.isValid(x) || !Fp.isValid(y))
                 throw new Error('bad point: x or y not FE');
-            const left = Fp.sqr(y); // y²
-            const right = weierstrassEquation(x); // x³ + ax + b
+            const left = Fp.sqr(y);
+            const right = weierstrassEquation(x);
             if (!Fp.eql(left, right))
                 throw new Error('bad point: equation left != right');
             if (!this.isTorsionFree())
@@ -1776,9 +1522,6 @@ function weierstrassPoints(opts) {
                 return !Fp.isOdd(y);
             throw new Error("Field doesn't support isOdd");
         }
-        /**
-         * Compare one point to another.
-         */
         equals(other) {
             assertPrjPoint(other);
             const { px: X1, py: Y1, pz: Z1 } = this;
@@ -1787,105 +1530,94 @@ function weierstrassPoints(opts) {
             const U2 = Fp.eql(Fp.mul(Y1, Z2), Fp.mul(Y2, Z1));
             return U1 && U2;
         }
-        /**
-         * Flips point to one corresponding to (x, -y) in Affine coordinates.
-         */
         negate() {
             return new Point(this.px, Fp.neg(this.py), this.pz);
         }
-        // Renes-Costello-Batina exception-free doubling formula.
-        // There is 30% faster Jacobian formula, but it is not complete.
-        // https://eprint.iacr.org/2015/1060, algorithm 3
-        // Cost: 8M + 3S + 3*a + 2*b3 + 15add.
         double() {
             const { a, b } = CURVE;
             const b3 = Fp.mul(b, _3n);
             const { px: X1, py: Y1, pz: Z1 } = this;
-            let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO; // prettier-ignore
-            let t0 = Fp.mul(X1, X1); // step 1
+            let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO;
+            let t0 = Fp.mul(X1, X1);
             let t1 = Fp.mul(Y1, Y1);
             let t2 = Fp.mul(Z1, Z1);
             let t3 = Fp.mul(X1, Y1);
-            t3 = Fp.add(t3, t3); // step 5
+            t3 = Fp.add(t3, t3);
             Z3 = Fp.mul(X1, Z1);
             Z3 = Fp.add(Z3, Z3);
             X3 = Fp.mul(a, Z3);
             Y3 = Fp.mul(b3, t2);
-            Y3 = Fp.add(X3, Y3); // step 10
+            Y3 = Fp.add(X3, Y3);
             X3 = Fp.sub(t1, Y3);
             Y3 = Fp.add(t1, Y3);
             Y3 = Fp.mul(X3, Y3);
             X3 = Fp.mul(t3, X3);
-            Z3 = Fp.mul(b3, Z3); // step 15
+            Z3 = Fp.mul(b3, Z3);
             t2 = Fp.mul(a, t2);
             t3 = Fp.sub(t0, t2);
             t3 = Fp.mul(a, t3);
             t3 = Fp.add(t3, Z3);
-            Z3 = Fp.add(t0, t0); // step 20
+            Z3 = Fp.add(t0, t0);
             t0 = Fp.add(Z3, t0);
             t0 = Fp.add(t0, t2);
             t0 = Fp.mul(t0, t3);
             Y3 = Fp.add(Y3, t0);
-            t2 = Fp.mul(Y1, Z1); // step 25
+            t2 = Fp.mul(Y1, Z1);
             t2 = Fp.add(t2, t2);
             t0 = Fp.mul(t2, t3);
             X3 = Fp.sub(X3, t0);
             Z3 = Fp.mul(t2, t1);
-            Z3 = Fp.add(Z3, Z3); // step 30
+            Z3 = Fp.add(Z3, Z3);
             Z3 = Fp.add(Z3, Z3);
             return new Point(X3, Y3, Z3);
         }
-        // Renes-Costello-Batina exception-free addition formula.
-        // There is 30% faster Jacobian formula, but it is not complete.
-        // https://eprint.iacr.org/2015/1060, algorithm 1
-        // Cost: 12M + 0S + 3*a + 3*b3 + 23add.
         add(other) {
             assertPrjPoint(other);
             const { px: X1, py: Y1, pz: Z1 } = this;
             const { px: X2, py: Y2, pz: Z2 } = other;
-            let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO; // prettier-ignore
+            let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO;
             const a = CURVE.a;
             const b3 = Fp.mul(CURVE.b, _3n);
-            let t0 = Fp.mul(X1, X2); // step 1
+            let t0 = Fp.mul(X1, X2);
             let t1 = Fp.mul(Y1, Y2);
             let t2 = Fp.mul(Z1, Z2);
             let t3 = Fp.add(X1, Y1);
-            let t4 = Fp.add(X2, Y2); // step 5
+            let t4 = Fp.add(X2, Y2);
             t3 = Fp.mul(t3, t4);
             t4 = Fp.add(t0, t1);
             t3 = Fp.sub(t3, t4);
             t4 = Fp.add(X1, Z1);
-            let t5 = Fp.add(X2, Z2); // step 10
+            let t5 = Fp.add(X2, Z2);
             t4 = Fp.mul(t4, t5);
             t5 = Fp.add(t0, t2);
             t4 = Fp.sub(t4, t5);
             t5 = Fp.add(Y1, Z1);
-            X3 = Fp.add(Y2, Z2); // step 15
+            X3 = Fp.add(Y2, Z2);
             t5 = Fp.mul(t5, X3);
             X3 = Fp.add(t1, t2);
             t5 = Fp.sub(t5, X3);
             Z3 = Fp.mul(a, t4);
-            X3 = Fp.mul(b3, t2); // step 20
+            X3 = Fp.mul(b3, t2);
             Z3 = Fp.add(X3, Z3);
             X3 = Fp.sub(t1, Z3);
             Z3 = Fp.add(t1, Z3);
             Y3 = Fp.mul(X3, Z3);
-            t1 = Fp.add(t0, t0); // step 25
+            t1 = Fp.add(t0, t0);
             t1 = Fp.add(t1, t0);
             t2 = Fp.mul(a, t2);
             t4 = Fp.mul(b3, t4);
             t1 = Fp.add(t1, t2);
-            t2 = Fp.sub(t0, t2); // step 30
+            t2 = Fp.sub(t0, t2);
             t2 = Fp.mul(a, t2);
             t4 = Fp.add(t4, t2);
             t0 = Fp.mul(t1, t4);
             Y3 = Fp.add(Y3, t0);
-            t0 = Fp.mul(t5, t4); // step 35
+            t0 = Fp.mul(t5, t4);
             X3 = Fp.mul(t3, X3);
             X3 = Fp.sub(X3, t0);
             t0 = Fp.mul(t3, t1);
             Z3 = Fp.mul(t5, Z3);
-            Z3 = Fp.add(Z3, t0); // step 40
+            Z3 = Fp.add(Z3, t0);
             return new Point(X3, Y3, Z3);
         }
         subtract(other) {
@@ -1900,22 +1632,16 @@ function weierstrassPoints(opts) {
                 return comp.map((p, i) => p.toAffine(toInv[i])).map(Point.fromAffine);
             });
         }
-        /**
-         * Non-constant-time multiplication. Uses double-and-add algorithm.
-         * It's faster, but should only be used when you don't care about
-         * an exposed private key e.g. sig verification, which works over *public* keys.
-         */
         multiplyUnsafe(n) {
             const I = Point.ZERO;
             if (n === _0n)
                 return I;
-            assertGE(n); // Will throw on 0
+            assertGE(n);
             if (n === _1n)
                 return this;
             const { endo } = CURVE;
             if (!endo)
                 return wnaf.unsafeLadder(this, n);
-            // Apply endomorphism
             let { k1neg, k1, k2neg, k2 } = endo.splitScalar(n);
             let k1p = I;
             let k2p = I;
@@ -1936,19 +1662,10 @@ function weierstrassPoints(opts) {
             k2p = new Point(Fp.mul(k2p.px, endo.beta), k2p.py, k2p.pz);
             return k1p.add(k2p);
         }
-        /**
-         * Constant time multiplication.
-         * Uses wNAF method. Windowed method may be 10% faster,
-         * but takes 2x longer to generate and consumes 2x memory.
-         * Uses precomputes when available.
-         * Uses endomorphism for Koblitz curves.
-         * @param scalar by which the point would be multiplied
-         * @returns New point
-         */
         multiply(scalar) {
             assertGE(scalar);
             let n = scalar;
-            let point, fake; // Fake point is used to const-time mult
+            let point, fake;
             const { endo } = CURVE;
             if (endo) {
                 const { k1neg, k1, k2neg, k2 } = endo.splitScalar(n);
@@ -1965,30 +1682,18 @@ function weierstrassPoints(opts) {
                 point = p;
                 fake = f;
             }
-            // Normalize `z` for both points, but return only real one
             return Point.normalizeZ([point, fake])[0];
         }
-        /**
-         * Efficiently calculate `aP + bQ`. Unsafe, can expose private key, if used incorrectly.
-         * Not using Strauss-Shamir trick: precomputation tables are faster.
-         * The trick could be useful if both P and Q are not G (not in our case).
-         * @returns non-zero affine point
-         */
         multiplyAndAddUnsafe(Q, a, b) {
-            const G = Point.BASE; // No Strauss-Shamir trick: we have 10% faster G precomputes
-            const mul = (P, a // Select faster multiply() method
+            const G = Point.BASE;
+            const mul = (P, a
             ) => (a === _0n || a === _1n || !P.equals(G) ? P.multiplyUnsafe(a) : P.multiply(a));
             const sum = mul(this, a).add(mul(Q, b));
             return sum.is0() ? undefined : sum;
         }
-        // Converts Projective point to affine (x, y) coordinates.
-        // Can accept precomputed Z^-1 - for example, from invertBatch.
-        // (x, y, z) ∋ (x=x/z, y=y/z)
         toAffine(iz) {
             const { px: x, py: y, pz: z } = this;
             const is0 = this.is0();
-            // If invZ was 0, we return zero point. However we still want to execute
-            // all operations, so we replace invZ with a random number, 1.
             if (iz == null)
                 iz = is0 ? Fp.ONE : Fp.inv(z);
             const ax = Fp.mul(x, iz);
@@ -2003,7 +1708,7 @@ function weierstrassPoints(opts) {
         isTorsionFree() {
             const { h: cofactor, isTorsionFree } = CURVE;
             if (cofactor === _1n)
-                return true; // No subgroups, always torsion-free
+                return true;
             if (isTorsionFree)
                 return isTorsionFree(Point, this);
             throw new Error('isTorsionFree() has not been declared for the elliptic curve');
@@ -2011,7 +1716,7 @@ function weierstrassPoints(opts) {
         clearCofactor() {
             const { h: cofactor, clearCofactor } = CURVE;
             if (cofactor === _1n)
-                return this; // Fast-path
+                return this;
             if (clearCofactor)
                 return clearCofactor(Point, this);
             return this.multiplyUnsafe(CURVE.h);
@@ -2028,7 +1733,6 @@ function weierstrassPoints(opts) {
     Point.ZERO = new Point(Fp.ZERO, Fp.ONE, Fp.ZERO);
     const _bits = CURVE.nBitLength;
     const wnaf = (0, curve_js_1.wNAF)(Point, CURVE.endo ? Math.ceil(_bits / 2) : _bits);
-    // Validate if generator point is on curve
     return {
         CURVE,
         ProjectivePoint: Point,
@@ -2054,10 +1758,10 @@ function validateOpts(curve) {
 function weierstrass(curveDef) {
     const CURVE = validateOpts(curveDef);
     const { Fp, n: CURVE_ORDER } = CURVE;
-    const compressedLen = Fp.BYTES + 1; // e.g. 33 for 32
-    const uncompressedLen = 2 * Fp.BYTES + 1; // e.g. 65 for 32
+    const compressedLen = Fp.BYTES + 1;
+    const uncompressedLen = 2 * Fp.BYTES + 1;
     function isValidFieldElement(num) {
-        return _0n < num && num < Fp.ORDER; // 0 is banned since it's not invertible FE
+        return _0n < num && num < Fp.ORDER;
     }
     function modN(a) {
         return mod.mod(a, CURVE_ORDER);
@@ -2082,15 +1786,13 @@ function weierstrass(curveDef) {
             const len = bytes.length;
             const head = bytes[0];
             const tail = bytes.subarray(1);
-            // this.assertValidity() is done inside of fromHex
             if (len === compressedLen && (head === 0x02 || head === 0x03)) {
                 const x = ut.bytesToNumberBE(tail);
                 if (!isValidFieldElement(x))
                     throw new Error('Point is not on curve');
-                const y2 = weierstrassEquation(x); // y² = x³ + ax + b
-                let y = Fp.sqrt(y2); // y = y² ^ (p+1)/4
+                const y2 = weierstrassEquation(x);
+                let y = Fp.sqrt(y2);
                 const isYOdd = (y & _1n) === _1n;
-                // ECDSA
                 const isHeadOdd = (head & 1) === 1;
                 if (isHeadOdd !== isYOdd)
                     y = Fp.neg(y);
@@ -2114,11 +1816,7 @@ function weierstrass(curveDef) {
     function normalizeS(s) {
         return isBiggerThanHalfOrder(s) ? modN(-s) : s;
     }
-    // slice bytes num
     const slcNum = (b, from, to) => ut.bytesToNumberBE(b.slice(from, to));
-    /**
-     * ECDSA signature with its (r, s) properties. Supports DER & compact representations.
-     */
     class Signature {
         constructor(r, s, recovery) {
             this.r = r;
@@ -2126,20 +1824,16 @@ function weierstrass(curveDef) {
             this.recovery = recovery;
             this.assertValidity();
         }
-        // pair (bytes of r, bytes of s)
         static fromCompact(hex) {
             const l = CURVE.nByteLength;
             hex = (0, utils_js_1.ensureBytes)('compactSignature', hex, l * 2);
             return new Signature(slcNum(hex, 0, l), slcNum(hex, l, 2 * l));
         }
-        // DER encoded ECDSA signature
-        // https://bitcoin.stackexchange.com/questions/57644/what-are-the-parts-of-a-bitcoin-transaction-input-script
         static fromDER(hex) {
             const { r, s } = exports.DER.toSig((0, utils_js_1.ensureBytes)('DER', hex));
             return new Signature(r, s);
         }
         assertValidity() {
-            // can use assertGE here
             if (!isWithinCurveOrder(this.r))
                 throw new Error('r must be 0 < r < CURVE.n');
             if (!isWithinCurveOrder(this.s))
@@ -2150,7 +1844,7 @@ function weierstrass(curveDef) {
         }
         recoverPublicKey(msgHash) {
             const { r, s, recovery: rec } = this;
-            const h = bits2int_modN((0, utils_js_1.ensureBytes)('msgHash', msgHash)); // Truncate hash
+            const h = bits2int_modN((0, utils_js_1.ensureBytes)('msgHash', msgHash));
             if (rec == null || ![0, 1, 2, 3].includes(rec))
                 throw new Error('recovery id invalid');
             const radj = rec === 2 || rec === 3 ? r + CURVE.n : r;
@@ -2158,30 +1852,27 @@ function weierstrass(curveDef) {
                 throw new Error('recovery id 2 or 3 invalid');
             const prefix = (rec & 1) === 0 ? '02' : '03';
             const R = Point.fromHex(prefix + numToNByteStr(radj));
-            const ir = invN(radj); // r^-1
-            const u1 = modN(-h * ir); // -hr^-1
-            const u2 = modN(s * ir); // sr^-1
-            const Q = Point.BASE.multiplyAndAddUnsafe(R, u1, u2); // (sr^-1)R-(hr^-1)G = -(hr^-1)G + (sr^-1)
+            const ir = invN(radj);
+            const u1 = modN(-h * ir);
+            const u2 = modN(s * ir);
+            const Q = Point.BASE.multiplyAndAddUnsafe(R, u1, u2);
             if (!Q)
-                throw new Error('point at infinify'); // unsafe is fine: no priv data leaked
+                throw new Error('point at infinify');
             Q.assertValidity();
             return Q;
         }
-        // Signatures should be low-s, to prevent malleability.
         hasHighS() {
             return isBiggerThanHalfOrder(this.s);
         }
         normalizeS() {
             return this.hasHighS() ? new Signature(this.r, modN(-this.s), this.recovery) : this;
         }
-        // DER-encoded
         toDERRawBytes() {
             return ut.hexToBytes(this.toDERHex());
         }
         toDERHex() {
             return exports.DER.hexFromSig({ r: this.r, s: this.s });
         }
-        // padded bytes of r, then padded bytes of s
         toCompactRawBytes() {
             return ut.hexToBytes(this.toCompactHex());
         }
@@ -2200,40 +1891,19 @@ function weierstrass(curveDef) {
             }
         },
         normPrivateKeyToScalar: normPrivateKeyToScalar,
-        /**
-         * Produces cryptographically secure private key from random of size
-         * (groupLen + ceil(groupLen / 2)) with modulo bias being negligible.
-         */
         randomPrivateKey: () => {
             const length = mod.getMinHashLength(CURVE.n);
             return mod.mapHashToField(CURVE.randomBytes(length), CURVE.n);
         },
-        /**
-         * Creates precompute table for an arbitrary EC point. Makes point "cached".
-         * Allows to massively speed-up `point.multiply(scalar)`.
-         * @returns cached point
-         * @example
-         * const fast = utils.precompute(8, ProjectivePoint.fromHex(someonesPubKey));
-         * fast.multiply(privKey); // much faster ECDH now
-         */
         precompute(windowSize = 8, point = Point.BASE) {
             point._setWindowSize(windowSize);
-            point.multiply(BigInt(3)); // 3 is arbitrary, just need any number here
+            point.multiply(BigInt(3));
             return point;
         },
     };
-    /**
-     * Computes public key for a private key. Checks for validity of the private key.
-     * @param privateKey private key
-     * @param isCompressed whether to return compact (default), or full key
-     * @returns Public key, full when isCompressed=false; short when isCompressed=true
-     */
     function getPublicKey(privateKey, isCompressed = true) {
         return Point.fromPrivateKey(privateKey).toRawBytes(isCompressed);
     }
-    /**
-     * Quick and dirty check for item being public key. Does not validate hex, or being on-curve.
-     */
     function isProbPub(item) {
         const arr = item instanceof Uint8Array;
         const str = typeof item === 'string';
@@ -2246,146 +1916,82 @@ function weierstrass(curveDef) {
             return true;
         return false;
     }
-    /**
-     * ECDH (Elliptic Curve Diffie Hellman).
-     * Computes shared public key from private key and public key.
-     * Checks: 1) private key validity 2) shared key is on-curve.
-     * Does NOT hash the result.
-     * @param privateA private key
-     * @param publicB different public key
-     * @param isCompressed whether to return compact (default), or full key
-     * @returns shared public key
-     */
     function getSharedSecret(privateA, publicB, isCompressed = true) {
         if (isProbPub(privateA))
             throw new Error('first arg must be private key');
         if (!isProbPub(publicB))
             throw new Error('second arg must be public key');
-        const b = Point.fromHex(publicB); // check for being on-curve
+        const b = Point.fromHex(publicB);
         return b.multiply(normPrivateKeyToScalar(privateA)).toRawBytes(isCompressed);
     }
-    // RFC6979: ensure ECDSA msg is X bytes and < N. RFC suggests optional truncating via bits2octets.
-    // FIPS 186-4 4.6 suggests the leftmost min(nBitLen, outLen) bits, which matches bits2int.
-    // bits2int can produce res>N, we can do mod(res, N) since the bitLen is the same.
-    // int2octets can't be used; pads small msgs with 0: unacceptatble for trunc as per RFC vectors
     const bits2int = CURVE.bits2int ||
         function (bytes) {
-            // For curves with nBitLength % 8 !== 0: bits2octets(bits2octets(m)) !== bits2octets(m)
-            // for some cases, since bytes.length * 8 is not actual bitLength.
-            const num = ut.bytesToNumberBE(bytes); // check for == u8 done here
-            const delta = bytes.length * 8 - CURVE.nBitLength; // truncate to nBitLength leftmost bits
+            const num = ut.bytesToNumberBE(bytes);
+            const delta = bytes.length * 8 - CURVE.nBitLength;
             return delta > 0 ? num >> BigInt(delta) : num;
         };
     const bits2int_modN = CURVE.bits2int_modN ||
         function (bytes) {
-            return modN(bits2int(bytes)); // can't use bytesToNumberBE here
+            return modN(bits2int(bytes));
         };
-    // NOTE: pads output with zero as per spec
     const ORDER_MASK = ut.bitMask(CURVE.nBitLength);
-    /**
-     * Converts to bytes. Checks if num in `[0..ORDER_MASK-1]` e.g.: `[0..2^256-1]`.
-     */
     function int2octets(num) {
         if (typeof num !== 'bigint')
             throw new Error('bigint expected');
         if (!(_0n <= num && num < ORDER_MASK))
             throw new Error(`bigint expected < 2^${CURVE.nBitLength}`);
-        // works with order, can have different size than numToField!
         return ut.numberToBytesBE(num, CURVE.nByteLength);
     }
-    // Steps A, D of RFC6979 3.2
-    // Creates RFC6979 seed; converts msg/privKey to numbers.
-    // Used only in sign, not in verify.
-    // NOTE: we cannot assume here that msgHash has same amount of bytes as curve order, this will be wrong at least for P521.
-    // Also it can be bigger for P224 + SHA256
     function prepSig(msgHash, privateKey, opts = defaultSigOpts) {
         if (['recovered', 'canonical'].some((k) => k in opts))
             throw new Error('sign() legacy options not supported');
         const { hash, randomBytes } = CURVE;
-        let { lowS, prehash, extraEntropy: ent } = opts; // generates low-s sigs by default
+        let { lowS, prehash, extraEntropy: ent } = opts;
         if (lowS == null)
-            lowS = true; // RFC6979 3.2: we skip step A, because we already provide hash
+            lowS = true;
         msgHash = (0, utils_js_1.ensureBytes)('msgHash', msgHash);
         if (prehash)
             msgHash = (0, utils_js_1.ensureBytes)('prehashed msgHash', hash(msgHash));
-        // We can't later call bits2octets, since nested bits2int is broken for curves
-        // with nBitLength % 8 !== 0. Because of that, we unwrap it here as int2octets call.
-        // const bits2octets = (bits) => int2octets(bits2int_modN(bits))
         const h1int = bits2int_modN(msgHash);
-        const d = normPrivateKeyToScalar(privateKey); // validate private key, convert to bigint
+        const d = normPrivateKeyToScalar(privateKey);
         const seedArgs = [int2octets(d), int2octets(h1int)];
-        // extraEntropy. RFC6979 3.6: additional k' (optional).
         if (ent != null) {
-            // K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1) || k')
-            const e = ent === true ? randomBytes(Fp.BYTES) : ent; // generate random bytes OR pass as-is
-            seedArgs.push((0, utils_js_1.ensureBytes)('extraEntropy', e)); // check for being bytes
+            const e = ent === true ? randomBytes(Fp.BYTES) : ent;
+            seedArgs.push((0, utils_js_1.ensureBytes)('extraEntropy', e));
         }
-        const seed = ut.concatBytes(...seedArgs); // Step D of RFC6979 3.2
-        const m = h1int; // NOTE: no need to call bits2int second time here, it is inside truncateHash!
-        // Converts signature params into point w r/s, checks result for validity.
+        const seed = ut.concatBytes(...seedArgs);
+        const m = h1int;
         function k2sig(kBytes) {
-            // RFC 6979 Section 3.2, step 3: k = bits2int(T)
-            const k = bits2int(kBytes); // Cannot use fields methods, since it is group element
+            const k = bits2int(kBytes);
             if (!isWithinCurveOrder(k))
-                return; // Important: all mod() calls here must be done over N
-            const ik = invN(k); // k^-1 mod n
-            const q = Point.BASE.multiply(k).toAffine(); // q = Gk
-            const r = modN(q.x); // r = q.x mod n
+                return;
+            const ik = invN(k);
+            const q = Point.BASE.multiply(k).toAffine();
+            const r = modN(q.x);
             if (r === _0n)
                 return;
-            // Can use scalar blinding b^-1(bm + bdr) where b ∈ [1,q−1] according to
-            // https://tches.iacr.org/index.php/TCHES/article/view/7337/6509. We've decided against it:
-            // a) dependency on CSPRNG b) 15% slowdown c) doesn't really help since bigints are not CT
-            const s = modN(ik * modN(m + r * d)); // Not using blinding here
+            const s = modN(ik * modN(m + r * d));
             if (s === _0n)
                 return;
-            let recovery = (q.x === r ? 0 : 2) | Number(q.y & _1n); // recovery bit (2 or 3, when q.x > n)
+            let recovery = (q.x === r ? 0 : 2) | Number(q.y & _1n);
             let normS = s;
             if (lowS && isBiggerThanHalfOrder(s)) {
-                normS = normalizeS(s); // if lowS was passed, ensure s is always
-                recovery ^= 1; // // in the bottom half of N
+                normS = normalizeS(s);
+                recovery ^= 1;
             }
-            return new Signature(r, normS, recovery); // use normS, not s
+            return new Signature(r, normS, recovery);
         }
         return { seed, k2sig };
     }
     const defaultSigOpts = { lowS: CURVE.lowS, prehash: false };
     const defaultVerOpts = { lowS: CURVE.lowS, prehash: false };
-    /**
-     * Signs message hash with a private key.
-     * ```
-     * sign(m, d, k) where
-     *   (x, y) = G × k
-     *   r = x mod n
-     *   s = (m + dr)/k mod n
-     * ```
-     * @param msgHash NOT message. msg needs to be hashed to `msgHash`, or use `prehash`.
-     * @param privKey private key
-     * @param opts lowS for non-malleable sigs. extraEntropy for mixing randomness into k. prehash will hash first arg.
-     * @returns signature with recovery param
-     */
     function sign(msgHash, privKey, opts = defaultSigOpts) {
-        const { seed, k2sig } = prepSig(msgHash, privKey, opts); // Steps A, D of RFC6979 3.2.
+        const { seed, k2sig } = prepSig(msgHash, privKey, opts);
         const C = CURVE;
         const drbg = ut.createHmacDrbg(C.hash.outputLen, C.nByteLength, C.hmac);
-        return drbg(seed, k2sig); // Steps B, C, D, E, F, G
+        return drbg(seed, k2sig);
     }
-    // Enable precomputes. Slows down first publicKey computation by 20ms.
     Point.BASE._setWindowSize(8);
-    // utils.precompute(8, ProjectivePoint.BASE)
-    /**
-     * Verifies a signature against message hash and public key.
-     * Rejects lowS signatures by default: to override,
-     * specify option `{lowS: false}`. Implements section 4.1.4 from https://www.secg.org/sec1-v2.pdf:
-     *
-     * ```
-     * verify(r, s, h, P) where
-     *   U1 = hs^-1 mod n
-     *   U2 = rs^-1 mod n
-     *   R = U1⋅G - U2⋅P
-     *   mod(R.x, n) == r
-     * ```
-     */
     function verify(signature, msgHash, publicKey, opts = defaultVerOpts) {
         const sg = signature;
         msgHash = (0, utils_js_1.ensureBytes)('msgHash', msgHash);
@@ -2397,8 +2003,6 @@ function weierstrass(curveDef) {
         let P;
         try {
             if (typeof sg === 'string' || sg instanceof Uint8Array) {
-                // Signature can be represented in 2 ways: compact (2*nByteLength) & DER (variable-length).
-                // Since DER can also be 2*nByteLength bytes, we check for it first.
                 try {
                     _sig = Signature.fromDER(sg);
                 }
@@ -2427,11 +2031,11 @@ function weierstrass(curveDef) {
         if (prehash)
             msgHash = CURVE.hash(msgHash);
         const { r, s } = _sig;
-        const h = bits2int_modN(msgHash); // Cannot use fields methods, since it is group element
-        const is = invN(s); // s^-1
-        const u1 = modN(h * is); // u1 = hs^-1 mod n
-        const u2 = modN(r * is); // u2 = rs^-1 mod n
-        const R = Point.BASE.multiplyAndAddUnsafe(P, u1, u2)?.toAffine(); // R = u1⋅G + u2⋅P
+        const h = bits2int_modN(msgHash);
+        const is = invN(s);
+        const u1 = modN(h * is);
+        const u2 = modN(r * is);
+        const R = Point.BASE.multiplyAndAddUnsafe(P, u1, u2)?.toAffine();
         if (!R)
             return false;
         const v = modN(R.x);
@@ -2449,89 +2053,69 @@ function weierstrass(curveDef) {
     };
 }
 exports.weierstrass = weierstrass;
-/**
- * Implementation of the Shallue and van de Woestijne method for any weierstrass curve.
- * TODO: check if there is a way to merge this with uvRatio in Edwards; move to modular.
- * b = True and y = sqrt(u / v) if (u / v) is square in F, and
- * b = False and y = sqrt(Z * (u / v)) otherwise.
- * @param Fp
- * @param Z
- * @returns
- */
 function SWUFpSqrtRatio(Fp, Z) {
-    // Generic implementation
     const q = Fp.ORDER;
     let l = _0n;
     for (let o = q - _1n; o % _2n === _0n; o /= _2n)
         l += _1n;
-    const c1 = l; // 1. c1, the largest integer such that 2^c1 divides q - 1.
-    // We need 2n ** c1 and 2n ** (c1-1). We can't use **; but we can use <<.
-    // 2n ** c1 == 2n << (c1-1)
+    const c1 = l;
     const _2n_pow_c1_1 = _2n << (c1 - _1n - _1n);
     const _2n_pow_c1 = _2n_pow_c1_1 * _2n;
-    const c2 = (q - _1n) / _2n_pow_c1; // 2. c2 = (q - 1) / (2^c1)  # Integer arithmetic
-    const c3 = (c2 - _1n) / _2n; // 3. c3 = (c2 - 1) / 2            # Integer arithmetic
-    const c4 = _2n_pow_c1 - _1n; // 4. c4 = 2^c1 - 1                # Integer arithmetic
-    const c5 = _2n_pow_c1_1; // 5. c5 = 2^(c1 - 1)                  # Integer arithmetic
-    const c6 = Fp.pow(Z, c2); // 6. c6 = Z^c2
-    const c7 = Fp.pow(Z, (c2 + _1n) / _2n); // 7. c7 = Z^((c2 + 1) / 2)
+    const c2 = (q - _1n) / _2n_pow_c1;
+    const c3 = (c2 - _1n) / _2n;
+    const c4 = _2n_pow_c1 - _1n;
+    const c5 = _2n_pow_c1_1;
+    const c6 = Fp.pow(Z, c2);
+    const c7 = Fp.pow(Z, (c2 + _1n) / _2n);
     let sqrtRatio = (u, v) => {
-        let tv1 = c6; // 1. tv1 = c6
-        let tv2 = Fp.pow(v, c4); // 2. tv2 = v^c4
-        let tv3 = Fp.sqr(tv2); // 3. tv3 = tv2^2
-        tv3 = Fp.mul(tv3, v); // 4. tv3 = tv3 * v
-        let tv5 = Fp.mul(u, tv3); // 5. tv5 = u * tv3
-        tv5 = Fp.pow(tv5, c3); // 6. tv5 = tv5^c3
-        tv5 = Fp.mul(tv5, tv2); // 7. tv5 = tv5 * tv2
-        tv2 = Fp.mul(tv5, v); // 8. tv2 = tv5 * v
-        tv3 = Fp.mul(tv5, u); // 9. tv3 = tv5 * u
-        let tv4 = Fp.mul(tv3, tv2); // 10. tv4 = tv3 * tv2
-        tv5 = Fp.pow(tv4, c5); // 11. tv5 = tv4^c5
-        let isQR = Fp.eql(tv5, Fp.ONE); // 12. isQR = tv5 == 1
-        tv2 = Fp.mul(tv3, c7); // 13. tv2 = tv3 * c7
-        tv5 = Fp.mul(tv4, tv1); // 14. tv5 = tv4 * tv1
-        tv3 = Fp.cmov(tv2, tv3, isQR); // 15. tv3 = CMOV(tv2, tv3, isQR)
-        tv4 = Fp.cmov(tv5, tv4, isQR); // 16. tv4 = CMOV(tv5, tv4, isQR)
-        // 17. for i in (c1, c1 - 1, ..., 2):
+        let tv1 = c6;
+        let tv2 = Fp.pow(v, c4);
+        let tv3 = Fp.sqr(tv2);
+        tv3 = Fp.mul(tv3, v);
+        let tv5 = Fp.mul(u, tv3);
+        tv5 = Fp.pow(tv5, c3);
+        tv5 = Fp.mul(tv5, tv2);
+        tv2 = Fp.mul(tv5, v);
+        tv3 = Fp.mul(tv5, u);
+        let tv4 = Fp.mul(tv3, tv2);
+        tv5 = Fp.pow(tv4, c5);
+        let isQR = Fp.eql(tv5, Fp.ONE);
+        tv2 = Fp.mul(tv3, c7);
+        tv5 = Fp.mul(tv4, tv1);
+        tv3 = Fp.cmov(tv2, tv3, isQR);
+        tv4 = Fp.cmov(tv5, tv4, isQR);
         for (let i = c1; i > _1n; i--) {
-            let tv5 = i - _2n; // 18.    tv5 = i - 2
-            tv5 = _2n << (tv5 - _1n); // 19.    tv5 = 2^tv5
-            let tvv5 = Fp.pow(tv4, tv5); // 20.    tv5 = tv4^tv5
-            const e1 = Fp.eql(tvv5, Fp.ONE); // 21.    e1 = tv5 == 1
-            tv2 = Fp.mul(tv3, tv1); // 22.    tv2 = tv3 * tv1
-            tv1 = Fp.mul(tv1, tv1); // 23.    tv1 = tv1 * tv1
-            tvv5 = Fp.mul(tv4, tv1); // 24.    tv5 = tv4 * tv1
-            tv3 = Fp.cmov(tv2, tv3, e1); // 25.    tv3 = CMOV(tv2, tv3, e1)
-            tv4 = Fp.cmov(tvv5, tv4, e1); // 26.    tv4 = CMOV(tv5, tv4, e1)
+            let tv5 = i - _2n;
+            tv5 = _2n << (tv5 - _1n);
+            let tvv5 = Fp.pow(tv4, tv5);
+            const e1 = Fp.eql(tvv5, Fp.ONE);
+            tv2 = Fp.mul(tv3, tv1);
+            tv1 = Fp.mul(tv1, tv1);
+            tvv5 = Fp.mul(tv4, tv1);
+            tv3 = Fp.cmov(tv2, tv3, e1);
+            tv4 = Fp.cmov(tvv5, tv4, e1);
         }
         return { isValid: isQR, value: tv3 };
     };
     if (Fp.ORDER % _4n === _3n) {
-        // sqrt_ratio_3mod4(u, v)
-        const c1 = (Fp.ORDER - _3n) / _4n; // 1. c1 = (q - 3) / 4     # Integer arithmetic
-        const c2 = Fp.sqrt(Fp.neg(Z)); // 2. c2 = sqrt(-Z)
+        const c1 = (Fp.ORDER - _3n) / _4n;
+        const c2 = Fp.sqrt(Fp.neg(Z));
         sqrtRatio = (u, v) => {
-            let tv1 = Fp.sqr(v); // 1. tv1 = v^2
-            const tv2 = Fp.mul(u, v); // 2. tv2 = u * v
-            tv1 = Fp.mul(tv1, tv2); // 3. tv1 = tv1 * tv2
-            let y1 = Fp.pow(tv1, c1); // 4. y1 = tv1^c1
-            y1 = Fp.mul(y1, tv2); // 5. y1 = y1 * tv2
-            const y2 = Fp.mul(y1, c2); // 6. y2 = y1 * c2
-            const tv3 = Fp.mul(Fp.sqr(y1), v); // 7. tv3 = y1^2; 8. tv3 = tv3 * v
-            const isQR = Fp.eql(tv3, u); // 9. isQR = tv3 == u
-            let y = Fp.cmov(y2, y1, isQR); // 10. y = CMOV(y2, y1, isQR)
-            return { isValid: isQR, value: y }; // 11. return (isQR, y) isQR ? y : y*c2
+            let tv1 = Fp.sqr(v);
+            const tv2 = Fp.mul(u, v);
+            tv1 = Fp.mul(tv1, tv2);
+            let y1 = Fp.pow(tv1, c1);
+            y1 = Fp.mul(y1, tv2);
+            const y2 = Fp.mul(y1, c2);
+            const tv3 = Fp.mul(Fp.sqr(y1), v);
+            const isQR = Fp.eql(tv3, u);
+            let y = Fp.cmov(y2, y1, isQR);
+            return { isValid: isQR, value: y };
         };
     }
-    // No curves uses that
-    // if (Fp.ORDER % _8n === _5n) // sqrt_ratio_5mod8
     return sqrtRatio;
 }
 exports.SWUFpSqrtRatio = SWUFpSqrtRatio;
-/**
- * Simplified Shallue-van de Woestijne-Ulas Method
- * https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
- */
 function mapToCurveSimpleSWU(Fp, opts) {
     mod.validateField(Fp);
     if (!Fp.isValid(opts.A) || !Fp.isValid(opts.B) || !Fp.isValid(opts.Z))
@@ -2539,42 +2123,38 @@ function mapToCurveSimpleSWU(Fp, opts) {
     const sqrtRatio = SWUFpSqrtRatio(Fp, opts.Z);
     if (!Fp.isOdd)
         throw new Error('Fp.isOdd is not implemented!');
-    // Input: u, an element of F.
-    // Output: (x, y), a point on E.
     return (u) => {
-        // prettier-ignore
         let tv1, tv2, tv3, tv4, tv5, tv6, x, y;
-        tv1 = Fp.sqr(u); // 1.  tv1 = u^2
-        tv1 = Fp.mul(tv1, opts.Z); // 2.  tv1 = Z * tv1
-        tv2 = Fp.sqr(tv1); // 3.  tv2 = tv1^2
-        tv2 = Fp.add(tv2, tv1); // 4.  tv2 = tv2 + tv1
-        tv3 = Fp.add(tv2, Fp.ONE); // 5.  tv3 = tv2 + 1
-        tv3 = Fp.mul(tv3, opts.B); // 6.  tv3 = B * tv3
-        tv4 = Fp.cmov(opts.Z, Fp.neg(tv2), !Fp.eql(tv2, Fp.ZERO)); // 7.  tv4 = CMOV(Z, -tv2, tv2 != 0)
-        tv4 = Fp.mul(tv4, opts.A); // 8.  tv4 = A * tv4
-        tv2 = Fp.sqr(tv3); // 9.  tv2 = tv3^2
-        tv6 = Fp.sqr(tv4); // 10. tv6 = tv4^2
-        tv5 = Fp.mul(tv6, opts.A); // 11. tv5 = A * tv6
-        tv2 = Fp.add(tv2, tv5); // 12. tv2 = tv2 + tv5
-        tv2 = Fp.mul(tv2, tv3); // 13. tv2 = tv2 * tv3
-        tv6 = Fp.mul(tv6, tv4); // 14. tv6 = tv6 * tv4
-        tv5 = Fp.mul(tv6, opts.B); // 15. tv5 = B * tv6
-        tv2 = Fp.add(tv2, tv5); // 16. tv2 = tv2 + tv5
-        x = Fp.mul(tv1, tv3); // 17.   x = tv1 * tv3
-        const { isValid, value } = sqrtRatio(tv2, tv6); // 18. (is_gx1_square, y1) = sqrt_ratio(tv2, tv6)
-        y = Fp.mul(tv1, u); // 19.   y = tv1 * u  -> Z * u^3 * y1
-        y = Fp.mul(y, value); // 20.   y = y * y1
-        x = Fp.cmov(x, tv3, isValid); // 21.   x = CMOV(x, tv3, is_gx1_square)
-        y = Fp.cmov(y, value, isValid); // 22.   y = CMOV(y, y1, is_gx1_square)
-        const e1 = Fp.isOdd(u) === Fp.isOdd(y); // 23.  e1 = sgn0(u) == sgn0(y)
-        y = Fp.cmov(Fp.neg(y), y, e1); // 24.   y = CMOV(-y, y, e1)
-        x = Fp.div(x, tv4); // 25.   x = x / tv4
+        tv1 = Fp.sqr(u);
+        tv1 = Fp.mul(tv1, opts.Z);
+        tv2 = Fp.sqr(tv1);
+        tv2 = Fp.add(tv2, tv1);
+        tv3 = Fp.add(tv2, Fp.ONE);
+        tv3 = Fp.mul(tv3, opts.B);
+        tv4 = Fp.cmov(opts.Z, Fp.neg(tv2), !Fp.eql(tv2, Fp.ZERO));
+        tv4 = Fp.mul(tv4, opts.A);
+        tv2 = Fp.sqr(tv3);
+        tv6 = Fp.sqr(tv4);
+        tv5 = Fp.mul(tv6, opts.A);
+        tv2 = Fp.add(tv2, tv5);
+        tv2 = Fp.mul(tv2, tv3);
+        tv6 = Fp.mul(tv6, tv4);
+        tv5 = Fp.mul(tv6, opts.B);
+        tv2 = Fp.add(tv2, tv5);
+        x = Fp.mul(tv1, tv3);
+        const { isValid, value } = sqrtRatio(tv2, tv6);
+        y = Fp.mul(tv1, u);
+        y = Fp.mul(y, value);
+        x = Fp.cmov(x, tv3, isValid);
+        y = Fp.cmov(y, value, isValid);
+        const e1 = Fp.isOdd(u) === Fp.isOdd(y);
+        y = Fp.cmov(Fp.neg(y), y, e1);
+        x = Fp.div(x, tv4);
         return { x, y };
     };
 }
 exports.mapToCurveSimpleSWU = mapToCurveSimpleSWU;
 }];
-// ---- poker/node_modules/@noble/curves/abstract/curve.js
 defs[11] = [{"./modular.js":8,"./utils.js":9}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -2590,8 +2170,8 @@ function wNAF(c, bits) {
         return condition ? neg : item;
     };
     const opts = (W) => {
-        const windows = Math.ceil(bits / W) + 1; // +1, because
-        const windowSize = 2 ** (W - 1); // -1 because we skip zero
+        const windows = Math.ceil(bits / W) + 1;
+        const windowSize = 2 ** (W - 1);
         return { windows, windowSize };
     };
     return {
@@ -2607,16 +2187,6 @@ function wNAF(c, bits) {
             }
             return p;
         },
-        /**
-         * Creates a wNAF precomputation window. Used for caching.
-         * Default window size is set by `utils.precompute()` and is equal to 8.
-         * Number of precomputed points depends on the curve size:
-         * 2^(𝑊−1) * (Math.ceil(𝑛 / 𝑊) + 1), where:
-         * - 𝑊 is the window size
-         * - 𝑛 is the bitlength of the curve order.
-         * For a 256-bit curve and window size 8, the number of precomputed points is 128 * 33 = 4224.
-         * @returns precomputed point tables flattened to a single array
-         */
         precomputeWindow(elm, W) {
             const { windows, windowSize } = opts(W);
             const points = [];
@@ -2633,18 +2203,11 @@ function wNAF(c, bits) {
             }
             return points;
         },
-        /**
-         * Implements ec multiplication using precomputed tables and w-ary non-adjacent form.
-         * @param W window size
-         * @param precomputes precomputed tables
-         * @param n scalar (we don't check here, but should be less than curve order)
-         * @returns real and fake (for const-time) points
-         */
         wNAF(W, precomputes, n) {
             const { windows, windowSize } = opts(W);
             let p = c.ZERO;
             let f = c.BASE;
-            const mask = BigInt(2 ** W - 1); // Create mask with W ones: 0b1111 for W=4 etc.
+            const mask = BigInt(2 ** W - 1);
             const maxNumber = 2 ** W;
             const shiftBy = BigInt(W);
             for (let window = 0; window < windows; window++) {
@@ -2656,7 +2219,7 @@ function wNAF(c, bits) {
                     n += _1n;
                 }
                 const offset1 = offset;
-                const offset2 = offset + Math.abs(wbits) - 1; // -1 because we skip zero
+                const offset2 = offset + Math.abs(wbits) - 1;
                 const cond1 = window % 2 !== 0;
                 const cond2 = wbits < 0;
                 if (wbits === 0) {
@@ -2701,7 +2264,6 @@ function validateBasic(curve) {
 }
 exports.validateBasic = validateBasic;
 }];
-// ---- poker/node_modules/@noble/curves/abstract/hash-to-curve.js
 defs[12] = [{"./modular.js":8,"./utils.js":9}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -2754,7 +2316,7 @@ function expand_message_xmd(msg, DST, lenInBytes, H) {
         throw new Error('Invalid xmd length');
     const DST_prime = (0, utils_js_1.concatBytes)(DST, i2osp(DST.length, 1));
     const Z_pad = i2osp(0, r_in_bytes);
-    const l_i_b_str = i2osp(lenInBytes, 2); // len_in_bytes_str
+    const l_i_b_str = i2osp(lenInBytes, 2);
     const b = new Array(ell);
     const b_0 = H((0, utils_js_1.concatBytes)(Z_pad, msg, l_i_b_str, i2osp(0, 1), DST_prime));
     b[0] = H((0, utils_js_1.concatBytes)(b_0, i2osp(1, 1), DST_prime));
@@ -2784,14 +2346,6 @@ function expand_message_xof(msg, DST, lenInBytes, k, H) {
         .digest());
 }
 exports.expand_message_xof = expand_message_xof;
-/**
- * Hashes arbitrary-length byte strings to a list of one or more elements of a finite field F
- * https://www.rfc-editor.org/rfc/rfc9380#section-5.2
- * @param msg a byte string containing the message to hash
- * @param count the number of elements of F to output
- * @param options `{DST: string, p: bigint, m: number, k: number, expand: 'xmd' | 'xof', hash: H}`, see above
- * @returns [u_0, ..., u_(count - 1)], a list of field elements.
- */
 function hash_to_field(msg, count, options) {
     (0, utils_js_1.validateObject)(options, {
         DST: 'stringOrUint8Array',
@@ -2805,9 +2359,9 @@ function hash_to_field(msg, count, options) {
     isNum(count);
     const DST = validateDST(_DST);
     const log2p = p.toString(2).length;
-    const L = Math.ceil((log2p + k) / 8); // section 5.1 of ietf draft link above
+    const L = Math.ceil((log2p + k) / 8);
     const len_in_bytes = count * m * L;
-    let prb; // pseudo_random_bytes
+    let prb;
     if (expand === 'xmd') {
         prb = expand_message_xmd(msg, DST, len_in_bytes, hash);
     }
@@ -2837,8 +2391,8 @@ function isogenyMap(field, map) {
     const COEFF = map.map((i) => Array.from(i).reverse());
     return (x, y) => {
         const [xNum, xDen, yNum, yDen] = COEFF.map((val) => val.reduce((acc, i) => field.add(field.mul(acc, x), i)));
-        x = field.div(xNum, xDen); // xNum / xDen
-        y = field.mul(y, field.div(yNum, yDen)); // y * (yNum / yDev)
+        x = field.div(xNum, xDen);
+        y = field.mul(y, field.div(yNum, yDen));
         return { x, y };
     };
 }
@@ -2865,7 +2419,6 @@ function createHasher(Point, mapToCurve, def) {
 }
 exports.createHasher = createHasher;
 }];
-// ---- poker/node_modules/@noble/curves/_shortw_utils.js
 defs[13] = [{"@noble/hashes/hmac":14,"@noble/hashes/utils":6,"./abstract/weierstrass.js":10}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -2888,7 +2441,6 @@ function createCurve(curveDef, defHash) {
 }
 exports.createCurve = createCurve;
 }];
-// ---- poker/node_modules/@noble/hashes/hmac.js
 defs[14] = [{"./_assert.js":5,"./utils.js":6}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -2957,17 +2509,10 @@ class HMAC extends utils_js_1.Hash {
     }
 }
 exports.HMAC = HMAC;
-/**
- * HMAC: RFC2104 message authentication code.
- * @param hash - function that would be used e.g. sha256
- * @param key - message key
- * @param message - message data
- */
 const hmac = (hash, key, message) => new HMAC(hash, key).update(message).digest();
 exports.hmac = hmac;
 exports.hmac.create = (hash, key) => new HMAC(hash, key);
 }];
-// ---- poker/lib/keccak.js
 defs[15] = [{}, function (module, exports, require) {
 'use strict';
 
@@ -3001,7 +2546,6 @@ function permute(a) {
   }
 }
 
-/** bytes (Uint8Array or a 0x hex string) -> the 32-byte hash as a Uint8Array. */
 function keccak256Bytes(input) {
   const data = typeof input === 'string' ? fromHex(input) : input;
   const rate = 136;
@@ -3040,12 +2584,10 @@ function toHex(bytes) {
   return s;
 }
 
-/** bytes -> the hash as a 0x hex string. */
 function keccak256(input) {
   return toHex(keccak256Bytes(input));
 }
 
-/** A number as a 32-byte big-endian word. */
 function word(n) {
   let v = BigInt(n);
   if (v < 0n || v >= 1n << 256n) throw new Error('out of range');
@@ -3070,7 +2612,6 @@ function concat(parts) {
 module.exports = { keccak256, keccak256Bytes, fromHex, toHex, word, bytes32, concat };
 
 }];
-// ---- poker/client/eip712.js
 defs[16] = [{"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -3107,14 +2648,12 @@ const TYPES = {
 const NAME = 'confetti poker';
 const VERSION = '1';
 
-/** The contract's domain separator (PokerTable.domainSeparator()). */
 function domainSeparator(domain) {
   return keccak256(concat([
     typeHash(TYPES.EIP712Domain), typeHash(NAME), typeHash(VERSION), word(domain.chainId), addr(domain.contract),
   ]));
 }
 
-/** Any EIP-712 domain with the four usual fields (the money token's, for a permit). */
 function domainSeparatorOf({ name, version, chainId, verifyingContract }) {
   return keccak256(concat([typeHash(TYPES.EIP712Domain), typeHash(name), typeHash(version), word(chainId), addr(verifyingContract)]));
 }
@@ -3153,38 +2692,31 @@ function reseedDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Reseed), addr(m.player), word(m.table), word(m.sitId), bytes32(m.oldCommit), bytes32(m.seedCommit), word(m.deadline)]);
 }
 
-/** m: { table, handId, commit, playerSeed, stackBefore, seat, sitId, lineup }. */
 function dealInDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.DealIn), word(m.table), word(m.handId), bytes32(m.commit), bytes32(m.playerSeed), word(m.stackBefore), word(m.seat), word(m.sitId), bytes32(m.lineup)]);
 }
 
-/** m: { table, handId, index, kind, amount, prev }. */
 function actionDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Action), word(m.table), word(m.handId), word(m.index), word(m.kind), word(m.amount), bytes32(m.prev)]);
 }
 
 
-/** m: { player, level, amount, seedCommit, nonce, deadline }: an entry into a level's queue (buy-in + fee). */
 function enterDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Enter), addr(m.player), word(m.level), word(m.amount), bytes32(m.seedCommit), word(m.nonce), word(m.deadline)]);
 }
 
-/** m: { table, sitId, deadline }: the seat's key leaves a queue (the money goes to the seat's player only). */
 function leaveQueueDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.LeaveQueue), word(m.table), word(m.sitId), word(m.deadline)]);
 }
 
-/** m: { table, handId, seat, sitId, until }: what two dealers sign to say a seat gave no deal-in for the pending hand. */
 function awayDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Away), word(m.table), word(m.handId), word(m.seat), word(m.sitId), word(m.until)]);
 }
 
-/** m: { table, handId, sitId }: the seat's key says it is here for the table's pending hand. */
 function hereDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Here), word(m.table), word(m.handId), word(m.sitId)]);
 }
 
-/** m: { table, handId, commit, lineup, seat, sitId, first, cards: [0..51, ...] }. The server's card message. */
 function cardsDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Cards), word(m.table), word(m.handId), bytes32(m.commit), bytes32(m.lineup), word(m.seat), word(m.sitId), word(m.first), keccak256Bytes(Uint8Array.from(m.cards))]);
 }
@@ -3193,27 +2725,17 @@ function loginDigest(domain, m) {
   return digestOf(domain, [typeHash(TYPES.Login), addr(m.player), bytes32(m.challenge)]);
 }
 
-/** tokenDomain: { name, version, chainId, verifyingContract }; m: { owner, spender, value, nonce, deadline }. */
 function permitDigest(tokenDomain, m) {
   return typed(domainSeparatorOf(tokenDomain), keccak256Bytes(concat([typeHash(TYPES.Permit), addr(m.owner), addr(m.spender), word(m.value), word(m.nonce), word(m.deadline)])));
 }
 
 
-/** 'Name(type a,type b)' -> [{ name: 'a', type }, { name: 'b', type }]. */
 function fieldsOf(typeString) {
   return typeString.slice(typeString.indexOf('(') + 1, -1).split(',').map((f) => { const [type, name] = f.split(' '); return { name, type }; });
 }
 
-/** The contract's domain as a wallet wants it: { name, version, chainId, verifyingContract }. */
 const walletDomain = (domain) => ({ name: NAME, version: VERSION, chainId: Number(domain.chainId), verifyingContract: domain.contract });
 
-/**
- * One of the messages above as the object a wallet signs (EIP-712 typed data, eth_signTypedData_v4): what a page
- * whose player's own key lives in a wallet hands to it for SetSession, RevokeSession, Leave, Claim (the table's
- * domain: pass { chainId, contract }) and Permit (the token's: pass { name, version, chainId, verifyingContract }).
- * The wallet's signature is over exactly the digest the function of the same name above computes (the tests hold
- * the two together). Numbers go as decimal strings.
- */
 function typedData(primaryType, domain, message) {
   if (!TYPES[primaryType] || primaryType === 'EIP712Domain') throw new Error('no such message: ' + primaryType);
   const fields = fieldsOf(TYPES[primaryType]);
@@ -3227,12 +2749,10 @@ function typedData(primaryType, domain, message) {
 }
 
 
-/** One seat's part of a line-up (PokerHands.lineupItem), as bytes. */
 function lineupItem(s) {
   return keccak256Bytes(concat([word(s.seat), word(s.sitId), bytes32(s.seedCommit), word(s.seedHand), word(s.stack)]));
 }
 
-/** The line-up of a hand: seats ascending, each { seat, sitId, seedCommit, seedHand, stack } AS THE CHAIN HOLDS THEM. */
 function lineupOf(seats) {
   for (let i = 1; i < seats.length; i++) {
     if (Number(seats[i].seat) <= Number(seats[i - 1].seat)) throw new Error('the seats of a line-up are ascending');
@@ -3240,12 +2760,10 @@ function lineupOf(seats) {
   return keccak256(concat(seats.map(lineupItem)));
 }
 
-/** The first action's `prev`: the hash of the hand's deal-in digests, in seat order (PokerTable.chainStart). */
 function chainStart(dealInDigests) {
   return keccak256(concat(dealInDigests.map(bytes32)));
 }
 
-/** The next action's `prev` (PokerTable.chainNext); a time-out counts with kind 7 and amount 0. */
 function chainNext(prev, kind, amount) {
   return keccak256(concat([bytes32(prev), word(kind), word(amount)]));
 }
@@ -3258,7 +2776,6 @@ module.exports = {
 };
 
 }];
-// ---- poker/client/seeds.js
 defs[17] = [{"../lib/keccak":15,"./sign":1}, function (module, exports, require) {
 'use strict';
 
@@ -3269,7 +2786,6 @@ const MAX_SEED_GAP = 64;
 const DEFAULT_LENGTH = 512;
 
 class SeedChain {
-  /** root: 0x hex (32 bytes, SECRET); length: how many hand numbers the chain can serve. */
   constructor(root, length = DEFAULT_LENGTH, tipHand = null) {
     if (!Number.isInteger(length) || length < 1 || length > 100000) throw new Error('bad chain length');
     this.root = toHex(bytes32(root));
@@ -3283,20 +2799,14 @@ class SeedChain {
     }
   }
 
-  /** A fresh chain from the platform's random source. */
   static random(length = DEFAULT_LENGTH) {
     return new SeedChain(randomBytes32(), length);
   }
 
-  /** What the buy-in or the reseed commits (`seedCommit`). */
   get tip() {
     return this.values[this.length];
   }
 
-  /**
-   * Tie the chain to what the chain holds for the seat: (seedCommit, seedHand) from getSeat / SeatTaken / Reseeded.
-   * Returns false when that commit is not an element of this chain (the seat holds another chain).
-   */
   attach(seedCommit, seedHand) {
     const j = this.values.lastIndexOf(String(seedCommit).toLowerCase());
     if (j < 0) return false;
@@ -3304,7 +2814,6 @@ class SeedChain {
     return true;
   }
 
-  /** The seed for hand number `handId` (the chain must be attached). */
   seedFor(handId) {
     if (this.tipHand === null) throw new Error('the chain is not attached to a seat yet');
     const depth = Number(handId) - this.tipHand;
@@ -3313,16 +2822,11 @@ class SeedChain {
     return this.values[this.length - depth];
   }
 
-  /** How many hand numbers from `handId` on (itself included) the chain can still serve. */
   left(handId) {
     if (this.tipHand === null) return this.length;
     return Math.max(0, this.length - (Number(handId) - this.tipHand) + 1);
   }
 
-  /**
-   * Whether the seat must give a new chain before it can be dealt into `handId`: the chain is used up, or the seat's
-   * commit on chain (seedHand) lies more than 64 hand numbers behind.
-   */
   needsReseed(handId, seatSeedHand) {
     return this.left(handId) < 1 || Number(handId) - Number(seatSeedHand) > MAX_SEED_GAP;
   }
@@ -3336,17 +2840,12 @@ class SeedChain {
   }
 }
 
-/** H applied `times` times, as 0x hex. */
 function hashTimes(x, times) {
   let b = bytes32(x);
   for (let i = 0; i < times; i++) b = keccak256Bytes(b);
   return toHex(b);
 }
 
-/**
- * Whether `playerSeed` is the seed the seat (seedCommit, seedHand as the chain holds them) must give to hand `handId`:
- * hashed (handId - seedHand) times it is the commit, the gap between 1 and 64 (PokerHands._seats).
- */
 function seedFits(playerSeed, seedCommit, seedHand, handId) {
   const gap = Number(handId) - Number(seedHand);
   if (!Number.isInteger(gap) || gap < 1 || gap > MAX_SEED_GAP) return false;
@@ -3358,7 +2857,6 @@ function seedFits(playerSeed, seedCommit, seedHand, handId) {
 module.exports = { SeedChain, hashTimes, seedFits, MAX_SEED_GAP, DEFAULT_LENGTH };
 
 }];
-// ---- poker/client/hand.js
 defs[18] = [{"../lib/rules":19,"../lib/rulesT":21,"./eip712":16,"./sign":1,"./seeds":17}, function (module, exports, require) {
 'use strict';
 
@@ -3368,7 +2866,6 @@ const E = require('./eip712');
 const { sign, recover, sameAddress } = require('./sign');
 const { seedFits } = require('./seeds');
 
-/** The button: the index (into the line-up) of the first seat dealt in after the last button's seat, going round. */
 function buttonOf(seatNumbers, lastButton) {
   for (let i = 0; i < seatNumbers.length; i++) {
     if (Number(seatNumbers[i]) > Number(lastButton)) return i;
@@ -3388,11 +2885,6 @@ class HandError extends Error {
 }
 
 class HandView {
-  /**
-   * o: { domain: { chainId, contract }, table, handId, commit, smallBlind, bigBlind, rakeBps, rakeCap, lastButton,
-   *      seats: [{ seat, sitId, seedCommit, seedHand, stack, key }] }   the seats dealt in, ascending, FROM THE CHAIN.
-   *      rules: 'T' for a tournament's hand (lib/rulesT.js: a blind is posted short); else the cash table's rules.
-   */
   constructor(o) {
     this.domain = o.domain;
     this.R = o.rules === 'T' ? RT : R;
@@ -3413,7 +2905,7 @@ class HandView {
     this.start = null;
     this.prev = null;
     this.state = null;
-    this.actions = []; // { kind, amount, r, vs, seat }
+    this.actions = [];
   }
 
   indexOfSeat(seat) {
@@ -3430,7 +2922,6 @@ class HandView {
     return E.dealInDigest(this.domain, this.dealInMessage(seat, playerSeed));
   }
 
-  /** Sign this seat's deal-in. The seed must be the next of the seat's chain for this hand number. */
   signDealIn(seat, playerSeed, privateKey) {
     const s = this.seats[this.indexOfSeat(seat)];
     if (!s) throw new HandError('NotInLineup');
@@ -3439,7 +2930,6 @@ class HandView {
     return { seat: s.seat, playerSeed: String(playerSeed).toLowerCase(), r: g.r, vs: g.vs };
   }
 
-  /** Check one deal-in ({ seat, playerSeed, r, vs }) against the chain's seat: throws a HandError when it is not good. */
   checkDeal(d) {
     const s = this.seats[this.indexOfSeat(d.seat)];
     if (!s) throw new HandError('NotInLineup', 'seat ' + d.seat + ' is not in the line-up');
@@ -3449,7 +2939,6 @@ class HandView {
     return digest;
   }
 
-  /** Take the hand's deal-ins (one for every seat of the line-up, any order): every one is checked. */
   begin(deals) {
     if (this.deals) throw new HandError('AlreadyBegun');
     if (deals.length !== this.seats.length) throw new HandError('BadDeals', 'one deal-in for every seat of the line-up');
@@ -3478,12 +2967,10 @@ class HandView {
     return this.state.count;
   }
 
-  /** The seat number whose turn it is (null when the hand is over). */
   get toAct() {
     return this.state.over ? null : this.seats[this.state.next].seat;
   }
 
-  /** What the seat to act may do: [{ kind, min?, max? }] (rules.legal). */
   legal() {
     return this.R.legal(this.state);
   }
@@ -3496,13 +2983,11 @@ class HandView {
     return { table: this.table, handId: this.handId, index: this.state.count, kind: Number(kind), amount: BigInt(amount || 0), prev: this.prev };
   }
 
-  /** Whether (kind, amount) is a legal next action: throws the rules' own error when it is not. */
   probe(kind, amount) {
     if (Number(kind) === R.TIMEOUT) throw new R.RulesError('BadKind', this.state.count);
     this.R.act(cloneState(this.state), kind, amount || 0n);
   }
 
-  /** Sign the next action for the seat whose turn it is. Refuses an action that is not legal. */
   signAction(kind, amount, privateKey) {
     if (this.state.over) throw new HandError('HandOver');
     this.probe(kind, amount);
@@ -3511,19 +2996,12 @@ class HandView {
     return { index: m.index, kind: m.kind, amount: m.amount, r: g.r, vs: g.vs };
   }
 
-  /** Whether (kind, amount, r, vs) is the signed action of the seat to act for this very spot. */
   isSignedByActor(a) {
     if (this.state.over) return false;
     const key = this.seats[this.state.next].key;
     return sameAddress(recover(E.actionDigest(this.domain, this.actionMessage(a.kind, a.amount)), a.r, a.vs), key);
   }
 
-  /**
-   * Take the next entry of the hand: { kind, amount, r, vs }. A signed action must be legal and signed by the key of
-   * the seat whose turn it is, over this history. A TIME-OUT (kind 7) carries no signature: it is the operator's
-   * entry and stands only if it was announced on chain (the caller checks `clockOf`); pass { timeout: true }.
-   * Returns the seat number it belongs to.
-   */
   apply(a, opts = {}) {
     if (this.state.over) throw new HandError('HandOver');
     const kind = Number(a.kind);
@@ -3540,30 +3018,26 @@ class HandView {
       entry = { kind, amount, r: a.r, vs: a.vs, seat };
     }
     const next = cloneState(this.state);
-    this.R.act(next, kind, amount); // throws the rules' error when it is not legal: nothing changed
+    this.R.act(next, kind, amount);
     this.state = next;
     this.prev = E.chainNext(this.prev, kind, amount);
     this.actions.push(entry);
     return seat;
   }
 
-  /** The board cards the betting has reached (0, 3, 4 or 5), for a hand still in play. */
   get boardCount() {
     const st = this.state.street;
     return st === 0 ? 0 : st + 2;
   }
 
-  /** The finished hand's result by the rules (needs the 2n + 5 cards). */
   result(cards) {
     return this.R.finish(cloneState(this.state), this.cfg, this.stacks, cards);
   }
 
-  /** The seats still in the hand (not folded), as seat numbers. */
   liveSeats() {
     return this.seats.filter((_, i) => (this.state.folded & (1 << i)) === 0).map((s) => s.seat);
   }
 
-  /** The `Hand` struct of a settle, with the server seed. */
   toHand(serverSeed) {
     return {
       table: this.table, handId: this.handId, serverSeed,
@@ -3584,7 +3058,6 @@ class HandView {
 module.exports = { HandView, HandError, buttonOf };
 
 }];
-// ---- poker/lib/rules.js
 defs[19] = [{"../../games/lib/handrank":20}, function (module, exports, require) {
 'use strict';
 
@@ -3612,7 +3085,6 @@ const FLAGS = {
   smallBlind: 1 << 12, bigBlind: 1 << 13, button: 1 << 14,
 };
 
-/** The names of the bits set in a player's flags. */
 function flagNames(f) {
   return Object.keys(FLAGS).filter((k) => (f & FLAGS[k]) !== 0);
 }
@@ -3668,7 +3140,6 @@ function advance(s, from) {
   }
 }
 
-/** cfg: { smallBlind, bigBlind, rakeBps, rakeCap }. The hand after the blinds. */
 function start(cfg, stacks, button) {
   const n = stacks.length;
   if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new RulesError('BadPlayerCount');
@@ -3701,7 +3172,6 @@ function start(cfg, stacks, button) {
   return s;
 }
 
-/** Apply the next action; returns the player it belongs to. */
 function act(s, kind, amount = 0n) {
   kind = Number(kind);
   amount = BigInt(amount);
@@ -3780,7 +3250,6 @@ function checkCards(cards, n) {
   }
 }
 
-/** The finished hand's result. `stacks`: what the hand started with. */
 function finish(s, cfg, stacks, cards) {
   if (!s.over) throw new RulesError('HandNotFinished', s.count);
   const n = s.n;
@@ -3904,10 +3373,6 @@ function finish(s, cfg, stacks, cards) {
   return { stacksAfter, deltas, rake, pot, boardCount, shownMask, showdown, street, putIn: c, flags, pots, uncalled: top - second };
 }
 
-/**
- * A whole hand. hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, cards, actions: [{ kind, amount }] }.
- * cards: player i holds cards[2i], cards[2i + 1]; the board is the five after the last player's.
- */
 function play(hand) {
   const s = start(hand, hand.stacks, hand.button);
   const actors = [];
@@ -3917,11 +3382,6 @@ function play(hand) {
   return r;
 }
 
-/**
- * Whether (kind, amount) is a legal next action after `actions` (PokerRules.probe): returns when it is, throws the
- * rules' own error when it is not. The contract asks this of a player's answer to an announced time-out.
- * hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, actions }.
- */
 function probe(hand, kind, amount = 0n) {
   const s = start(hand, hand.stacks, hand.button);
   for (const a of hand.actions) act(s, a.kind, a.amount || 0n);
@@ -3929,12 +3389,10 @@ function probe(hand, kind, amount = 0n) {
   act(s, kind, amount);
 }
 
-/** What the player to act must add to call (0n: a check is free). */
 function owes(s) {
   return s.currentBet - s.roundBet[s.next];
 }
 
-/** Whether the player to act may bet or raise, and the bounds of a BET / RAISE "to" (min > max: ALLIN only). */
 function raiseBounds(s) {
   const i = s.next;
   const bit = 1 << i;
@@ -3945,7 +3403,6 @@ function raiseBounds(s) {
   return { can, min, max };
 }
 
-/** Every legal action for the player to act, for the server and the page: [{ kind, min?, max? }]. */
 function legal(s) {
   if (s.over) return [];
   const out = [{ kind: FOLD }];
@@ -3968,7 +3425,6 @@ module.exports = {
 };
 
 }];
-// ---- games/lib/handrank.js
 defs[20] = [{}, function (module, exports, require) {
 'use strict';
 
@@ -3979,7 +3435,6 @@ function valueOf(card) {
   return r === 0 ? 14 : r + 1;
 }
 
-/** The top of the highest five-in-a-row in a mask of values (bit v set = value v present), 5 for the wheel, else 0. */
 function straightTop(mask) {
   for (let top = 14; top >= 6; top--) {
     const run = 0x1f << (top - 4);
@@ -3989,7 +3444,6 @@ function straightTop(mask) {
   return (mask & wheel) === wheel ? 5 : 0;
 }
 
-/** The highest `n` values of a mask, packed from bit 16 down (r1 << 16 | r2 << 12 ...). */
 function topN(mask, n, skipA = 0, skipB = 0) {
   let out = 0;
   let shift = 16;
@@ -4009,7 +3463,6 @@ const CNT = new Int8Array(16);
 const SUIT_MASK = new Int32Array(4);
 const SUIT_CNT = new Int8Array(4);
 
-/** The score of the best five of these seven cards (numbers 0..51, all different). */
 function rank7(cards) {
   if (cards.length !== 7) throw new Error('rank7 takes seven cards');
   const cnt = CNT;
@@ -4056,7 +3509,6 @@ function rank7(cards) {
 }
 
 
-/** Five cards scored the plain way: sort by (count, value), look for a flush and a straight. */
 function rank5Brute(five) {
   const vals = five.map(valueOf).sort((a, b) => b - a);
   const suits = five.map((c) => Math.floor(c / 13));
@@ -4100,7 +3552,6 @@ function best7Brute(cards) {
   return best;
 }
 
-/** A score in words: { category, name, ranks: [r1..r5 without the zeros], royal }. */
 function describe(score) {
   const cat = score >> 20;
   const ranks = [];
@@ -4115,7 +3566,6 @@ function describe(score) {
 module.exports = { CAT_NAMES, valueOf, straightTop, rank7, rank5Brute, best7Brute, describe };
 
 }];
-// ---- poker/lib/rulesT.js
 defs[21] = [{"../../games/lib/handrank":20}, function (module, exports, require) {
 'use strict';
 
@@ -4143,7 +3593,6 @@ const FLAGS = {
   smallBlind: 1 << 12, bigBlind: 1 << 13, button: 1 << 14,
 };
 
-/** The names of the bits set in a player's flags. */
 function flagNames(f) {
   return Object.keys(FLAGS).filter((k) => (f & FLAGS[k]) !== 0);
 }
@@ -4166,8 +3615,6 @@ function put(s, i, x) {
   if (s.stack[i] === 0n) s.allIn |= 1 << i;
 }
 
-/** T: the bet player i has to match: the round's bet, but never more than the largest bet of the players still in
- *  when every one of them is all-in (PokerRulesT._bet). */
 function betOf(s, i) {
   let bet = s.currentBet;
   const others = liveOf(s) & ~(1 << i);
@@ -4192,7 +3639,7 @@ function advance(s, from) {
       const i = (from + k) % n;
       const bit = 1 << i;
       if ((active & bit) === 0) continue;
-      if (s.roundBet[i] < betOf(s, i) || (many && (s.acted & bit) === 0)) { // T
+      if (s.roundBet[i] < betOf(s, i) || (many && (s.acted & bit) === 0)) {
         if ((s.timedOut & bit) !== 0) { s.folded |= bit; again = true; break; }
         s.next = i;
         return;
@@ -4213,7 +3660,6 @@ function advance(s, from) {
   }
 }
 
-/** cfg: { smallBlind, bigBlind, rakeBps, rakeCap }. The hand after the blinds. */
 function start(cfg, stacks, button) {
   const n = stacks.length;
   if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new RulesError('BadPlayerCount');
@@ -4230,7 +3676,7 @@ function start(cfg, stacks, button) {
   };
   for (let i = 0; i < n; i++) {
     const x = BigInt(stacks[i]);
-    if (x <= 0n) throw new RulesError('StackBelowBigBlind', i); // T: every seat with chips is dealt
+    if (x <= 0n) throw new RulesError('StackBelowBigBlind', i);
     s.stack.push(x);
     s.roundBet.push(0n);
     s.committed.push(0n);
@@ -4246,7 +3692,6 @@ function start(cfg, stacks, button) {
   return s;
 }
 
-/** Apply the next action; returns the player it belongs to. */
 function act(s, kind, amount = 0n) {
   kind = Number(kind);
   amount = BigInt(amount);
@@ -4255,7 +3700,7 @@ function act(s, kind, amount = 0n) {
   if (idx >= MAX_ACTIONS) throw new RulesError('TooManyActions', idx);
   const i = s.next;
   const bit = 1 << i;
-  const toCall = betOf(s, i) - s.roundBet[i]; // T
+  const toCall = betOf(s, i) - s.roundBet[i];
   if (kind === TIMEOUT) {
     if ((s.timedOut & bit) !== 0) throw new RulesError('SecondTimeout', idx);
     s.timedOut |= bit;
@@ -4325,7 +3770,6 @@ function checkCards(cards, n) {
   }
 }
 
-/** The finished hand's result. `stacks`: what the hand started with. */
 function finish(s, cfg, stacks, cards) {
   if (!s.over) throw new RulesError('HandNotFinished', s.count);
   const n = s.n;
@@ -4449,10 +3893,6 @@ function finish(s, cfg, stacks, cards) {
   return { stacksAfter, deltas, rake, pot, boardCount, shownMask, showdown, street, putIn: c, flags, pots, uncalled: top - second };
 }
 
-/**
- * A whole hand. hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, cards, actions: [{ kind, amount }] }.
- * cards: player i holds cards[2i], cards[2i + 1]; the board is the five after the last player's.
- */
 function play(hand) {
   const s = start(hand, hand.stacks, hand.button);
   const actors = [];
@@ -4462,11 +3902,6 @@ function play(hand) {
   return r;
 }
 
-/**
- * Whether (kind, amount) is a legal next action after `actions` (PokerRules.probe): returns when it is, throws the
- * rules' own error when it is not. The contract asks this of a player's answer to an announced time-out.
- * hand: { smallBlind, bigBlind, rakeBps, rakeCap, stacks, button, actions }.
- */
 function probe(hand, kind, amount = 0n) {
   const s = start(hand, hand.stacks, hand.button);
   for (const a of hand.actions) act(s, a.kind, a.amount || 0n);
@@ -4474,12 +3909,10 @@ function probe(hand, kind, amount = 0n) {
   act(s, kind, amount);
 }
 
-/** What the player to act must add to call (0n: a check is free). */
 function owes(s) {
-  return betOf(s, s.next) - s.roundBet[s.next]; // T
+  return betOf(s, s.next) - s.roundBet[s.next];
 }
 
-/** Whether the player to act may bet or raise, and the bounds of a BET / RAISE "to" (min > max: ALLIN only). */
 function raiseBounds(s) {
   const i = s.next;
   const bit = 1 << i;
@@ -4490,7 +3923,6 @@ function raiseBounds(s) {
   return { can, min, max };
 }
 
-/** Every legal action for the player to act, for the server and the page: [{ kind, min?, max? }]. */
 function legal(s) {
   if (s.over) return [];
   const out = [{ kind: FOLD }];
@@ -4513,7 +3945,6 @@ module.exports = {
 };
 
 }];
-// ---- poker/client/cards.js
 defs[22] = [{"./eip712":16,"./sign":1,"../lib/deck":23,"./seeds":17}, function (module, exports, require) {
 'use strict';
 
@@ -4532,7 +3963,6 @@ function cleanCards(cards) {
   return out;
 }
 
-/** The server's side: sign a card message. m: { table, handId, commit, lineup, seat, sitId, first, cards }. */
 function signCards(domain, m, operatorKey) {
   const msg = {
     table: String(m.table), handId: String(m.handId), commit: String(m.commit).toLowerCase(), lineup: String(m.lineup).toLowerCase(),
@@ -4544,27 +3974,21 @@ function signCards(domain, m, operatorKey) {
   return msg;
 }
 
-/** Whether `msg` is a card message signed by `operator` (an address). */
 function verifyCards(domain, msg, operator) {
   let digest;
   try { digest = E.cardsDigest(domain, { ...msg, cards: cleanCards(msg.cards) }); } catch (e) { return false; }
   return sameAddress(recover(digest, msg.r, msg.vs), operator);
 }
 
-/**
- * What a player keeps of one hand: every signed card message he was sent. `add` refuses a message that is not signed
- * by the operator or is not for this hand, this line-up and this seat.
- */
 class CardBook {
-  /** o: { domain, operator, table, handId, commit, lineup, seat, sitId, n } (n: the seats dealt in). */
   constructor(o) {
     Object.assign(this, {
       domain: o.domain, operator: o.operator, table: String(o.table), handId: String(o.handId), commit: String(o.commit).toLowerCase(),
       lineup: String(o.lineup).toLowerCase(), seat: Number(o.seat), sitId: Number(o.sitId), n: Number(o.n),
     });
     this.messages = [];
-    this.known = new Map(); // place in the deal -> card
-    this.conflicts = []; // two signed messages that tell two cards for one place: a proof by themselves
+    this.known = new Map();
+    this.conflicts = [];
   }
 
   add(msg) {
@@ -4586,28 +4010,20 @@ class CardBook {
     return cards;
   }
 
-  /** The cards told for the places from..from + count - 1 (undefined where none was told). */
   cardsAt(from, count) {
     const out = [];
     for (let k = 0; k < count; k++) out.push(this.known.get(from + k));
     return out;
   }
 
-  /** The two hole cards of line-up index i. */
   hole(i) {
     return this.cardsAt(2 * i, 2);
   }
 
-  /** The board cards told so far. */
   board() {
     return this.cardsAt(2 * this.n, 5).filter((c) => c !== undefined);
   }
 
-  /**
-   * AFTER THE SETTLE: deal the deck again from the seeds and compare every card that was shown.
-   * Returns { ok, deck, falseCards: [{ place, shown, dealt, message }] }: every entry of falseCards is a signed
-   * message that told a card the deck does not have at that place (`makeProof` turns one into something to publish).
-   */
   check(serverSeed, playerSeeds) {
     if (commitOf(serverSeed) !== this.commit) throw new Error('that is not the server seed of this hand: its hash is not the commit');
     if (playerSeeds.length !== this.n) throw new Error('one seed for every seat dealt in');
@@ -4623,10 +4039,6 @@ class CardBook {
   }
 }
 
-/**
- * A false card, ready to publish: the signed message, the seed that opens its commit, and the line-up's seats with
- * each one's seed (the seats exactly as the deal-ins signed them: { seat, sitId, seedCommit, seedHand, stack }).
- */
 function makeProof(message, serverSeed, lineupSeats, playerSeeds) {
   return {
     message,
@@ -4636,11 +4048,6 @@ function makeProof(message, serverSeed, lineupSeats, playerSeeds) {
   };
 }
 
-/**
- * ANYONE'S CHECK OF A PUBLISHED PROOF, with nothing but the operator's address (PokerTable.operator() at the time)
- * and the domain (chain id, contract). Returns { valid, reason?, falseCards? }: `valid` true means the operator
- * signed a card that is not in the deck its own commit and the line-up fix.
- */
 function checkProof(domain, operator, proof) {
   const m = proof.message;
   if (!verifyCards(domain, m, operator)) return { valid: false, reason: 'the message is not signed by the operator' };
@@ -4666,7 +4073,6 @@ function checkProof(domain, operator, proof) {
 module.exports = { signCards, verifyCards, CardBook, makeProof, checkProof, WATCHER_SEAT };
 
 }];
-// ---- poker/lib/deck.js
 defs[23] = [{"./keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -4675,25 +4081,21 @@ const { keccak256, keccak256Bytes, word, bytes32, concat, toHex } = require('./k
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['s', 'h', 'd', 'c'];
 
-/** The commit of a server seed: keccak256 of its 32 bytes. */
 function commitOf(serverSeed) {
   return keccak256(bytes32(serverSeed));
 }
 
 
-/** H applied `times` times to a 32-byte value. */
 function hashTimes(x, times) {
   let b = bytes32(x);
   for (let i = 0; i < times; i++) b = keccak256Bytes(b);
   return toHex(b);
 }
 
-/** The tip of the chain of `length` hashes on `root`: what is committed. */
 function chainTip(root, length) {
   return hashTimes(root, length);
 }
 
-/** The seed for hand number `handId` of a chain whose tip stands for hand number `tipHand`. */
 function seedOfHand(root, length, handId, tipHand = 0) {
   const depth = handId - tipHand;
   if (!Number.isInteger(depth) || depth < 1) throw new Error('that hand is not after the tip of the chain');
@@ -4701,7 +4103,6 @@ function seedOfHand(root, length, handId, tipHand = 0) {
   return hashTimes(root, length - depth);
 }
 
-/** The 2n + 5 cards of a hand. */
 function deal(serverSeed, playerSeeds, table, handId) {
   const n = playerSeeds.length;
   const mix = keccak256Bytes(concat(playerSeeds.map(bytes32)));
@@ -4726,12 +4127,10 @@ function deal(serverSeed, playerSeeds, table, handId) {
   return deck.slice(0, count);
 }
 
-/** "As", "10h", "Kd", "2c". */
 function cardName(card) {
   return RANKS[card % 13] + SUITS[Math.floor(card / 13)];
 }
 
-/** "As" / "10h" / "Th" -> 0..51. */
 function cardOf(name) {
   const suit = SUITS.indexOf(name.slice(-1));
   let r = name.slice(0, -1).toUpperCase();
@@ -4744,7 +4143,6 @@ function cardOf(name) {
 module.exports = { commitOf, deal, cardName, cardOf, hashTimes, chainTip, seedOfHand, RANKS, SUITS };
 
 }];
-// ---- poker/client/chain.js
 defs[24] = [{"./abi":25,"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -4806,7 +4204,6 @@ function seatOf(v, i) {
 }
 
 const parse = {
-  /** -> { table: { handId, lastButton, rakeBps, rakeCap, commit }, seats: [6 seats] } */
   getTable(ret) {
     const [t, seats] = A.decode([TABLE, { arr: SEAT, n: 6 }], ret);
     return {
@@ -4849,13 +4246,7 @@ const calls = {
   maxBuyIn: () => A.callData(SIG.maxBuyIn, [], []),
   exitDelay: () => A.callData(SIG.exitDelay, [], []),
   noticeSeconds: () => A.callData(SIG.noticeSeconds, [], []),
-  /**
-   * PHASE 2: a: the Announce { table, handId, seat, seats, start, kinds, amounts, playerSeed, r, vs }; until: the last
-   * second (chain time) the two dealers' Timeout signatures allow; sigs: one a dealer of the set, in its order ('0x':
-   * none). Anyone may send it.
-   */
   announceTimeout2: (a, until, sigs) => A.callData(SIG.announceTimeout2, [ANNOUNCE, 'uint', { arr: 'bytes' }], [[a.table, a.handId, a.seat, a.seats, a.start, a.kinds, a.amounts, a.playerSeed, a.r, a.vs], until, sigs]),
-  /** a: { table, handId, start, kinds, amounts, kind, amount, r, vs }: the seat's own signed action for an announced spot. */
   answerTimeout: (a) => A.callData(SIG.answerTimeout, [ANSWER], [[a.table, a.handId, a.start, a.kinds, a.amounts, a.kind, a.amount, a.r, a.vs]]),
   leave: (table) => A.callData(SIG.leave, ['uint'], [table]),
   exit: (table, seat) => A.callData(SIG.exit, ['uint', 'uint'], [table, seat]),
@@ -4868,13 +4259,11 @@ const calls = {
   operatorOwner: (id) => A.callData(SIG.operatorOwner, ['bytes32'], [id]),
   isActiveSigner: (signer) => A.callData(SIG.isActiveSigner, ['address'], [signer]),
   describe: (dealer) => A.callData(SIG.describe, ['address'], [dealer]),
-  /** p: the argument ConfettiPokerP2.badPieceProof makes (points as { x, y }): a false piece taken to the dealers' book. */
   proveBadPiece: (p) => A.callData(SIG.proveBadPiece, [PIECE_PROOF], [[
     p.dealer, p.deckKey, p.dealers, p.keys.map(pt), p.root, p.shufflesHash, p.deckSig, BigInt(p.index), pt(p.a), pt(p.b), p.proof, pt(p.y), p.piece, p.pieceSig,
   ]]),
 };
 
-/** Read the table contract through any eth_call function. */
 function reader(ethCall, contract) {
   const call = (data) => ethCall(contract, data);
   return {
@@ -4892,7 +4281,6 @@ function reader(ethCall, contract) {
     maxBuyIn: async () => A.decode(['uint'], await call(calls.maxBuyIn()))[0],
     exitDelay: async () => Number(A.decode(['uint'], await call(calls.exitDelay()))[0]),
     noticeSeconds: async () => Number(A.decode(['uint'], await call(calls.noticeSeconds()))[0]),
-    /** phase 2: -> { dealers: [address], setId, deckNo, proposedAt, queuedAt } */
     dealersOf: async (table) => {
       const v = A.decode([{ arr: 'address' }, 'uint', 'uint', 'uint', 'uint'], await call(calls.dealersOf(table)));
       return { dealers: v[0].map((a) => String(a).toLowerCase()), setId: Number(v[1]), deckNo: Number(v[2]), proposedAt: Number(v[3]), queuedAt: Number(v[4]) };
@@ -4901,14 +4289,11 @@ function reader(ethCall, contract) {
   };
 }
 
-/** Read the dealers' book (PokerDealers) through any eth_call function: a dealer's registered key, and who it is. */
 function bookReader(ethCall, book) {
   const call = (data) => ethCall(book, data);
   const w = (v) => BigInt(v).toString(16).padStart(64, '0');
   return {
-    /** -> the dealer's BN254 key as 0x + x + y (64 bytes of hex), the form a deck's info names it in */
     keyOf: async (dealer) => { const v = A.decode(['uint', 'uint'], await call(calls.dealerOf(dealer))); return '0x' + w(v[0]) + w(v[1]); },
-    /** -> { operatorId, owner, bond, active } */
     describe: async (dealer) => {
       const d = A.decode(['uint', 'uint', 'address', 'uint'], await call(calls.dealerOf(dealer)));
       const reg = A.decode(['address'], await call(calls.registry()))[0];
@@ -4925,7 +4310,6 @@ const nums = (a) => a.map(Number);
 const events = {
   HandSettled: {
     topic: A.topic('HandSettled(uint256,uint256,bytes32,uint256,uint256,uint256,uint256,uint8[],uint8[],address[],uint256[],int256[],uint256[],uint256[],uint8[])'),
-    /** log: { topics, data } -> everything the event carries (the statistics an indexer reads). */
     parse(log) {
       const v = A.decode(['bytes32', 'uint', 'uint', 'uint', 'uint', U8S, U8S, { arr: 'address' }, U8S, { arr: 'int' }, U8S, U8S, U8S], log.data);
       return {
@@ -4975,7 +4359,6 @@ const events = {
   },
 };
 
-/** The Hand of a `settle` transaction's input (0x hex): { table, handId, serverSeed, deals, actions }. */
 function decodeSettle(input) {
   const hex = String(input).toLowerCase();
   if (hex.slice(0, 10) !== toHex(A.selector(SIG.settle))) throw new Error('not a settle');
@@ -4987,10 +4370,6 @@ function decodeSettle(input) {
   };
 }
 
-/**
- * PHASE 2: the Hand2 of a PokerTable2 `settle` transaction's input: { table, handId, deals, actions, cards (255: not
- * shown), next (the next deck's commit), sigs (one a dealer) }.
- */
 function decodeSettle2(input) {
   const hex = String(input).toLowerCase();
   if (hex.slice(0, 10) !== toHex(A.selector(SIG.settle2))) throw new Error('not a settle');
@@ -5006,7 +4385,6 @@ function decodeSettle2(input) {
 module.exports = { decodeSettle2, reader, bookReader, calls, parse, events, decodeSettle, SIG, TYPES: { SEAT, TABLE, HAND, ANSWER, ANNOUNCE, DEAL, ENTRY } };
 
 }];
-// ---- poker/client/abi.js
 defs[25] = [{"../lib/keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -5113,27 +4491,22 @@ function dec(t, data, at) {
   throw new Error('abi: no such type ' + t);
 }
 
-/** abi.encode(values) of these types, as bytes. */
 function encode(types, values) {
   return encTuple(types, values);
 }
 
-/** The values of these types in `data` (bytes or 0x hex). */
 function decode(types, data) {
   return decTuple(types, typeof data === 'string' ? fromHex(data) : data, 0);
 }
 
-/** The four bytes of a function's signature, e.g. selector('getTable(uint256)'), as bytes. */
 function selector(signature) {
   return fromHex(keccak256(new TextEncoder().encode(signature))).subarray(0, 4);
 }
 
-/** Calldata as 0x hex. */
 function callData(signature, types, values) {
   return toHex(concat([selector(signature), encode(types, values)]));
 }
 
-/** An event's topic 0. */
 function topic(signature) {
   return keccak256(new TextEncoder().encode(signature));
 }
@@ -5141,7 +4514,6 @@ function topic(signature) {
 module.exports = { encode, decode, selector, callData, topic };
 
 }];
-// ---- poker/client/player.js
 defs[26] = [{"./eip712":16,"./sign":1,"./seeds":17,"./hand":18,"./cards":22,"./chain":24,"./tourney":27,"./abi":25,"../lib/rules":19,"../lib/deck":23,"./p2":28,"./book2":32}, function (module, exports, require) {
 'use strict';
 
@@ -5170,19 +4542,6 @@ function tableIsSound(m) {
 }
 
 class Player {
-  /**
-   * o: { url, pin: { chainId, contract, operator? }, ethCall, ownKey, sessionKey?, decide?, chainLength?, WebSocket?,
-   *      ethLogs?, sendTransaction?, chainTime?, state?, name? }
-   *   A PAGE WHOSE PLAYER'S OWN KEY LIVES IN A WALLET gives, instead of ownKey: { address, signTyped }, where
-   *   signTyped(typedData) -> the wallet's 65-byte signature (eth_signTypedData_v4). The wallet is asked for exactly
-   *   three kinds of message: the session (SetSession), a buy-in's or top-up's Permit, and Leave / Claim.
-   *   decide(ctx) -> { kind, amount } | null   (null: do not act; the clock runs)
-   *   ethLogs({ address, topics, fromBlock }) -> logs       (optional: to watch the chain for announcements)
-   *   sendTransaction(to, data) -> anything                  (optional: the player's own gas: to answer a time-out on
-   *                                                           chain, to leave and to take the stack with no server)
-   *   chainTime() -> the latest block's time, in seconds      (optional: the chain's own clock)
-   *   state: what exportState() gave an earlier page of this player (its seed chains, the deal-ins it signed)
-   */
   constructor(o) {
     this.o = o;
     this.url = o.url;
@@ -5205,7 +4564,7 @@ class Player {
     this.domain = { chainId: this.pin.chainId, contract: this.pin.contract };
     this.read = chainLib.reader(this.ethCall, this.domain.contract);
     this.readT = this.tourney ? tourneyLib.reader(this.ethCall, this.domain.contract) : null;
-    this.facts = null; // the level's facts, read from the pinned contract at the first connection
+    this.facts = null;
     this.ownKey = o.ownKey;
     this.address = o.ownKey ? K.addressOf(o.ownKey) : String(o.address).toLowerCase();
     this.sessionKey = o.sessionKey || K.newKey();
@@ -5215,32 +4574,28 @@ class Player {
     this.WS = o.WebSocket || globalThis.WebSocket;
     this.name = o.name || this.address.slice(0, 8);
     this.listeners = new Map();
-    this.pending = new Map(); // request id -> { resolve, reject }
+    this.pending = new Map();
     this.nextId = 1;
-    this.sittings = new Map(); // table -> { table, seat, sitId, chain, nextChain }
-    this.hands = new Map(); // table -> the hand in play there
-    this.signed = new Map(); // table:handId -> { lineup, deal }: never a second deal-in for one hand number
+    this.sittings = new Map();
+    this.hands = new Map();
+    this.signed = new Map();
     for (const k of (o.state && Array.isArray(o.state.signed) ? o.state.signed : [])) {
       if (!k || !k.deal || typeof k.lineup !== 'string') continue;
       const hole = k.hole && typeof k.hole.y === 'string' && k.hole.holeKey ? { y: k.hole.y, holeKey: k.hole.holeKey } : null;
       this.signed.set(Number(k.table) + ':' + Number(k.handId), { table: Number(k.table), handId: Number(k.handId), lineup: k.lineup, deal: { seat: Number(k.deal.seat), playerSeed: k.deal.playerSeed, r: k.deal.r, vs: k.deal.vs }, view: null, played: !!k.played, hole, deck: k.deck || null });
     }
-    this.loginIds = new Set(); // the ids of the logins this page sent and has no answer to yet
-    this.gate = null; // the connection's gate: nothing is handled before its login is answered
+    this.loginIds = new Set();
+    this.gate = null;
     this.stats = { dealIns: 0, played: 0, neverPlayed: 0, announcements: 0, settledOk: 0, falseCards: [], violations: [], falsePieces: [], opened: 0, voids: 0 };
-    this.ended = new Map(); // table -> the hand that ended there last (phase 2), until the next deal: for showing cards
-    this.decks = new Map(); // table:handId -> the deck info of a hand this page followed (for auditDeck and a report)
-    this.mute = false; // true: stop answering (the clock runs out)
+    this.ended = new Map();
+    this.decks = new Map();
+    this.mute = false;
     this.inbox = Promise.resolve();
     this.closed = false;
     this.ws = null;
     this.snapshots = new Map();
   }
 
-  /**
-   * A signature of the player's OWN key: made here when the key is held (a bot, a test), else asked of the wallet
-   * (o.signTyped) and checked to be this player's before it is used.
-   */
   async ownSign(digest, type, domain, message) {
     if (this.ownKey) return K.sign(digest, this.ownKey);
     if (!this.o.signTyped) throw new Error('no key of the player\'s own and no wallet to ask');
@@ -5256,7 +4611,7 @@ class Player {
   }
 
   emit(name, arg) {
-    for (const fn of this.listeners.get(name) || []) { try { fn(arg); } catch (e) { /* a listener's own trouble */ } }
+    for (const fn of this.listeners.get(name) || []) { try { fn(arg); } catch (e) { } }
   }
 
   violation(what, detail) {
@@ -5268,7 +4623,7 @@ class Player {
   async connect() {
     this.closed = false;
     this.replaced = false;
-    for (const h of this.hands.values()) h.acting = -1; // after a reconnect an action that was on its way is signed again
+    for (const h of this.hands.values()) h.acting = -1;
     const ws = new this.WS(this.url);
     this.ws = ws;
     const gate = { open: false, id: null, welcomed: false, dropped: 0 };
@@ -5282,7 +4637,7 @@ class Player {
         try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : ev.data.toString()); } catch (e) { return; }
         if (!m || typeof m !== 'object') return;
         if (!gate.welcomed) { if (m.t === 'welcome') { gate.welcomed = true; resolve(m); } return; }
-        if (m.t === 'welcome') return; // (one welcome a connection)
+        if (m.t === 'welcome') return;
         if (!gate.open) {
           if (!((m.t === 'ok' || m.t === 'error') && gate.id !== null && m.id === gate.id)) { gate.dropped += 1; return; }
           gate.open = true;
@@ -5291,8 +4646,8 @@ class Player {
       });
     });
     const refuse = (why) => {
-      this.closed = true; // (no coming back to a server that is not the site's)
-      try { ws.close(); } catch (e) { /* closed */ }
+      this.closed = true;
+      try { ws.close(); } catch (e) { }
       const err = Object.assign(new Error('this server is not the one this page was set up for: ' + why), { code: 'wrong_server' });
       this.emit('wrong_server', err);
       return err;
@@ -5347,12 +4702,11 @@ class Player {
       await this.login(gate);
     } catch (e) {
       if (e.code !== 'bad_login') throw e;
-      this.loggedIn = false; // no session on chain yet: ensureSession, then login again
+      this.loggedIn = false;
     }
     return this;
   }
 
-  /** The connection dropped (o.reconnect): come back, as a page does; the server then sends the hand in play again. */
   reconnectSoon() {
     if (this.reconnecting || this.closed) return;
     this.reconnecting = true;
@@ -5369,11 +4723,6 @@ class Player {
     setTimeout(again, this.o.reconnectMs || 500);
   }
 
-  /**
-   * The seats the server says I hold (the answer to login). A PAGE THAT WAS RELOADED has its keys and, when it kept
-   * them (`state`), its seed chains; it has no memory of the table. A seat it finds here and has no chain for gets a
-   * new chain (a reseed needs only the seat's key); the hand in play is sent again by the server and needs no chain.
-   */
   adoptSeats(seats) {
     for (const s of seats) {
       if (!s || !Number.isSafeInteger(s.table) || !Number.isInteger(s.seat) || s.seat < 0 || s.seat > 5 || !Number.isSafeInteger(s.sitId)) continue;
@@ -5386,7 +4735,6 @@ class Player {
     }
   }
 
-  /** What a page keeps (in its own storage) to come back after a reload: the seed chains of its sittings. SECRET. */
   exportState() {
     return {
       sittings: [...this.sittings.values()].filter((s) => s.chain && s.sitId !== null).map((s) => ({ table: s.table, seat: s.seat, sitId: s.sitId, chain: s.chain.toJSON() })),
@@ -5409,7 +4757,7 @@ class Player {
 
   close() {
     this.closed = true;
-    if (this.ws) { try { this.ws.close(); } catch (e) { /* closed */ } }
+    if (this.ws) { try { this.ws.close(); } catch (e) { } }
   }
 
   send(m) {
@@ -5429,7 +4777,6 @@ class Player {
   }
 
 
-  /** Name the session key on chain (signed by the player's own key, brought by the server) when it is not the one. */
   async ensureSession(maxStakeTotal, seconds = 43200) {
     const s = await this.read.sessions(this.address);
     if (!(s.key === this.sessionAddress && s.expiry > this.now() + 600 && s.stakeLeft >= BigInt(maxStakeTotal))) {
@@ -5450,10 +4797,6 @@ class Player {
     return { value: m.value, deadline: m.deadline, v: g.v, r: g.r, s: g.s };
   }
 
-  /**
-   * Take a seat: the server names the table and the seat; the buy-in is signed by the session key and carries the
-   * tip of a FRESH seed chain (MUST 9). opts.permit: also sign the token's permit (no approve transaction needed).
-   */
   async sit(amount, opts = {}) {
     if (this.buyingIn) throw Object.assign(new Error('a buy-in is on its way'), { code: 'already_sitting' });
     this.buyingIn = true;
@@ -5462,7 +4805,7 @@ class Player {
 
   async sitOnce(amount, opts) {
     const permit = opts.permit ? await this.permitFor(opts.permitValue || amount) : null;
-    const r = await this.request({ t: 'reserve', table: opts.table, seat: opts.seat }); // nothing named: the Play key's table
+    const r = await this.request({ t: 'reserve', table: opts.table, seat: opts.seat });
     const chain = SeedChain.random(opts.chainLength || this.chainLength);
     const s = await this.read.sessions(this.address);
     const msg = { player: this.address, table: str(r.table), seat: r.seat, amount: str(amount), seedCommit: chain.tip, nonce: str(s.nonce), deadline: str(this.now() + 3600) };
@@ -5471,7 +4814,7 @@ class Player {
     if (opts.out) req.out = true;
     if (this.sittings.has(r.table)) throw Object.assign(new Error('seated there already'), { code: 'already_seated' });
     const sitting = { table: r.table, seat: r.seat, sitId: null, chain, nextChain: null };
-    this.sittings.set(r.table, sitting); // before the answer: the first deal-in request may come right behind it
+    this.sittings.set(r.table, sitting);
     let out;
     try {
       out = await this.request(req);
@@ -5486,7 +4829,6 @@ class Player {
     return sitting;
   }
 
-  /** Whether a buy-in whose answer was an error took its seat after all (the seat holds this sitting's fresh commit). */
   async buyInLanded(sitting, err) {
     const late = err && ['closed', 'chain_timeout', 'chain_rpc', 'server_error'].includes(err.code);
     for (let i = 0; i < (late ? 6 : 1); i++) {
@@ -5499,7 +4841,6 @@ class Player {
     return false;
   }
 
-  /** Tie the sitting's chain to what the chain holds for the seat. */
   async attach(sitting) {
     const seat = await this.read.getSeat(sitting.table, sitting.seat);
     if (!seat.taken || seat.player !== this.address) return null;
@@ -5523,14 +4864,6 @@ class Player {
     return this.request(req);
   }
 
-  /**
-   * A new seed chain for the seat (MUST 9: fresh randomness), signed over the commit it replaces.
-   * WHICH COMMIT. The server brings a reseed only between hands, and the message names the commit the seat holds AT
-   * THAT MOMENT. A seat that is dealt into the hand in play will hold its seed of that hand once it is settled, so
-   * that is the commit to sign over; a seat that is in no hand signs over the commit it holds now. When the guess
-   * turns out wrong (the hand was skipped, or a deal began meanwhile) the server answers stale_commit and nothing
-   * was sent to the chain: the message is made again.
-   */
   async reseed(table) {
     table = Number(table);
     const sitting = this.sittings.get(table);
@@ -5542,7 +4875,7 @@ class Player {
         const seat = st.seats[sitting.seat];
         if (!seat.taken || seat.player !== this.address || this.sittings.get(table) !== sitting) return null;
         const dealt = this.signed.get(table + ':' + st.table.handId);
-        const hand = this.hands.get(table); // (a reloaded page knows its deal-in from the hand the server sent again)
+        const hand = this.hands.get(table);
         const inPlay = hand && hand.me >= 0 && Number(hand.view.handId) === st.table.handId ? hand.view.deals[hand.me].playerSeed : null;
         const oldCommit = dealt ? dealt.deal.playerSeed : (inPlay || seat.seedCommit);
         const fresh = SeedChain.random(this.chainLength);
@@ -5555,7 +4888,7 @@ class Player {
           return out;
         } catch (e) {
           if (e.code !== 'stale_commit' || attempt >= 12) throw e;
-          await nap(50 + 50 * attempt); // (a deal is starting: after my deal-in I know)
+          await nap(50 + 50 * attempt);
         }
       }
     } finally {
@@ -5564,20 +4897,12 @@ class Player {
   }
 
 
-  /** The blinds and the rules a hand of `table` is played with: a cash room's own, or a tournament table's for its pending hand, FROM THE CHAIN. */
   async handTerms(table) {
     if (!this.tourney) return { smallBlind: this.smallBlind, bigBlind: this.bigBlind };
     const b = await this.readT.blindsOf(table);
     return { smallBlind: b.smallBlind, bigBlind: b.bigBlind, rules: 'T' };
   }
 
-  /**
-   * ENTER A LEVEL'S QUEUE: the session key signs Enter(player, level, amount, seedCommit, nonce, deadline) with the
-   * price READ FROM THE CHAIN (buy-in + fee: the whole amount paid) and the tip of a fresh seed chain; the server brings
-   * it, the contract names the table and the seat, and the entry that fills the queue starts the tournament.
-   * opts.permit: also sign the token's permit (no approve transaction). Resolves the sitting, with `tourney`, `entered`,
-   * `seats` and `started`.
-   */
   async enter(level, opts = {}) {
     if (!this.tourney) throw Object.assign(new Error('not a tournament room'), { code: 'not_tourney' });
     if (this.buyingIn) throw Object.assign(new Error('an entry is on its way'), { code: 'already_sitting' });
@@ -5608,7 +4933,6 @@ class Player {
     }
   }
 
-  /** Whether an entry whose answer was an error took a seat after all: the seat that holds this entry's fresh commit (the newest tables are looked at). */
   async entryLanded(chain, err) {
     const late = err && ['closed', 'chain_timeout', 'chain_rpc', 'server_error'].includes(err.code);
     for (let i = 0; i < (late ? 6 : 1); i++) {
@@ -5623,10 +4947,6 @@ class Player {
     return null;
   }
 
-  /**
-   * LEAVE A QUEUE before it started: the seat's key signs LeaveQueue(table, sitting, deadline), the server brings it,
-   * and buy-in and fee come back to the player's wallet in full. (With no server: `leaveQueueOnChain`.)
-   */
   async leaveQueue(table) {
     table = Number(table);
     const sitting = this.sittings.get(table);
@@ -5640,13 +4960,8 @@ class Player {
     return out;
   }
 
-  /** `leaveQueue(table)` as the player's own transaction: needs no server, and no signature but the transaction's. */
   leaveQueueOnChain(table) { return this.ownTransaction(tourneyLib.calls.leaveQueue(table)); }
 
-  /**
-   * "I AM HERE" for the table's pending hand (read from the chain): the seat's key signs Here(table, hand, sitting). It
-   * cancels an away notice that runs against the seat; opts.force: bring an away seat's return on chain too.
-   */
   async here(table, opts = {}) {
     table = Number(table);
     const sitting = this.sittings.get(table);
@@ -5658,7 +4973,6 @@ class Player {
     return this.request({ t: 'here', table, handId: st.table.handId, r: g.r, vs: g.vs, force: opts.force === true ? true : undefined });
   }
 
-  /** `here` as the player's own transaction (the server is silent or will not carry it): once a tournament for a return. */
   async hereOnChain(table) {
     const sitting = this.sittings.get(Number(table));
     if (!sitting) throw Object.assign(new Error('no seat at that table'), { code: 'NotSeated' });
@@ -5666,10 +4980,6 @@ class Player {
     return this.ownTransaction(tourneyLib.calls.here(table, sitting.seat, st.table.handId));
   }
 
-  /**
-   * An away notice was announced against a seat (two dealers signed that it gave no deal-in). When it is mine, it is
-   * true on chain and this page is playing, the page answers at once: the notice is cancelled and the seat is dealt.
-   */
   async onAwayAnnounced(m) {
     this.emit('away_announced', m);
     const sitting = this.sittings.get(m.table);
@@ -5677,12 +4987,11 @@ class Player {
     const key = m.table + ':' + m.handId;
     if (sitting.hereFor === key) return;
     const n = await this.readT.noticeOf(m.table, sitting.seat);
-    if (n.handId !== Number(m.handId) || n.at === 0 || n.answeredHand === n.handId) return; // (no notice the chain shows, or one that cannot be answered)
+    if (n.handId !== Number(m.handId) || n.at === 0 || n.answeredHand === n.handId) return;
     sitting.hereFor = key;
     try { await this.here(m.table); } catch (e) { this.emit('error', e); }
   }
 
-  /** The contract moved my seat to another table of the tournament (its own rule): the chain says where I sit now. */
   async onMoved(m) {
     const sitting = this.sittings.get(m.table);
     if (!this.tourney || !sitting) return;
@@ -5695,7 +5004,6 @@ class Player {
     this.emit('moved', { from: Number(m.table), table: now.table, seat: now.seat, sitId: now.sitId });
   }
 
-  /** Leave a table: the player's own key signs where the stack goes (himself unless `to`). */
   async leave(table, to) {
     const s = await this.read.sessions(this.address);
     const msg = { player: this.address, table: str(table), to: to || this.address, nonce: str(s.sigNonce), deadline: str(this.now() + 3600) };
@@ -5747,7 +5055,6 @@ class Player {
     return this.ownTransaction(chainLib.calls.exit(table, info.seat));
   }
 
-  /** Collect a payout the token refused earlier (`owed` on chain): the player's own key signs where it goes. */
   async claim(to) {
     const s = await this.read.sessions(this.address);
     const msg = { player: this.address, to: to || this.address, nonce: str(s.sigNonce), deadline: str(this.now() + 3600) };
@@ -5766,10 +5073,6 @@ class Player {
     return this.request({ t: 'sit_in', table });
   }
 
-  /**
-   * o.autoSitIn (a bot; a page shows an "I am back" key instead): the server sat my seat out (a missed deal-in, a
-   * time-out) and I did not ask for it: say that I am back, as soon as the server takes it.
-   */
   comeBack(m) {
     if (!this.o.autoSitIn || this.mute) return;
     const sitting = this.sittings.get(m.table);
@@ -5790,7 +5093,7 @@ class Player {
 
   async onMessage(m) {
     if (m.t === 'ok' || m.t === 'error') {
-      if (m.t === 'ok' && this.loginIds.has(m.id)) this.adoptSeats(Array.isArray(m.seats) ? m.seats : []); // before anything that follows the answer
+      if (m.t === 'ok' && this.loginIds.has(m.id)) this.adoptSeats(Array.isArray(m.seats) ? m.seats : []);
       const p = this.pending.get(m.id);
       if (p) {
         this.pending.delete(m.id);
@@ -5808,7 +5111,7 @@ class Player {
         this.replaced = true;
         this.closed = true;
         this.emit('replaced', m);
-        try { this.ws.close(); } catch (e) { /* closed */ }
+        try { this.ws.close(); } catch (e) { }
         break;
       case 'dealin_request': await this.onDealInRequest(m); break;
       case 'hand_start': await this.onHandStart(m); break;
@@ -5817,7 +5120,7 @@ class Player {
       case 'open': await this.onOpen(m); break;
       case 'void': this.onVoid(m); break;
       case 'action': await this.onAction(m); break;
-      case 'turn': this.onTurn(m).catch((e) => this.violation('turn', String(e && e.message || e))); break; // not awaited: a slow decision holds nothing up
+      case 'turn': this.onTurn(m).catch((e) => this.violation('turn', String(e && e.message || e))); break;
       case 'timeout_announced': this.onAnnounced(m); break;
       case 'hand_end': this.emit('hand_end', m); break;
       case 'settled': await this.onSettled(m); break;
@@ -5825,16 +5128,12 @@ class Player {
       case 'hand_skipped': await this.onSkipped(m); break;
       case 'unseated': await this.checkSeat(m.table); break;
       case 'reseed_needed': this.reseed(m.table).catch((e) => this.emit('error', e)); break;
-      case 'away_announced': this.onAwayAnnounced(m).catch((e) => this.violation('away', String(e && e.message || e))); break; // (not awaited: it answers on its own)
+      case 'away_announced': this.onAwayAnnounced(m).catch((e) => this.violation('away', String(e && e.message || e))); break;
       case 'moved': await this.onMoved(m); break;
       default: this.emit(m.t, m);
     }
   }
 
-  /**
-   * MUST 9 + 10: the server asks for a deal-in. Everything signed is read from the chain here: the pending hand
-   * number, the commit, every seat of the line-up. One deal-in a hand number, ever.
-   */
   async onDealInRequest(m) {
     const sitting = this.sittings.get(m.table);
     if (!sitting || this.mute) return;
@@ -5886,16 +5185,12 @@ class Player {
     }
     this.signed.set(key, { table: m.table, handId: Number(m.handId), lineup: view.lineup, deal, view, played: false, hole, deck });
     this.stats.dealIns += 1;
-    this.emit('signed', { table: m.table, handId: Number(m.handId) }); // (a page writes its state down NOW, before the deal-in leaves)
-    if (this.o.holdDealIn) await this.o.holdDealIn(m); // (tests: a seat that is slow to answer)
+    this.emit('signed', { table: m.table, handId: Number(m.handId) });
+    if (this.o.holdDealIn) await this.o.holdDealIn(m);
     this.send({ t: 'dealin', table: m.table, handId: m.handId, playerSeed: deal.playerSeed, r: deal.r, vs: deal.vs, holeKey: hole ? hole.holeKey : undefined });
     return undefined;
   }
 
-  /**
-   * PHASE 2: a deck's info against the chain: the table's dealing set and deck number (PokerTable2.dealersOf), every
-   * dealer's key (PokerDealers.keyOf), the table's pending commit, and every dealer's signature over it.
-   */
   async checkDeck(table, commit, info) {
     if (!info || typeof info !== 'object' || !Array.isArray(info.dealers) || !Array.isArray(info.keys)) throw Object.assign(new Error('no deck'), { code: 'NoDeck' });
     const set = await this.read.dealersOf(table);
@@ -5905,10 +5200,6 @@ class Player {
     return info;
   }
 
-  /**
-   * MUST 11, the count: a deal-in I signed (so my seed of that hand is shown) for a hand number the chain has gone
-   * past without my hearing of its end (the server was away, or said nothing): it was never played.
-   */
   sweepSigned(table, pendingHandId) {
     for (const [key, rec] of this.signed) {
       if (rec.table !== table || rec.handId >= pendingHandId) continue;
@@ -5921,12 +5212,11 @@ class Player {
     }
   }
 
-  /** MUST 10: the hand's deal-ins, each checked against the chain's seat (seed chain and key), and `start` computed here. */
   async onHandStart(m) {
     const sitting = this.sittings.get(m.table);
     const key = m.table + ':' + m.handId;
     const cur = this.hands.get(m.table);
-    if (cur && Number(cur.view.handId) === Number(m.handId)) return; // a resync of a hand already followed
+    if (cur && Number(cur.view.handId) === Number(m.handId)) return;
     let rec = this.signed.get(key);
     let view = rec ? rec.view : null;
     let mySeat = sitting ? sitting.seat : WATCHER_SEAT;
@@ -5958,7 +5248,7 @@ class Player {
       } catch (e) { this.violation('hand_start', 'the deck is not the one the chain names: ' + (e.code || e.message)); return; }
       const index = dealIndexes(view.commit, view.playerSeeds, m.table, Number(m.handId));
       const p2 = { info, y: rec && rec.hole ? BigInt(rec.hole.y) : null, holeKey: rec && rec.hole ? rec.hole.holeKey : null, index, deckNo: m.deckNo, setId: m.setId, dealers: info.dealers };
-      this.ended.delete(m.table); // (a show is for the hand before the next deal, and for none after it)
+      this.ended.delete(m.table);
       const hand = { table: m.table, view, book: new PieceBook({ n: view.seats.length }), me: i, announced: null, acting: -1, p2 };
       this.hands.set(m.table, hand);
       this.decks.set(m.table + ':' + Number(m.handId), info);
@@ -5975,11 +5265,6 @@ class Player {
     this.emit('hand_start', hand);
   }
 
-  /**
-   * PHASE 2: my two hole cards, every dealer's piece wrapped for my one-hand key. Each piece's proof is checked against
-   * that dealer's key on chain, the locked cards against the deck's root and the places the players' seeds chose; then
-   * the cards are joined. A false piece is evidence (false_piece) and the table is told, so it asks on chain.
-   */
   async onHole(m) {
     const hand = this.hands.get(m.table);
     if (!this.phase2 || !hand || !hand.p2 || Number(hand.view.handId) !== Number(m.handId) || hand.me < 0) return;
@@ -5993,7 +5278,7 @@ class Player {
         return P2.openCard(hand.p2.info, this.bookDomain, m.locked[k], hand.p2.index[place], m.pieces.map((ps) => ps && ps[k]), hand.p2.y);
       });
       cards.forEach((c, k) => hand.book.add(2 * i + k, c));
-      hand.p2.hole = { locked: m.locked, pieces: m.pieces }; // (kept: what shows these cards to the table after the hand, if the player wants)
+      hand.p2.hole = { locked: m.locked, pieces: m.pieces };
       this.stats.opened += 2;
       this.send({ t: 'hole_reply', table: m.table, handId: Number(m.handId), ok: true });
       this.emit('cards', { hand, message: { t: 'hole', table: m.table, handId: Number(m.handId), first: 2 * i, cards } });
@@ -6007,7 +5292,6 @@ class Player {
     }
   }
 
-  /** PHASE 2: a street (or the hands shown at a showdown) opened to everyone: every piece checked, then joined. */
   async onOpen(m) {
     const hand = this.hands.get(m.table);
     if (!this.phase2 || !hand || !hand.p2 || Number(hand.view.handId) !== Number(m.handId)) return;
@@ -6064,7 +5348,7 @@ class Player {
     if (e.shows.has(seat)) return e.shows.get(seat);
     const i = e.view.seats.findIndex((s) => s.seat === seat);
     if (i < 0) { this.violation('shown', 'seat ' + seat + ' not in hand ' + e.handId); return null; }
-    if (e.cards[2 * i] !== 255) return null; // (turned over by the hand itself already: nothing to show)
+    if (e.cards[2 * i] !== 255) return null;
     let cards;
     try {
       cards = P2.checkShow(m, { domain: this.domain, bookDomain: this.bookDomain, table: e.table, handId: e.handId, info: e.p2.info, index: e.p2.index, seats: e.view.seats });
@@ -6085,27 +5369,17 @@ class Player {
     this.emit('false_piece', f);
   }
 
-  /**
-   * PHASE 2: a false piece taken to the dealers' book (PokerDealers.proveBadPiece) as calldata, from its evidence and
-   * the hand's deck (with every dealer's signature): it strikes the dealer and pays the reporter a fifth of the strike.
-   */
   reportCalldata(f) {
     const info = this.decks.get(f.table + ':' + f.handId);
     if (!info) throw Object.assign(new Error('this page does not hold that hand\'s deck'), { code: 'no_deck' });
     return chainLib.calls.proveBadPiece(P2.badPieceProof(info, f.evidence));
   }
 
-  /** Send the report with the player's own gas (o.sendTransaction). Anyone may: a proof that does not hold costs only the gas. */
   async reportFalsePiece(f) {
     if (!this.o.sendTransaction) throw Object.assign(new Error('no sendTransaction: a report needs gas of the player\'s own'), { code: 'no_wallet' });
     return this.o.sendTransaction(this.facts.book, this.reportCalldata(f));
   }
 
-  /**
-   * PHASE 2, the Verify sheet (never in play): the whole deck of a hand this page followed, with every dealer's shuffle
-   * proof, fetched from the server (GET /deck/<deckKey>, public data) and checked here from the public starting deck
-   * on. Seconds of work. Resolves { ok: true, deckKey } or throws (FalseShuffle carries what proves it).
-   */
   async auditDeck(table, handId) {
     const info = this.decks.get(Number(table) + ':' + Number(handId));
     if (!info) throw Object.assign(new Error('this page did not follow that hand'), { code: 'no_deck' });
@@ -6124,15 +5398,14 @@ class Player {
     this.emit('void', m);
   }
 
-  /** MUST 13: a card message that is not signed by the chain's operator for this hand, line-up and seat is refused. */
   onCards(m) {
-    if (this.phase2) return; // (phase 2 has no operator-signed card message: an old server's is ignored)
+    if (this.phase2) return;
     const hand = this.hands.get(m.table);
     if (!hand || Number(hand.view.handId) !== Number(m.handId)) return;
     try {
       hand.book.add(m);
     } catch (e) {
-      hand.refused = true; // the page plays no further on this hand
+      hand.refused = true;
       this.violation('cards', e.message);
       return;
     }
@@ -6143,7 +5416,7 @@ class Player {
     const hand = this.hands.get(m.table);
     if (!hand || Number(hand.view.handId) !== Number(m.handId)) return;
     const v = hand.view;
-    if (Number(m.index) < v.index) return; // already have it (a resync, or my own)
+    if (Number(m.index) < v.index) return;
     try {
       if (Number(m.kind) === R.TIMEOUT) {
         const clock = await this.read.clockOf(m.table, m.handId, v.index, v.prev);
@@ -6166,7 +5439,6 @@ class Player {
     this.emit('action', { hand, message: m });
   }
 
-  /** What `decide` is given. */
   context(hand) {
     const v = hand.view;
     const st = v.state;
@@ -6183,7 +5455,7 @@ class Player {
     if (!hand || hand.refused || hand.me < 0 || Number(hand.view.handId) !== Number(m.handId)) return;
     const v = hand.view;
     if (v.over || v.toAct !== v.seats[hand.me].seat || Number(m.index) !== v.index) return;
-    if (hand.acting === v.index) return; // already answering this spot
+    if (hand.acting === v.index) return;
     if (!m.fromChain && m.prev !== v.prev) { this.violation('turn', 'the server\'s running hash is not mine'); return; }
     if (!m.fromChain && (hand.book.hole(hand.me).includes(undefined) || hand.book.board().length < v.boardCount)) return;
     this.emit('turn', { hand, message: m });
@@ -6195,7 +5467,6 @@ class Player {
     await this.act(m.table, choice.kind, choice.amount || 0n);
   }
 
-  /** Sign the next action of my seat and send it. */
   async act(table, kind, amount = 0n) {
     const hand = this.hands.get(table);
     const v = hand.view;
@@ -6209,14 +5480,12 @@ class Player {
     }
   }
 
-  /** The signed action for my spot, as calldata of answerTimeout: for the player's own gas (MUST 11). */
   answerCalldata(table, kind, amount = 0n) {
     const v = this.hands.get(table).view;
     const a = v.signAction(kind, amount, this.sessionKey);
     return chainLib.calls.answerTimeout({ table, handId: v.handId, start: v.start, kinds: v.kinds(), amounts: v.amounts(), kind: a.kind, amount: a.amount, r: a.r, vs: a.vs });
   }
 
-  /** Answer an announced time-out ON CHAIN with the player's own transaction (o.sendTransaction). */
   async answerOnChain(table, kind, amount = 0n) {
     if (!this.o.sendTransaction) throw Object.assign(new Error('no sendTransaction: the player needs gas of his own, or a relayer that is not the operator'), { code: 'no_wallet' });
     return this.o.sendTransaction(this.domain.contract, this.answerCalldata(table, kind, amount));
@@ -6237,10 +5506,6 @@ class Player {
     if (m.fromChain) this.onTurn({ t: 'turn', table: hand.table, handId: Number(hand.view.handId), index: m.index, prev: m.prev, fromChain: true }).catch((e) => this.violation('turn', String(e && e.message || e)));
   }
 
-  /**
-   * MUST 11: look at the CHAIN for a time-out announced against my seat in the hand in play (call it every second or
-   * two while seated; it needs o.ethLogs). The announcement found there is the truth, whatever the server said.
-   */
   async pollAnnouncements(table, fromBlock = 0) {
     const hand = this.hands.get(table);
     if (!hand || hand.me < 0 || !this.o.ethLogs) return [];
@@ -6269,12 +5534,6 @@ class Player {
     return mine;
   }
 
-  /**
-   * A time-out announced on chain at entry `a.index` of the hand in play, which this page has passed: when the entry it
-   * holds there is that seat's signed action over the same running hash, the action is sent on chain as the answer
-   * (answerTimeout: anyone may, within the notice) with the player's own gas (o.sendTransaction; without it the page
-   * only hears `stale_announcement`). Each spot once. Returns true when an answer was sent.
-   */
   async answerStale(hand, a) {
     const v = hand.view;
     const key = Number(v.handId) + ':' + a.index + ':' + String(a.prev).toLowerCase();
@@ -6287,7 +5546,7 @@ class Player {
     if (String(prev).toLowerCase() !== String(a.prev).toLowerCase()) return false;
     hand.answeredStale.add(key);
     const clock = await this.read.clockOf(hand.table, v.handId, a.index, a.prev);
-    if (clock.at === 0 || clock.kind !== 0) return false; // answered already (or not announced at all)
+    if (clock.at === 0 || clock.kind !== 0) return false;
     this.stats.staleAnswered = (this.stats.staleAnswered || 0) + 1;
     this.emit('stale_announcement', { table: hand.table, handId: Number(v.handId), seat: a.seat, index: a.index, until: a.until });
     if (!this.o.sendTransaction) return false;
@@ -6300,11 +5559,6 @@ class Player {
     return true;
   }
 
-  /**
-   * Whether the CHAIN is past hand `handId` of a table (settled, skipped or void: its hand number moved on). The
-   * server's word that a hand ended is never taken alone (R3-1, R3-8): a page that believed a false "skipped" could be
-   * asked to deal in again for the same number. Read a few times (a node a block behind), then no.
-   */
   async chainPast(table, handId) {
     let read = false;
     for (let i = 0; i < 6; i++) {
@@ -6344,7 +5598,6 @@ class Player {
     setTimeout(again, 2000);
   }
 
-  /** MUST 13: the settle showed the seed: deal the deck again and compare every card the server showed. */
   async onSettled(m) {
     if (!m.chainChecked) {
       const past = await this.chainPast(m.table, m.handId);
@@ -6403,14 +5656,10 @@ class Player {
     const sitting = await this.checkSeat(m.table);
     if (sitting && this.o.autoTopUp) this.fillUp(sitting);
     if (sitting && !sitting.leaving && sitting.chain && sitting.chain.tipHand !== null && sitting.chain.left(Number(m.handId) + 1) <= 2) {
-      this.reseed(m.table).catch((e) => this.emit('error', e)); // the chain is nearly used up: a new one, in good time
+      this.reseed(m.table).catch((e) => this.emit('error', e));
     }
   }
 
-  /**
-   * o.autoTopUp (a bot; a page asks the player): a stack under one big blind can be dealt nothing; top it up to
-   * o.autoTopUp (an amount, micro-USDC). The server brings a top-up between hands.
-   */
   async fillUp(sitting) {
     if (sitting.leaving || sitting.filling) return;
     sitting.filling = true;
@@ -6427,7 +5676,6 @@ class Player {
     }
   }
 
-  /** Is my seat still mine ON CHAIN? When it is gone (paid out, or emptied with nothing left) the sitting is over. */
   async checkSeat(table) {
     const sitting = this.sittings.get(Number(table));
     if (!sitting || sitting.sitId === null) return sitting || null;
@@ -6458,7 +5706,6 @@ class Player {
   }
 }
 
-/** A JSON-RPC eth_call over fetch (a browser, or Node 18+): for the page's own reads of the chain. */
 function rpcCaller(url) {
   let id = 1;
   const rpc = async (method, params) => {
@@ -6478,7 +5725,6 @@ function rpcCaller(url) {
 module.exports = { Player, rpcCaller };
 
 }];
-// ---- poker/client/tourney.js
 defs[27] = [{"./abi":25}, function (module, exports, require) {
 'use strict';
 
@@ -6516,7 +5762,6 @@ function levelOfTuple(v) {
   };
 }
 
-/** The prizes of `entered` players and this pool, first place first (PokerTourneyLib.prizeOf): BigInts. */
 function prizesOf(payoutBps, pool, entered) {
   const paid = Math.min(payoutBps.length, Number(entered));
   const out = [];
@@ -6538,32 +5783,25 @@ const calls = {
   tableOf: (table) => A.callData(SIG.tableOf, [U], [table]),
   blindsOf: (table) => A.callData(SIG.blindsOf, [U], [table]),
   noticeOf: (table, seat) => A.callData(SIG.noticeOf, [U, U], [table, seat]),
-  /** The player's own wallet leaves a queue: buy-in and fee back, with nobody's help. */
   leaveQueue: (table) => A.callData(SIG.leaveQueue, [U], [table]),
-  /** Sent by the seat's player or key (r and vs may then be zero), or by anyone with the seat key's signature over Here. */
   here: (table, seat, handId, r, vs) => A.callData(SIG.here, [U, U, U, 'bytes32', 'bytes32'], [table, seat, handId, r || '0x' + '00'.repeat(32), vs || '0x' + '00'.repeat(32)]),
   walk: (table) => A.callData(SIG.walk, [U], [table]),
   abort: (table) => A.callData(SIG.abort, [U], [table]),
   refundQueue: (table) => A.callData(SIG.refundQueue, [U], [table]),
 };
 
-/** Read a PokerTourney through any eth_call function. */
 function reader(ethCall, contract) {
   const call = (data) => ethCall(contract, data);
   return {
-    /** -> { operator, paused, feeWallet, lastTable, lastLevel, queued, inPlay, eventHeld, feesAccrued, owedTotal } */
     room: async () => {
       const [r] = A.decode([ROOM], await call(calls.room()));
       return { operator: low(r[0]), paused: r[1], feeWallet: low(r[2]), lastTable: Number(r[3]), lastLevel: Number(r[4]), queued: r[5], inPlay: r[6], eventHeld: r[7], feesAccrued: r[8], owedTotal: r[9] };
     },
-    /** A level as it is now -> { ...terms, version (0: no such level), open, queue (the tournament that is its open queue, 0: none) } */
     levelOf: async (level) => {
       const v = A.decode([LEVEL, U, 'bool', U], await call(calls.levelOf(level)));
       return { level: Number(level), ...levelOfTuple(v[0]), version: Number(v[1]), open: v[2], queue: Number(v[3]) };
     },
-    /** One version of a level (what a queue or a tournament made with it keeps). */
     levelAt: async (level, version) => ({ level: Number(level), version: Number(version), ...levelOfTuple(A.decode([LEVEL], await call(calls.levelAt(level, version)))[0]) }),
-    /** The tournament a table belongs to -> { tourney, level, version, state, entered, left, tables, pool, paid, fees, clock, lastAt, players, places, prizes ... } */
     tourneyOf: async (table) => {
       const v = A.decode([U, TOURNEY, { arr: U, n: 3 }, { arr: 'address', n: 18 }, { arr: U, n: 18 }, { arr: U, n: 18 }], await call(calls.tourneyOf(table)));
       const q = v[1];
@@ -6573,7 +5811,6 @@ function reader(ethCall, contract) {
         tables: v[2].map(Number).filter((n) => n !== 0), players: v[3].map(low), places: v[4].map(Number), prizes: v[5],
       };
     },
-    /** A table of a tournament -> { tourney, count, blind (the ladder step), awayMask, hereMask, closed, walkAt, smallBlind, bigBlind, entryOf, backAt } */
     tableOf: async (table) => {
       const v = A.decode([TBL, U, U, { arr: U, n: 6 }, { arr: U, n: 6 }], await call(calls.tableOf(table)));
       const b = v[0];
@@ -6582,9 +5819,7 @@ function reader(ethCall, contract) {
         smallBlind: v[1], bigBlind: v[2], entryOf: v[3].map(Number), backAt: v[4].map(Number),
       };
     },
-    /** The blinds of the table's pending hand, in stack units -> { smallBlind, bigBlind } */
     blindsOf: async (table) => { const v = A.decode([U, U], await call(calls.blindsOf(table))); return { smallBlind: v[0], bigBlind: v[1] }; },
-    /** The away notice against a seat -> { handId, at (0: none runs), answeredHand } */
     noticeOf: async (table, seat) => { const [n] = A.decode([NOTICE], await call(calls.noticeOf(table, seat))); return { handId: Number(n[0]), at: Number(n[1]), answeredHand: Number(n[2]) }; },
   };
 }
@@ -6644,7 +5879,6 @@ const events = {
 module.exports = { reader, calls, events, prizesOf, SIG, STATES };
 
 }];
-// ---- poker/client/p2.js
 defs[28] = [{"../lib/mental":29,"../lib/hand2":31,"../lib/keccak":15,"./sign":1}, function (module, exports, require) {
 'use strict';
 
@@ -6663,11 +5897,6 @@ class DealError extends Error {
 
 const lower = (a) => String(a).toLowerCase();
 
-/**
- * Check a deck's info against the chain. chain: { chainId, tableContract, table, deckNo, commit, dealers: [address],
- * keys: [0x point] } (the table's pending commit and deck number, its dealing set, the dealers' registered keys: the
- * caller read them from PokerTable2 and PokerDealers itself). Throws when the info is not that deck.
- */
 function checkDeckInfo(info, chain) {
   const deckKey = M.deckKeyOf(chain.chainId, chain.tableContract, chain.table, chain.deckNo);
   if (lower(info.deckKey) !== deckKey) throw new DealError('WrongDeckKey');
@@ -6685,11 +5914,6 @@ function checkDeckInfo(info, chain) {
   return true;
 }
 
-/**
- * THE WHOLE AUDIT OF A DECK (the Verify sheet; seconds of work): a dealer's package (GET /deck/<deckKey>) is the
- * deck `info` names, every shuffle is signed by its dealer and its proof holds from the public starting deck on.
- * bookDomain: { chainId, contract: the PokerDealers address }.
- */
 function auditDeck(pkg, info, bookDomain) {
   const points = info.keys.map((k) => M.dec(k));
   const PK = M.jointKey(points);
@@ -6710,10 +5934,6 @@ function auditDeck(pkg, info, bookDomain) {
   return true;
 }
 
-/**
- * A fresh one-hand key, signed by the seat's key, with the proof that its maker knows its secret (bound to the
- * chain, the table contract, the table, the hand and the sitting): { y (SECRET, BigInt), Y, r, vs, proof }.
- */
 function makeHoleKey(domain, table, handId, sitId, seatKey) {
   const y = M.randScalar();
   const Y = M.mulG(y);
@@ -6722,10 +5942,6 @@ function makeHoleKey(domain, table, handId, sitId, seatKey) {
   return { y, Y: toHex(M.enc(Y)), r: s.r, vs: s.vs, proof };
 }
 
-/**
- * A seat's one-hand key as sent ({ Y, r, vs, proof }) checked: a real point other than infinity, signed by the seat's
- * key, with a proof that holds. Returns the point, or throws BadHoleKey.
- */
 function checkHoleKey(domain, table, handId, seat, hk) {
   let Y;
   try { Y = M.dec(hk.Y); } catch (e) { throw new DealError('BadHoleKey', seat.seat); }
@@ -6736,7 +5952,6 @@ function checkHoleKey(domain, table, handId, seat, hk) {
   return Y;
 }
 
-/** A locked card as sent, checked against the deck's root: { A, B } points. */
 function lockedOf(info, c, index) {
   if (Number(c.index) !== Number(index)) throw new DealError('WrongIndex', c.index);
   const leaf = keccak256Bytes(concat([word(index), fromHex(c.a), fromHex(c.b)]));
@@ -6744,11 +5959,6 @@ function lockedOf(info, c, index) {
   return { A: M.dec(c.a), B: M.dec(c.b) };
 }
 
-/**
- * Open one card from every dealer's piece. `pieces`: one a dealer in the set's order. `y`: the one-hand secret for a
- * wrapped (hole) card, null for a public one. Every proof and every dealer's signature is checked; a piece that
- * fails throws FalsePiece with the evidence `proveBadPiece` needs.
- */
 function openCard(info, bookDomain, locked, index, pieces, y) {
   const ct = lockedOf(info, locked, index);
   if (!Array.isArray(pieces) || pieces.length !== info.dealers.length) throw new DealError('PiecesMissing', index);
@@ -6797,7 +6007,6 @@ function checkShow(show, hand) {
 
 const xy = (hex) => { const b = fromHex(hex); return { x: toHex(b.subarray(0, 32)), y: toHex(b.subarray(32, 64)) }; };
 
-/** The argument of PokerDealers.proveBadPiece from a FalsePiece's evidence and the deck's info (with attestations). */
 function badPieceProof(info, evidence) {
   const j = info.dealers.map(lower).indexOf(lower(evidence.dealer));
   return {
@@ -6811,13 +6020,6 @@ function badPieceProof(info, evidence) {
 const ZERO32 = '0x' + '00'.repeat(32);
 const entriesOf = (record) => (record.actions || []).map((a) => ({ kind: a.kind, amount: a.amount || 0n, r: a.r || ZERO32, vs: a.vs || ZERO32 }));
 
-/**
- * A demand for cards that are due (the struct PokerTable2.demand takes ABI-encoded). kind: 0 a seat's hole cards
- * (holeKey: { Y, r, vs, proof }), 1 the flop, 2 the turn, 3 the river, 4 a seat's cards at a showdown. `locked`: the
- * locked cards asked for, in the order of their places. `vouch`: the dealers' Record signatures: { sigs } over the
- * record's end (one a dealer, '0x' where missing; at most one missing), { trusted, trustSigs } a checkpoint every
- * dealer signed (trusted = how many actions it covers; 0 = the deal).
- */
 function demandOf(info, table, handId, record, kind, seat, holeKey, locked, vouch) {
   const proof = holeKey && holeKey.proof ? holeKey.proof : null;
   const pb = proof ? fromHex(proof) : null;
@@ -6833,13 +6035,6 @@ function demandOf(info, table, handId, record, kind, seat, holeKey, locked, vouc
 const DEMAND_TYPE = 'tuple(uint256 table,uint256 handId,tuple(uint8 seat,bytes32 playerSeed,bytes32 r,bytes32 vs)[] deals,tuple(uint8 kind,uint64 amount,bytes32 r,bytes32 vs)[] actions,uint8 kind,uint8 seat,tuple(uint256 x,uint256 y) y,bytes32 r,bytes32 vs,uint256 ye,uint256 yz,tuple(bytes32 keysHash,bytes32 root,bytes32 shufflesHash) deck,tuple(tuple(uint256 x,uint256 y) a,tuple(uint256 x,uint256 y) b,bytes32[] proof)[] cards,bytes[] sigs,uint256 trusted,bytes[] trustSigs)';
 const DEMAND_DATA_TYPE = 'tuple(uint256 table,uint256 handId,bytes32 start,bytes32 prev,uint256 count,bool wrapped,tuple(uint256 x,uint256 y) y,uint8[] places,tuple(uint256 x,uint256 y)[] a,tuple(uint256 x,uint256 y)[] b,uint256 pot,address[] players,address[] dealers,uint256 trusted,uint8 unsigned)';
 
-/**
- * The evidence that closes a demand without fault (the struct PokerTable2.clear takes ABI-encoded): `mine` is the
- * dealer's record of the hand up to and including its entry at the index where the demand's record has another
- * entry; `theirs` the demand's entries from that index to its end ({ kind, amount } each). `recordSig`: the
- * signature over Record(table, handId, start, end of `mine`) of the dealer whose end signature the demand lacks
- * (data.unsigned): the contract takes a clear only on it (C1').
- */
 function clearOf(id, data, mine, theirs, recordSig) {
   return {
     id, data, deals: mine.deals, actions: entriesOf(mine),
@@ -6848,7 +6043,6 @@ function clearOf(id, data, mine, theirs, recordSig) {
 }
 const CLEAR_TYPE = 'tuple(uint256 id,' + DEMAND_DATA_TYPE + ' data,tuple(uint8 seat,bytes32 playerSeed,bytes32 r,bytes32 vs)[] deals,tuple(uint8 kind,uint64 amount,bytes32 r,bytes32 vs)[] actions,uint8[] kinds,uint64[] amounts,bytes recordSig)';
 
-/** The locked cards of a deck package at these indexes, as they are sent: [{ index, a, b, proof }]. */
 function lockedFrom(pkg, indexes) {
   const b = fromHex(pkg.deck);
   return indexes.map((i) => ({
@@ -6863,7 +6057,6 @@ module.exports = {
 };
 
 }];
-// ---- poker/lib/mental.js
 defs[29] = [{"@noble/curves/bn254":30,"./keccak":15}, function (module, exports, require) {
 'use strict';
 
@@ -6875,7 +6068,6 @@ const Q = bn254.CURVE.n;
 const FP = bn254.CURVE.Fp.ORDER;
 const G = Point.BASE;
 const ZERO = Point.ZERO;
-/** Shadows in a shuffle proof: a false shuffle passes with chance 2^-SHADOWS. */
 const SHADOWS = 64;
 const CARDS = 52;
 
@@ -6893,7 +6085,6 @@ function enc(p) {
   return concat([word(a.x), word(a.y)]);
 }
 
-/** Many points at once (one field inversion for all of them). */
 function encMany(points) {
   const flat = Point.normalizeZ(points.map((p) => (p.equals(ZERO) ? G : p)));
   const out = new Uint8Array(64 * points.length);
@@ -6905,7 +6096,6 @@ function encMany(points) {
   return out;
 }
 
-/** A point from 64 bytes; throws unless it is on the curve (BN254 G1 has no other subgroup). */
 function dec(bytes) {
   const b = by(bytes);
   if (b.length !== 64) throw new Error('a point is 64 bytes');
@@ -6920,10 +6110,8 @@ function dec(bytes) {
 
 const mulG = (k) => { k = mod(k); return k === 0n ? ZERO : G.multiply(k); };
 const mul = (p, k) => { k = mod(k); return k === 0n || p.equals(ZERO) ? ZERO : p.multiply(k); };
-/** For a point not kept secret by the scalar's timing (checks of public values). */
 const mulPub = (p, k) => { k = mod(k); return k === 0n || p.equals(ZERO) ? ZERO : p.multiplyUnsafe(k); };
 
-/** Make later multiplies of this point fast (a table of its multiples). Use it for keys. */
 function fast(p) {
   if (!p.equals(ZERO)) bn254.utils.precompute(8, p);
   return p;
@@ -6931,7 +6119,6 @@ function fast(p) {
 
 const defaultRng = (n) => { const b = new Uint8Array(n); globalThis.crypto.getRandomValues(b); return b; };
 
-/** A uniform scalar in 1..Q-1. */
 function randScalar(rng = defaultRng) {
   for (;;) {
     const k = big(rng(48)) % Q;
@@ -6939,7 +6126,6 @@ function randScalar(rng = defaultRng) {
   }
 }
 
-/** A uniform permutation of 0..n-1. */
 function randPerm(n, rng = defaultRng) {
   const p = Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {
@@ -6993,7 +6179,6 @@ function merkleVerify(root, leaf, index, proof) {
 }
 
 
-/** Card c is the point (c + 1) G. */
 const CARD_POINTS = [];
 const CARD_BYTES = [];
 const CARD_OF = new Map();
@@ -7010,11 +6195,9 @@ const cardLeaf = (c) => H(word(c), CARD_BYTES[c]);
 const CARD_LEAVES = CARD_BYTES.map((_, c) => cardLeaf(c));
 const CARD_ROOT = toHex(merkleRoot(CARD_LEAVES));
 const cardProof = (c) => merkleProof(CARD_LEAVES, c).map(toHex);
-/** The card a point is, or -1. */
 const cardOfPoint = (p) => { const c = CARD_OF.get(toHex(enc(p))); return c === undefined ? -1 : c; };
 
 
-/** A deck is 52 locked cards [{ A, B }]. Its bytes: 52 x (A, B), 128 bytes each. */
 function deckBytes(deck) {
   const pts = [];
   for (const c of deck) { pts.push(c.A, c.B); }
@@ -7028,14 +6211,12 @@ function deckFromBytes(bytes) {
   return deck;
 }
 const leavesOfBytes = (b) => Array.from({ length: CARDS }, (_, i) => H(word(i), b.subarray(128 * i, 128 * i + 128)));
-/** The deck's fingerprint: the Merkle root over keccak(i, A, B). */
 const deckRootOfBytes = (b) => toHex(merkleRoot(leavesOfBytes(by(b))));
 const deckRoot = (deck) => deckRootOfBytes(deckBytes(deck));
 const deckProofOfBytes = (b, i) => merkleProof(leavesOfBytes(by(b)), i).map(toHex);
 
 const jointKey = (keys) => fast(keys.reduce((a, k) => a.add(k), ZERO));
 
-/** The public starting deck: card c locked with the scalar 1. */
 const deck0 = (PK) => CARD_POINTS.map((M) => ({ A: G, B: M.add(PK) }));
 
 const relock = (c, s, PK) => ({ A: c.A.add(mulG(s)), B: c.B.add(mul(PK, s)) });
@@ -7047,11 +6228,6 @@ function shuffleChallenge(deckKey, keysHash, index, inRoot, outRoot, shadowsHash
   return big(H(by(deckKey), by(keysHash), word(index), by(inRoot), by(outRoot), by(shadowsHash)));
 }
 
-/**
- * Shuffle `inDeck` (relock every card, reorder) and prove it. Returns { out, proof } where proof =
- * { inRoot, outRoot, shadows: [root of each shadow], answers: [0x: 52 index bytes, then 52 scalars] }.
- * `secret` (optional) fixes the permutation and scalars: only for vectors and attack tests.
- */
 function shuffle(inDeck, PK, deckKey, keysHash, index, rng = defaultRng, secret = null) {
   const perm = secret ? secret.perm : randPerm(CARDS, rng);
   const s = secret ? secret.s : perm.map(() => randScalar(rng));
@@ -7097,7 +6273,6 @@ function readAnswer(answer) {
   return { idx, sc };
 }
 
-/** The shadow a proof's answer k stands for, rebuilt from the input (bit 0) or back from the output (bit 1). */
 function rebuildShadow(inDeck, outDeck, PK, bit, ans) {
   const sh = new Array(CARDS);
   if (bit === 0) {
@@ -7108,10 +6283,6 @@ function rebuildShadow(inDeck, outDeck, PK, bit, ans) {
   return sh;
 }
 
-/**
- * Check a shuffle proof. Returns { ok: true } or { ok: false, why, shadow } (the first shadow that fails: what a
- * `proveBadShuffle` names).
- */
 function verifyShuffle(inDeck, outDeck, PK, deckKey, keysHash, index, proof) {
   if (!proof || proof.shadows.length !== SHADOWS || proof.answers.length !== SHADOWS) return { ok: false, why: 'shape' };
   if (deckRoot(inDeck) !== hx(proof.inRoot)) return { ok: false, why: 'input' };
@@ -7137,7 +6308,6 @@ const addr32 = (a) => concat([new Uint8Array(12), by(a)]);
 
 const publicKey = (x) => fast(mulG(x));
 
-/** Proof of knowing a key's secret, bound to the dealers' contract and the dealer's address: 64 bytes (e, z). */
 function proveKey(x, book, dealer, rng = defaultRng) {
   const w = randScalar(rng);
   const P = mulG(x);
@@ -7157,17 +6327,11 @@ function verifyKey(P, book, dealer, proof) {
 const TAG_HOLE = utf8('confetti.poker.holekey');
 const holeChallenge = (where, Y, R) => challenge(TAG_HOLE, word(where.chainId), addr32(where.contract), word(where.table), word(where.handId), word(where.sitId), enc(Y), enc(R));
 
-/**
- * Proof that whoever made the one-hand key Y = y G knows y (BN254.verifyHoleKey): 64 bytes (e, z), bound to
- * where = { chainId, contract (the table contract), table, handId, sitId }. A demand for hole cards needs it, so no
- * player can name a key no dealer can wrap a piece for.
- */
 function proveHoleKey(y, where, rng = defaultRng) {
   const w = randScalar(rng);
   const e = holeChallenge(where, mulG(y), mulG(w));
   return toHex(concat([word(e), word(mod(w + e * mod(y)))]));
 }
-/** Whether a one-hand key Y (a point) is a real point other than infinity and the proof holds for `where`. */
 function verifyHoleKey(Y, where, proof) {
   let b;
   try { b = by(proof); } catch (err) { return false; }
@@ -7178,7 +6342,6 @@ function verifyHoleKey(Y, where, proof) {
   return e === holeChallenge(where, Y, mulG(z).subtract(mulPub(Y, e)));
 }
 
-/** A dealer's public piece of the locked card with first half A: 128 bytes (S, e, z). */
 function piece(x, A, rng = defaultRng) {
   const P = mulG(x);
   const S = mul(A, x);
@@ -7186,7 +6349,6 @@ function piece(x, A, rng = defaultRng) {
   const e = challenge(TAG_PIECE, enc(P), enc(A), enc(S), enc(mulG(w)), enc(mul(A, w)));
   return toHex(concat([enc(S), word(e), word(mod(w + e * x))]));
 }
-/** The piece's point when its proof holds for the dealer's key P, else null. */
 function verifyPiece(P, A, pieceBytes) {
   let S; let e; let z;
   try {
@@ -7200,7 +6362,6 @@ function verifyPiece(P, A, pieceBytes) {
   return e === challenge(TAG_PIECE, enc(P), enc(A), enc(S), enc(R1), enc(R2)) ? S : null;
 }
 
-/** A piece wrapped for the holder of Y = y G: 224 bytes (K, E, e, zx, zk). */
 function wrapPiece(x, A, Y, rng = defaultRng) {
   const P = mulG(x);
   const k = randScalar(rng);
@@ -7211,7 +6372,6 @@ function wrapPiece(x, A, Y, rng = defaultRng) {
   const e = challenge(TAG_WRAP, enc(P), enc(A), enc(Y), enc(K), enc(E), enc(mulG(a)), enc(mulG(b)), enc(mul(A, a).add(mul(Y, b))));
   return toHex(concat([enc(K), enc(E), word(e), word(mod(a + e * x)), word(mod(b + e * k))]));
 }
-/** { K, E } when the wrapped piece's proof holds, else null. Anyone can check it; only y opens it. */
 function verifyWrapped(P, A, Y, wrapped) {
   let K; let E; let e; let zx; let zk;
   try {
@@ -7226,10 +6386,8 @@ function verifyWrapped(P, A, Y, wrapped) {
   const A3 = mulPub(A, zx).add(mulPub(Y, zk)).subtract(mulPub(E, e));
   return e === challenge(TAG_WRAP, enc(P), enc(A), enc(Y), enc(K), enc(E), enc(A1), enc(A2), enc(A3)) ? { K, E } : null;
 }
-/** The piece inside a checked wrapped piece, for the holder of y. */
 const unwrap = (w, y) => w.E.subtract(mul(w.K, y));
 
-/** The card of a locked card given every dealer's piece (points), or -1 when they do not open to a card. */
 const openCard = (ct, pieces) => cardOfPoint(pieces.reduce((m, S) => m.subtract(S), ct.B));
 
 
@@ -7248,18 +6406,14 @@ const TYPES = {
   Record: 'Record(uint256 table,uint256 handId,bytes32 start,bytes32 prev)',
 };
 const typed = (sep, structHash) => toHex(H(new Uint8Array([0x19, 0x01]), by(sep), structHash));
-/** The dealers' contract's domain: { chainId, contract }. */
 const bookDomain = (d) => toHex(H(th(DOMAIN_TYPE), th(BOOK_NAME), th('1'), word(d.chainId), addr32(d.contract)));
-/** The table contract's domain (the same as phase 1's messages). */
 const tableDomain = (d) => toHex(H(th(DOMAIN_TYPE), th('confetti poker'), th('1'), word(d.chainId), addr32(d.contract)));
 
-/** The Blockfront domain: fixed, chain 999, no contract (BlockfrontTypes.DOMAIN_SEPARATOR). */
 const BLOCKFRONT_DOMAIN = '0x4046155f5778e9054a1a3dda2b9d2c85f76fe5928d759d3cea2cb79de97cf0bb';
 const DECK_PACKAGE = toHex(th('confetti.poker.deck.v1'));
 const NO_BLOCK = (1n << 64n) - 1n;
 
 const deckKeyOf = (chainId, tableContract, table, deckNo) => toHex(H(word(chainId), addr32(tableContract), word(table), word(deckNo)));
-/** keys: [{ dealer, key: Point }] in the set's order. */
 const keysHashOf = (keys) => toHex(H(...keys.map((k) => concat([addr32(k.dealer), enc(k.key)]))));
 const dealersHashOf = (dealers) => toHex(H(...dealers.map(addr32)));
 const commitOf = (deckKey, keysHash, root, shufflesHash) => toHex(H(by(deckKey), by(keysHash), by(root), by(shufflesHash)));
@@ -7267,44 +6421,26 @@ const shufflesHashOf = (digests) => toHex(H(...digests.map(by)));
 
 const shuffleDigest = (domain, deckKey, keysHash, index, proof) => typed(bookDomain(domain), H(
   th(TYPES.Shuffle), by(deckKey), by(keysHash), word(index), by(proof.inRoot), by(proof.outRoot), by(shadowsHashOf(proof)), by(answersHashOf(proof))));
-/** `to`: keccak of the player's one-hand key Y for a wrapped piece, 0 for a public one. */
 const pieceDigest = (domain, deckKey, index, to, pieceBytes) => typed(bookDomain(domain), H(
   th(TYPES.Piece), by(deckKey), word(index), by(to), H(by(pieceBytes))));
 const toOfKey = (Y) => toHex(H(enc(Y)));
 const PUBLIC_TO = toHex(new Uint8Array(32));
-/** What a dealer signs for a deck: a Blockfront attestation whose result is the deck's commit. */
 const attestationDigest = (deckKey, commit) => typed(BLOCKFRONT_DOMAIN, H(
   th(TYPES.Attestation), by(DECK_PACKAGE), by(deckKey), by(commit), word(NO_BLOCK), new Uint8Array(32)));
 
 const holeKeyDigest = (domain, table, handId, sitId, Y) => typed(tableDomain(domain), H(th(TYPES.HoleKey), word(table), word(handId), word(sitId), enc(Y)));
-/** As the contract hashes a uint8[]: one 32-byte word a card. */
 const cardsHash = (cards) => toHex(H(...Array.from(cards).map((c) => word(c))));
-/** start: the hash of the hand's deal-ins; last: the running hash after its last entry (one history of the hand). */
 const resultDigest = (domain, table, handId, start, last, cards, next) => typed(tableDomain(domain), H(
   th(TYPES.Result), word(table), word(handId), by(start), by(last), by(cardsHash(cards)), by(next)));
-/**
- * What the table's operator signs to ask a dealer to shuffle or check a deck (M4): the dealer's endpoints for decks
- * answer only the operator, only for the table's next deck number or the one after. op: 'shuffle' or 'attest';
- * bodyHash: keccak of the shuffle's input deck (0 for the first dealer) or of the shuffles' signatures, in order.
- */
 const requestDigest = (chainId, tableContract, op, table, deckNo, bodyHash) => toHex(H(th('confetti.poker.dealer.request.v1'), word(chainId), addr32(tableContract), th(op), word(table), word(deckNo), by(bodyHash)));
 
-/** What a dealer signs for the first record of a hand it saw up to an entry: the start and the running hash after it. */
 const recordDigest = (domain, table, handId, start, prev) => typed(tableDomain(domain), H(th(TYPES.Record), word(table), word(handId), by(start), by(prev)));
-/** until: the last second (chain time) the skip may be sent; the dealer gives no piece of the hand before then (table-1). */
 const skipDigest = (domain, table, handId, commit, next, until) => {
   if (until === undefined) throw new Error('skipDigest: until is required');
   return typed(tableDomain(domain), H(th(TYPES.Skip), word(table), word(handId), by(commit), by(next), word(until)));
 };
-/** record: keccak of each entry's kind, then each entry's amount, a 32-byte word each. */
 const recordHash = (kinds, amounts) => toHex(H(...kinds.map((k) => word(k)), ...amounts.map((a) => word(a))));
-/** The hash of a line-up as the contract hashes a uint8[] (abi.encodePacked: one 32-byte word a seat). */
 const seatsHash = (seats) => toHex(H(...Array.from(seats).map((s) => word(s))));
-/**
- * seats: the hand's line-up (ascending seat numbers; showdown-1: the dealers sign it). until: the last second (chain
- * time) the announcement may be sent; the dealer takes no entry of the seat at that spot but the chain's before then
- * (showdown-2).
- */
 const timeoutDigest = (domain, table, handId, seat, seats, start, kinds, amounts, until) => {
   if (until === undefined || !Array.isArray(seats)) throw new Error('timeoutDigest: seats and until are required');
   return typed(tableDomain(domain), H(
@@ -7327,7 +6463,6 @@ module.exports = {
 };
 
 }];
-// ---- poker/node_modules/@noble/curves/bn254.js
 defs[30] = [{"@noble/hashes/sha256":3,"./abstract/weierstrass.js":10,"./_shortw_utils.js":13,"./abstract/modular.js":8}, function (module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -7337,12 +6472,6 @@ const sha256_1 = require("@noble/hashes/sha256");
 const weierstrass_js_1 = require("./abstract/weierstrass.js");
 const _shortw_utils_js_1 = require("./_shortw_utils.js");
 const modular_js_1 = require("./abstract/modular.js");
-/**
- * bn254 pairing-friendly curve.
- * Previously known as alt_bn_128, when it had 128-bit security.
- * Recent research shown it's weaker, the naming has been adjusted to its prime bit count.
- * https://github.com/zcash/zcash/issues/2502
- */
 exports.bn254 = (0, weierstrass_js_1.weierstrass)({
     a: BigInt(0),
     b: BigInt(3),
@@ -7354,7 +6483,6 @@ exports.bn254 = (0, weierstrass_js_1.weierstrass)({
     ...(0, _shortw_utils_js_1.getHash)(sha256_1.sha256),
 });
 }];
-// ---- poker/lib/hand2.js
 defs[31] = [{"../client/eip712":16,"../client/sign":1,"../client/seeds":17,"./rules":19,"./rulesT":21,"./deck":23}, function (module, exports, require) {
 'use strict';
 
@@ -7364,7 +6492,6 @@ const { seedFits } = require('../client/seeds');
 const rules = require('./rules');
 const rulesT = require('./rulesT');
 
-/** The rules a hand is played by: the cash table's, or the tournament's (`facts.rules === 'T'`: a blind is posted short). */
 const rulesOf = (facts) => (facts && facts.rules === 'T' ? rulesT : rules);
 const deck = require('./deck');
 
@@ -7375,16 +6502,6 @@ class RecordError extends Error {
   }
 }
 
-/**
- * facts: { domain: { chainId, contract }, table, handId, commit, lastButton, smallBlind, bigBlind, rakeBps, rakeCap,
- *          rules ('T': a tournament's hand, PokerRulesT; else the cash table's),
- *          seats: [{ seat, sitId, key, player, stack, seedCommit, seedHand, leaving }] } (the chain's, for the seats
- *          of the line-up, ascending).
- * record: { deals: [{ seat, playerSeed, r, vs }], actions: [{ kind, amount, r, vs }] }.
- * opts.timeoutStands(index, prev, seat): for a time-out entry, whether its announcement stands on chain (default:
- *          no time-out is taken).
- * Returns { n, start, prev, state, actors, index, button, live, over, showdown, due, seats, digests, lineup }.
- */
 function checkRecord(facts, record, opts = {}) {
   const deals = record.deals || [];
   const n = deals.length;
@@ -7447,7 +6564,6 @@ function checkRecord(facts, record, opts = {}) {
   return { n, start, prev, prevs, state, actors, index, button, live, liveCount, over: state.over, showdown, street, due, seats, digests, lineup, pot };
 }
 
-/** The cards array of a settle (255: not shown) from the cards known by place: { place: card }. */
 function cardsOfSettle(n, showdown, live, known) {
   const cards = [];
   for (let p = 0; p < 2 * n + 5; p++) {
@@ -7458,7 +6574,6 @@ function cardsOfSettle(n, showdown, live, known) {
   return cards;
 }
 
-/** The table's and its seats' facts from PokerTable2.getTable's answer (ethers result), for the seats dealt in. */
 function factsOf(domain, level, table, got) {
   const t = got[0] || got.t;
   const ss = got[1] || got.seats;
@@ -7480,12 +6595,6 @@ function factsOf(domain, level, table, got) {
   };
 }
 
-/**
- * For a record with time-outs: ask the chain about each one's announcement (clockOf(index, prev) -> the contract's
- * Clock; now: the chain's time) and return the `timeoutStands` checkRecord takes. A time-out stands when it was
- * announced for that seat's sitting UNDER THIS HAND'S LINE-UP (the clock's mask: showdown-1) at least 30 seconds ago
- * and was not answered with a legal action (PokerHands._stands).
- */
 async function timeoutChecker(facts, record, clockOf, now) {
   const spots = [];
   if (!(record.actions || []).some((a) => Number(a.kind) === rules.TIMEOUT)) return () => false;
@@ -7506,16 +6615,14 @@ async function timeoutChecker(facts, record, clockOf, now) {
 module.exports = { checkRecord, cardsOfSettle, factsOf, timeoutChecker, RecordError, rulesOf };
 
 }];
-// ---- poker/client/book2.js
 defs[32] = [{}, function (module, exports, require) {
 'use strict';
 
 class PieceBook {
-  /** o: { n (players dealt in) } */
   constructor(o) {
     this.n = o.n;
-    this.known = new Map(); // place in the deal -> card (opened and checked here)
-    this.falsePieces = []; // { place, dealer, index, evidence }
+    this.known = new Map();
+    this.falsePieces = [];
   }
 
   add(place, card) {

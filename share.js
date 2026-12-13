@@ -1,23 +1,3 @@
-/* Share your trade: the trade card and the one sheet every Share on every page opens (the owner, 2026-11-21: "make it so
-   when you click share on portfolio page it shows the new pnl cards", then "get rid of those janky old ones all together").
-
-   The card: one closed trade as a 16:9 picture in the owner's design, drawn on canvas ("the trade card" below).
-   The sheet: the card on top, drawn again at every choice, and under it the trader's choices (the address, the amount put
-   in, how the result shows, four looks, a line of their own), then one black key that hands the PNG to the phone's share
-   sheet, or saves it where there is none ("the sheet" below). Its markup and its CSS are in this file, so every page that
-   loads share.js shows the same sheet: Simple's end screen, the portfolio page's rows, the trade page's rows and its close
-   line. qr.js (beside this file) and the card's fonts load on first use. No contract calls, nothing is sent.
-
-   window.ConfettiShare.open(trade or a Promise of one, host?) opens the sheet. trade:
-     { id?, sym, side: 'long' | 'short' (or isLong), lev, margin (what went in), pnl (the result against it),
-       account?, code? (the trader's own referral code), level? (the FETTI level),
-       sideWord? (the word drawn after the slash in place of LONG / SHORT: the coin flip's HEADS / TAILS),
-       lines? (three short lines for the card's bottom right, in place of the trading ones) }
-   A field a page does not know is left out: the card goes without it (no address, the plain confetti.trade QR code, no
-   level). host, all optional: { account (whose choices show while a Promise is still being read), key (which trade this is,
-     for its caption; else the id), title (the sheet's heading; "Share your trade" without it), opened(ctl) and
-     closed(fromBack, choices) for a page with sheets of its own (Simple): the sheet then joins that page's own back and
-     double-tap handling instead of keeping its own; ctl = { dialog, close } }. */
 (function () {
   'use strict';
 
@@ -25,9 +5,8 @@
   var SITE = 'https://confetti.trade';
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 
-  /* seeded, so a redraw keeps the same confetti */
   function rng(seed) {
     var a = seed >>> 0;
     return function () {
@@ -49,59 +28,27 @@
     ctx.closePath();
   }
 
-  /* ---- the trade card: the owner's design (2026-11-19, two Phonto mock-ups and "can you use those at the end") ----------
-     A 16:9 card at the end of every trade, green for a win and red for a loss, drawn in the mock-ups' own units (1672 x 941)
-     and saved at twice that: the cream dotted paper under a soft dark vignette; the wordmark and its red block top left,
-     confetti.trade top right; the app icon (c_) in the middle; on the left the signed percent, what went in ("Initial") and
-     what came out ("Profit" / "Loss"); on the right the coin and side, and the leverage; bottom left the QR code (confetti.trade
-     with the trader's referral code, the site's ?ref= link) and the short address; three small lines bottom right. Söhne
-     throughout (the owner: "use sohne and sohne"): Schmal Halbfett drawn about 1.5 wide for the big figures (the mock-ups' weight
-     and width), Leicht for the small lines, Breit Extrafett for the wordmark, the site logo's Breit Fett for the icon's c.
-     Nothing here talks about fees.
-     tradeCard({ sym, side | isLong, lev, margin, pnl, account?, code?, level? }, choices?) -> Promise of { canvas, blob, file,
-     name, link, win, opts, text }. Fonts and the QR encoder (qr.js) load on first use; cardReady() starts that early.
-
-     The trader's choices (the owner, 2026-11-21: "make it so they customize the pnl cards too. removeable wallet address.
-     removable trade amount."). His card is the default, and every choice is a layer on it (cardOpts):
-       addr     false takes the short address off the card, with nothing in its place;
-       amount   false takes what went in ("Initial") off the card;
-       result   'both' (his: the percent, the dollars under it), 'pct' (the percent alone) or 'usd' (the dollars in the percent's
-                place, in its letters);
-       look     'classic' (his), 'paper', 'confetti' or 'night': the same card, the same places, in the brand's other dress;
-       caption  a short line of the trader's own, beside the QR code.
-     A line that goes leaves no gap: the lines under the big figure close up and the block is set back on the icon's middle.
-     What is switched off is not drawn, and nothing else the share carries has it: the file's name is the coin, the side and
-     the boost; the only words handed to a share sheet are the trader's own caption. The QR code with the trader's referral
-     code and the FETTI level stay on every look. */
-
   var TC_W = 1672, TC_H = 941, TC_SCALE = 2;
   var TC_FONTS = [['Soehne Schmal Card', 'fonts/soehne-schmal-600.woff2'], ['Soehne Leicht Card', 'fonts/soehne-300.woff2'], ['Soehne Breit Card', 'fonts/soehne-breit-900.woff2'],
     ['Soehne Breit Card C', 'fonts/soehne-breit-700.woff2']];
   var TC_BIG = '"Soehne Schmal Card", "Soehne", sans-serif', TC_SMALL = '"Soehne Leicht Card", "Soehne", sans-serif', TC_MARK = '"Soehne Breit Card", "Soehne Breit", sans-serif';
-  var TC_C = '"Soehne Breit Card C", "Soehne Breit", sans-serif';      /* the icon's c: the site logo's own Breit Fett */
+  var TC_C = '"Soehne Breit Card C", "Soehne Breit", sans-serif';
   var TC_QR_SRC = 'qr.js?v=card1';
   var TC_PAPER = '#f9edcf', TC_INK = '#000', TC_RED = '#f32d35';
-  /* the mock-ups' own colours: the figures, the icon's face, its edge, its shadow */
   var TC_WIN = { ink: '#007552', face: '#39784e', edge: '#214d2e', shade: '22,66,34' };
   var TC_LOSS = { ink: '#e01717', face: '#c0121f', edge: '#7a020c', shade: '62,42,24' };
-  var TC_SX = 1.45, TC_SX_PCT = 1.5;    /* Söhne Schmal drawn this much wider: the mock-ups' letters (the percent a touch more) */
+  var TC_SX = 1.45, TC_SX_PCT = 1.5;
   var TC_CAP_MAX = 40;
-  /* the looks: his own first. ink: the wordmark and the small lines; win / loss: the figures and the icon; c: the icon's letter;
-     lvl: the FETTI pill's line and letters, its tint, the paper under it */
   var TC_LOOKS = [
     { id: 'classic', name: 'Classic', ink: TC_INK, win: TC_WIN, loss: TC_LOSS, c: '#fff', lvl: ['#214d2e', 'rgba(57, 120, 78, 0.12)', TC_PAPER] },
-    /* the app's own paper: flat cream, the fine dots, an ink frame like a trade's card, a black key for the icon */
     { id: 'paper', name: 'Paper', ink: '#2a2520', c: '#faf6ed', lvl: ['#2a2520', 'rgba(42, 37, 32, 0.05)', '#faf6ed'],
       win: { ink: '#2e7a4c', face: '#2a2520', edge: '#0f0d0b', shade: '42,37,32' }, loss: { ink: '#b44855', face: '#2a2520', edge: '#0f0d0b', shade: '42,37,32' } },
-    /* his card under a throw of confetti in the brand's colours */
     { id: 'confetti', name: 'Confetti', ink: TC_INK, win: TC_WIN, loss: TC_LOSS, c: '#fff', lvl: ['#214d2e', 'rgba(57, 120, 78, 0.12)', TC_PAPER] },
-    /* the black key as a card: ink paper, cream letters, the night colours for up and down */
     { id: 'night', name: 'Night', ink: '#f4ecd8', c: '#fff', lvl: ['#f4ecd8', 'rgba(244, 236, 216, 0.08)', '#2a2520'],
       win: { ink: '#4ade80', face: '#39784e', edge: '#214d2e', shade: '0,0,0' }, loss: { ink: '#f47287', face: '#c0121f', edge: '#7a020c', shade: '0,0,0' } }
   ];
   function tcLook(id) { for (var i = 0; i < TC_LOOKS.length; i++) if (TC_LOOKS[i].id === id) return TC_LOOKS[i]; return TC_LOOKS[0]; }
 
-  /* the choices, whole and safe: anything missing or unknown is his card as he drew it */
   function cardOpts(o) {
     o = o && typeof o === 'object' ? o : {};
     var cap = String(o.caption == null ? '' : o.caption).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -109,8 +56,6 @@
     return { addr: o.addr !== false, amount: o.amount !== false, result: o.result === 'pct' || o.result === 'usd' ? o.result : 'both', look: tcLook(o.look).id, caption: cap };
   }
 
-  /* the choices kept on this device, each wallet its own (never the caption: that is about one trade). Where storage is
-     blocked they last as long as the page */
   var LS_CARD = 'confetti.card.', cardMem = {};
   function cardPrefsKey(account) { return LS_CARD + (account ? String(account).toLowerCase() : 'anon'); }
   function cardPrefsGet(account) {
@@ -125,7 +70,6 @@
   }
 
   var tcLoad = null;
-  /* the three faces and qr.js, once per page; a failure is forgotten so the next card tries again */
   function cardReady() {
     if (tcLoad) return tcLoad;
     var fonts = TC_FONTS.map(function (f) {
@@ -145,7 +89,6 @@
     return tcLoad;
   }
 
-  /* the trade with numbers: win, the percent and the two money lines exactly as the end screen rounds them */
   function cardTrade(raw) {
     var t = {};
     Object.keys(raw || {}).forEach(function (k) { t[k] = raw[k]; });
@@ -155,7 +98,7 @@
     t.sym = String(t.sym || '?');
     t.sideWord = t.sideWord ? String(t.sideWord).toUpperCase().slice(0, 8) : '';
     t.lines = Array.isArray(t.lines) && t.lines.length === 3 ? t.lines.map(function (s) { return String(s).slice(0, 34); }) : null;
-    t.win = !(t.pnl < -0.004);                      /* the end screen's own line: a loss is under -$0.004 */
+    t.win = !(t.pnl < -0.004);
     var acct = t.account ? String(t.account).toLowerCase() : '';
     if (acct && t.code) lsSet(LS_CODE + acct, String(t.code));
     if (acct && !t.code) t.code = lsGet(LS_CODE + acct) || '';
@@ -166,7 +109,6 @@
 
   function cardMoney(n) { return '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-  /* the percent without its sign (the sign is drawn): "35.2", "100", "1,250" */
   function cardPct(t) {
     var r = Math.abs(t.pnl) / t.margin * 100;
     if (r >= 999.95) return Math.round(r).toLocaleString('en-US') + '%';
@@ -174,11 +116,6 @@
     return (s === '100.0' ? '100' : s) + '%';
   }
 
-  /* Text placed by its ink: the ink starts at x (left) or ends at x (right), on baseline y. ls: room between letters in card
-     units; sx: the letters drawn this much wider. Letters go one at a time (canvas letterSpacing is not on every phone),
-     each where the string up to it ends, so kerning is kept; a slash sits `slash` closer to the letter before it (Söhne's
-     slanted one stands off a capital's top). maxW: the ink is never wider (sx gives way to minSx first, then the size). Returns the
-     ink box. */
   function tcLayout(ctx, text, o) {
     var size = o.size, sx = o.sx || 1, ls = o.ls || 0, minSx = o.minSx || sx;
     var m, n = text.length;
@@ -187,8 +124,6 @@
       var pre = [], pull = 0;
       for (var i = 0; i < n; i++) {
         if (o.slash && i > 0 && text.charAt(i) === '/') pull += o.slash;
-        /* each letter where the string up to it ends: a pair's kerning lands on the letter after it (the mock-ups' figures
-           are matched this way and stay so); kern: the pair's own kerning, for the lines added since */
         pre.push((o.kern ? ctx.measureText(text.slice(0, i + 1)).width - ctx.measureText(text.charAt(i)).width : ctx.measureText(text.slice(0, i)).width) + (i * ls - pull) / sx);
       }
       var first = ctx.measureText(text.charAt(0)), last = ctx.measureText(text.charAt(n - 1));
@@ -215,12 +150,9 @@
 
   function tcText(ctx, text, o, color) { var L = tcLayout(ctx, text, o); tcDraw(ctx, L, color); return L; }
 
-  /* the vignette's strength by distance from (836, 403), as measured off the mock-ups: [distance, alpha of rgb(40, 45, 25)] */
   var TC_VIG = [[300, 0], [356, 0.014], [416, 0.026], [476, 0.05], [536, 0.088], [596, 0.148], [656, 0.218], [716, 0.287], [776, 0.36],
     [836, 0.42], [930, 0.485], [1000, 0.53]];
   var tcVig = {};
-  /* worked out once, pixel by pixel, on a small canvas the card scales up: a canvas gradient is dithered, and that grain
-     makes the PNG three times the size. rgb: the shade's colour (his: 40, 45, 25) */
   function tcVignette(rgb) {
     rgb = rgb || [40, 45, 25];
     var key = rgb.join(',');
@@ -254,32 +186,26 @@
     var v = tcVignette(rgb);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    try { ctx.imageSmoothingQuality = 'high'; } catch (e) { /* older browsers: the default smoothing */ }
+    try { ctx.imageSmoothingQuality = 'high'; } catch (e) { }
     ctx.drawImage(v.cv, 0, 0, v.cv.width * v.k, v.cv.height * v.k);
     ctx.restore();
   }
 
-  /* the paper: cream, the dot grid, and the soft dark vignette, darker at the sides and corners */
   function tcPaper(ctx) {
     ctx.fillStyle = TC_PAPER; ctx.fillRect(0, 0, TC_W, TC_H);
     tcDots(ctx, 'rgba(120, 95, 55, 0.24)', 2.9);
     tcShade(ctx);
   }
 
-  /* the same throw for the same trade, on the page and in the PNG: the trade's own figures seed it */
   function tcSeed(t) {
     var s = t.sym + '|' + (t.long ? 'l' : 's') + '|' + t.lev + '|' + Math.round(t.margin * 100) + '|' + Math.round(t.pnl * 100), x = 2166136261;
     for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); }
     return x >>> 0;
   }
-  /* where the card's own things are, with room around them: no piece lands there, whatever is switched on or off (so the
-     throw does not move when a choice does) */
   var TC_KEEP = [[30, 28, 470, 132], [1280, 14, 1672, 146], [40, 262, 652, 612], [652, 276, 1022, 660], [960, 524, 1672, 812], [0, 716, 1010, 941], [1196, 812, 1672, 941]];
   var TC_BITS = ['#b44855', '#2e7a4c', '#f32d35', '#facc15', '#788cff', '#2a2520'];
   function tcConfetti(ctx, t) {
     var r = rng(tcSeed(t) + 7), got = [];
-    /* thrown from above: thick at the top, thinning down the card; a few big pieces, a few long strips, the rest small. No
-       piece lies across another, and each has the wordmark block's own slightly rounded corners */
     for (var i = 0; i < 1600 && got.length < 84; i++) {
       var x = r() * TC_W, y = Math.pow(r(), 1.9) * TC_H, kind = r(), deg = r() * 180, col = TC_BITS[Math.floor(r() * TC_BITS.length)];
       var w = kind < 0.14 ? 56 + r() * 30 : kind < 0.42 ? 34 + r() * 14 : 19 + r() * 12, h = kind < 0.14 ? 8 + r() * 3 : kind < 0.42 ? 15 + r() * 6 : 9 + r() * 6;
@@ -294,7 +220,6 @@
     }
   }
 
-  /* the card's ground in each look */
   function tcBack(ctx, look, t) {
     if (look.id === 'paper') {
       ctx.fillStyle = '#faf6ed'; ctx.fillRect(0, 0, TC_W, TC_H);
@@ -312,17 +237,15 @@
     if (look.id === 'confetti') tcConfetti(ctx, t);
   }
 
-  /* the app icon: a rounded tile with a darker edge under it and a soft shadow, the white c and its bar */
   function tcIcon(ctx, pal, S, ink) {
     var x = 687, y = 314, w = 300, h = 296, r = 66, edge = 8;
     ctx.save();
     ctx.shadowColor = 'rgba(' + pal.shade + ', 0.52)';
-    ctx.shadowBlur = 46 * S; ctx.shadowOffsetY = 12 * S;      /* the shadow is not scaled with the drawing */
+    ctx.shadowBlur = 46 * S; ctx.shadowOffsetY = 12 * S;
     roundRect(ctx, x, y + edge, x + w, y + edge + h, r); ctx.fillStyle = pal.edge; ctx.fill();
     ctx.restore();
     roundRect(ctx, x, y + edge, x + w, y + edge + h, r); ctx.fillStyle = pal.edge; ctx.fill();
     roundRect(ctx, x, y, x + w, y + h, r); ctx.fillStyle = pal.face; ctx.fill();
-    /* c: its ink in the mock-up's box (727..867 x 399..527); the bar 869..957 x 501..526 */
     var c = tcLayout(ctx, 'c', { font: TC_C, size: 233.5, x: 727, y: 524.5, sx: 0.935 });
     tcDraw(ctx, c, ink);
     ctx.fillStyle = ink; ctx.fillRect(870, 501, 88, 25);
@@ -333,14 +256,11 @@
     roundRect(ctx, L.inkR + 6, 51, L.inkR + 36, 107, 4); ctx.fillStyle = TC_RED; ctx.fill();
   }
 
-  /* the QR code on white: as coarse as the link allows (the mock-up's look: version 2 for confetti.trade alone, 3 with most
-     referral codes), error correction M, two modules of white around it, modules on whole pixels */
   function tcQr(ctx, link, S) {
     var q = null;
     [2, 3, 4].some(function (v) { try { q = window.ConfettiQR.create(link, { errorCorrectionLevel: 'M', version: v }); return true; } catch (e) { return false; } });
     if (!q) q = window.ConfettiQR.create(link, { errorCorrectionLevel: 'M' });
     var n = q.modules.size, quiet = 2, box = 168;
-    /* whole device pixels per module where there are a few of them (the PNG); a small preview keeps the exact size */
     var px = box * S / (n + quiet * 2), mod = (px >= 3 ? Math.round(px) : px) / S, side = mod * (n + quiet * 2);
     var x0 = 26 + (box - side) / 2, y0 = 744 + (box - side) / 2;
     x0 = Math.round(x0 * S) / S; y0 = Math.round(y0 * S) / S;
@@ -352,7 +272,6 @@
     return { x: x0, y: y0, side: side, version: q.version };
   }
 
-  /* A capsule ring (the mock-up's % has two, tall like a 0): outer box x0..x1 / y0..y1, its counter inside, filled even-odd */
   function tcRing(ctx, x0, y0, x1, y1, cx0, cy0, cx1, cy1) {
     ctx.beginPath();
     var r = Math.min((x1 - x0) / 2, (y1 - y0) / 2), q = Math.min((cx1 - cx0) / 2, (cy1 - cy0) / 2);
@@ -361,16 +280,10 @@
     ctx.fill('evenodd');
   }
 
-  /* a heavy slash: bottom edge bx0..bx1 on y0, top edge tx0..tx1 on y1 */
   function tcSlash(ctx, bx0, bx1, y0, tx0, tx1, y1) {
     ctx.beginPath(); ctx.moveTo(bx0, y0); ctx.lineTo(bx1, y0); ctx.lineTo(tx1, y1); ctx.lineTo(tx0, y1); ctx.closePath(); ctx.fill();
   }
 
-  /* The percent the mock-ups' way: a heavy plus or minus bar, the figures in Söhne Schmal, and his own chunky % (two tall
-     rings and a heavy slash, measured off the mock-up), all in his units at k = size / 173 (his figures' size). Its ink starts
-     at 66 on baseline 440.5 and never comes nearer the icon than about 70 (the mock-up keeps 118): it ends by 618.
-     base: its baseline (his 440.5, lower when lines under it are switched off). usd: the dollars stand here instead, the
-     same bar and the same letters, with no % after them. */
   function tcPercent(ctx, t, pal, base, usd) {
     var flat = Math.abs(t.pnl) <= 0.004, num = usd ? cardMoney(t.pnl) : cardPct(t).replace(/%$/, ''), maxW = 552;
     var size = 173, sx = TC_SX_PCT, P;
@@ -400,9 +313,6 @@
     tcSlash(ctx, f(50), f(75), g(0), f(90.5), f(115.5), g(-138.5));
   }
 
-  /* COIN/SIDE, right-aligned at 1631 on baseline 658.5: the coin and the side in Söhne Schmal, between them the mock-up's own
-     heavy upright slash (Söhne's is light and leans far). A long coin name gives up some width first, then some size, and
-     never comes nearer the icon than about 84. */
   function tcCoin(ctx, sym, side, pal) {
     var size = 138, sx = TC_SX, maxW = 560, base = 658.5, right = 1631, A, B, k, w;
     function lay() {
@@ -415,15 +325,13 @@
     if (w > maxW) { sx = Math.max(1.1, sx * (A.w + B.w - (w - maxW)) / (A.w + B.w)); lay(); }
     for (var i = 0; i < 3 && w > maxW; i++) { size *= maxW / w; lay(); }
     B = tcLayout(ctx, side, { font: TC_BIG, size: size, x: right, y: base, sx: sx, ls: 4.5, align: 'right' });
-    var s1 = B.inkL - 14 * k, s0 = s1 - 47 * k;          /* the slash: 22 wide, leaning 25 over 108, its top 10 over the capitals */
+    var s1 = B.inkL - 14 * k, s0 = s1 - 47 * k;
     A = tcLayout(ctx, sym, { font: TC_BIG, size: size, x: s0 - 10 * k, y: base, sx: sx, ls: 4.5, align: 'right' });
     tcDraw(ctx, A, pal.ink); tcDraw(ctx, B, pal.ink);
     ctx.fillStyle = pal.ink;
     tcSlash(ctx, s0, s0 + 22 * k, base, s1 - 22 * k, s1, base - 108.5 * k);
   }
 
-  /* the trader's FETTI level (money back for stakers, fetti.js), a small ink-ringed pill under confetti.trade: "FETTI LEVEL 2".
-     Level 0 or none draws nothing, so a card without a level is the owner's design exactly. */
   function tcLevel(ctx, n, look) {
     n = Math.round(Number(n) || 0);
     if (!(n >= 1 && n <= 9)) return;
@@ -434,8 +342,6 @@
     tcDraw(ctx, L, look.lvl[0]);
   }
 
-  /* a line of the trader's own words, drawn whole (an emoji or an accent is more than one unit: never letter by letter); its
-     ink starts at x and is never wider than maxW */
   function tcPlain(ctx, text, o, color) {
     var size = o.size, m;
     function measure() { ctx.font = Math.round(size * 100) / 100 + 'px ' + o.font; m = ctx.measureText(text); }
@@ -448,7 +354,6 @@
     ctx.restore();
   }
 
-  /* the card at S times the mock-up's size, with the trader's choices (o: cardOpts) */
   function drawTradeCard(t, S, o) {
     var look = tcLook(o.look), pal = t.win ? look.win : look.loss, ink = look.ink;
     var cv = document.createElement('canvas');
@@ -461,8 +366,6 @@
     tcLevel(ctx, t.level, look);
     tcIcon(ctx, pal, S, look.c);
 
-    /* left: the signed percent, then Initial and Profit / Loss (his card). A line switched off is not there, the next one
-       moves up into its place, and the block drops half of what went so it stays on the icon's middle */
     var lines = [];
     if (o.amount) lines.push(cardMoney(t.margin) + ' Initial');
     if (o.result === 'both') lines.push(cardMoney(t.pnl) + (t.win ? ' Profit' : ' Loss'));
@@ -470,14 +373,9 @@
     tcPercent(ctx, t, pal, 440.5 + dy, o.result === 'usd');
     lines.forEach(function (s, i) { tcText(ctx, s, { font: TC_SMALL, size: 44.5, x: 113, y: 517.5 + dy + i * 62, maxW: 540 }, ink); });
 
-    /* right: COIN/SIDE over the leverage, right-aligned */
     tcCoin(ctx, t.sym, t.sideWord || (t.long ? 'LONG' : 'SHORT'), pal);
-    /* the boost the trade ran at, as its card and its end screen said it: a whole number as it is, one that money added
-       to the trade left in between to two places ("6.67X", never rounded up to a boost the trade did not have) */
     tcText(ctx, cardLev(t.lev) + 'X', { font: TC_BIG, size: 138, x: 1630, y: 781.5, align: 'right', ls: 7.5, sx: TC_SX, maxW: 700 }, pal.ink);
 
-    /* bottom left: the QR code, the short address beside its foot, and the trader's own line over the address (on the
-       address's line when that is off); bottom right: the three lines */
     var qr = tcQr(ctx, t.link, S), addr = o.addr ? t.addr : '';
     if (addr) tcText(ctx, addr, { font: TC_SMALL, size: 35, x: 209, y: 906.5, ls: 4.7 }, ink);
     if (o.caption) tcPlain(ctx, o.caption, { font: TC_SMALL, size: 40, x: 210, y: addr ? 850.5 : 906.5, maxW: 760 }, ink);
@@ -491,8 +389,6 @@
   function cardLev(lev) { var n = Number(lev); return isFinite(n) && n > 0 ? String(Math.round(n * 100) / 100) : '—'; }
   function cardName(t) { return 'confetti-' + t.sym.toLowerCase().replace(/[^a-z0-9]+/g, '') + '-' + (t.sideWord ? t.sideWord.toLowerCase().replace(/[^a-z0-9]+/g, '') : t.long ? 'long' : 'short') + '-' + cardLev(t.lev).replace('.', '_') + 'x.png'; }
 
-  /* the card as a PNG file (2x), with what it was drawn from; a preview canvas of any width comes from drawCardInto.
-     text: the only words that go with the picture, the trader's own caption (or none) */
   function tradeCard(raw, opts) {
     var t, o = cardOpts(opts);
     try { t = cardTrade(raw); } catch (e) { return Promise.reject(e); }
@@ -509,8 +405,6 @@
     });
   }
 
-  /* the card drawn straight onto a canvas on the page, crisp at its own size (CSS width x device pixels). live: asked just
-     before the canvas is touched; false leaves it as it is (the sheet moved on to another trade) */
   function cardInto(canvas, t, cssW, o, live) {
     return cardReady().then(function () {
       if (live && !live()) return t;
@@ -522,9 +416,6 @@
     });
   }
   function drawCardInto(canvas, raw, cssW, opts) { return cardInto(canvas, cardTrade(raw), cssW, cardOpts(opts)); }
-  /* the card's place while its trade is being read: the card's own shapes, flat on sunk paper (the wordmark, the figure and
-     its two lines, the icon, the coin and the boost, the QR code and the address, the three small lines), so what comes is
-     no surprise. Nothing moves */
   var TC_HOLD = [[55, 46, 330, 62, 10], [66, 318, 470, 124, 14], [113, 484, 330, 36, 8], [113, 546, 290, 36, 8], [687, 318, 300, 300, 66],
     [1130, 556, 500, 104, 14], [1370, 684, 260, 98, 14], [30, 748, 160, 160, 10], [209, 880, 290, 28, 8], [1330, 858, 310, 56, 8]];
   function cardHold(canvas, cssW) {
@@ -537,7 +428,6 @@
     TC_HOLD.forEach(function (b) { roundRect(ctx, b[0], b[1], b[0] + b[2], b[1] + b[3], b[4]); ctx.fill(); });
   }
 
-  /* does this browser hand a picture to a share sheet? (the key says Share where it does, Save where it cannot) */
   function cardCanShare() {
     try {
       var f = new File([new Blob(['x'], { type: 'image/png' })], 'card.png', { type: 'image/png' });
@@ -545,9 +435,6 @@
     } catch (e) { return false; }
   }
 
-  /* Share the PNG: the phone's share sheet with the file where the browser can, otherwise a download. Called from the tap
-     itself with a file made before it (a share sheet needs the tap's own moment). The card's caption goes with it as the
-     share's words where the browser takes words with a file; nothing else does. Resolves 'shared', 'saved' or 'cancelled'. */
   function shareCardFile(card) {
     var file = card && card.file;
     var data = file ? { files: [file] } : null;
@@ -555,7 +442,7 @@
     try { can = !!(data && navigator.canShare && navigator.canShare(data) && navigator.share); } catch (e) { can = false; }
     if (can && card.text) {
       var withText = { files: [file], text: card.text };
-      try { if (navigator.canShare(withText)) data = withText; } catch (e) { /* the picture alone */ }
+      try { if (navigator.canShare(withText)) data = withText; } catch (e) { }
     }
     if (can) {
       return navigator.share(data).then(function () { return 'shared'; }, function (e) {
@@ -577,7 +464,6 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
-  /* the card in words, for a screen reader: only what the card shows (never the address) */
   function altOf(t, o) {
     var sign = t.pnl > 0.004 ? '+' : t.pnl < -0.004 ? '−' : '', r = t.pnl / t.margin;
     var says = [t.sym + (t.sideWord ? ' ' + t.sideWord.toLowerCase() + ' ' : t.long ? ' up ' : ' down ') + cardLev(t.lev) + '×'];
@@ -587,15 +473,6 @@
     return 'Your trade card: ' + says.join(', ') + '.';
   }
   function cardAlt(raw, opts) { try { return altOf(cardTrade(raw), cardOpts(opts)); } catch (e) { return 'Your trade card.'; } }
-
-  /* ---- the sheet: Share your trade. One sheet for every Share on every page, in the Simple look whatever the page wears:
-     the colours, the keys and the type are all set here on the dialog itself, so nothing of the page's own theme reaches in.
-     Four ways out (swipe down, the cross, a tap outside, Esc / the phone's back). On a phone it rises from the bottom; on a
-     wide screen it is a panel on the right, under the top bar. The trader's choices are kept on this device for each wallet
-     (cardPrefs); the caption belongs to one trade and is not kept. What is switched off is not on the card, not in the PNG
-     and not in what a screen reader hears. The PNG is made as the choices settle: a share sheet has to open in the tap's own
-     moment. A trade that is still being read (a Promise): the sheet is up at once with the card's place held, the choices
-     waiting and the key saying so; a trade that could not be read says so and the key closes. ---- */
 
   var PCS_CSS = [
     '@media screen {',
@@ -615,7 +492,6 @@
     '  dialog.pcs-sheet [hidden] { display: none !important; }',
     '  dialog.pcs-sheet[open] { display: flex; flex-direction: column; animation: pcs-in 220ms ease-out; }',
     '  dialog.pcs-sheet.is-out { animation: pcs-out 180ms ease-in forwards; }',
-    /* closed: the slide away is no longer modal and takes no taps; its shade goes with it */
     '  dialog.pcs-sheet.is-out.is-gone { z-index: 45; pointer-events: none; animation: pcs-out 180ms ease-in forwards, pcs-shade 180ms ease-in forwards; }',
     '  dialog.pcs-sheet.is-gone * { pointer-events: none; }',
     '  @keyframes pcs-shade { from { box-shadow: 0 0 0 100vmax rgba(42, 37, 32, 0.45); } to { box-shadow: 0 0 0 100vmax rgba(42, 37, 32, 0); } }',
@@ -626,7 +502,6 @@
     '  @keyframes pcs-fade { from { opacity: 0; } }',
     '  @keyframes pcs-slide-in { from { transform: translateX(100%); } }',
 
-    /* the head: the grab handle, the title, the cross */
     '  dialog.pcs-sheet .pcs-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 16px 4px 0 var(--pcs-pad); touch-action: none; }',
     '  dialog.pcs-sheet .pcs-head::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--pcs-rule-strong); }',
     '  dialog.pcs-sheet .pcs-head h2 {',
@@ -634,7 +509,6 @@
     '    font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--pcs-ink); outline: none; box-shadow: none;',
     '  }',
 
-    /* every key: a rounded edge, a darker rim, a solid lip under it, a soft shadow on the paper; a press sinks it onto the lip */
     '  dialog.pcs-sheet button {',
     '    -webkit-appearance: none; appearance: none; margin: 0; padding: 0; font: inherit; cursor: pointer; touch-action: manipulation;',
     '    background: var(--pk-face, var(--pcs-raised)); color: var(--pk-ink, var(--pcs-ink));',
@@ -646,39 +520,31 @@
     '  }',
     '  dialog.pcs-sheet button:active { --pk-now: 1px; transform: translateY(calc(var(--pk-lip, 3px) - 1px)); filter: none; }',
     '  dialog.pcs-sheet button:focus-visible { outline: none; box-shadow: var(--pcs-focus), 0 var(--pk-now, var(--pk-lip, 3px)) 0 var(--pk-rim, var(--pcs-rim)), inset 0 1px 0 var(--pk-hi, var(--pcs-hi)); }',
-    /* selected: pressed in and staying in */
     '  dialog.pcs-sheet button[aria-pressed="true"] {',
     '    background: var(--pcs-sunken); color: var(--pcs-ink); border-color: var(--pcs-ink);',
     '    box-shadow: inset 0 0 0 1px var(--pcs-ink), inset 0 3px 4px rgba(42, 37, 32, 0.22), 0 1px 0 var(--pcs-hi); transform: translateY(var(--pk-lip, 3px));',
     '  }',
     '  dialog.pcs-sheet button[aria-pressed="true"]:focus-visible { box-shadow: var(--pcs-focus), inset 0 0 0 1px var(--pcs-ink), inset 0 3px 4px rgba(42, 37, 32, 0.22); }',
-    /* disabled and busy: no lip, no shadow: nothing looks pressable that is not; a busy key stays down until it is done */
     '  dialog.pcs-sheet button[disabled], dialog.pcs-sheet button.is-busy { box-shadow: none; transform: none; cursor: default; }',
     '  dialog.pcs-sheet button.is-busy { transform: translateY(var(--pk-lip, 3px)); }',
-    /* close: a small square key, its target 46 px */
     '  dialog.pcs-sheet .pcs-x { --pk-lip: 2px; flex: none; position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin-right: 12px; font-size: 17px; font-weight: 600; }',
     '  dialog.pcs-sheet .pcs-x::after { content: ""; position: absolute; inset: -3px; }',
 
-    /* the card stays in view over the choices while they scroll (a short phone) */
     '  dialog.pcs-sheet .pcs-pv { flex: none; display: flex; justify-content: center; align-items: flex-start; padding: 2px var(--pcs-pad) 14px; border-bottom: 1px solid var(--pcs-rule); }',
     '  dialog.pcs-sheet .pcs-pv canvas {',
     '    display: block; flex: none; width: 100%; height: auto; aspect-ratio: 1672 / 941; border-radius: 8px; background: #f9edcf;',
     '    box-shadow: 0 0 0 1px var(--pcs-rim), 0 10px 18px -10px rgba(42, 37, 32, 0.55); opacity: 0; transition: opacity 160ms ease-out;',
     '  }',
     '  dialog.pcs-sheet .pcs-pv.is-in canvas { opacity: 1; }',
-    /* a trade still being read: the card's place is held, flat */
     '  dialog.pcs-sheet .pcs-pv.is-wait canvas { opacity: 1; background: var(--pcs-sunken); transition: none; }',
 
     '  dialog.pcs-sheet .pcs-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 var(--pcs-pad) 12px; }',
     '  dialog.pcs-sheet .pcs-g { margin-top: 12px; }',
-    /* a group's name: one height, with or without the words at its right: nothing shifts when they come */
     '  dialog.pcs-sheet .pcs-label { display: flex; align-items: center; height: 20px; margin: 0 0 7px; font-size: 13px; font-weight: 500; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pcs-muted); }',
     '  dialog.pcs-sheet .pcs-label.is-row { justify-content: space-between; gap: 12px; }',
     '  dialog.pcs-sheet .pcs-hint { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: normal; text-transform: none; color: var(--pcs-muted); }',
-    /* beside Result: said in ink, it is about what the card gives away */
     '  dialog.pcs-sheet .pcs-hint.is-ink { color: var(--pcs-ink); white-space: nowrap; }',
 
-    /* the two switches: a switch that is on is not a key pressed in: it stays up, and its track says on */
     '  dialog.pcs-sheet .pcs-sws { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 3px; }',
     '  dialog.pcs-sheet .pcs-sw { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 48px; padding: 0 10px 0 14px; font-size: 16px; font-weight: 600; text-align: left; }',
     '  dialog.pcs-sheet .pcs-sw > span { min-width: 0; white-space: nowrap; }',
@@ -688,20 +554,17 @@
     '  dialog.pcs-sheet .pcs-sw[aria-checked="true"] .pcs-tog::after { transform: translateX(18px); box-shadow: 0 0 0 1px var(--pcs-rim-ink), 0 1px 2px rgba(0, 0, 0, 0.4); }',
     '  dialog.pcs-sheet .pcs-sw[disabled] { opacity: 0.45; }',
 
-    /* the result: three keys, the chosen one pressed in */
     '  dialog.pcs-sheet .pcs-seg { display: flex; gap: 11px 8px; margin: 8px 0 3px; }',
     '  dialog.pcs-sheet .pcs-seg button { flex: 1; height: 44px; font-size: 16px; font-weight: 600; }',
     '  dialog.pcs-sheet .pcs-seg button[aria-pressed="true"] { font-weight: 700; }',
     '  dialog.pcs-sheet .pcs-seg button[disabled] { opacity: 0.45; }',
 
-    /* the looks: four small cards */
     '  dialog.pcs-sheet .pcs-looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-bottom: 3px; }',
     '  dialog.pcs-sheet .pcs-look { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; min-height: 64px; padding: 5px 5px 6px; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; }',
     '  dialog.pcs-sheet .pcs-look canvas { display: block; width: 100%; height: auto; aspect-ratio: 1672 / 941; border-radius: 5px; background: var(--pcs-sunken); box-shadow: 0 0 0 1px rgba(42, 37, 32, 0.28); }',
     '  dialog.pcs-sheet .pcs-look > span { white-space: nowrap; }',
     '  dialog.pcs-sheet .pcs-look[disabled] { opacity: 0.45; }',
 
-    /* the caption: a field sunk into the paper (keys stand up, fields sink in); 16 px on a phone so iPhones do not zoom */
     '  dialog.pcs-sheet .pcs-cap {',
     '    display: block; width: 100%; height: 48px; margin: 0; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pcs-raised); color: var(--pcs-ink);',
     '    font: inherit; font-size: 17px; outline: none; caret-color: var(--pcs-accent);',
@@ -712,7 +575,6 @@
     '  dialog.pcs-sheet .pcs-cap[disabled] { opacity: 0.45; }',
     '  @media (max-width: 640px) { dialog.pcs-sheet .pcs-cap { font-size: 16px; } }',
 
-    /* the foot: the one black key (the main step: the strongest key on the sheet), its brackets, room under it for its lip */
     '  dialog.pcs-sheet .pcs-foot { flex: none; position: relative; display: grid; gap: 12px; padding: 8px var(--pcs-pad) calc(12px + env(safe-area-inset-bottom) + var(--pcs-kb, 0px)); background: var(--pcs-raised); }',
     '  dialog.pcs-sheet .pcs-go {',
     '    --pk-r: 12px; --pk-lip: 4px; --pk-face: var(--pcs-ink); --pk-rim: var(--pcs-rim-ink); --pk-ink: var(--pcs-page);',
@@ -722,19 +584,15 @@
     '  dialog.pcs-sheet .pcs-go::before { content: "[\\00a0"; opacity: 0.55; } dialog.pcs-sheet .pcs-go::after { content: "\\00a0]"; opacity: 0.55; }',
     '  dialog.pcs-sheet .pcs-go[disabled] { opacity: 0.5; }',
     '  dialog.pcs-sheet .pcs-go.is-busy { --pk-face: var(--pcs-muted); --pk-rim: var(--pcs-muted); opacity: 1; }',
-    /* what the key did (saved, and under which name), said over the choices' foot for a few seconds: nothing moves for it */
     '  dialog.pcs-sheet .pcs-note {',
     '    position: absolute; left: var(--pcs-pad); right: var(--pcs-pad); bottom: 100%; z-index: 2; margin: 0 0 4px; padding: 11px 14px; border-radius: 10px;',
     '    background: var(--pcs-ink); color: var(--pcs-page); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere;',
     '    box-shadow: 0 8px 16px -8px rgba(20, 17, 14, 0.6); animation: pcs-fade 180ms ease-out;',
     '  }',
     '  dialog.pcs-sheet .pcs-note:empty { display: none; }',
-    /* a short phone: more choices wait under the fold, and the foot's edge says so */
     '  dialog.pcs-sheet .pcs-foot::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px; pointer-events: none; background: linear-gradient(rgba(250, 246, 237, 0), var(--pcs-raised)); opacity: 0; transition: opacity 160ms ease-out; }',
     '  dialog.pcs-sheet.has-more .pcs-foot::before { opacity: 1; }',
 
-    /* typing the caption on a phone: the keyboard takes half the screen, so the sheet may use all that is left, the other
-       choices wait, and the card takes what room there is over the line being typed and the key */
     '  dialog.pcs-sheet.is-kb { height: 90vh; height: 90dvh; max-height: 100vh; max-height: 100dvh; }',
     '  dialog.pcs-sheet.is-kb .pcs-g:not(.is-cap) { display: none; }',
     '  dialog.pcs-sheet.is-kb .pcs-body { flex: none; overflow: visible; }',
@@ -747,8 +605,6 @@
     '    dialog.pcs-sheet .pcs-seg button { font-size: 15px; }',
     '    dialog.pcs-sheet .pcs-look { padding: 4px 4px 5px; font-size: 12px; }',
     '  }',
-    /* a phone under 820 px tall: the same sheet a little closer together, so everything is in view without a scroll from
-       360 x 780 up (shorter phones scroll the choices under the card) */
     '  @media (max-height: 820px) {',
     '    dialog.pcs-sheet .pcs-pv { padding-bottom: 12px; }',
     '    dialog.pcs-sheet .pcs-body { padding-bottom: 10px; }',
@@ -757,9 +613,6 @@
     '    dialog.pcs-sheet .pcs-sw { min-height: 44px; }',
     '    dialog.pcs-sheet .pcs-look { gap: 4px; padding-bottom: 5px; }',
     '  }',
-    /* a wide screen: a panel on the right, from under the bars the page keeps pinned to the top of the window to the bottom
-       (--pcs-top; on the trade page that is the end panel's own place and width, so there is one panel there and not a
-       sheet over the lower half of another; a page that pins no bar gets the whole height). No grab handle: nothing to pull */
     '  @media (min-width: 641px) {',
     '    dialog.pcs-sheet { left: auto; right: 0; top: var(--pcs-top, 64px); width: 380px; height: auto; max-height: none; border-top: 0; border-left: 1px solid var(--pcs-rule-strong); border-radius: 0; }',
     '    dialog.pcs-sheet[open] { animation: pcs-slide-in 200ms ease-out; }',
@@ -769,7 +622,6 @@
     '  }',
     '  @media (min-width: 641px) and (max-width: 1023px) { dialog.pcs-sheet { width: 340px; } }',
     '  @media (min-width: 1280px) { dialog.pcs-sheet { width: 400px; } }',
-    /* a mouse over a key lifts it a hair (a wide screen only: on a touch screen hover sticks) */
     '  @media (hover: hover) and (min-width: 641px) {',
     '    dialog.pcs-sheet button:not([disabled], .is-busy, [aria-pressed="true"], [aria-checked="true"]):hover:not(:active) { --pk-now: calc(var(--pk-lip, 3px) + 1px); transform: translateY(-1px); }',
     '  }',
@@ -800,9 +652,6 @@
   function reducedMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function nothing() {}
 
-  /* state: 'wait' (the trade is being read), 'ready', 'err'. key: which trade this is (its caption goes by it). o / okey:
-     the choices of the wallet whose card is up. auto: the result went to the percent by itself when the amount went off.
-     sig / card / p: the PNG as last made, and the one being made */
   var SH = { d: null, R: null, isOpen: false, outT: 0, ctl: null, host: null, gen: 0, state: 'wait', raw: null, t: null, key: '', acct: '',
     o: null, okey: null, auto: false, caps: {}, sig: '', card: null, p: null, makeT: 0, raf: 0, said: '', sayT: 0, can: null };
   var READ_FAIL = 'This trade could not be read just now. Try again in a moment.';
@@ -863,9 +712,8 @@
     R.body.addEventListener('scroll', sheetMore, { passive: true });
     d.addEventListener('cancel', function (ev) { ev.preventDefault(); sheetClose(); });
     d.addEventListener('click', function (ev) { if (ev.target === d) sheetClose(); });
-    /* swipe down on the head: past 90 px, or a quick flick, closes */
     var y0 = null, dy = 0, t0 = 0, head = R.head;
-    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
+    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { } });
     head.addEventListener('pointermove', function (ev) { if (y0 == null) return; dy = Math.max(0, ev.clientY - y0); d.style.setProperty('--pcs-drag', dy + 'px'); });
     var up = function () { if (y0 == null) return; var fast = dy > 24 && dy / Math.max(1, Date.now() - t0) > 0.5; y0 = null; if (dy > 90 || fast) sheetClose(); else d.style.removeProperty('--pcs-drag'); };
     head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
@@ -873,8 +721,6 @@
     return R;
   }
 
-  /* -- on a page without sheets of its own: the phone's back closes the sheet (one history entry while it is up), and a second
-     tap on the spot that closed it (a double tap on ✕ or outside it) is the same tap, not a press on the page under it -- */
   var OWN = { bound: false, entry: false, skip: 0, ptr: null, shut: null };
   function ownBind() {
     if (OWN.bound) return;
@@ -905,8 +751,6 @@
     clearTimeout(SH.outT); SH.outT = 0; d.classList.remove('is-out', 'is-gone'); d.inert = false;
     try { d.close(); } catch (e) { d.removeAttribute('open'); }
   }
-  /* where the page's own pinned bars end (a wide screen's panel starts there): the full-width bars stacked at the top of the
-     window that stay there when the page scrolls (Simple's top bar: 64 px); 0 where the page pins none */
   function pinnedTop() {
     var y = 0, w = window.innerWidth;
     for (var i = 0; i < 3; i++) {
@@ -923,15 +767,13 @@
   }
   function sheetShow() {
     var d = SH.d, R = SH.R;
-    if (SH.outT || d.open) sheetShut();      /* opened again while it was still sliding away */
+    if (SH.outT || d.open) sheetShut();
     SH.isOpen = true; d.style.removeProperty('--pcs-drag'); d.style.setProperty('--pcs-top', pinnedTop() + 'px');
     try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
-    try { R.title.focus({ preventScroll: true }); } catch (e) { /* fine */ }
+    try { R.title.focus({ preventScroll: true }); } catch (e) { }
     if (SH.host && SH.host.opened) SH.host.opened(SH.ctl); else ownOpened();
     R.body.scrollTop = 0; sheetKbFit();
   }
-  /* Closed is closed at once: the page takes the next tap, and what closing does runs now. The slide away is only a picture:
-     no longer modal, and no taps. fromBack: the phone's back (or the page's own) brought it down; now: without the slide */
   function sheetClose(fromBack, now) {
     var d = SH.d, host = SH.host;
     if (!SH.isOpen) return;
@@ -940,8 +782,6 @@
     if (!(host && host.opened)) ownClosed(fromBack === true);
     sheetShut();
     if (now !== true && !reducedMotion()) {
-      /* is-gone: no taps (a class, not :modal, which older Safari does not know); inert: nothing in it takes focus, and focus
-         stays on what it went back to when the sheet closed (the opener) */
       var keep = document.activeElement;
       try {
         d.classList.add('is-out', 'is-gone'); d.inert = true; d.show();
@@ -954,7 +794,6 @@
     if (host && host.closed) host.closed(fromBack === true, o);
   }
 
-  /* the choices: the ones kept on this device for this wallet, and this trade's own caption */
   function sheetO() {
     var a = SH.acct;
     if (!SH.o || SH.okey !== a) { SH.o = cardPrefsGet(a); SH.okey = a; SH.auto = false; }
@@ -976,14 +815,10 @@
     return p;
   }
 
-  /* more choices under the fold (a short phone): the foot's edge fades over them until the last is in view */
   function sheetMore() { var b = SH.R.body; SH.d.classList.toggle('has-more', b.scrollHeight - b.clientHeight - b.scrollTop > 6); }
-  /* a choice: kept for this wallet on this device, and the card drawn again */
   function sheetSet(k, v) {
     var o = SH.o;
     if (SH.state !== 'ready' || !o) return;
-    /* the dollars beside the percent give the amount away, so with the amount off the result shows as the percent, and
-       comes back with the amount, unless the trader chose how it shows */
     if (k === 'amount' && !v && o.result === 'both') { o.result = 'pct'; SH.auto = true; }
     else if (k === 'amount' && v && SH.auto && o.result === 'pct') { o.result = 'both'; SH.auto = false; }
     o[k] = v;
@@ -1007,11 +842,9 @@
     if (SH.can == null) SH.can = cardCanShare();
     setText(R.go, SH.state === 'wait' ? 'Reading your trade…' : SH.state === 'err' ? 'Close' : SH.can ? 'Share' : 'Save the picture');
     R.go.disabled = SH.state === 'wait'; R.go.classList.toggle('is-busy', SH.state === 'wait');
-    /* beside the three keys, when the choice undoes the switch above it */
     setText(R.hint, ready && !o.amount && o.result === 'both' ? 'Both gives the amount away' : '');
     setText(R.say, SH.said);
   }
-  /* the card and the four looks, drawn once a frame at most (while the trade is read, or could not be: the card's shapes) */
   function sheetDraw() {
     if (SH.raf) return;
     SH.raf = requestAnimationFrame(function () {
@@ -1019,7 +852,7 @@
       if (!SH.isOpen) return;
       var R = SH.R, t = SH.t, gen = SH.gen, w = R.pv.clientWidth ? R.cv.clientWidth : 0;
       var live = function () { return SH.gen === gen && SH.t === t; };
-      if (!w) { sheetDraw(); return; }      /* the sheet is not laid out yet */
+      if (!w) { sheetDraw(); return; }
       if (SH.state !== 'ready') {
         cardHold(R.cv, w);
         eachKid(R.looks, function (b) { if (b._cv.clientWidth) cardHold(b._cv, b._cv.clientWidth); });
@@ -1035,20 +868,17 @@
     });
   }
   function kbHeight() { var vv = window.visualViewport; return vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0; }
-  /* the keyboard: the sheet's key rides above it and the line being typed scrolls into view */
   function sheetKbFit() {
     var kb = kbHeight(), cap = SH.R.cap;
     SH.d.style.setProperty('--pcs-kb', kb + 'px');
     if (document.activeElement === cap && cap.scrollIntoView) cap.scrollIntoView({ block: kb > 0 ? 'center' : 'nearest' });
   }
-  /* typing the caption with the phone's keyboard up: the card, the line being typed and the key share what is left */
   function sheetKb() {
     if (!SH.isOpen) return;
     var on = kbHeight() > 80 && document.activeElement === SH.R.cap;
     if (SH.d.classList.contains('is-kb') !== on) { SH.d.classList.toggle('is-kb', on); sheetDraw(); }
     sheetMore();
   }
-  /* the sheet's one key: the PNG to the phone's share sheet, or saved; said for a few seconds where it was saved */
   function sheetGo() {
     if (SH.state === 'err') { sheetClose(); return; }
     if (SH.state !== 'ready') return;
@@ -1065,7 +895,6 @@
     sheetMake().then(go, function () { told('The card could not be made just now. Try again in a moment.'); });
   }
 
-  /* the trade is here: its card, its choices, its PNG */
   function sheetTrade(raw) {
     var R = SH.R, t;
     try { t = cardTrade(raw); } catch (e) { sheetFail(); return; }
@@ -1076,7 +905,6 @@
     sheetPaint(); sheetDraw();
     sheetMake().catch(nothing);
   }
-  /* the card's place held: last time's card and looks give way to the card's shapes */
   function sheetHold() {
     var R = SH.R;
     SH.raw = null; SH.t = null;
@@ -1087,7 +915,6 @@
     SH.state = 'err'; SH.said = READ_FAIL;
     sheetHold(); sheetPaint();
   }
-  /* while the trade is read: the choices wait and the key says so */
   function sheetWait(host) {
     SH.state = 'wait'; SH.key = ''; SH.said = '';
     if (host && host.account) SH.acct = String(host.account).toLowerCase();
@@ -1112,12 +939,7 @@
   }
 
   window.ConfettiShare = {
-    /* every Share on every page: the sheet with the trade's card and the trader's choices */
     open: open,
-    /* the trade card (the owner's design): cardReady() loads its fonts and qr.js; tradeCard(trade, choices) the 2x PNG;
-       drawCardInto(canvas, trade, cssWidth, choices) the card on a page at its own size; cardAlt(trade, choices) the card in
-       words. The trader's choices: cardOpts(any) makes them whole, cardLooks names the looks, cardPrefs keeps them per wallet
-       on this device */
     cardReady: cardReady,
     tradeCard: tradeCard,
     drawCardInto: drawCardInto,

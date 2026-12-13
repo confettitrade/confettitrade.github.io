@@ -1,21 +1,3 @@
-/* confetti_ — craps.js (games4)
-   The craps page (craps.html, craps.css, games.css, games2.css): two paper dice, the player the shooter, and a table
-   of plain keys. One key under the thumb: Roll.
-
-   THE GAME is the contract's (GAMES_SPEC_ADDENDA.md J.6, gamesmath2.js CrapsGame): one round is one come-out to its
-   end. The player brings TABLE MONEY to it (held at the open: no money can arrive in the middle of a round); every bet
-   comes out of it, a bet that wins goes back to it with its winnings set aside, and what is left comes back with the
-   winnings when the round ends. Every roll is one signed decision carrying the bets made before it. When the point is
-   made while come bets still lie on numbers, the dice roll on by themselves until each is decided.
-
-   THE PAGE: the dice in their tray, the puck (off on the come-out, on its number once there is a point) and the last
-   totals; ONE LINE that says what the dice must do now; and every bet the game has as a key in plain words. A press
-   puts the chip on a key; a bet that cannot be made now is quiet and says why when pressed. What lies on each key is
-   on it; what was pressed since the last roll is underlined and can be undone. After a roll the keys it decided show
-   it (won, lost), a come bet travels to its number, and the line over the key says what the roll paid.
-
-   The page keeps the table itself (the same engine the demo's game server and the contract's replay use), so every
-   reason and every sum is its own; the server's frames only bring the dice. The socket is gamesession.js's. */
 (function () {
   'use strict';
 
@@ -42,8 +24,6 @@
   function u6(v) { return usdShort(from6(v)); }
   function rnd() { return 1 + Math.floor(Math.random() * 6); }
 
-  /* ==== the bets ==== */
-  /* what was pressed since the last roll, one wager a key (a roll carries eight at most) */
   function merged(list) {
     var out = [], by = {};
     (list || P.pend).forEach(function (w) { var k = w.kind + ':' + w.number; if (by[k]) by[k].amount += w.amount; else { by[k] = { kind: w.kind, number: w.number, amount: w.amount }; out.push(by[k]); } });
@@ -51,16 +31,13 @@
   }
   function pendTotal(list) { return (list || P.pend).reduce(function (a, w) { return a + w.amount; }, 0n); }
   function pendOn(kind, number) { var a = 0n; P.pend.forEach(function (w) { if (w.kind === kind && w.number === number) a += w.amount; }); return a; }
-  /* the table as it stands: the round in play, or an empty table with the money the player brings */
   function table() { return GAME && !GAME.over ? GAME.cr : new M.CrapsGame(b6(A && A.usd > 0 ? A.usd : 0), crOpts()); }
-  /* ... and as it will stand at the next roll, with what was pressed */
   function tableWith() { var t = table().clone(); merged().forEach(function (w) { t.put(w); }); return t; }
   function betName(kind, number, cap) {
     var s = kind === CR.PASS ? 'the pass line' : kind === CR.DONT ? 'don’t pass' : kind === CR.ODDS ? 'the odds' : kind === CR.LAY ? 'the lay odds' : kind === CR.COME ? (number ? 'come on ' + number : 'come') : kind === CR.DCOME ? (number ? 'don’t come on ' + number : 'don’t come')
       : kind === CR.COME_ODDS ? 'the odds on come ' + number : kind === CR.DCOME_ODDS ? 'the lay on don’t come ' + number : kind === CR.PLACE ? 'place ' + number : 'the field';
     return cap ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
-  /* why a bet may not be made now, in plain words (the table's own reason) */
   function whyNot(kind, number, why, t) {
     if (why === 'over') return 'The round is over.';
     if (why === 'comeout') return kind === CR.PASS ? 'The pass line is bet before the come-out roll only. With a point on, Come is the same bet.' : 'Don’t pass is bet before the come-out roll only. With a point on, Don’t come is the same bet.';
@@ -79,7 +56,7 @@
     P.res = null;
     var t = tableWith(), r = t.room(kind, number), amount = b6(P.chip), fresh = !P.pend.some(function (w) { return w.kind === kind && w.number === number; });
     if (r.why) return quiet(whyNot(kind, number, r.why, t));
-    if (r.most != null && amount > r.most) amount = r.most;                         /* (the rest of what the odds may still be) */
+    if (r.most != null && amount > r.most) amount = r.most;
     if (amount < t.minWager) return quiet('The least a bet may be is ' + u6(t.minWager) + (r.most != null ? ': the odds take ' + u6(r.most) + ' more.' : '.'));
     if (amount > t.free) return quiet(playing() ? 'Your free table money is ' + usd(from6(t.free)) + ': not enough for ' + u6(amount) + ' more.' : 'That is over the ' + usdShort(A.usd) + ' of table money you bring: bring more, or bet less.');
     if (fresh && merged().length >= t.maxPerRoll) return quiet('A roll takes ' + t.maxPerRoll + ' new bets at most.');
@@ -93,11 +70,9 @@
   function quiet(words) { GS.say(words, false, 7000); paintAll(); }
   function undo() { if (!P.pend.length || (GAME && !GAME.over && GAME.phase !== 'turn')) return; P.pend.pop(); GS.say(''); paintAll(); }
 
-  /* ==== the dice ==== */
   var DICE = { anims: [], flick: 0, t: 0 };
   function face(i, v) { el.die[i].setAttribute('data-v', String(v)); }
-  function stopDice() { var a = DICE.anims; DICE.anims = []; a.forEach(function (x) { try { x.cancel(); } catch (e) { /* gone */ } }); clearInterval(DICE.flick); DICE.flick = 0; clearTimeout(DICE.t); }
-  /* in the hand: they rattle until the roll is known */
+  function stopDice() { var a = DICE.anims; DICE.anims = []; a.forEach(function (x) { try { x.cancel(); } catch (e) { } }); clearInterval(DICE.flick); DICE.flick = 0; clearTimeout(DICE.t); }
   function shake() {
     stopDice();
     if (reduced()) return;
@@ -107,7 +82,6 @@
     });
     DICE.flick = setInterval(function () { face(0, rnd()); face(1, rnd()); }, 85);
   }
-  /* thrown: across the tray, a bounce, and they lie on their numbers. -> a promise for the dice at rest */
   function land(vals, ms) {
     return new Promise(function (res) {
       stopDice();
@@ -128,11 +102,9 @@
       });
     });
   }
-  function skip() { var g = GAME; if (!g || g.over || g.phase === 'turn') return; g.skip = true; DICE.anims.slice().forEach(function (a) { try { a.finish(); } catch (e) { /* gone */ } }); if (g.wake) g.wake(); paintKey(); }
+  function skip() { var g = GAME; if (!g || g.over || g.phase === 'turn') return; g.skip = true; DICE.anims.slice().forEach(function (a) { try { a.finish(); } catch (e) { } }); if (g.wake) g.wake(); paintKey(); }
 
-  /* ==== a round ==== */
   function freeCommit() { var c = GS.S.commits || [], i; for (i = 0; i < c.length; i++) if (!usedCommits[c[i]]) return c[i]; return null; }
-  /* sit down: the table money goes in; the bets already pressed ride the first roll, sent the moment the table is open */
   function start() {
     var stake6 = b6(A.usd), nonce = GS.nextNonce(), commit = freeCommit();
     if (!commit || playing()) return;
@@ -145,7 +117,7 @@
     GAME = g; usedCommits[commit] = true;
     P.res = null; P.flash = {}; P.trail = []; P.lastRoll = null; GS.say('');
     P.last = P.pend.map(function (w) { return { kind: w.kind, number: w.number, amount: w.amount }; });
-    try { lsSet(LS.last, JSON.stringify(P.last.map(function (w) { return { kind: w.kind, number: w.number, amount: String(w.amount) }; }))); } catch (e) { /* not kept */ }
+    try { lsSet(LS.last, JSON.stringify(P.last.map(function (w) { return { kind: w.kind, number: w.number, amount: String(w.amount) }; }))); } catch (e) { }
     GS.showTable();
     shake(); g.thrownAt = perf();
     paintAll();
@@ -160,7 +132,6 @@
     var early = g.early; g.early = [];
     early.forEach(function (x) { if (GAME === g) onFrame(x[0], x[1]); });
   }
-  /* one roll: the bets pressed since the last are signed with it and go on the table */
   function roll() {
     var g = GAME;
     if (!g || g.over || g.phase !== 'turn' || !g.turn) return;
@@ -178,7 +149,6 @@
     K.buzz(0);
     paintAll();
   }
-  /* the frames of a roll wait for the dice: one roll is shown at a time, in order */
   function pump() {
     var g = GAME;
     if (!g || g.busy || g.over) return;
@@ -186,7 +156,6 @@
     if (!f) return;
     if (f.t === 'turn') {
       g.turn = { step: f.m.step, can: f.m.can }; g.deadline = f.m.deadline; g.phase = 'turn'; g.skip = false; g.before = null; g.sentPend = null;
-      /* the table is open: the first roll goes at once, with the bets pressed before sitting down */
       if (g.first) { roll(); return; }
       paintAll();
       pump();
@@ -196,8 +165,6 @@
     var auto = g.cr.phase === 'finish', r;
     if (g.cr.phase === 'over') { pump(); return; }
     g.busy = true; g.phase = 'rolling';
-    /* the dice are in the hand for a moment at least; then the throw. The table keeps its bets as they lie until the
-       dice have landed: nothing on the page moves ahead of them */
     var wait = g.skip || reduced() ? 0 : auto ? 260 : Math.max(0, 330 - (perf() - g.thrownAt));
     if (auto && !g.skip) shake();
     paintKey();
@@ -210,12 +177,7 @@
       return sleep(g, g.skip ? 30 : r.over ? 700 : g.cr.phase === 'finish' || auto ? 950 : 380);
     }).then(function () { if (GAME === g) { g.busy = false; pump(); } });
   }
-  /* a pause the Skip key ends at once */
   function sleep(g, ms) { if (!(ms > 0)) return Promise.resolve(); return new Promise(function (res) { var t = setTimeout(done, ms); function done() { clearTimeout(t); if (g.wake === done) g.wake = null; res(); } g.wake = done; }); }
-  /* what a roll decided, said: on the keys, in the line under the dice, and in money over the key */
-  /* THE BIG TABLE, WHILE A ROUND RUNS. What comes back is the table money left and the winnings, and the round's profit
-     is paid up to its limit (the one the round opened with). So of the winnings, what counts is the limit and whatever
-     the round has lost: no figure of the winnings, the running one or a roll's own, is ever shown above that. */
   function roundLimit(g) {
     if (!bigOn() || !g) return null;
     var c = g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null;
@@ -227,11 +189,10 @@
     var lost = g.stake6 - free - standing, most = c + (lost > 0n ? lost : 0n);
     return won > most ? most : won;
   }
-  /* (paid: on a roll whose winnings the limit cut, the cents of each winner that count, by its place in r.decided) */
   function rollWords(r, paid) {
     var out = [];
     r.decided.forEach(function (d, i) {
-      var n = betName(d.kind, d.number, true), many = /odds/i.test(n);      /* ("the odds win", "the pass line wins") */
+      var n = betName(d.kind, d.number, true), many = /odds/i.test(n);
       if (d.outcome === 'win') { var pc = paid ? paid[i] || 0 : null; out.push({ t: n + (many ? ' win' : ' wins') + (pc == null ? ' ' + usd(K.floor6(d.won)) : pc > 0 ? ' ' + usd(pc / 100) : ''), v: d.won, k: 1 }); }
       else if (d.outcome === 'lose') out.push({ t: n + (many ? ' lose ' : ' loses ') + u6(d.amount), v: d.amount, k: -1 });
       else if (d.outcome === 'push') out.push({ t: n + (many ? ' are a push' : ' is a push'), v: 0n, k: 0 });
@@ -259,12 +220,10 @@
       var key = d.kind === CR.COME_ODDS ? CR.COME + ':' + d.number : d.kind === CR.DCOME_ODDS ? CR.DCOME + ':' + d.number : d.kind + ':' + d.number, was = P.flash[key];
       var cls = d.outcome === 'win' ? 'is-won' : d.outcome === 'lose' ? 'is-lost' : '';
       if (cls && was !== 'is-won') P.flash[key] = cls;
-      if (d.kind === CR.COME && d.number) P.flash[CR.PLACE + ':' + d.number] = P.flash[CR.PLACE + ':' + d.number] || cls;       /* (a come bet lies on its number's key) */
+      if (d.kind === CR.COME && d.number) P.flash[CR.PLACE + ':' + d.number] = P.flash[CR.PLACE + ':' + d.number] || cls;
       if (d.kind === CR.DCOME && d.number) P.flash[CR.PLACE + ':' + d.number] = P.flash[CR.PLACE + ':' + d.number] || cls;
     });
     var won = r.decided.reduce(function (a, d) { return a + d.won; }, 0n), lost = r.decided.reduce(function (a, d) { return a + (d.outcome === 'lose' ? d.amount : 0n); }, 0n);
-    /* (the big table: how much of this roll's winnings counts toward what the round is paid; less than they are, and the
-       winners are said at what counts, with the one line of the limit) */
     var lim = roundLimit(g), paidMap = null;
     if (lim != null && won > 0n) {
       var cr = g.cr, after = wonPaid(g, cr.free, cr.standing(), cr.won), lostB = g.stake6 - cr.free - cr.standing() - lost, mostB = lim + (lostB > 0n ? lostB : 0n), wonB = cr.won - won, inc = after - (wonB > mostB ? mostB : wonB);
@@ -272,7 +231,6 @@
       if (inc < won) paidMap = K.paidShares(r.decided.map(function (d, i) { return { k: i, w: d.outcome === 'win' ? Number(d.won / 10000n) : 0 }; }), K.floor6(inc));
     }
     var parts = rollWords(r, paidMap);
-    /* the line names the most money first: what won when the roll won more than it lost, else what lost */
     var lead = won > lost ? 1 : -1;
     parts = parts.map(function (x, i) { x.i = i; return x; }).sort(function (a, b) { var ga = a.k === lead ? 0 : a.k === -lead ? 1 : 2, gb = b.k === lead ? 0 : b.k === -lead ? 1 : 2; return ga - gb || (b.v > a.v ? 1 : b.v < a.v ? -1 : a.i - b.i); });
     var words = parts.map(function (x) { return x.t; });
@@ -285,7 +243,6 @@
     setTimeout(function () { if (GAME === g && !g.over) paintTray(); }, 2700);
     paintAll();
   }
-  /* the round is over: what comes back is the table money left and the winnings; the table's limit may cut its profit */
   function finish(g, m) {
     if (g.over) return;
     var c0 = g.cr, rp = c0.phase === 'over' ? c0.payout() : c0.payout() + c0.standing(), cap6 = g.cap6 != null ? g.cap6 : g.signed6 > 0n ? g.signed6 : null, c = M.capCut(rp, g.stake6, cap6);
@@ -293,24 +250,23 @@
     g.outcome = m.outcome || c0.outcome; g.abandoned = !!m.abandoned;
     g.over = true; g.phase = 'over'; g.turn = null; g.deadline = 0; g.queue = []; g.busy = false;
     stopDice();
-    var pay = K.floor6(g.pay6), net = cents(pay - g.usd);      /* (said to the cent below what is paid: games2.js) */
+    var pay = K.floor6(g.pay6), net = cents(pay - g.usd);
     K.payDemo(GS, g.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(A.usd, minBet()))) GS.say(GS.refillWords(), true, 6000);
     if (m.payout != null && m.payout !== g.pay6) GS.say('The server pays ' + usd(from6(m.payout)) + ' for that round: Fair? shows the check.', false, 9000);
-    var res = words(g, pay, net); if (g.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(g, pay, net); if (g.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }
     P.res = { gameId: g.gameId, pay: pay, net: net, usd: g.usd, outcome: g.outcome, words: res, cut: g.cut, at: perf(), rolls: g.rolls.length };
     record(g, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
     live(res.say);
     var owed = g.cut ? g.cut.owed : 0;
-    K.confetti({ net: cents(net + owed), stake: g.usd, at: el.tray });      /* (a round that ends up: games2.js) */
+    K.confetti({ net: cents(net + owed), stake: g.usd, at: el.tray });
     if ((net > 0 || owed) && cents(net + owed) >= g.usd) {
       var lv = K.bigLevel(10 * cents(net + owed) / g.usd);
       K.bigCard(el.stage, '+' + usd(cents(net + owed)), res.capCut ? 'the most a win pays now' : res.closed ? 'everything in the house' : g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), lv, 2600);
       K.buzz(Math.max(0.3, lv));
     }
     paintAll();
-    /* the same come-out bets lie ready for the next round (pressed again, to be rolled or undone) */
     setTimeout(function () {
       if (GAME !== g) return;
       if (!P.pend.length && P.last && P.last.length && pendTotal(P.last) <= b6(A.usd > 0 ? A.usd : 0)) { GAME = null; P.pend = P.last.map(function (w) { return { kind: w.kind, number: w.number, amount: w.amount }; }); P.flash = {}; }
@@ -318,7 +274,6 @@
     }, SAID_MS + 40);
   }
   function outcomeWords(o) { return o === 'natural' ? 'A natural' : o === 'craps' ? 'Craps' : o === 'point made' ? 'The point is made' : o === 'seven out' ? 'Seven out' : o === 'roll limit' ? 'Sixty rolls' : 'The round is over'; }
-  /* the result in plain words */
   function words(g, pay, net) {
     var o = outcomeWords(g.outcome), stake = usdShort(g.usd), small = o + ', ' + g.rolls.length + (g.rolls.length === 1 ? ' roll' : ' rolls'), say, key, line;
     if (g.closed) { var wc = K.owedBig(UNIT, o, g.gameId, pay, null, net); wc.small = small; return wc; }
@@ -357,7 +312,6 @@
       return;
     }
     if (m.gameId === g.gameId && g.before && g.phase === 'rolling' && !g.busy) {
-      /* the roll was not taken: the table as it was, the bets pressed again */
       g.cr = g.before; g.before = null; g.acts.pop(); P.pend = g.sentPend || []; g.sentPend = null; g.turn = g.sentTurn; g.phase = 'turn';
       stopDice();
       var w = String(m.why || '').toLowerCase();
@@ -373,7 +327,6 @@
     if (w === 'you already have a game open') return 'A round of yours is still open. It finishes first.';
     return 'The game server did not take that round. Nothing left your wallet.';
   }
-  /* a page loaded again while a round of this wallet is open (live): the table as the server has it */
   function resume(m, raw) {
     if (playing() || m.result || !m.gameId || !raw) return;
     var stake6 = m.stake || 0n, g = { nonce: '', gameId: m.gameId, stake6: stake6, usd: from6(stake6), commit: '', playerSeed: '', signed6: 0n, cap6: m.payCap != null ? m.payCap : null, phase: 'open', paid: true, over: false, cr: new M.CrapsGame(stake6, crOpts()),
@@ -393,7 +346,6 @@
     paintAll();
   }
 
-  /* ==== what may be rolled, and why not ==== */
   function problem() {
     var S = GS.S, a = A.usd, s = st(), most = maxStake6(), total = pendTotal();
     if (S.moved) return { key: 'Reload the page', why: S.notice };
@@ -401,7 +353,6 @@
     if (!(a > 0)) return { key: 'Type the table money', why: '', empty: true };
     if (a < minBet() - 1e-9) return { key: 'The least is ' + usdShort(minBet()), why: 'A round takes ' + usdShort(minBet()) + ' of table money at least.' };
     if (s.maxBet != null && b6(a) > s.maxBet) return { key: 'The most is ' + usdShort(from6(s.maxBet)), why: 'A round takes ' + usdShort(from6(s.maxBet)) + ' of table money at most.' };
-    /* (a largest table money of 0: not even the smallest fits right now; said as closed for the moment, never as "the most is $0") */
     if (most != null && most <= 0n) return { key: 'Closed for a moment', why: 'Right now the house cannot cover a round of craps. It opens again by itself.' };
     if (most != null && b6(a) > most) return { key: 'The most is ' + usdShort(U.floorCents(from6(most))) + ' now', why: 'Right now the house covers ' + usd(U.floorCents(from6(most))) + ' of table money.' };
     if (S.bal != null && a > S.bal + 1e-9) return { key: 'Not enough USDC', why: GS.holds() + '.', funds: true };
@@ -410,9 +361,6 @@
     if (total > b6(a)) return { key: 'Bets over the table money', why: 'Your bets come to ' + u6(total) + ', and you bring ' + usdShort(a) + ' of table money: bring more, or undo a bet.' };
     return null;
   }
-  /* the table's limit on this round: null when no round of this table money can win more than it */
-  /* the table that takes a big bet (config contracts.craps2): a win bigger than everything in the house is paid all of it
-     and the table closes; nothing is ever owed (the owner, 2026-11-30) */
   function bigOn() { return !!(ST && ST.big); }
   function overCap(usdV) {
     var cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, a = usdV == null ? A.usd : usdV;
@@ -432,7 +380,6 @@
     return '';
   }
 
-  /* ==== painting ==== */
   function keyState() {
     var S = GS.S, g = GAME, gt, pr, R = P.res, more = pendTotal();
     if (!S.booted) return { label: 'One moment…', busy: true };
@@ -467,19 +414,17 @@
     else if (R && R.cut && (!g || g.over) && perf() - R.at < 120000) { text = window.innerWidth < 375 ? R.words.short : R.words.say; cls = 'is-won'; owe = true; }
     else if (R && (!g || g.over) && perf() - R.at < 60000) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.net >= R.usd; }
     else if (g && !g.over) {
-      /* (the big table, a round whose winnings are over what it is paid: the one line of the limit, with the roll's words) */
       var lim = roundLimit(g), capN = lim != null && g.cr.won > wonPaid(g, g.cr.free, g.cr.standing(), g.cr.won) ? K.owedAboveNodes(lim, null, !!(ST && ST.capped)) : null;
       if (g.phase === 'sent' || g.phase === 'open') { text = 'Your table money goes in, and the dice come out.'; cls = 'is-ok'; }
       else if (L && perf() - L.at < 30000 && L.words.length) {
         text = L.words.slice(0, 3).join('. ') + (L.words.length > 3 ? ', and ' + (L.words.length - 3) + ' more.' : '.'); cls = L.won > L.lost ? 'is-won' : 'is-ok';
-        /* (with the limit's line: the roll's first words and how many more, so the two together stay two lines) */
         if (capN) { text = [L.words[0] + (L.words.length > 1 ? ', and ' + (L.words.length - 1) + ' more. ' : '. ')].concat(capN); cls = 'is-cap'; }
       }
       else if (capN) { text = capN; cls = 'is-cap'; }
       else if (L && perf() - L.at < 30000) { text = 'Nothing on the table was decided.'; cls = 'is-ok'; }
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
-    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
+    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';
     else if (!beside() && P.pend.length && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'win' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
@@ -491,7 +436,7 @@
     if (clock) paintClock();
     show(el.share, share && !owe && !!window.ConfettiShare);
     show(el.owe, owe);
-    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
+    K.fitCapLine(el.say, R);
   }
   function paintClock() {
     var g = GAME, left = g && g.deadline ? Math.max(0, g.deadline - GS.serverNow()) : 0;
@@ -503,14 +448,12 @@
     if (near || P.clockShown) paintSay();
     P.clockShown = near;
   }
-  /* the tray: the puck, the totals; the line under it; the table money */
   function paintTray() {
     var g = GAME, t = table(), point = t.point && t.phase !== 'comeout' && !(g && g.over) ? t.point : 0, L = P.lastRoll, text;
     el.puck.className = 'cp-puck' + (point ? ' is-on' : '');
     txt(el.puck.firstChild, point ? String(point) : 'Off');
     var key = P.trail.join(',');
     if (el.trail._k !== key) { el.trail._k = key; el.trail.textContent = ''; P.trail.slice(-8).forEach(function (n, i, a) { add(el.trail, h('span', (i === a.length - 1 ? 'is-now' : '') + (n === 7 ? ' is-seven' : ''), String(n))); }); }
-    /* (a short phone, an iPhone SE: the line in fewer words, so that it is one line and every bet is over the bar) */
     var brief = !!(window.matchMedia && window.matchMedia('(max-height: 720px) and (max-width: 640px)').matches), an = point === 8 ? 'an ' : 'a ';
     if (g && !g.over && (g.phase === 'sent' || g.phase === 'open')) text = 'The come-out roll.';
     else if (L && g && (g.over || g.busy || (g.phase === 'turn' && perf() - L.at < 2600))) text = L.state;
@@ -521,12 +464,10 @@
     el.money.textContent = '';
     if (g) {
       var onT = t.standing() + pendTotal();
-      /* (a place bet's winnings can end in a part of a cent, 7 to 6 on $5: said to the cent below) */
-      var wonS = g.over ? t.won : wonPaid(g, t.free, t.standing(), t.won);      /* (the big table: never above what the round is paid) */
+      var wonS = g.over ? t.won : wonPaid(g, t.free, t.standing(), t.won);
       add(el.money, ['Free ', h('b', null, usd(K.floor6(t.free - (g.over ? 0n : pendTotal())))), ' · on the table ', h('b', null, usd(K.floor6(g.over ? 0n : onT))), ' · won ', h('b', wonS > 0n ? 'is-up' : null, usd(K.floor6(wonS)))]);
     } else if (A.usd > 0) add(el.money, P.pend.length ? ['You bring ', h('b', null, usdShort(A.usd)), ' of table money · ', h('b', null, u6(pendTotal())), ' on the table'] : ['You bring ', h('b', null, usdShort(A.usd)), ' of table money.']);
   }
-  /* every bet's key: what lies on it (what was pressed since the last roll underlined), quiet when it cannot be made */
   function setBet(node, kind, number, t, sub) {
     var g = GAME, live2 = !(g && g.over), std = !live2 ? 0n : kind === CR.PASS ? t.pass : kind === CR.DONT ? t.dont : kind === CR.ODDS ? t.passOdds : kind === CR.LAY ? t.dontOdds : kind === CR.COME ? t.come[number] : kind === CR.DCOME ? t.dcome[number]
       : kind === CR.COME_ODDS ? t.comeOdds[number] : kind === CR.DCOME_ODDS ? t.dcomeOdds[number] : kind === CR.PLACE ? t.place[number] : t.field;
@@ -543,7 +484,6 @@
   function paintBets() {
     var t = table(), tw = tableWith(), point = t.phase === 'point' ? t.point : 0, g = GAME, live2 = !(g && g.over), r;
     setBet(el.pass, CR.PASS, 0, t); setBet(el.dont, CR.DONT, 0, t);
-    /* (odds: what they pay and how much more may go on; said short on the narrowest phones) */
     var narrow = window.innerWidth < 375, upTo = function (rr) { return rr.most != null && rr.most > 0n ? (narrow ? ' · ' + u6(rr.most) + ' more' : ' · up to ' + u6(rr.most)) : ''; }, pays = narrow ? '' : 'pays ';
     r = tw.room(CR.ODDS, 0);
     setBet(el.odds, CR.ODDS, 0, t, point ? pays + TRUE[point] + upTo(r) : narrow ? 'behind pass' : 'behind the pass line');
@@ -557,12 +497,10 @@
       on.className = 'cp-on' + (pend > 0n ? ' is-new' : '') + (P.bump === CR.PLACE + ':' + n && !reduced() ? ' is-bump' : '');
       k.classList.toggle('has-bet', total > 0n); k.classList.toggle('is-quiet', !!why); k.classList.toggle('is-point', point === n && live2);
       k.classList.toggle('is-won', fl === 'is-won'); k.classList.toggle('is-lost', fl === 'is-lost');
-      /* a come bet (with its odds) or a don't come bet (with its lay) lying on this number */
       var c = live2 ? t.come[n] + t.comeOdds[n] + pendOn(CR.COME_ODDS, n) : 0n, d = live2 ? t.dcome[n] + t.dcomeOdds[n] + pendOn(CR.DCOME_ODDS, n) : 0n;
       tagOn(k, 'is-c', c > 0n ? 'come ' + u6(c) : ''); tagOn(k, 'is-dc', d > 0n ? 'don’t ' + u6(d) : '');
       k.setAttribute('aria-label', 'Place ' + n + ', pays ' + PAYS[n] + (total > 0n ? ': ' + u6(total) + ' on it' : '') + (c > 0n ? '. A come bet of ' + u6(c) + ' lies on it' : '') + (d > 0n ? '. A don’t come bet of ' + u6(d) + ' lies on it' : '') + (point === n ? '. The point' : ''));
     });
-    /* odds on the come and don't come bets that lie on numbers: a key each, while they lie there */
     var want = [];
     if (live2) CR.POINTS.forEach(function (n) { if (t.come[n] > 0n) want.push([CR.COME_ODDS, n]); if (t.dcome[n] > 0n) want.push([CR.DCOME_ODDS, n]); });
     var key = want.map(function (w) { return w.join(':'); }).join(',');
@@ -585,8 +523,6 @@
   function paintForm() {
     var S = GS.S, pr = problem(), oc = beside() && P.pend.length ? overCap() : null, s = st(), lock = playing(), most = maxStake6(), g = GAME;
     el.root.classList.toggle('is-playing', lock);
-    /* a round in play: on a phone the table money steps away (it is fixed for the round, and the list of rounds comes up
-       under the table); on a big screen it stays beside the table, shut, with the keys under it */
     el.root.classList.toggle('is-away', lock && !beside());
     var top = most != null ? from6(most) : null;
     if (top != null && S.bal != null) top = Math.min(top, S.bal);
@@ -625,23 +561,17 @@
     fitRest();
     GS.gameLink(el.gameLink); K.more(el.root, el.main);
   }
-  /* ==== the table's size on a phone (the rule of the first games' tables): every row of bets, the table money's box and
-     each row of its keys is whole over the bar or wholly under it, never cut by its edge. The dice tray takes up the
-     difference (a little shorter, a little taller); what it cannot take is air over the table money. Measured against
-     the bar as it stands with two lines over its keys (their room is always there), at rest and when the screen
-     changes: never because of a press, so nothing moves under a finger. ==== */
   var FIT = { key: '' };
   function fitRest() {
     var st = el.root.style, key = window.innerWidth + 'x' + window.innerHeight + (beside() ? 'b' : playing() ? 'g' : 'r');
     if (key === FIT.key) return;
     FIT.key = key;
     if (beside()) { st.removeProperty('--cp-fit'); st.removeProperty('--cp-push'); return; }
-    if (playing() || el.form.offsetParent === null) return;      /* (a round in play: the table money is away, the tray keeps its size) */
+    if (playing() || el.form.offsetParent === null) return;
     st.setProperty('--cp-fit', '0px'); st.setProperty('--cp-push', '0px');
     var say = el.say.parentNode.getBoundingClientRect(), bar = Math.round(el.cta.getBoundingClientRect().top + Math.max(0, say.height - 42)), sc = el.main.scrollTop || 0;
     var parts = [], shrink = window.innerWidth < 375 ? 8 : 16, fit = 0, push = 0, k, done = false;
     function part(r, form) { return { top: Math.floor(r.top + sc), foot: Math.ceil(r.bottom + sc), form: form }; }
-    /* the rows of a box of keys, by where they stand */
     function rowsOf(box, form) {
       var at = {};
       [].forEach.call(box.children, function (c) {
@@ -657,17 +587,13 @@
     parts.push({ top: Math.floor(el.form.getBoundingClientRect().top + sc), foot: Math.ceil(el.amt.getBoundingClientRect().bottom + sc), form: true });
     rowsOf(el.chips, true);
     parts.sort(function (a, b) { return a.top - b.top; });
-    /* from showing everything down to showing the first rows only: the first way that leaves nothing cut. A row is
-       whole when its foot (and most of its lip) is 3 px over the bar's edge, away when its top is 1 px under it. */
     for (k = parts.length - 1; k >= 0 && !done; k--) {
       var p = parts[k], next = parts[k + 1], hi = bar - 3 - p.foot, lo = next ? bar + 1 - next.top : -1e9, s;
-      if (!next) { s = Math.min(20, hi - 2); if (s >= -shrink) { fit = s; done = true; } continue; }      /* (all of it over the bar: the tray takes a little of the air) */
+      if (!next) { s = Math.min(20, hi - 2); if (s >= -shrink) { fit = s; done = true; } continue; }
       if (!p.form && next.form) {
-        /* the last row of bets whole, the table money under the bar: the tray moves both, air moves the money alone */
         s = hi < 0 ? hi : Math.min(20, hi, Math.max(0, lo));
         if (s >= -shrink && lo - s <= 96) { fit = s; push = Math.max(0, lo - s); done = true; }
       } else if (lo <= hi) {
-        /* both move together: the least move that puts the edge between them */
         s = lo > 0 ? lo : hi < 0 ? hi : 0;
         if (p.form) { if (s >= -shrink && s <= 96) { fit = Math.min(s, 20); push = s - fit; done = true; } }
         else if (s >= -shrink && s <= 20) { fit = s; done = true; }
@@ -676,7 +602,6 @@
     st.setProperty('--cp-fit', fit + 'px'); st.setProperty('--cp-push', push + 'px');
   }
 
-  /* ==== the sheet of the bets: each in plain words, with what the house keeps of it ==== */
   var HOW = { sh: null };
   function openHow() {
     var sh = HOW.sh || (HOW.sh = GS.sheet('Bets')), o = ST && ST.odds ? ST.odds : CR.ODDS_X, lay = ST && ST.layMax ? ST.layMax : CR.LAY_X;
@@ -699,7 +624,6 @@
     sh.open();
   }
 
-  /* ==== Fair?: the round rolled again here, from the two seeds ==== */
   var FAIR = { sh: null, id: '' };
   function openFair(id) {
     var sh = FAIR.sh || (FAIR.sh = GS.sheet('Fair'));
@@ -752,7 +676,6 @@
     add(sh.body, K.fairLinks(GS));
   }
 
-  /* ==== the controls ==== */
   function go() {
     var k = P.key || {};
     if (k.act === 'skip') { skip(); return; }
@@ -777,7 +700,6 @@
     var g = GAME;
     if (m.t === 'next') { paintKey(); return; }
     if (m.t === 'status') { ST = M.readStatus2('craps', raw); P.lineKey = ''; paintAll(); return; }
-    /* a frame of this round that came before its "opened": kept, and read once the round is opened */
     if (g && !g.gameId && (m.t === 'draw' || m.t === 'turn' || m.t === 'result')) { g.early.push([m, raw]); if (g.early.length > 80) g.early.shift(); return; }
     if (m.t === 'opened') { onOpened(m); return; }
     if (m.t === 'turn') { if (g && !g.over && m.gameId === g.gameId) { g.queue.push({ t: 'turn', m: m }); pump(); } return; }
@@ -826,9 +748,6 @@
     });
     UNIT.GS = GS; OWED = new K.Owed(UNIT);
     A = new K.Amount({ box: el.amt, input: el.amount, chips: el.chips, most: el.most, store: LS.amt, def: 50, GS: GS, onChange: function () { if (GAME && GAME.over) { GAME = null; P.res = null; } paintAll(); }, why: chipWhy, busy: playing, mostWhy: function () { return 'The most table money a round takes right now.'; } });
-    /* the demo's switch ?cap=1 shows a round the table's limit cuts: $300 of table money and a $100 chip; the dice of its
-       first round (games2forced.js) are a point, then three rolls of twelve or two: the whole $300 on the field each
-       roll wins nine or ten times it, more than the limit of $2,500 pays */
     var q = null; try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
     if (q && q.get('demo') === '1' && q.get('cap') === '1') { A.set('300'); P.chip = 100; }
     wire();

@@ -1,25 +1,13 @@
-/* confetti_ — poker-chat.js
-   THE CHAT PANEL: a table's chat and one room for everyone, on the poker game server's socket. Self-contained (no other
-   script needed): a page gives it a key to open it, its rooms, and a way to send; or lets it open its own read-only
-   socket (ConfettiChat.socket). Everything a message says is drawn as TEXT (textContent), never as markup: no link is
-   made clickable, no picture is loaded.
-   Global: ConfettiChat.
-     var chat = ConfettiChat.panel({ key, rooms: [{ id: 'table:1', name: 'Table' }, { id: 'all', name: 'Everyone' }],
-                                     short(address), me() -> address or '', canWrite(room) -> '' or a quiet note,
-                                     send(room, text) -> Promise, onOff(isOff) });
-     chat.receive(msg); chat.backlog({ room: [msg] }); chat.setServer(on); chat.refresh(); chat.open(); chat.close();
-     ConfettiChat.socket(wsUrl, rooms, onMessage) -> { close() }  (read only: the lobby, or any other page later) */
 (function () {
   'use strict';
-  if (window.ConfettiPokerFramed) return;          /* (poker-guard.js: inside another site's frame nothing runs) */
+  if (window.ConfettiPokerFramed) return;
   var NOTE = 'Nobody from confetti will ever ask for your keys or send you a link.';
   var MAX = 200;
   var K_MUTE = 'confetti.chat.mute', K_OFF = 'confetti.chat.off';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: for this visit only */ } }
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   };
-  /* what may be shown of a line: no control or invisible characters, no direction overrides, one line, at most MAX */
   function clean(s) {
     return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f­؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ﻿￰-￸]/g, '')
       .replace(/\s+/g, ' ').trim().slice(0, MAX);
@@ -66,7 +54,7 @@
     box.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
 
     function openIt() { if (!server || isOff()) return; open = true; unread[room] = 0; paint(); setTimeout(function () { input.focus(); }, 0); }
-    function close() { if (!open) return; open = false; paint(); try { key.focus(); } catch (e) { /* gone */ } }
+    function close() { if (!open) return; open = false; paint(); try { key.focus(); } catch (e) { } }
     function setOff(off) { store.set(K_OFF, !!off); if (off) { open = false; } paint(); if (o.onOff) o.onOff(!!off); }
     function isMuted(a) { return muted.indexOf(String(a).toLowerCase()) >= 0; }
     function mute(a, yes) {
@@ -82,14 +70,12 @@
       li.appendChild(h('span', 'pk-chat-t', clean(m.text)));
       return li;
     }
-    /* a writer's small menu: mute him here (kept on this device), or not */
     function menu(li, from) {
       var old = list.querySelector('.pk-chat-menu'); if (old) old.remove();
       var m = h('div', 'pk-chat-menu'), b = h('button', null, (isMuted(from) ? 'Unmute ' : 'Mute ') + o.short(from)), c = h('button', null, 'Cancel');
       b.type = c.type = 'button';
-      /* the address under a name (the chain knows addresses only): shown, and copied with a tap */
       var ad = h('button', 'pk-chat-addr', (o.addr ? o.addr(from) : from) + ' · copy'); ad.type = 'button';
-      ad.addEventListener('click', function () { try { navigator.clipboard.writeText(from); ad.textContent = 'Copied'; } catch (e) { /* no clipboard */ } });
+      ad.addEventListener('click', function () { try { navigator.clipboard.writeText(from); ad.textContent = 'Copied'; } catch (e) { } });
       m.appendChild(ad);
       b.addEventListener('click', function () { mute(from, !isMuted(from)); });
       c.addEventListener('click', function () { m.remove(); });
@@ -143,7 +129,6 @@
     };
   }
 
-  /* a read-only socket of its own (the lobby): the rooms' backlogs and new lines, again after a drop */
   function socket(url, rooms, onMessage) {
     var ws = null, closed = false, wait = 1000;
     function go() {
@@ -164,7 +149,7 @@
       ws.onclose = function () { if (!closed) { setTimeout(go, wait); wait = Math.min(30000, wait * 2); } };
     }
     go();
-    return { close: function () { closed = true; try { ws.close(); } catch (e) { /* closed */ } } };
+    return { close: function () { closed = true; try { ws.close(); } catch (e) { } } };
   }
 
   window.ConfettiChat = { panel: panel, socket: socket, clean: clean, NOTE: NOTE, isOff: isOff, setOff: function (v) { store.set(K_OFF, !!v); } };

@@ -1,10 +1,3 @@
-/* ==========================================================================
-   confetti_  —  landing.js
-   Drives landing.html: the ticker tape (Hyperliquid allMids every 5 s), the
-   preview card's canvas chart (DOGE 1m candles, last 60), the preview's
-   fake order form, the falling confetti and the night-theme toggle.
-   No build step, no dependencies. Every network call fails soft.
-   ========================================================================== */
 (function () {
   'use strict';
 
@@ -16,11 +9,7 @@
   var CANDLE_COUNT = 60;
   var TAPE_SPEED_PX_S = 55;
   var THEME_KEY = 'confetti.theme';
-  /* DESIGN s5: bust when the adverse move reaches the smaller of 0.95 / leverage and
-     1 / leverage - 5 bps (ImpactLib.bustPrice): 5 bps at 1000x, 95 bps at 100x and below. */
   function bustMove(lev) { return Math.min(0.95 / lev, 1 / lev - 0.0005); }
-
-  /* ---- small helpers ---------------------------------------------------- */
 
   function $(id) { return document.getElementById(id); }
 
@@ -40,7 +29,6 @@
     else if (motionQuery.addListener) motionQuery.addListener(fn);
   }
 
-  /* POST to the Hyperliquid info endpoint with a timeout. Resolves to parsed JSON. */
   function postInfo(body, timeoutMs) {
     if (typeof fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -63,21 +51,18 @@
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  /* Five significant figures, so 82766, 1.9107, 0.085388 and 0.004101 all read well. */
   function fmtPrice(p) {
     if (!isFinite(p) || p <= 0) return '—';
     var decimals = p >= 1000 ? 2 : p >= 1 ? 4 : Math.min(8, 3 - Math.floor(Math.log10(p)));
     return p.toFixed(decimals);
   }
 
-  /* Axis labels: enough decimals to tell neighbouring grid lines apart. */
   function fmtAxis(p, span) {
     var decimals = span > 0 ? Math.ceil(-Math.log10(span)) + 1 : 2;
     decimals = Math.min(8, Math.max(2, decimals));
     return p.toFixed(decimals);
   }
 
-  /* Deterministic PRNG so the confetti layout is the same on every load. */
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -89,19 +74,16 @@
     };
   }
 
-  /* ---- ticker tape ------------------------------------------------------ */
-
   var tape = {
     el: $('ticker'),
     track: $('tickerTrack'),
     status: $('tickerStatus'),
-    last: {},        /* sym -> last mid as a number */
-    lastRaw: {},     /* sym -> last mid as the API string */
+    last: {},
+    lastRaw: {},
     failures: 0,
     inFlight: false
   };
 
-  /* Builds the tape skeleton: symbols with a dash, two copies when it scrolls. */
   function buildTape() {
     if (!tape.track) return;
     var copies = reducedMotion() ? 1 : 2;
@@ -116,7 +98,7 @@
         item.setAttribute('data-sym', sym);
         var s = document.createElement('span');
         s.className = 'sym';
-        s.textContent = sym.replace(/^k(?=[A-Z])/, ''); /* kPEPE shows as PEPE */
+        s.textContent = sym.replace(/^k(?=[A-Z])/, '');
         var p = document.createElement('span');
         p.className = 'px';
         p.textContent = tape.lastRaw[sym] || '—';
@@ -138,7 +120,6 @@
     sizeTape();
   }
 
-  /* Keeps the scroll speed constant regardless of how wide the content is. */
   function sizeTape() {
     if (!tape.track) return;
     var half = tape.track.querySelector('.ticker-half');
@@ -176,8 +157,6 @@
     else tape.status.setAttribute('hidden', '');
   }
 
-  /* `force` lets the first call run even in a background tab, so prices are
-     ready the moment the tab is shown; the interval still skips hidden tabs. */
   function refreshTape(force) {
     if (tape.inFlight || (document.hidden && !force)) return;
     tape.inFlight = true;
@@ -195,15 +174,13 @@
     });
   }
 
-  /* ---- preview chart ----------------------------------------------------- */
-
   var chart = {
     canvas: $('pvChart'),
     pill: $('pvPill'),
-    deskCanvas: $('dkPvChart'),   /* the desktop preview's chart (shown >= 901 px only; 0 wide otherwise, so skipped) */
+    deskCanvas: $('dkPvChart'),
     deskPx: $('dkPvPx'),
-    candles: null,     /* [{t, o, h, l, c}] oldest first */
-    synthetic: false,  /* true when drawn from a placeholder walk */
+    candles: null,
+    synthetic: false,
     inFlight: false,
     raf: 0
   };
@@ -243,7 +220,6 @@
       if (parsed.length === 0) throw new Error('bad candles');
       chart.candles = parsed.slice(-CANDLE_COUNT);
       chart.synthetic = false;
-      /* Seed the order form from the last close so Bust/Entry never wait on the tape. */
       if (!isFinite(form.price)) form.price = chart.candles[chart.candles.length - 1].c;
     }).catch(function () {
       if (!chart.candles) {
@@ -257,7 +233,6 @@
     });
   }
 
-  /* Folds a fresh mid into the last candle (or opens a new minute). */
   function onLivePrice(mid) {
     form.price = mid;
     if (chart.candles && !chart.synthetic) {
@@ -275,7 +250,6 @@
       }
       scheduleDraw();
     } else if (chart.synthetic) {
-      /* Placeholder walk: re-seat it on the real price so the pill matches. */
       chart.candles = syntheticCandles(mid);
       scheduleDraw();
     }
@@ -347,7 +321,6 @@
     var slot = cw / ks.length;
     var bodyW = Math.max(1, Math.floor(slot * 0.6));
 
-    /* grid and axis */
     ctx.font = '8px ' + mono;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -367,7 +340,6 @@
       ctx.fillText(fmtAxis(gp, span), padL + cw + 6, gy);
     }
 
-    /* candles */
     for (var k = 0; k < ks.length; k++) {
       var c = ks[k];
       var x = padL + slot * k + slot / 2;
@@ -384,7 +356,6 @@
       ctx.fillRect(Math.round(x - bodyW / 2), top, bodyW, Math.max(1, bot - top));
     }
 
-    /* last price line and tag */
     var last = ks[ks.length - 1];
     var ly = Math.round(y(last.c)) + 0.5;
     var lc = last.c >= last.o ? pos : neg;
@@ -402,15 +373,12 @@
     ctx.fillStyle = page;
     ctx.fillText(tag, padL + cw + 6, ly);
 
-    /* pill */
     if (chart.pill && canvas === chart.canvas) {
       chart.pill.textContent = CHART_COIN + ' ' + fmtPrice(last.c) + (chart.synthetic ? ' · offline' : '');
       chart.pill.classList.toggle('pill-pos', last.c >= last.o);
       chart.pill.classList.toggle('pill-neg', last.c < last.o);
     }
   }
-
-  /* ---- preview order form (fake, but the numbers are honest) ------------- */
 
   var form = { side: 'long', margin: 100, lev: 1000, price: NaN, available: 1140.18 };
 
@@ -482,8 +450,6 @@
     renderForm();
   }
 
-  /* ---- confetti scatter ---------------------------------------------------- */
-
   function scatterConfetti() {
     var layer = $('confetti');
     if (!layer) return;
@@ -509,8 +475,6 @@
     layer.appendChild(frag);
   }
 
-  /* ---- night theme --------------------------------------------------------- */
-
   function initTheme() {
     var btn = $('themeToggle');
     var root = document.documentElement;
@@ -525,7 +489,7 @@
       }
       if (meta) meta.setAttribute('content', cssVar('--page', '#f4ecd8'));
       if (persist) {
-        try { localStorage.setItem(THEME_KEY, night ? 'night' : 'paper'); } catch (e) { /* ignore */ }
+        try { localStorage.setItem(THEME_KEY, night ? 'night' : 'paper'); } catch (e) { }
       }
       scheduleDraw();
     }
@@ -537,8 +501,6 @@
       });
     }
   }
-
-  /* ---- wiring ------------------------------------------------------------- */
 
   var resizeTimer = 0;
   function onResize() {
@@ -558,17 +520,13 @@
     }
   }
 
-  /* ?ref=CODE on any page: kept for the trade page, which passes the referrer on the first fill. */
   function captureRef() {
     try {
       var code = new URLSearchParams(location.search).get('ref');
       if (code && /^[a-z0-9_]{3,16}$/.test(code.trim().toLowerCase())) localStorage.setItem('confetti.ref', code.trim().toLowerCase());
-    } catch (e) { /* storage blocked */ }
+    } catch (e) { }
   }
 
-  /* House market-activity bots (config.json "houseBots", disclosed in docs.html): left out of every public number.
-     This page has no live account data of its own; the helper is here so anything added to it that lists
-     traders drops theirs the same way trade.js does. Nothing is labelled on screen. */
   var houseBots = { idx: {}, n: 0 };
   function isHouseBot(a) { return typeof a === 'string' && !!houseBots.idx[a.toLowerCase()]; }
   window.ConfettiHouseBots = window.ConfettiHouseBots || {
@@ -584,12 +542,10 @@
           if (typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !houseBots.idx[a.toLowerCase()]) { houseBots.idx[a.toLowerCase()] = i + 1; houseBots.n++; }
         });
         renderLive(c);
-      }).catch(function () { /* decoration */ });
-    } catch (e) { /* no fetch */ }
+      }).catch(function () { });
+    } catch (e) { }
   }
 
-  /* The desktop hero's fact line: the live coins and their caps, from config.json's markets (launch true).
-     No money figure: the landing reads no chain, so it states nothing it cannot read. */
   function renderLive(c) {
     var host = $('heroLive');
     var ms = c && Array.isArray(c.markets) ? c.markets.filter(function (m) { return m && m.launch; }) : [];

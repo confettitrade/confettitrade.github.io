@@ -1,5 +1,3 @@
-/* confetti_ — confetti-ca.js: confetti.html's copy-the-FETTI-address button (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
-/* Copy the FETTI address from the big banner (the address itself or the button). */
 (function () {
   var ca = '0x995b36d7e33680fc6fa1db6fa4dc8e475b5233a2';
   var btn = document.getElementById('cfCaCopy');

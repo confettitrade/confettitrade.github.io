@@ -2,14 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- connect-src: this site (config.json), the chain's RPCs the page reads the table from by itself, and the poker game
-       server over https and wss. The game server's origin must be the one config.json's poker.levels[].server names.
-       No inline script, no eval; every script is this site's own file. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
-  <!-- first of all: a poker page shows nothing and runs nothing inside another site's frame (poker-guard.js) -->
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>confetti_ — poker table</title>
+  <title>Poker table - confetti_</title>
   <meta name="description" content="A six-seat hold’em cash table on confetti_. USDC on HyperEVM from your own wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -22,8 +18,6 @@
 </head>
 <body class="pk-page pk-tbl-page pk-coffee pk-deck2">
 
-  <!-- The table: the top bar, the stage (the table, drawn, and what lies on it) and the keys by the thumb.
-       poker-table.js draws everything on the stage from what the game server and the chain say. -->
   <header class="pk-top">
     <a class="pk-key pk-back" href="poker.html" aria-label="Back to the poker lobby"><span class="pk-arr" aria-hidden="true">←</span> Lobby</a>
     <a class="pk-logo" href="index.html" aria-label="confetti_, front page">confetti_</a>
@@ -32,7 +26,6 @@
     <button class="pk-key pk-chatkey" id="pkChatKey" type="button" aria-label="Chat" aria-controls="pkChatBox" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
     <button class="pk-key" id="pkMenu" type="button">Menu</button>
   </header>
-  <!-- a tournament table's strip: level, blinds, next level, players left, your place, the prizes (hidden at a cash table) -->
   <div class="pk-strip" id="pkStrip" aria-label="The tournament" hidden></div>
   <main class="pk-fit" id="pkFit" aria-label="The table">
     <div class="pk-stage" id="pkStage"></div>
@@ -45,7 +38,7 @@
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
   <script src="poker-hands.js?v=hands1" defer></script>
-  <script src="poker-table.js?v=poker43" defer></script>
+  <script src="poker-table.js?v=poker44" defer></script>
   <script src="confetti-fx.js?v=fx1" defer></script>
 </body>
 </html>

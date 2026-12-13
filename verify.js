@@ -1,28 +1,14 @@
-/* verify.js: "Verify" on a confetti fill. One sheet that checks, in this browser, at the moment of the tap:
-     1. the fill's record (its transaction receipt) as Blockfront serves it, with Blockfront's signature on those exact
-        bytes recovered here and compared with the key Blockfront publishes;
-     2. the same record from Hyperliquid's own public node (not Blockfront), field by field;
-     3. what the record says: the fill (open, close or liquidation) of this trade, its price, its block and time, and
-        where the price came from (a Pyth print the exchange logged in the same transaction, or not);
-     4. which Blockfront nodes Blockfront says answered, and that each is registered on chain with stake (read from
-        Hyperliquid's node, not from Blockfront).
-   Every line says only what was checked, or says plainly when it is Blockfront's word and not checked. Every line about
-   the chain links to the transaction, the block or the registration on a public explorer. Raw proof under a toggle.
-   Needs ethers v6 (window.ethers). Public: window.ConfettiVerify.{ isFill(name), key(tx, opts, cls), open(tx, opts), check(tx, opts), render(node, result) }. */
 (function () {
   'use strict';
 
   var BF = 'https://rpc.blockfront.network';
   var BF_EXPLORER = BF + '/explorer/';
   var SCAN = 'https://hyperevmscan.io';
-  /* not Blockfront: Hyperliquid's own public node first, a second public node if it does not answer */
   var INDEP = [
     { url: 'https://rpc.hyperliquid.xyz/evm', name: 'Hyperliquid’s own public node' },
     { url: 'https://rpc.purroofgroup.com', name: 'a second public HyperEVM node (Purroof)' }
   ];
-  /* Blockfront's operator registry on HyperEVM (2026-11-28 set) and the BFT token's decimals */
   var REGISTRY = '0x17a2957ff06e12EA2253084001886f4636c909d8';
-  /* where each launch operator was registered (the OperatorRegistered transaction); the live state is read at the tap */
   var REG_TX = {
     'op-vultr-nrt': '0xbc48353f3e8b23837b069336f63500b2117a698224e37289ad7794ff22aeee30',
     'op-cherry-tyo': '0xb200f2d4d91e1ccec9c437c5286a2cd5ddfdd6c8a6c51b577c100245fee26e61'
@@ -44,7 +30,6 @@
 
   function isFill(name) { return name === 'PositionOpened' || name === 'PositionClosed' || name === 'PositionPartiallyClosed' || name === 'PositionLiquidated'; }
 
-  /* ---- small helpers ---- */
   function h(tag, cls, kids) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -54,7 +39,6 @@
     });
     return n;
   }
-  /* a link as data (check() returns data; render() makes the keys) */
   function link(text, href, title) { return { text: text, href: href, title: title || '' }; }
   function linkNode(l) {
     var a = h('a', 'cv-k', l.text);
@@ -71,7 +55,7 @@
   }
   function px18(v) { return Number(E().formatUnits(v, 18)); }
   function fmtPx(n, fmt) {
-    if (typeof fmt === 'function') { try { var s = fmt(n); if (s) return /^\$/.test(s) ? s : '$' + s; } catch (e) { /* own form below */ } }
+    if (typeof fmt === 'function') { try { var s = fmt(n); if (s) return /^\$/.test(s) ? s : '$' + s; } catch (e) { } }
     if (!isFinite(n)) return '—';
     if (n >= 1000) return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (n >= 1) return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 4 });
@@ -90,7 +74,6 @@
         });
       });
   }
-  /* the first independent node that answers */
   function indep(method, params) {
     var i = 0;
     function next(err) {
@@ -104,7 +87,6 @@
     return next();
   }
 
-  /* a receipt in one canonical form: what the comparison looks at */
   function canon(rc) {
     if (!rc) return null;
     return {
@@ -126,8 +108,6 @@
     return out;
   }
 
-  /* Blockfront's signature on an HTTP answer (gateway/API.md "Verifying the signature"):
-     digest = sha256( sha256(body) || block as 8 bytes big-endian || block hash (32 zero bytes when absent) ) */
   function gatewaySig(bytes, headers) {
     var e = E();
     var block = headers.get('x-blockfront-block'), hash = headers.get('x-blockfront-block-hash'), sig = headers.get('x-blockfront-signature'), signer = headers.get('x-blockfront-signer');
@@ -141,7 +121,6 @@
     return { ok: true, recovered: who.toLowerCase(), named: String(signer || '').toLowerCase(), digest: digest, sig: sig, block: block, hash: hash };
   }
 
-  /* ---- the sheet ---- */
   var dlg = null;
   function sheet() {
     if (dlg && document.body.contains(dlg)) return dlg;
@@ -155,7 +134,7 @@
   function close() { if (dlg && dlg.open) dlg.close(); document.documentElement.classList.remove('cv-on'); }
 
   function lineNode(kind, text, links) {
-    var mark = kind === 'ok' ? '✓' : kind === 'bad' ? '×' : kind === 'wait' ? '…' : '•';      /* said: Blockfront's word; note: plain fact, no check needed */
+    var mark = kind === 'ok' ? '✓' : kind === 'bad' ? '×' : kind === 'wait' ? '…' : '•';
     var li = h('li', 'cv-line is-' + kind, [h('span', 'cv-mark', mark), h('span', 'cv-text', text)]);
     li.querySelector('.cv-mark').setAttribute('aria-hidden', 'true');
     li.setAttribute('aria-label', (kind === 'ok' ? 'Checked: ' : kind === 'bad' ? 'Does not match: ' : kind === 'said' ? 'Blockfront’s word, not checked: ' : '') + text);
@@ -163,8 +142,6 @@
     return li;
   }
 
-  /* open(tx, opts) or open(opts with .tx). opts: { positionId, name (the event's name, when known), sym, fmt (price to
-     text), exchange (address) } */
   function open(tx, opts) {
     if (tx && typeof tx === 'object') { opts = tx; tx = opts.tx; }
     opts = opts || {};
@@ -187,19 +164,16 @@
     check(tx, opts).then(function (res) { if (d._run === mine) render(body, res); });
   }
 
-  /* the result as a list: the verdict, one line per check, the raw proof under a toggle */
   function render(node, res) {
     node.textContent = '';
     var v = h('p', 'cv-verdict ' + (res.bad ? 'is-bad' : 'is-ok'), res.verdict);
     v.setAttribute('role', 'status');
-    /* what does not match comes first, so it is never below the fold */
     var ordered = res.lines.filter(function (l) { return l.kind === 'bad'; }).concat(res.lines.filter(function (l) { return l.kind !== 'bad'; }));
     var list = h('ul', 'cv-lines', ordered.map(function (l) { return lineNode(l.kind, l.text, l.links); }));
     var proof = h('details', 'cv-proof', [h('summary', 'cv-k', 'Show the proof'), h('pre', 'cv-raw', res.raw)]);
     node.appendChild(v); node.appendChild(list); node.appendChild(proof);
   }
 
-  /* check(tx, opts) -> Promise of { verdict, bad, lines: [{ kind: ok|said|bad, text, links }], raw } */
   function check(txIn, optsIn) {
     var opts = Object.assign({}, optsIn || {});
     var tx = String(txIn).toLowerCase(), raw = [], bad = 0, lines = [];
@@ -215,10 +189,8 @@
 
     return Promise.all([bfP.then(null, function (e) { return { err: e }; }), stP, inP.then(null, function (e) { return { err: e }; }), txP]).then(function (got) {
       var bf = got[0], st = got[1], ind = got[2], txo = got[3];
-      /* the transaction's input carries Pyth's signed update when it starts "PNAU" somewhere in its bytes */
       var carriesPyth = !!(txo && txo.input && String(txo.input).toLowerCase().indexOf('504e4155') > 0);
       var bfRc = bf && !bf.err ? bf.json.result : null, inRc = ind && !ind.err ? ind.res : null;
-      /* the two copies differ: nothing read from either is confirmed; Blockfront's signed copy is shown, marked so */
       var split = !!(bfRc && inRc && diff(canon(bfRc), canon(inRc)).length);
       var rc = split ? bfRc : inRc || bfRc;
       var said = split ? 'Not confirmed, the sources differ: ' : '';
@@ -228,7 +200,6 @@
       }
       var exch = String(opts.exchange || '').toLowerCase();
 
-      /* 1. the fill itself, from the record */
       var fill = null, priced = null, logs = rc.logs || [];
       logs.forEach(function (l) {
         if (exch && String(l.address).toLowerCase() !== exch) return;
@@ -237,7 +208,7 @@
         if (p.name === 'FillPriced') { priced = p; return; }
         if (!isFill(p.name)) return;
         if (opts.positionId != null && String(p.args.positionId) !== String(opts.positionId)) return;
-        if (opts.name && p.name !== opts.name && !fill) { /* the asked kind first, else whatever fill it is */ }
+        if (opts.name && p.name !== opts.name && !fill) { }
         if (!fill || (opts.name && p.name === opts.name)) fill = { p: p, log: l };
       });
       var blockNo = Number(rc.blockNumber);
@@ -259,7 +230,6 @@
           var side = nm === 'PositionOpened' ? (a.isLong ? ' long ' + a.leverage + '×' : ' short ' + a.leverage + '×') : '';
           add(split ? 'said' : 'ok', said + word + ' ' + sym + side + ' at ' + fmtPx(px18(px), opts.fmt) + (ts ? ', ' + clock(ts) : '') + ', trade #' + a.positionId + '. This is the exchange’s own record of it.', txLinks(tx).concat(blockLinks(blockNo)));
           r('fill', nm + ' positionId ' + a.positionId + ' price18 ' + px + ' log #' + Number(fill.log.logIndex));
-          /* 2. where the price came from */
           if (priced) {
             var pa = priced.args;
             add(split ? 'said' : 'ok', said + 'Its price comes from Pyth: ' + sym + ' at ' + fmtPx(px18(pa.px18), opts.fmt) + ', Pyth’s print of ' + clock(Number(pa.publishTime)) + ', which the exchange logged in this same transaction.' + (carriesPyth ? ' The transaction carries Pyth’s signed price update; Pyth’s contract on HyperEVM checks those signatures on chain (not here).' : '') + (px !== pa.px18 ? ' The fill price differs from the print by the exchange’s opening or closing rule.' : ''), txLinks(tx));
@@ -270,7 +240,6 @@
           }
         }
 
-        /* 3. Blockfront's signed copy of the same record */
         if (bf && !bf.err) {
           var g = gatewaySig(bf.bytes, bf.headers);
           var pub = st && (st.signer_address || (st.gateway && st.gateway.address)) ? String(st.signer_address || st.gateway.address).toLowerCase() : '';
@@ -282,7 +251,6 @@
           if (!g.ok) add('bad', g.why);
           else if (g.recovered !== g.named || (pub && g.recovered !== pub)) add('bad', 'Blockfront’s signature on this record recovers to ' + short(g.recovered) + ', not the key Blockfront publishes (' + short(pub || g.named) + '). Do not rely on Blockfront’s copy.');
           else add('ok', 'Blockfront signed the record it sent, and the signature checks out against the key Blockfront publishes, ' + short(pub) + '.', [link('The published key', BF + '/status.json', 'Blockfront’s status file: signer_address is its published key')]);
-          /* 4. which nodes Blockfront says answered: its word (that header is not under the signature) */
           var opsH = String(bf.headers.get('x-blockfront-operator') || ''), q = String(bf.headers.get('x-blockfront-quorum') || '');
           var ids = opsH.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return /^op-/.test(s); });
           r('blockfront nodes (its header)', opsH + ' quorum ' + q);
@@ -290,7 +258,6 @@
             var agreed = /^(\d+)\/(\d+)$/.exec(q), n = agreed ? Number(agreed[1]) : 0;
             add('said', 'Blockfront says ' + (n >= 2 ? n + ' of its nodes, ' : 'its node ') + ids.join(' and ') + ', returned this same record. That is Blockfront’s word: its signature covers the record, not the node names.', ids.map(function (id) { return link(id, REG_TX[id] ? SCAN + '/tx/' + REG_TX[id] : SCAN + '/address/' + REGISTRY, id + ': its registration on chain'); }));
           }
-          /* Blockfront's copy against the record */
           var cmpBf = canon(bfRc), cmpRef = canon(rc);
           if (bfRc && inRc && diff(cmpBf, cmpRef).length) add('bad', 'Blockfront’s copy differs from the public node’s (' + diff(cmpBf, cmpRef).join(', ') + ').');
           var regP = ids.length ? checkOps(ids) : Promise.resolve(null);
@@ -308,7 +275,6 @@
           return indepLine();
         }
 
-        /* 5. the independent node's copy */
         function indepLine() {
           if (!inRc) { add('bad', 'No public node outside Blockfront answered, so this could not be checked against a second source.'); return; }
           r('independent source', ind.src.url);
@@ -333,8 +299,6 @@
       };
     }
   }
-  /* the coin's name for an instrument id: the exchange's instrument(id) gives its Hyperliquid index (the tuple's first
-     word), config.json's markets give the name for that index */
   var cfgP = null;
   function coinOf(exch, instId) {
     if (!cfgP) cfgP = fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; });
@@ -349,7 +313,6 @@
   }
   function capital(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  /* each node named: registered and active on chain (signer set, stake above zero), read from a public node */
   function checkOps(ids) {
     return Promise.all(ids.map(function (id) {
       var data = reg().encodeFunctionData('getOperator', [E().id(id)]);
@@ -362,7 +325,6 @@
     }));
   }
 
-  /* a small "Verify" key; opts as open() */
   function key(tx, opts, cls) {
     var b = h('button', 'cv-key' + (cls ? ' ' + cls : ''), 'Verify');
     b.type = 'button';

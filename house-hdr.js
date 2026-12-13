@@ -1,5 +1,3 @@
-/* confetti_ — house-hdr.js: the text pages' header, the house chip's LP figure and the menu key (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
-/* Header: load house LP and handle menu */
 (function () {
   var RPC = 'https://rpc.hyperliquid.xyz/evm';
   var EX = '0xed8ee016b5684816cfff550f202e211db1d2cdd9';

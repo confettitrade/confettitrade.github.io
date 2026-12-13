@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -24,8 +23,6 @@
 </head>
 <body class="cream-page fd-page">
 
-  <!-- The front page: who you are (a visitor, or a wallet and its money), then the three doors. Simple's shell (simple.css):
-       the top bar, the paper that scrolls. front.js fills in the wallet and its balance; the doors are plain links. -->
   <div class="sm-root fd-root" id="fdRoot" data-page="front" data-state="out">
     <header class="sm-top">
       <a class="sm-logo" href="index.html" aria-label="confetti_, front page">confetti<i>_</i></a>
@@ -38,7 +35,6 @@
       <div class="fd-wrap">
 
         <section class="fd-hero" aria-label="Start here">
-          <!-- a visitor -->
           <div class="fd-out" id="fdOut">
             <p class="sm-label fd-kicker">Live on Hyperliquid</p>
             <h1 class="fd-h1">Pick your game.</h1>
@@ -53,7 +49,6 @@
               <li>Your own wallet</li><li>No KYC</li><li>USDC in, USDC out</li><li>Every result checkable on chain</li>
             </ul>
           </div>
-          <!-- a wallet -->
           <div class="fd-in" id="fdIn">
             <p class="sm-label fd-kicker">Your wallet · <span id="fdAddr"></span></p>
             <b class="fd-bal" id="fdBal" aria-live="polite">$—</b>

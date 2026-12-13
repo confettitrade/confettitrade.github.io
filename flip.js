@@ -1,27 +1,9 @@
-/* confetti_ — flip.js
-   The coin flip page (flip.html, flip.css): heads or tails, an amount, one Flip key, the result, a feed of recent flips.
-
-   Where the money is: a flip plays from the visitor's own wallet. The stake is USDC the wallet lets the game's contract
-   (CoinFlip, config.json contracts.coinFlip) take for that one flip; a win comes back to the same wallet from the
-   contract, in the transaction that brings the result. Nothing here touches the Exchange or the trading balance.
-   Where the result comes from: the contract asks Pyth Entropy for a random number, mixed from 32 random bytes this page
-   makes for each flip and a number the provider committed to beforehand. Even is heads, odd is tails. The page only
-   shows what the contract settled; it decides nothing.
-
-   Two ways the page runs:
-   - live: contracts.coinFlip is an address. Reads go to config.json's rpcUrl. The wallet part is gamewallet.js (the sheet with
-     every wallet the browser offers, the connect, the move to HyperEVM); this script asks the wallet only to allow the game
-     to take USDC (once), to send a flip, and to take back the stake of a flip that never got its number.
-   - demo: flip.html?demo=1, or no address in the config yet (the page then also says "Coming soon"). Pretend money, a coin
-     decided by the browser's own random bytes, a feed of pretend flips. No wallet, no network.
-
-   One screen in every state: nothing appears or moves under the thumb. The key says what the next press does. */
 (function () {
   'use strict';
 
   var E = window.ethers;
-  var GW = window.ConfettiGameWallet || null;         /* gamewallet.js: find, connect, HyperEVM, the wallet sheet */
-  var OPEN_KEY = 'confetti.flip.open.';               /* + account: a flip still waiting for its number */
+  var GW = window.ConfettiGameWallet || null;
+  var OPEN_KEY = 'confetti.flip.open.';
   var QUICK = [1, 5, 10, 25, 50, 100, 150, 200];
   var FEED_ROWS = 10;
 
@@ -39,7 +21,6 @@
   var ERC20 = ['function balanceOf(address) view returns (uint256)', 'function allowance(address owner, address spender) view returns (uint256)', 'function approve(address spender, uint256 amount) returns (bool)'];
   var ST = { OPEN: 1, WON: 2, LOST: 3, REFUNDED: 4 };
 
-  /* ---- small things ---- */
   function $(id) { return document.getElementById(id); }
   function add(n, kids) {
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
@@ -50,7 +31,7 @@
   function txt(n, s) { if (n && n.textContent !== s) n.textContent = s; }
   function show(n, on) { if (n && n.hidden === !!on) n.hidden = !on; }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } }
   function reduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function isAddr(a) { return typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a); }
   function usd(n) { return '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -60,9 +41,7 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function from6(v) { return Number(v) / 1e6; }
   function to6(n) { return BigInt(Math.round(n * 1e6)); }
-  /* what a win pays, as the contract works it out (stake x payoutX100 / 100, rounded down), shown down to the cent */
   function payOf(stake, x100) { return Math.floor(Math.round(stake * 100) * x100 / 100 + 1e-9) / 100; }
-  /* the time the contract goes by: this device's clock, set right by the newest block read (live); refunds and "ago" use it */
   function now() { return Date.now() / 1000 + (S.skew || 0); }
   function ago(ts) {
     var s = Math.max(0, Math.round(now() - ts));
@@ -71,25 +50,20 @@
   }
   function hypeText(wei) { var n = Number(wei) / 1e18; return n >= 0.01 ? n.toFixed(3) : n >= 0.0001 ? n.toFixed(4) : n.toPrecision(2); }
 
-  /* ---- state ---- */
   var el = {};
   var S = {
     cfg: null, demo: true, soon: false, game: '', ready: false,
     heads: true, text: '10', usd: 10,
     x100: 196, minBet: 1, maxBet: null, paused: false, fee: 0n, refundDelay: 21600,
     account: null, eth: null, walletName: '', chainOk: true, bal: null, allowance: 0n, hype: null,
-    phase: 'idle',            /* idle | wallet | allowing | sending | air | landed | refunding */
-    last: null,               /* the flip just settled: { id, won, heads (how it landed), called, stake, payout, x100, tx } */
-    pending: null,            /* a flip of this wallet still waiting: { id, at, stake, heads, x100 } */
+    phase: 'idle',
+    last: null,
+    pending: null,
     say: '', sayOk: false, feed: [], feedState: 'loading', head: null, spb: 1
   };
 
-  /* ---- the coin: tossed up, turning in the air until the result is known, then down on the side that landed ----
-     ang: degrees about the coin's own level axis (0 = heads up, 180 = tails up). y: px above the table. */
   var COIN = { ang: 0, y: 0, mode: 'rest', t0: 0, raf: 0, last: 0, a0: 0, a1: 0, y0: 0, done: null, want: null, face: true };
   var SPIN = 1080, UP_MS = 480, FALL_MS = 620, BOUNCE_MS = 240;
-  /* how high a toss goes: three tenths of the coin, but never out of the page's own room above it (measured at the toss:
-     on a short phone the coin starts right under the top bar) */
   function coinRise() { return COIN.rise || Math.max(8, el.lift.offsetWidth * 0.3); }
   function coinRoom() {
     var d = el.lift.offsetWidth, top = el.stage.getBoundingClientRect().bottom - 20 - d, bar = el.root.querySelector('.sm-top').getBoundingClientRect().bottom;
@@ -116,7 +90,7 @@
       COIN.ang += SPIN * dt / 1000;
     } else if (COIN.mode === 'down') {
       var q = Math.min(1, t / FALL_MS);
-      COIN.ang = COIN.a0 + (COIN.a1 - COIN.a0) * q;      /* it turns on at the speed it had until it meets the table */
+      COIN.ang = COIN.a0 + (COIN.a1 - COIN.a0) * q;
       COIN.y = COIN.y0 * (1 - q * q);
       if (q >= 1) { COIN.mode = 'bounce'; COIN.t0 = now; COIN.ang = COIN.a1; }
     } else if (COIN.mode === 'bounce') {
@@ -134,7 +108,6 @@
     if (!COIN.raf) COIN.raf = requestAnimationFrame(coinFrame);
   }
   function coinGo() { if (!COIN.raf) { COIN.last = performance.now(); COIN.raf = requestAnimationFrame(coinFrame); } }
-  /* the press: up it goes */
   function coinToss() {
     COIN.want = null; COIN.done = null;
     coinRoom();
@@ -142,24 +115,21 @@
     COIN.mode = 'up'; COIN.t0 = performance.now();
     coinGo();
   }
-  /* the result is known: down on `heads` (true) or tails, then done() */
   function coinLand(heads, done) {
     COIN.face = !!heads;
     if (reduced()) { el.stage.classList.remove('is-wait'); COIN.mode = 'rest'; COIN.y = 0; COIN.ang = heads ? 0 : 180; coinPaint(); if (done) done(); return; }
-    if (COIN.mode === 'up') { COIN.want = !!heads; COIN.done = done; return; }      /* still rising: land once it is up */
+    if (COIN.mode === 'up') { COIN.want = !!heads; COIN.done = done; return; }
     var want = heads ? 0 : 180, a = COIN.ang, turn = a + 720 + ((want - (a + 720)) % 360 + 360) % 360;
     COIN.a0 = a; COIN.a1 = turn; COIN.y0 = COIN.y; COIN.done = done;
     COIN.mode = 'down'; COIN.t0 = performance.now();
     coinGo();
   }
-  /* flat on the table at once (a refusal after the toss, a side picked while idle) */
   function coinRest(heads) {
     if (COIN.raf) { cancelAnimationFrame(COIN.raf); COIN.raf = 0; }
     el.stage.classList.remove('is-wait');
     COIN.mode = 'rest'; COIN.y = 0; COIN.face = !!heads; COIN.ang = heads ? 0 : 180; COIN.done = null; COIN.want = null;
     coinPaint();
   }
-  /* a side picked while the coin lies there: it turns over, half a turn */
   function coinShow(heads) {
     if (COIN.mode !== 'rest' || COIN.face === !!heads) return;
     if (reduced()) { coinRest(heads); return; }
@@ -175,12 +145,10 @@
     })(t0);
   }
 
-  /* a win: the win's confetti (confetti-fx.js), thrown from the coin, sized by what the flip paid over its stake */
   function winConfetti(last) {
-    try { if (window.ConfettiFX) window.ConfettiFX.win({ net: last.payout - last.stake, stake: last.stake, mult: last.x100 / 100, at: el.lift }); } catch (e) { /* the flip goes on */ }
+    try { if (window.ConfettiFX) window.ConfettiFX.win({ net: last.payout - last.stake, stake: last.stake, mult: last.x100 / 100, at: el.lift }); } catch (e) { }
   }
 
-  /* ---- sheets: Simple's own (simple.css dialog.sm-sheet), for the menu and the wallet chooser ---- */
   var sheets = [];
   function makeSheet(name) {
     var d = h('dialog', 'sm-sheet fl-sheet');
@@ -197,14 +165,14 @@
         if (sh.outT || d.open) shut();
         sh.isOpen = true; d.style.removeProperty('--sm-drag');
         try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
-        try { title.focus({ preventScroll: true }); } catch (e) { /* fine */ }
+        try { title.focus({ preventScroll: true }); } catch (e) { }
         sheets.push(sh); body.scrollTop = 0;
-        try { history.pushState({ flSheet: sheets.length }, ''); } catch (e) { /* fine */ }
+        try { history.pushState({ flSheet: sheets.length }, ''); } catch (e) { }
       },
       close: function (fromPop) {
         if (!sh.isOpen) return;
         sh.isOpen = false; sheets = sheets.filter(function (s) { return s !== sh; });
-        if (!fromPop) { try { if (history.state && history.state.flSheet) history.back(); } catch (e) { /* fine */ } }
+        if (!fromPop) { try { if (history.state && history.state.flSheet) history.back(); } catch (e) { } }
         shut();
         if (!reduced()) {
           var keep = document.activeElement;
@@ -220,7 +188,7 @@
     d.addEventListener('cancel', function (ev) { ev.preventDefault(); sh.close(); });
     d.addEventListener('click', function (ev) { if (ev.target === d) sh.close(); });
     var y0 = null, dy = 0, t0 = 0;
-    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
+    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { } });
     head.addEventListener('pointermove', function (ev) { if (y0 == null) return; dy = Math.max(0, ev.clientY - y0); d.style.setProperty('--sm-drag', dy + 'px'); });
     var up = function () { if (y0 == null) return; var fast = dy > 24 && dy / Math.max(1, Date.now() - t0) > 0.5; y0 = null; if (dy > 90 || fast) sh.close(); else d.style.removeProperty('--sm-drag'); };
     head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
@@ -247,7 +215,6 @@
     if (!S.demo && !S.account) add(list, item('Connect wallet', 'MetaMask, Phantom, any wallet', function () { connect(false); }));
     if (!S.demo && S.account) add(list, item('Add money', 'HYPE, ETH, USDT, Bitcoin', function () { openAdd(); }));
     add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
-    /* the ten games: a block of keys two to a row (cf_GAMES2S: this menu listed only the coin flip and crash) */
     var games = h('div', 'sm-menu-games');
     games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
     add(games, item('Coin flip', 'here', null, 'flip.html' + (S.demo && !S.soon ? '?demo=1' : ''), true));
@@ -268,8 +235,6 @@
     sh.open();
   }
 
-  /* ---- the wallet (live only). gamewallet.js finds the wallets, shows the sheet, connects and moves the wallet to HyperEVM;
-     here is what the page does with the wallet it is handed. ---- */
   var subscribed = [];
   function subscribe(eth) {
     if (subscribed.indexOf(eth) >= 0 || typeof eth.on !== 'function') return;
@@ -281,13 +246,10 @@
     S.eth = eth; S.account = E.getAddress(account); S.walletName = GW.nameOf(eth); S.bal = null; S.allowance = 0n; S.hype = null; S.pending = null;
     subscribe(eth); loadPend();
     return GW.chainOf(eth).then(function (id) { S.chainOk = id === Number(S.cfg.chainId); }, function () { S.chainOk = true; }).then(function () {
-      paint(); paintFeed();      /* the feed marks this wallet's own flips */
+      paint(); paintFeed();
       return Promise.all([readWallet(), resume()]);
     }).then(paint);
   }
-  /* a Connect press: the sheet (every wallet this browser offers; on a phone with none, the keys that open this page inside a
-     wallet app), the wallet's own connect, then HyperEVM, added or switched to for them. A wallet that will not move stays
-     connected: its words go on the line over the key, and the key offers the switch again. */
   function connect(always) {
     if (S.demo) return Promise.resolve();
     if (!GW) { say('The wallet part of this page did not load. Reload the page.'); paint(); return Promise.resolve(); }
@@ -301,14 +263,12 @@
     }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.wstep = ''; if (S.phase === 'wallet') S.phase = 'idle'; paint(); });
   }
   function disconnect() { ADD.pend = null; clearTimeout(ADD.tt); if (ADD.sh && ADD.sh.isOpen) ADD.sh.close(); S.account = null; S.eth = null; S.bal = null; S.allowance = 0n; S.hype = null; S.pending = null; if (S.phase !== 'air') S.phase = 'idle'; say(''); paint(); paintFeed(); }
-  /* a wallet connected before: asked quietly on load (nothing opens). It is not moved to HyperEVM without a press. */
   function autoConnect() {
     if (!GW) return;
-    GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { /* stay disconnected */ });
+    GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { });
   }
   function switchChain() { return GW.toChain(S.eth).then(function () { S.chainOk = true; }); }
 
-  /* ---- reading the chain (live) ---- */
   var RPC = null, LOGS = null, GAME = null, USDC = null;
   function rpcFor(url) { return new E.JsonRpcProvider(url, Number(S.cfg.chainId), { staticNetwork: true, batchMaxCount: Number(S.cfg.rpcBatchMaxCount) || 1 }); }
   function rpc() { return RPC || (RPC = rpcFor(S.cfg.rpcUrl)); }
@@ -327,16 +287,15 @@
     return Promise.all([usdcC().balanceOf(a), usdcC().allowance(a, S.game), rpc().getBalance(a)]).then(function (v) {
       if (a !== S.account) return;
       S.bal = from6(v[0]); S.allowance = BigInt(v[1]); S.hype = BigInt(v[2]);
-    }).catch(function () { /* the next read tries again */ });
+    }).catch(function () { });
   }
   function flipRow(id, f) {
     return { id: Number(id), who: f.player, stake: from6(f.stake), x100: Number(f.payoutX100), called: !!f.heads, status: Number(f.status), at: Number(f.requestedAt), tx: '' };
   }
-  /* the newest flips, from the contract's own records; a settled row never changes, so it is read once */
   var rowCache = {};
   function readFeed() {
     var g = game();
-    return headBlock().catch(function () { /* the clock stays as it was */ }).then(function () { return g.lastId(); }).then(function (n) {
+    return headBlock().catch(function () { }).then(function () { return g.lastId(); }).then(function (n) {
       n = Number(n);
       var ids = [];
       for (var i = n; i >= 1 && ids.length < FEED_ROWS + 2; i--) ids.push(i);
@@ -349,19 +308,16 @@
       S.feed = rows.filter(function (r) { return r.status === ST.OPEN || r.status === ST.WON || r.status === ST.LOST; }).slice(0, FEED_ROWS);
       S.feedState = S.feed.length ? 'rows' : 'empty';
       S.feed.forEach(findTx);
-      /* a flip of this wallet still open that this device did not remember (another device, storage cleared) */
       var mine = !S.pending && S.account && (S.phase === 'idle' || S.phase === 'landed') ? S.feed.filter(function (r) { return r.status === ST.OPEN && String(r.who).toLowerCase() === S.account.toLowerCase(); })[0] : null;
       if (mine) adoptOpen({ id: mine.id, at: mine.at, stake: mine.stake, heads: mine.called, x100: mine.x100 });
     }).catch(function () { if (S.feedState === 'loading') S.feedState = 'error'; });
   }
-  /* the transaction that settled a flip: one small log read around the block its time points at (the contract keeps the
-     time a flip was asked, not its block), asked once per flip. Without it the row links to the game's own page. */
   function headBlock() {
     if (S.head && Date.now() - S.head.read < 20000) return Promise.resolve(S.head);
     return rpc().getBlock('latest').then(function (b) {
       S.head = { n: b.number, ts: b.timestamp, read: Date.now() };
       S.skew = b.timestamp - Date.now() / 1000;
-      if (Math.abs(S.skew) < 30) S.skew = 0;      /* a block or two behind the clock is the same time */
+      if (Math.abs(S.skew) < 30) S.skew = 0;
       if (S.spbRead) return S.head;
       S.spbRead = true;
       return rpc().getBlock(Math.max(1, b.number - 3000)).then(function (o) { if (o && b.number > o.number) S.spb = Math.max(0.2, (b.timestamp - o.timestamp) / (b.number - o.number)); return S.head; }, function () { return S.head; });
@@ -377,7 +333,6 @@
     }).then(function (ls) { if (ls && ls.length) { r.tx = ls[0].transactionHash; paintFeed(); } }).catch(function () { r.txAsked = false; });
   }
 
-  /* ---- what the visitor may stake, and why not ---- */
   function limit() {
     var most = S.maxBet;
     if (most != null && S.bal != null && S.bal < most) most = Math.floor(S.bal * 100) / 100;
@@ -391,12 +346,10 @@
     if (S.usd < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a flip may be is ' + usd(S.minBet) + '.', field: true };
     if (S.maxBet != null && S.usd > S.maxBet + 1e-9) return { key: 'The most is ' + usd(S.maxBet), why: 'The most a flip may be right now is ' + usd(S.maxBet) + '.', field: true };
     if (S.bal != null && S.usd > S.bal + 1e-9) return { key: 'Not enough USDC', why: (S.demo ? 'Your demo wallet holds ' : 'Your wallet holds ') + usd(S.bal) + (S.demo ? '.' : ' USDC. Add money with HYPE, ETH, USDT or Bitcoin.'), field: true, add: !S.demo && !!S.account };
-    /* USDC but no HYPE: HyperEVM takes a little for every flip (the network, the random number), so the key brings some */
     if (!S.demo && S.account && S.hype != null && S.hype < S.fee * 5n / 4n + 200000000000000n) return { key: 'Add money', why: 'Your wallet has no HYPE to spare, and each flip takes a little (about ' + hypeText(S.fee * 5n / 4n + 300000000000000n) + ' HYPE: the network, and the random number). Add money brings some along.', add: true };
     return null;
   }
 
-  /* ---- painting: every number and word on the page comes from S ---- */
   function say(s, ok) { S.say = s || ''; S.sayOk = !!ok; }
   function paintTop() {
     show(el.who, !!S.account || S.demo);
@@ -419,13 +372,10 @@
     if (most != null && most >= S.minBet && !S.paused) { txt(el.most, 'Most right now ' + usd(most)); el.most.disabled = busy; el.most.setAttribute('aria-label', 'The most a flip may be right now: ' + usd(most) + '. Fill it in'); show(el.most, true); }
     else show(el.most, false);
     txt(el.winWhen, cap(sideWord(S.heads)) + ': win pays'); txt(el.loseWhen, cap(sideWord(!S.heads)) + ': you lose');
-    /* the two boxes say what this flip would do; an amount that cannot be flipped has nothing to say */
     var pr = problem(), can = S.usd > 0 && !(pr && pr.field);
     txt(el.win, can ? usd(win) : '—'); txt(el.lose, can ? usd(S.usd) : '—');
-    /* after a flip, the box that came true is ruled in ink and the other one steps back */
     var hit = S.phase === 'landed' && S.last ? (S.last.won ? 'win' : 'lose') : '';
     el.win.parentNode.className = hit === 'win' ? 'is-hit' : hit ? 'is-miss' : ''; el.lose.parentNode.className = hit === 'lose' ? 'is-hit' : hit ? 'is-miss' : '';
-    /* (the amount's own word about it shows once it has been touched) */
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && S.touched));
     var w = el.wallet; w.textContent = '';
     if (S.demo) add(w, S.bal != null ? ['Flips play from your wallet\'s USDC. It holds ', h('b', null, usd(S.bal)), '.'] : 'Flips play from your wallet\'s USDC.');
@@ -455,7 +405,6 @@
     txt(el.resBig, big); txt(el.resSub, sub);
   }
   function pendingLate() { return now() >= S.pending.at + S.refundDelay; }
-  /* what can be done about a flip whose number has not come: said by the key, where the press is */
   function pendingSay() {
     if (pendingLate()) return 'No number came for it. You can take the stake back now.';
     var left = S.pending.at + S.refundDelay - now(), t = left > 5400 ? Math.round(left / 3600) + ' hours' : Math.max(1, Math.round(left / 60)) + ' minutes';
@@ -473,7 +422,7 @@
     else if (!S.demo && !S.chainOk) { label = 'Switch to HyperEVM'; }
     else if (S.pending && !S.demo && pendingLate()) { label = 'Take your ' + usdShort(S.pending.stake) + ' back'; if (!sayText) { sayText = pendingSay(); sayOk = true; } }
     else if (S.pending && !S.demo) { label = 'Waiting for the number…'; dis = true; if (!sayText) { sayText = pendingSay(); sayOk = true; } }
-    else if (pr && pr.add) { label = 'Add money'; if (!sayText) { sayText = pr.why; sayOk = true; } }      /* short of USDC: the key adds it */
+    else if (pr && pr.add) { label = 'Add money'; if (!sayText) { sayText = pr.why; sayOk = true; } }
     else if (pr) { label = pr.key; dis = true; if (!sayText && pr.why && (!pr.field || S.touched)) sayText = pr.why; }
     else if (S.phase === 'landed') { label = 'Flip again'; share = !!(S.last && S.last.won && window.ConfettiShare); }
     else {
@@ -490,7 +439,6 @@
     var open = r.status === ST.OPEN, won = r.status === ST.WON, landed = won ? r.called : !r.called, pay = payOf(r.stake, r.x100);
     var mini = h('i', 'fl-mini ' + (open ? (r.called ? 'is-h' : 'is-t') : landed ? 'is-h' : 'is-t'), open ? (r.called ? 'H' : 'T') : landed ? 'H' : 'T');
     mini.setAttribute('aria-hidden', 'true');
-    /* no wallet addresses in the feed (the owner, 2026-11-23): a flip is the player's own, or just a player's */
     var mine = r.you || (!S.demo && S.account && String(r.who).toLowerCase() === S.account.toLowerCase()), who = mine ? 'You' : 'A player';
     var left = h('span', 'fl-row-t', [h('b', null, who), h('i', null, [usd(r.stake) + ' on ' + sideWord(r.called), open ? null : h('span', 'fl-row-land', ' · ' + sideWord(landed) + ' landed')])]);
     var right = h('span', 'fl-row-r', [h('b', open ? 'sm-mute' : won ? 'sm-up' : 'sm-dn', open ? 'In the air' : won ? 'Won ' + usd(pay) : 'Lost ' + usd(r.stake)), h('i', null, ago(r.at))]);
@@ -521,17 +469,14 @@
   function paint() { paintTop(); paintMode(); paintForm(); paintResult(); paintKey(); paintHow(); el.root.classList.toggle('is-air', S.phase === 'air'); more(); }
   function more() { var m = el.main; el.root.classList.toggle('is-more', m.scrollHeight - m.clientHeight - m.scrollTop > 6); }
 
-  /* ---- the amount field ---- */
   function setAmount(text, fromField) {
     var v = String(text).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^(\d*\.\d{0,2}).*$/, '$1');
     S.text = v; S.usd = Number(v) || 0;
     if (!fromField || el.amount.value !== v) el.amount.value = v;
     clearResult();
   }
-  /* back to choosing: the last result leaves the screen and the coin lies on the side that is called */
   function clearResult() { if (S.phase === 'landed') { S.phase = 'idle'; S.last = null; coinShow(S.heads); } say(''); }
 
-  /* ---- a flip, demo ---- */
   function demoSeed() {
     var who = ['0x7a3f9c1b2e4d5a6f8091a2b3c4d5e6f708192a3b', '0x1c9e44aa07b3d2f6e8a15c7d9b0e3f4a5c6d7e8f', '0x9b02d5e7f8a1c3b4d6e80f1a2c3d4e5f6a7b8c9d', '0x44e1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3', '0xd3a87f6e5d4c3b2a19087f6e5d4c3b2a1908d3a8', '0x2f6b8c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b', '0xa81c5e7d9f0b2a4c6e8d0f1b3a5c7e9d1f3b5a7c'];
     var stakes = [5, 10, 1, 25, 10, 5, 2, 10, 25, 5], now = Date.now() / 1000, t = 14, rows = [];
@@ -572,7 +517,6 @@
     paint();
   }
 
-  /* ---- a flip, live ---- */
   function describe(e) {
     var m = String((e && (e.shortMessage || e.message)) || e || ''), name = e && e.revert && e.revert.name;
     if (e && (e.code === 4001 || e.code === 'ACTION_REJECTED') || /user (rejected|denied)|rejected the request/i.test(m)) return 'Cancelled in your wallet. Nothing was sent.';
@@ -607,7 +551,7 @@
       return tx.wait();
     }).then(function (rc) {
       var id = null, iface = game().interface;
-      (rc.logs || []).forEach(function (l) { try { var p = iface.parseLog(l); if (p && p.name === 'FlipRequested') id = Number(p.args.id); } catch (e) { /* another contract's log */ } });
+      (rc.logs || []).forEach(function (l) { try { var p = iface.parseLog(l); if (p && p.name === 'FlipRequested') id = Number(p.args.id); } catch (e) { } });
       if (id == null) throw new Error('The flip was sent but its number could not be read. Reload the page.');
       S.pending = { id: id, at: Math.round(now()), stake: stake, heads: called, x100: x100 };
       lsSet(OPEN_KEY + S.account.toLowerCase(), String(id));
@@ -620,7 +564,6 @@
       readWallet().then(paint);
     });
   }
-  /* the flip is on the chain: the coin stays in the air until the contract has settled it */
   function waitResult(id) {
     var g = game(), acct = S.account;
     return new Promise(function (resolve) {
@@ -649,7 +592,6 @@
       })();
     });
   }
-  /* a flip of this wallet that was still open when the page was left */
   function resume() {
     if (S.demo || !S.account) return Promise.resolve();
     var id = Number(lsGet(OPEN_KEY + S.account.toLowerCase()) || 0), acct = S.account;
@@ -658,9 +600,8 @@
       if (acct !== S.account) return;
       if (Number(f.status) !== ST.OPEN || String(f.player).toLowerCase() !== acct.toLowerCase()) { lsSet(OPEN_KEY + acct.toLowerCase(), null); return; }
       adoptOpen({ id: id, at: Number(f.requestedAt), stake: from6(f.stake), heads: !!f.heads, x100: Number(f.payoutX100) });
-    }).catch(function () { /* the next load tries again */ });
+    }).catch(function () { });
   }
-  /* the page shows that flip: its side, its amount, the coin lying on the side that was called, and waits for its number */
   function adoptOpen(p) {
     S.pending = p; S.heads = p.heads; S.text = String(p.stake); S.usd = p.stake; el.amount.value = S.text; S.airAt = 0;
     if (COIN.mode === 'rest') coinRest(p.heads);
@@ -676,18 +617,11 @@
     }).catch(function (e) { S.phase = 'idle'; say(describe(e)); }).then(paint);
   }
 
-  /* ---- Add money (live): other coins in, USDC in the wallet out ----
-     The trading page's way (simple.js, Add money), cut to what a flip needs: the dollars land as USDC in the visitor's own wallet,
-     where flips play from, so no order carries any call and the page keeps no share.
-     - HYPE in this wallet: one transaction on HyperEVM to Relay's router, which swaps it and sends the USDC back.
-     - ETH (Base, Arbitrum, Ethereum), USDT (Tron, Arbitrum, Ethereum), Bitcoin, or HYPE from somewhere else: Relay gives an address
-       for this wallet; what is paid there arrives as USDC, with a little HYPE for the flips' own costs when the wallet has none.
-     Every order is read before anything is shown or asked and refused unless it is the one asked for. */
   var RELAY = 'https://api.relay.link', ZERO = '0x0000000000000000000000000000000000000000';
-  var HYPE_ROUTER = '0x0729e2a4716d9f7dd17858d5d504426d228697f7', MC = '0xcd6e13f7', SWEEP = '0x9bb43718';      /* Relay's router here; its multicall and cleanupErc20s */
+  var HYPE_ROUTER = '0x0729e2a4716d9f7dd17858d5d504426d228697f7', MC = '0xcd6e13f7', SWEEP = '0x9bb43718';
   var DEP_EVM = '0x4cd00e387622c35bddb9b4c962c136462338bc31', RELAY_SOLVER = '0xf70da97812cb96acdf810712aa562db8dfa3dbef';
-  var HYPE_KEEP = 20000000000000000n;       /* HYPE left in the wallet for flips (each takes the number's cost and its gas) */
-  var HYPE_LOW = 30000000000000000n;        /* under this an address order brings a little HYPE along */
+  var HYPE_KEEP = 20000000000000000n;
+  var HYPE_LOW = 30000000000000000n;
   var ADD_KEY = 'confetti.flip.add.', EVM_OK = /^0x[0-9a-fA-F]{40}$/;
   function evmK(chain, coin, sym, name, dec, showDec, eta) { return { evm: true, chain: chain, coin: coin, dep: DEP_EVM, sym: sym, name: name, dec: dec, show: showDec, min: 10, eta: eta, ok: EVM_OK }; }
   var AK = {
@@ -697,7 +631,6 @@
     usdt42161: evmK(42161, '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9', 'USDT', 'Arbitrum', 6, 2, 'about a minute'), usdt1: evmK(1, '0xdac17f958d2ee523a2206206994597c13d831ec7', 'USDT', 'Ethereum', 6, 2, 'a few minutes'),
     hype: evmK(999, ZERO, 'HYPE', 'HyperEVM', 18, 3, 'about a minute')
   };
-  /* the ways on the form. kinds: the address orders a way can be (its networks); none: paid from this wallet */
   var WAYS = [
     { key: 'hype', title: 'HYPE in this wallet', kinds: null },
     { key: 'eth', title: 'ETH', sub: 'Base, Arbitrum or Ethereum', kinds: ['eth8453', 'eth42161', 'eth1'] },
@@ -719,7 +652,7 @@
   function plain(s) { var e = new Error(s); e.plain = true; return e; }
   function copyText(s, b) {
     var done = function () { if (b._was == null) b._was = b.textContent; b.textContent = 'Copied'; clearTimeout(b._t); b._t = setTimeout(function () { b.textContent = b._was; b._was = null; }, 1400); };
-    function old() { try { var t = h('textarea'); t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; (b.closest('dialog') || document.body).appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) { /* the text is on the screen */ } }
+    function old() { try { var t = h('textarea'); t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; (b.closest('dialog') || document.body).appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) { } }
     try { navigator.clipboard.writeText(s).then(done, old); } catch (e) { old(); }
   }
   function drawQr(cv, text) {
@@ -733,7 +666,6 @@
     if (window.ConfettiQR) { go(); return; }
     var sc = document.createElement('script'); sc.src = 'qr.js?v=card1'; sc.async = true; sc.onload = go; sc.onerror = function () { cv.hidden = true; }; document.head.appendChild(sc);
   }
-  /* exact: the digits to type, never a float's */
   function coinS(v, dec) { var s = String(BigInt(v)), i, f; while (s.length <= dec) s = '0' + s; i = s.length - dec; f = s.slice(i).replace(/0+$/, ''); return s.slice(0, i) + (f ? '.' + f : ''); }
   var B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   function b58d(s) {
@@ -747,7 +679,6 @@
   function tronOk(s) {
     try { var b = b58d(s); if (!AK.tron.ok.test(s) || b.length !== 25 || b[0] !== 0x41) return false; var c = E.getBytes(E.sha256(E.sha256(b.slice(0, 21)))); return c[0] === b[21] && c[1] === b[22] && c[2] === b[23] && c[3] === b[24]; } catch (e) { return false; }
   }
-  /* the prices the form works a coin amount from: Hyperliquid's own mids (config.json hyperliquidInfoUrl), asked again after 30 s */
   function readPx() {
     if (ADD.px && Date.now() - ADD.pxAt < 30000) return Promise.resolve(ADD.px);
     return getJson(S.cfg.hyperliquidInfoUrl || 'https://api.hyperliquid.xyz/info', { type: 'allMids' }).then(function (j) {
@@ -761,14 +692,11 @@
   function addUsd() { return Number(ADD.typed) || 0; }
   function addMin() { var k = addKind(); return k ? AK[k].min : 5; }
   function hypeSpare() { return S.hype == null ? null : S.hype > HYPE_KEEP ? S.hype - HYPE_KEEP : 0n; }
-  function needRefund(k) { return k === 'tron'; }                 /* Tron has no "the wallet that paid": a refund needs an address */
+  function needRefund(k) { return k === 'tron'; }
   function refundOf(k) { return k === 'tron' || k === 'btc' ? String(ADD.refund[k] || '').trim() : ''; }
   function refundOk(k) { var r = refundOf(k); return !r ? !needRefund(k) : k === 'tron' ? tronOk(r) : AK.btc.ok.test(r); }
-  /* a little HYPE with an address order when the wallet has next to none: a flip cannot be sent without it */
   function topUsd(usdAmt) { return S.hype != null && S.hype >= HYPE_LOW ? 0 : usdAmt >= 20 ? 2 : 1; }
 
-  /* HYPE in the wallet -> exactly these dollars of USDC, same chain. Refused unless: HyperEVM; Relay's router; HYPE in, paid as the
-     value; at least these dollars out; the wallet as the recipient; and every sweep the router makes going to the wallet. */
   function hypeOk(data, account) {
     var co = E.AbiCoder.defaultAbiCoder(), calls, sweeps = 0;
     try { if (lowS(data).slice(0, 10) !== MC) return false; calls = co.decode(['(address,bool,uint256,bytes)[]', 'address', 'address', 'bytes'], '0x' + String(data).slice(10))[0]; } catch (e) { return false; }
@@ -788,7 +716,6 @@
       if (Number(tx.chainId) !== chain || lowS(tx.to) !== HYPE_ROUTER || lowS(cin.address) !== ZERO || Number(cin.chainId) !== chain || lowS(cout.address) !== lowS(S.cfg.contracts.usdc) || Number(cout.chainId) !== chain
         || String(tx.value) !== String(d.currencyIn.amount) || min < gross6 || lowS(d.recipient) !== lowS(account) || !hypeOk(tx.data, account)) throw new Error('quote does not match the order');
       var usdIn = Number(d.currencyIn.amountUsd), px = ADD.px && ADD.px.HYPE;
-      /* the HYPE it costs held against the page's own price: never more than 4% over these dollars */
       if (px > 0 && Number(tx.value) / 1e18 * px > Number(gross6) / 1e6 * 1.04 + 0.05) throw new Error('quote does not match the order');
       return { rail: 'hype', usd: usdIn, payWei: BigInt(tx.value), gross6: gross6, net: Number(gross6) / 1e6, to: tx.to, data: tx.data, gas: BigInt(tx.gas || 0), id: st[0].requestId };
     });
@@ -797,12 +724,9 @@
     var g0 = BigInt(Math.max(1, Math.floor(usdAmt * 0.985 * 1e6)));
     return orderHype(account, g0).then(function (q) {
       if (Math.abs(q.usd - usdAmt) < 0.02) return q;
-      return orderHype(account, g0 + BigInt(Math.round((usdAmt - q.usd) * 0.99 * 1e6)));      /* one correction lands on the typed dollars */
+      return orderHype(account, g0 + BigInt(Math.round((usdAmt - q.usd) * 0.99 * 1e6)));
     });
   }
-  /* an address of Relay's for this wallet. Refused unless: a fresh address of the right kind (never the wallet's own, Relay's
-     depository, solver or router); this coin, this network, this amount; USDC on HyperEVM out, to the wallet and nobody else; no
-     calls; every refund to the wallet or the address given; the HYPE top-up there when asked; and about these dollars landing. */
   function orderAddr(o) {
     var k = AK[o.kind], amt = BigInt(Math.round(o.usd / o.px * Math.pow(10, k.show))) * 10n ** BigInt(k.dec - k.show), user = k.evm ? o.account : o.refund || (o.kind === 'btc' ? k.coin : '');
     if (!user || !(amt > 0n)) return Promise.reject(plain('Type an address a refund can go to.'));
@@ -839,7 +763,6 @@
     if (code === 'AMOUNT_TOO_HIGH') return 'That is more than can be sent in one go. Try a smaller amount.';
     return 'There is no price for that right now. Try again in a minute.';
   }
-  /* the form's quote: asked a moment after the last change, and only the newest answer counts */
   function addKey() { var k = addKind(); return [S.account, ADD.way, k || '', addUsd(), k ? refundOf(k) : ''].join('|'); }
   function scheduleQuote(ms) { clearTimeout(ADD.qt); ADD.seq++; ADD.q = null; ADD.qt = setTimeout(quoteAdd, ms == null ? 500 : ms); }
   function quoteAdd() {
@@ -853,16 +776,14 @@
   }
   function freshQuote() { return ADD.q && ADD.q.key === addKey() && Date.now() - ADD.q.at < 45000 ? Promise.resolve(ADD.q) : quoteAdd().then(function () { return ADD.q; }); }
 
-  /* a payment to an address, remembered on this device until it lands */
   function savePend() { if (S.account) lsSet(ADD_KEY + S.account.toLowerCase(), ADD.pend ? JSON.stringify(ADD.pend) : null); }
   function loadPend() {
     ADD.pend = null; clearTimeout(ADD.tt);
     if (S.demo || !S.account) return;
-    try { var p = JSON.parse(lsGet(ADD_KEY + S.account.toLowerCase()) || 'null'); if (p && AK[p.kind] && p.addr && p.id && Date.now() - p.since < 7 * 86400000) ADD.pend = p; } catch (e) { /* none */ }
+    try { var p = JSON.parse(lsGet(ADD_KEY + S.account.toLowerCase()) || 'null'); if (p && AK[p.kind] && p.addr && p.id && Date.now() - p.since < 7 * 86400000) ADD.pend = p; } catch (e) { }
     if (ADD.pend) trackAdd();
   }
   function dropPend() { ADD.pend = null; clearTimeout(ADD.tt); savePend(); }
-  /* a flip moved the wallet's USDC: what a waiting payment is measured from moves with it */
   function rebase() { var p = ADD.pend; if (p && S.bal != null && p.bal1 != null) { p.usdc0 += S.bal - p.bal1; p.bal1 = S.bal; savePend(); } }
   function trackAdd() {
     clearTimeout(ADD.tt);
@@ -875,8 +796,6 @@
       p.bal1 = S.bal;
       if (st === 'moving' || st === 'done') p.seen = p.seen || Date.now();
       if (st === 'refunded') { dropPend(); addDone('That payment could not be added and was sent back.', false); return; }
-      /* landed: the wallet's dollars rose after the payment was seen (a short payment is credited for what it is), or about the
-         expected dollars came, or Relay says the order is done */
       if ((got >= 0.5 && (p.seen || got >= p.net * 0.5)) || st === 'done') { dropPend(); addDone(usd(got >= 0.5 ? got : p.net) + ' is in your wallet. Ready to flip.', true); return; }
       p.state = st === 'failed' ? 'failed' : p.seen ? 'seen' : 'waiting'; savePend(); again();
       if (ADD.sh && ADD.sh.isOpen && ADD.view === 'pay') fillPay();
@@ -897,7 +816,6 @@
     if (!ADD.pend) {
       var lack = S.bal != null && S.usd > S.bal ? Math.ceil(S.usd - S.bal) : 0;
       if (lack > 0) ADD.typed = String(Math.max(10, lack));
-      /* HYPE in the wallet is the one-tap way; without any to spare the form opens on ETH */
       ADD.way = hypeSpare() > 0n ? 'hype' : ADD.way === 'hype' ? 'eth' : ADD.way;
     }
     ADD.view = ADD.pend ? 'pay' : 'form'; ADD.err = ''; ADD.busy = '';
@@ -1035,7 +953,6 @@
     show(r.stop, !seen);
   }
 
-  /* ---- the one key ---- */
   function press() {
     if (S.phase !== 'idle' && S.phase !== 'landed') return;
     if (!S.demo && !S.account) { connect(false); return; }
@@ -1055,7 +972,6 @@
       lines: ['Coin flip', 'Heads or tails', 'Fully onchain on hyperliquid'] }, { key: 'flip:' + L.id + ':' + L.stake, title: 'Share your win' });
   }
 
-  /* ---- start ---- */
   function fitViewport() {
     var vv = window.visualViewport, r = el.root;
     if (!vv) return;
@@ -1070,7 +986,7 @@
     el.amount.addEventListener('input', function () { setAmount(el.amount.value, true); paint(); });
     el.amount.addEventListener('blur', function () { S.touched = true; paint(); });
     el.amount.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); el.amount.blur(); } });
-    el.amount.addEventListener('focus', function () { setTimeout(function () { try { el.amount.select(); } catch (e) { /* fine */ } }, 0); });
+    el.amount.addEventListener('focus', function () { setTimeout(function () { try { el.amount.select(); } catch (e) { } }, 0); });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
     Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { S.touched = true; setAmount(b.getAttribute('data-usd')); paint(); }); });
     el.most.addEventListener('click', function (ev) { ev.preventDefault(); var m = limit(); if (m != null) { S.touched = true; setAmount(String(Math.floor(m * 100) / 100)); paint(); } });
@@ -1083,8 +999,6 @@
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
     document.addEventListener('visibilitychange', function () { if (!document.hidden && !S.demo && S.ready) tick(); });
   }
-  /* every 10 s the feed (one read, and one more for each flip not seen before); every third time the game's numbers and the
-     wallet's too. Nothing is asked while the page is not on screen. */
   var ticks = 0;
   function tick() {
     if (S.demo || document.hidden) return;
@@ -1109,8 +1023,6 @@
       readGame().then(function () { S.readErr = false; paint(); }, function () { S.readErr = true; paint(); });
       readFeed().then(paintFeed);
       setTimeout(autoConnect, 250);
-      /* [front door] flip.html?add=1, the front page's Add money key: once the wallet connected before is back (autoConnect), the Add money
-         sheet opens as if its key had been pressed. No wallet back within a few seconds: nothing opens. */
       if (q && q.get('add') === '1') { var addTries = 0, addWait = setInterval(function () { if (S.account) { clearInterval(addWait); openAdd(); } else if (++addTries > 20) clearInterval(addWait); }, 300); }
       setInterval(tick, 10000);
       setInterval(function () { if (S.pending) paint(); }, 30000);

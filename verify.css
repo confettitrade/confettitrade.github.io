@@ -1,4 +1,3 @@
-/* verify.css: the "Verify" key on a fill and its sheet (verify.js). The Simple look: cream paper, ink, real keys. */
 .cv-key {
   display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px;
   font: 600 14px/1 inherit; font-family: inherit; color: var(--ink, #2a2520); background: var(--raised, #faf6ed);

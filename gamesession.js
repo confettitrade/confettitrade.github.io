@@ -1,32 +1,13 @@
-/* confetti_ — gamesession.js
-   What plinko, blackjack and hold'em share with crash, written once for the three pages (plinko.js, blackjack.js,
-   holdem.js). crash.js keeps its own copy of these paths untouched; this file follows it line for line where they are
-   the same (the set-up sheet, the session key, the socket and its reconnect, the clock, the wallet's reads).
-
-   - the config: config.json contracts.<game> and games.api. Either empty, or ?demo=1: the demo (the page says "Coming
-     soon" once when the game is not deployed). The demo's socket is gamesdemo.js: a game server in the page, the same
-     frames, the same engines (gamesmath.js), pretend money. Everything above the socket is the same code for both.
-   - the wallet (gamewallet.js: every wallet the browser offers, the move to HyperEVM, "Open in MetaMask / Phantom" on a
-     phone with none) and what the page reads of it: the USDC, the allowance, the session, a little HYPE.
-   - set up once per game contract: allow USDC, then let a key kept in this browser play (setSession), each said in plain
-     words before its press. Then every bet and every decision is a message that key signs: no wallet window in a game.
-   - the socket: wss://<games.api>/games/ws, hello, the commit for the next game, reconnect with a growing wait;
-     the clock (ping / pong, the shortest round trip wins) for a decision's deadline.
-   - the balance line, the menu (with "Stop playing on this device"), the sheets (gamewallet.js's own). */
 (function () {
   'use strict';
 
   var E = window.ethers, GW = window.ConfettiGameWallet || null, G = window.ConfettiGamesMath;
   var DEMO_ME = '0xDE00000000000000000000000000000000000001';
-  /* the demo's pretend wallet: enough to try the biggest stakes (a $500 blackjack hand holds up to $2,000 while it is
-     dealt); ?demo=1&wallet=700 starts it smaller, ?demo=1&bank=5000 makes the demo house small (gamesdemo.js) */
   var DEMO_WALLET = 5000;
   var DEMO_GAME = { plinko: '0xDE000000000000000000000000000000000000A1', blackjack: '0xDE000000000000000000000000000000000000B2', holdem: '0xDE000000000000000000000000000000000000C3',
-    /* (games4: roulette, baccarat, slots, mines and craps; their demo servers are gamesdemo2.js's) */
     roulette: '0xDE000000000000000000000000000000000000D4', baccarat: '0xDE000000000000000000000000000000000000E5', slots: '0xDE000000000000000000000000000000000000F6',
     mines: '0xDE000000000000000000000000000000000000A7', craps: '0xDE000000000000000000000000000000000000B8' };
-  var BUDGETS = [1000, 5000, 25000, 100000], SESSION_DAYS = 30;      /* (a $500 hand holds up to $2,000 while it is dealt: ADDENDA F asks for 4x the largest stake) */
-  /* the contract, as a page calls and reads it (STAND-IN until GAMES_SPEC_ADDENDA.md; GAMES_SPEC 1.1, 1.2) */
+  var BUDGETS = [1000, 5000, 25000, 100000], SESSION_DAYS = 30;
   var ABI = [
     'function minBet() view returns (uint256)', 'function maxBet() view returns (uint256)', 'function maxWinPerGame() view returns (uint256)', 'function paused() view returns (bool)',
     'function refundDelay() view returns (uint64)',
@@ -34,7 +15,6 @@
     'function setSession(address key, uint64 expiry, uint256 maxStakeTotal)', 'function revokeSession()', 'function refund(uint256 gameId)'
   ];
   var ERC20 = ['function balanceOf(address) view returns (uint256)', 'function allowance(address owner, address spender) view returns (uint256)', 'function approve(address spender, uint256 amount) returns (bool)'];
-  /* the games, in the menu's order (the page's own is marked "you are here") */
   var GAMES = [
     { key: 'flip', name: 'Coin flip', hint: 'heads or tails', href: 'flip.html' },
     { key: 'crash', name: 'Crash', hint: 'cash out before it does', href: 'crash.html' },
@@ -48,7 +28,6 @@
     { key: 'craps', name: 'Craps', hint: 'roll the dice', href: 'craps.html' }
   ];
 
-  /* ---- small things (as crash.js has them) ---- */
   function $(id) { return document.getElementById(id); }
   function add(n, kids) {
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
@@ -59,12 +38,12 @@
   function txt(n, s) { if (n && n.textContent !== s) n.textContent = s; }
   function show(n, on) { if (n && n.hidden === !!on) n.hidden = !on; }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
-  var RM = null; try { RM = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { RM = null; }      /* (asked once: it follows the setting live) */
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } }
+  var RM = null; try { RM = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { RM = null; }
   function reduced() { return !!(RM && RM.matches); }
   function isAddr(a) { return typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a); }
   function perf() { return performance.now(); }
-  var NF2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), NF0 = new Intl.NumberFormat('en-US');      /* (made once: the same words as toLocaleString) */
+  var NF2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), NF0 = new Intl.NumberFormat('en-US');
   function usd(n) { return '$' + NF2.format(Math.abs(n)); }
   function usdShort(n) { return Math.abs(n - Math.round(n)) < 0.005 ? '$' + NF0.format(Math.round(n)) : usd(n); }
   function from6(v) { return Number(v) / 1e6; }
@@ -72,10 +51,7 @@
   function short(a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : ''; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function cents(n) { return Math.round(n * 100) / 100; }
-  /* a limit in dollars, never rounded up past itself ($6.2578 is $6.25: a key that says $6.26 would be refused) */
   function floorCents(n) { return Math.floor(n * 100 + 1e-7) / 100; }
-  /* the quick amounts: each key either fits now, or is quiet and says why when pressed (it never just goes dead).
-     why(v): '' when v fits, else the words. The press itself is the page's (amountKey below). */
   function paintChips(box, usdNow, busy, why) {
     Array.prototype.forEach.call(box.children, function (b) {
       var v = Number(b.getAttribute('data-usd')), w = busy ? '' : why(v) || '';
@@ -86,7 +62,6 @@
       if (w) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
     });
   }
-  /* "Most right now $42.01", beside the amount's label (the flip's key): the largest amount that fits, filled in on a press */
   function paintMost(key, most, busy) {
     if (!key) return;
     if (most == null || !(most > 0)) { show(key, false); return; }
@@ -96,11 +71,6 @@
     key.disabled = !!busy; key._most = most;
     show(key, true);
   }
-  /* the lines under a form's keys (what the table pays and why the most is the most; the wallet) are each wholly in
-     sight over the bar or wholly under it, never cut by its edge: at rest the sight ends at the bar's top less the
-     second line a reason over the key can take. One under the bar is a short scroll away (and the most key says the
-     same when pressed). o: cta, say, scrollers (what scrolls the page), shift (what the form will still move by, while
-     a table's height eases to its new size). Under 1280 px only: beside the table there is no bar to meet. */
   function placeLines(nodes, o) {
     var i, r, lift = o.shift || 0;
     for (i = 0; i < nodes.length; i++) if (nodes[i].style.marginTop) nodes[i].style.removeProperty('margin-top');
@@ -112,16 +82,13 @@
       if (nodes[i].offsetParent === null) continue;
       r = nodes[i].getBoundingClientRect();
       if (r.bottom + lift <= barTop - 22) continue;
-      if (r.top + lift < barTop) nodes[i].style.setProperty('margin-top', Math.ceil(parseFloat(getComputedStyle(nodes[i]).marginTop) + barTop - (r.top + lift) + 8) + 'px', 'important');      /* (over games.css's own !important margin) */
+      if (r.top + lift < barTop) nodes[i].style.setProperty('margin-top', Math.ceil(parseFloat(getComputedStyle(nodes[i]).marginTop) + barTop - (r.top + lift) + 8) + 'px', 'important');
       break;
     }
   }
 
   function create(o) {
     var game = o.game, P = o.prefix;
-    /* (o.big: the config key of a game's second contract that takes a big bet, e.g. "roulette2". When config.json names
-       it, this page plays that contract: the socket knows it by that name, its messages are signed under it, and every
-       frame is read and sent here under the page's own name, so the page above is the same code for both) */
     var NETG = game;
     var LS = { key: 'confetti.' + game + '.session.', nonce: 'confetti.' + game + '.nonce.', amt: 'confetti.' + game + '.amount' };
     var el = {};
@@ -134,7 +101,6 @@
     };
     var NET = null;
 
-    /* ---- the clock: the server's time, from this device's steady clock and a measured offset (crash.js's own) ---- */
     var CLK = { off: null, samples: [], sent: {}, id: 0, timer: 0 };
     function ping() { if (!NET) return; var id = ++CLK.id; CLK.sent[id] = perf(); NET.send(G.COMMON.ping(id)); }
     function pong(m) {
@@ -150,10 +116,8 @@
       var n = 0;
       (function go() { if (!document.hidden) ping(); CLK.timer = setTimeout(go, ++n < 5 ? 300 : 15000); })();
     }
-    /* the server's time now (this device's own until it is measured) */
     function serverNow() { return CLK.off != null ? perf() + CLK.off : Date.now(); }
 
-    /* ==== the socket ==== */
     function liveNet(api) {
       var host = String(api).replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), ws = null, tries = 0, shut = false;
       function open() {
@@ -161,24 +125,23 @@
         ws.onopen = function () { tries = 0; S.netDown = false; ws.send(JSON.stringify(G.COMMON.hello(NETG, me() || ''))); pings(); o.onChange(); };
         ws.onmessage = function (ev) { var m = null; try { m = JSON.parse(ev.data); } catch (e) { m = null; } if (m) frame(m); };
         ws.onclose = function () { if (!shut) retry(); };
-        ws.onerror = function () { try { ws.close(); } catch (e) { /* closing */ } };
+        ws.onerror = function () { try { ws.close(); } catch (e) { } };
       }
       function retry() { S.netDown = true; S.commit = null; o.onChange(); setTimeout(open, Math.min(8000, 500 * Math.pow(2, tries++))); }
       fetch('https://' + host + '/games/state?game=' + NETG + '&player=' + encodeURIComponent(me() || ''), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (m) {      /* {status, next, game} (ADDENDA H): the same frames the socket sends on hello */
+        .then(function (m) {
           if (!m) return;
           if (m.status && !S.ready) { m.status.t = 'status'; frame(m.status); }
           if (m.next && !S.commit) { m.next.t = 'next'; frame(m.next); }
           if (m.game) { m.game.t = 'game'; frame(m.game); }
-        }).catch(function () { /* the socket brings it */ });
+        }).catch(function () { });
       open();
       return {
         send: function (m) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; },
         hello: function () { if (ws && ws.readyState === 1) ws.send(JSON.stringify(G.COMMON.hello(NETG, me() || ''))); },
-        close: function () { shut = true; try { ws.close(); } catch (e) { /* closed */ } }
+        close: function () { shut = true; try { ws.close(); } catch (e) { } }
       };
     }
-    /* every frame from either socket: the shared ones are kept here, then the page has its say */
     function frame(raw) {
       if (NETG !== game && raw && raw.game === NETG) raw = Object.assign({}, raw, { game: game });
       var m = G.COMMON.read(game, raw);
@@ -195,10 +158,6 @@
       }
       o.onFrame(m, raw);
     }
-    /* games3, hold'em's two contracts (o.addrKeys: the config keys of a game's contracts, the one to use first): the
-       page plays the contract the game server serves, when it is one of its own config's (never another address:
-       a server cannot send a player's approval anywhere else). One that is not: the table has moved, said plainly.
-       Without o.addrKeys (plinko, blackjack) nothing here runs. */
     function followContract(addr) {
       if (!o.addrKeys || S.demo || !isAddr(addr) || !S.addr || addr.toLowerCase() === S.addr.toLowerCase()) { S.moved = false; return; }
       if (S.addrs.indexOf(addr.toLowerCase()) < 0) { S.moved = true; S.notice = 'This table has moved. Reload the page to play.'; return; }
@@ -207,15 +166,12 @@
       GAMEC = null; DOM.k = ''; S.sess = null; S.allowance = 0; S.fresh = { allow: null, sess: null, gone: null };
       if (S.account) readWallet().then(o.onChange);
     }
-    /* ==== the player ==== */
     function me() { return S.demo && !S.account ? DEMO_ME : S.account; }
     function nextNonce() {
       var who = (me() || '').toLowerCase(), last = Number(lsGet(LS.nonce + who) || 0), n = Math.max(Date.now(), last + 1);
       lsSet(LS.nonce + who, String(n));
       return n;
     }
-    /* signed here, at once, by the key kept in this browser: no wallet window, nothing to wait for (the demo signs nothing).
-       o.msgGame (games3): the messages' own name when a game has two (hold'em on the capped table signs "holdem2") */
     var DOM = { k: '', sep: '' };
     function msgGame() { return NETG !== game ? NETG : o.msgGame ? o.msgGame() || game : game; }
     function domain() {
@@ -233,7 +189,6 @@
       return !!(NET && NET.send(m));
     }
 
-    /* what stands between this visitor and a game that is not about the game itself: a wallet, the network, the set-up */
     function gate() {
       if (S.demo && !S.walk) return null;
       if (!S.account) return { label: 'Connect wallet', act: 'connect' };
@@ -250,20 +205,16 @@
       if (s.expiry <= Date.now() / 1000 + 120) return false;
       return sessionLeft() + 1e-9 >= need && S.allowance / 1e6 + 1e-9 >= need;
     }
-    /* what the wallet can cover: its USDC, what the game may take, and what this device's set-up may still stake */
     function room() {
       var r = S.bal == null ? Infinity : S.bal;
       if (!(S.demo && !S.walk)) { r = Math.min(r, S.allowance / 1e6); if (S.sess) r = Math.min(r, sessionLeft()); }
       return r;
     }
-    /* the amount on its own: the table's limits and the wallet. need: what a game may ask in all (blackjack's second stake,
-       hold'em's call), said when the wallet cannot cover it. */
     function problem(amount, need) {
       if (S.moved) return { key: 'Reload the page', why: S.notice };
       if (S.paused) return { key: 'This table is closed for now', why: 'This table is closed for now. A game already dealt still finishes.', closed: true };
       if (!(amount > 0)) return { key: 'Type an amount', why: '', field: true, quiet: true };
       if (amount < S.minBet) return { key: 'The least is ' + usdShort(S.minBet), why: 'The least a game may be is ' + usd(S.minBet) + '.', field: true };
-      /* the game's own limit right now (a plinko table's, a hand's), in the page's words: the same words a quiet key says */
       var lim = o.limit ? o.limit(amount) : null;
       if (lim) return lim;
       if (S.maxBet != null && amount > S.maxBet + 1e-9) return { key: 'The most is ' + usdShort(S.maxBet), why: 'The most a game may be right now is ' + usd(S.maxBet) + '.', field: true };
@@ -273,10 +224,9 @@
     }
     function holds() { return S.demo && !S.walk ? 'Your demo wallet holds ' + usd(S.bal || 0) : (S.walletName || 'Your wallet') + ' holds ' + usd(S.bal || 0) + ' of USDC on HyperEVM'; }
 
-    /* ---- the balance line: the wallet and what it holds, with the reason when a bet does not fit ---- */
     function walletLine(node, why, held) {
       node.textContent = '';
-      if (held > 0 && S.bal != null) {      /* a hand in play holds its stakes: said, so the wallet's figure is never a surprise */
+      if (held > 0 && S.bal != null) {
         add(node, [S.demo && !S.walk ? 'Your demo wallet holds ' : (S.walletName || 'Your wallet') + ' holds ', h('b', null, usd(S.bal)), ' now; ', h('b', null, usd(held)), ' is held for the ' + (o.heldWord || 'hand') + ' in play and what it does not use comes back.']);
         return;
       }
@@ -285,19 +235,16 @@
       else { add(node, h('b', null, S.walletName || 'Your wallet')); add(node, S.bal != null ? [' holds ', h('b', null, usd(S.bal)), ' of USDC on HyperEVM.'] : ' is connected. Games play straight from its USDC.'); }
       if (why) add(node, [' ', h('span', 'gs-why', why)]);
     }
-    /* the demo's money (pretend): what a game takes and pays, and a refill when it runs dry */
     function demoMove(delta) {
       if (!(S.demo && !S.walk) || S.bal == null) return;
       S.bal = cents(S.bal + delta);
     }
-    /* the demo's wallet is filled again when it cannot pay for what the player has chosen (need) any more */
     function demoRefill(need) {
       if (!(S.demo && !S.walk) || S.bal == null || S.bal >= Math.max(S.minBet, need || 0)) return false;
       S.bal = S.demoFill; return true;
     }
     function refillWords() { return 'Your demo wallet ran dry, so it was filled again: ' + usd(S.demoFill) + ' of pretend money.'; }
 
-    /* ==== sheets ==== */
     function sheet(name) { if (!GW) throw new Error('gamewallet.js did not load'); return GW.sheet(name, 'gs-sheet'); }
     var MENU = null;
     function openMenu() {
@@ -319,14 +266,12 @@
       if (S.account && S.sess && S.sess.expiry > Date.now() / 1000) add(list, item('Stop playing on this device', 'ends the set-up', function () { openStop(); }));
       if (o.openFair) add(list, item('Is it fair?', 'check any game', function () { o.openFair(); }));
       add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
-      /* the ten games: a block of keys two to a row (as rows of their own they pushed everything under them off the sheet) */
       var games = h('div', 'sm-menu-games');
       games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
       GAMES.forEach(function (g) {
         var here = g.key === game;
         add(games, item(g.name, here ? 'here' : '', null, g.href + (here && S.demo && !S.soon ? '?demo=1' : ''), here));
       });
-      /* the sportsbook, once config.json names its contract */
       if (S.cfg && S.cfg.contracts && isAddr(S.cfg.contracts.sportsbook)) add(games, item('Sports', '', null, 'sports.html'));
       add(list, games);
       add(list, item('Portfolio', 'your trades', null, 'portfolio.html'));
@@ -343,7 +288,6 @@
       sh.open();
     }
 
-    /* ---- Set up to play: allow USDC, then let this device's key play. Two wallet presses, each said before it. ---- */
     var SET = { sh: null, budget: 5000, busy: '', err: '', R: null };
     function step(box) { var s = { n: h('div', 'sm-st'), m: h('span', 'sm-m', '✓'), b: h('b'), i: h('i') }; add(s.n, [s.m, h('span', null, [s.b, s.i])]); box.appendChild(s.n); return s; }
     function setStep(s, state, b, i) { s.n.className = 'sm-st is-' + state; txt(s.b, b); txt(s.i, i); }
@@ -393,7 +337,6 @@
       }) : CHAIN.approve(cap6, function () { SET.busy = 'allow'; fillSetup(); }).then(function () { S.allowance = Math.max(S.allowance, cap6); S.fresh.allow = { v: cap6, t: Date.now() }; SET.busy = ''; return readWallet(); });
       p.then(function () { if (acct === S.account) { fillSetup(); o.onChange(); } }, function (e) { SET.busy = ''; SET.err = e && e.plain ? e.message : describe(e); fillSetup(); });
     }
-    /* Stop playing on this device: the contract forgets the key (one wallet press), then this browser does */
     var STOP = { sh: null, busy: false };
     function openStop() {
       var sh = STOP.sh || (STOP.sh = sheet('Stop')), sayP = h('p', 'sm-say gs-setsay', ''), go;
@@ -414,7 +357,6 @@
       sh.open();
     }
 
-    /* ==== the wallet and the contract (live; the demo's first-time walk pretends the contract) ==== */
     var RPC = null, GAMEC = null, USDC = null;
     function rpc() { return RPC || (RPC = new E.JsonRpcProvider(S.cfg.rpcUrl, Number(S.cfg.chainId), { staticNetwork: true, batchMaxCount: Number(S.cfg.rpcBatchMaxCount) || 1 })); }
     function gameC() { return GAMEC || (GAMEC = new E.Contract(S.addr, ABI, rpc())); }
@@ -458,7 +400,6 @@
       setSession: function (cap6, onSent) {
         var a = S.account.toLowerCase(), fresh = E.Wallet.createRandom(), g = new E.Contract(S.addr, ABI, GW.signer(S.eth, S.account));
         var expiry = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-        /* the new key waits beside the old one until the contract has it: a refused confirmation changes nothing */
         lsSet(LS.key + a + '.next', fresh.privateKey);
         if (lsGet(LS.key + a + '.next') !== fresh.privateKey) return Promise.reject(Object.assign(new Error('This browser keeps no storage for this site, and the set-up needs it. Leave private mode and try again.'), { plain: true }));
         return g.setSession(fresh.address, expiry, BigInt(cap6)).then(function (tx) { onSent(); return tx.wait(); }).then(function () {
@@ -475,7 +416,6 @@
         return g.refund(BigInt(gameId)).then(function (tx) { onSent(); return tx.wait(); });
       }
     };
-    /* the demo's first-time walk: the same sheets and words, a pretend contract. Nothing is sent, nothing is asked of a wallet. */
     var PRETEND = {
       read: function () { if (S.bal == null) S.bal = S.demoFill; S.hype = 1e16; return Promise.resolve(); },
       readGame: function () { return Promise.resolve(); },
@@ -491,7 +431,6 @@
         clearTimeout(S.readT); S.readT = setTimeout(function () { if (S.readErr && S.account) readWallet().then(o.onChange); }, 5000);
       });
     }
-    /* a stake just went in (live): until the wallet is read again, what it took from the USDC, the allowance and the set-up */
     function spent(amount) {
       if (S.demo && !S.walk) return;
       var a6 = Math.round(amount * 1e6);
@@ -538,7 +477,6 @@
       S.busy = 'Switching to HyperEVM…'; say(''); o.onChange();
       GW.toChain(S.eth).then(function () { S.chainOk = true; }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.busy = ''; o.onChange(); });
     }
-    /* a game that was opened and never settled: its stake comes back with one wallet confirmation */
     function takeBack(gameId, amount) {
       S.busy = 'Confirm in ' + (S.walletName || 'your wallet') + '…'; say(''); o.onChange();
       return CHAIN.refund(gameId, function () { S.busy = 'Taking it back…'; o.onChange(); }).then(function () {
@@ -546,25 +484,21 @@
         return readWallet().then(function () { return true; });
       }, function (e) { say(e && e.plain ? e.message : describe(e)); return false; }).then(function (ok) { S.busy = ''; o.onChange(); return ok; });
     }
-    /* the pre-play presses every page shares */
     function press(act) {
       if (act === 'connect') connect(false);
       else if (act === 'chain') toChain();
       else if (act === 'setup') openSetup();
     }
 
-    /* ---- the line over the key: one thing said at a time; a timed one goes by itself ---- */
     function say(text, ok, ttl) {
       S.say = text ? { text: text, ok: !!ok, id: (S.sayId = (S.sayId || 0) + 1) } : null;
       if (text && ttl) { var id = S.sayId; setTimeout(function () { if (S.say && S.say.id === id) { S.say = null; o.onChange(); } }, ttl); }
     }
-    /* what the line over the key says about the set-up when nothing else is said */
     function setupWords() {
       if ((S.demo && !S.walk) || !S.account || !S.chainOk || sessionOk(0) || !S.ready) return '';
       return !S.sess || !S.key ? 'One sheet, two wallet confirmations, then no wallet window in a game.' : S.sess.expiry <= Date.now() / 1000 + 120 ? 'This device\'s set-up has run out. One sheet sets it up again.' : 'This device has staked all it was set up for. One sheet sets it up again.';
     }
 
-    /* ---- the top bar and the mode line (crash.js's own) ---- */
     function paintTop() {
       var demoWho = S.demo && !S.walk;
       show(el.who, !!S.account || demoWho);
@@ -583,7 +517,6 @@
       if (!S.demo && isAddr(S.addr)) { a.href = S.cfg.explorerUrl + '/address/' + S.addr; show(a, true); } else show(a, false);
     }
 
-    /* ==== start ==== */
     function fitViewport() {
       var vv = window.visualViewport, r = el.root;
       if (!vv) return;
@@ -596,9 +529,6 @@
       var q = null;
       try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
       S.cfg = cfg || {};
-      /* the game's contract: config.json contracts.<game>; with o.addrKeys (hold'em, games3) the first of those keys that
-         names one (contracts.holdem2, the capped contract, once the lead fills it in; else contracts.holdem), and the
-         status frame's contract decides between them (followContract) */
       var keys = o.addrKeys || [game];
       if (o.cap && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.cap])) { keys = [o.cap]; NETG = o.cap; }
       else if (o.big && !(q && q.get('demo') === '1') && cfg && cfg.contracts && isAddr(cfg.contracts[o.big])) { keys = [o.big]; NETG = o.big; }
@@ -620,21 +550,18 @@
         pings();
       } else {
         NET = liveNet(S.api);
-        CHAIN.readGame().catch(function () { /* the server's state brings them */ }).then(o.onChange);
-        setTimeout(function () { GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { /* stay disconnected */ }); }, 250);
+        CHAIN.readGame().catch(function () { }).then(o.onChange);
+        setTimeout(function () { GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { }); }, 250);
         setInterval(function () { if (!document.hidden && S.account) readWallet().then(o.onChange); }, 30000);
       }
       S.booted = true;
       o.onStart();
     }
-    /* a game starts while the page is scrolled down to the amount (a small phone): the game comes back into view */
     function showTable() {
       var m = el.main, t = m && m.querySelector('.gm-table'), sc = t && t.scrollTop > 0 ? t : m && m.scrollTop > 0 ? m : null;
       if (!sc) return;
       try { sc.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); } catch (e) { sc.scrollTop = 0; }
     }
-    /* on a big screen the keys and the line over them sit under the amount, beside the table, so the table, the amount
-       and the press are one look (games2); anywhere else at the foot of the screen, under the thumb */
     var WIDE = null;
     function placeKeys() {
       var cta = el.cta, form = el.form, beside = !!(WIDE && WIDE.matches);
@@ -660,19 +587,13 @@
       walletLine: walletLine, demoMove: demoMove, demoRefill: demoRefill, refillWords: refillWords, spent: spent, readWallet: readWallet, readSoon: readSoon, takeBack: takeBack,
       connect: connect, press: press, openSetup: openSetup, openMenu: openMenu, sheet: sheet, say: say, setupWords: setupWords, serverNow: serverNow,
       paintTop: paintTop, paintMode: paintMode, gameLink: gameLink, boot: boot, describe: describe, showTable: showTable,
-      /* (the demo's own switches may hand the page a seed: ?demo=1&royal=1 on hold'em, a hand the table's limit cuts;
-         games4: ?big=1 and ?cap=1 on the five, worked out for what the page is about to bet, ctx) */
       playerSeed: function (ctx) { var f = S.demo && NET && NET.forcedSeed ? NET.forcedSeed(ctx) : null; return f || G.randomHex32(); },
       isLive: function () { return !S.demo; }, isDemoMoney: function () { return S.demo && !S.walk; },
-      /* games3: what the chain records of a hand the table's limit cut (the capped hold'em's own views): {shortfall, payCap}
-         as BigInt, or null in the demo or when the chain does not answer */
       readCut: function (gameId) {
         if (S.demo || !E || !isAddr(S.addr)) return Promise.resolve(null);
         var c = new E.Contract(S.addr, ['function shortfallOf(uint256) view returns (uint256)', 'function payCapOf(uint256) view returns (uint256)'], rpc());
         return Promise.all([c.shortfallOf(BigInt(gameId)), c.payCapOf(BigInt(gameId))]).then(function (v) { return { shortfall: BigInt(v[0]), payCap: BigInt(v[1]) }; }, function () { return null; });
       },
-      /* games4: the same record on the five games' contracts (section J.0: shortfallOf), read alone: {shortfall} as BigInt,
-         or null in the demo or when the chain does not answer */
       readOwed: function (gameId) {
         if (S.demo || !E || !isAddr(S.addr)) return Promise.resolve(null);
         var c = new E.Contract(S.addr, ['function shortfallOf(uint256) view returns (uint256)'], rpc());

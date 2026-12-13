@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — roulette</title>
+  <title>Roulette - confetti_</title>
   <meta name="description" content="American roulette: one wheel, 38 numbers, 0 and 00. Bet on a number, a colour or anything between. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — roulette">
+  <meta property="og:title" content="Roulette - confetti_">
   <meta property="og:description" content="American roulette: 38 numbers, 0 and 00. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -26,10 +25,6 @@
 </head>
 <body class="cream-page gm-page rl-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. roulette.js draws the table as the
-       owner's picture has it (the American table: 0 and 00 on top, 1 to 36 in three columns of twelve rows, the dozens
-       and the even-money bets down the left, "2 to 1" under each column), puts the chips where a real table puts them,
-       and turns the wheel that stands beside the table the whole time. -->
   <div class="sm-root gm-root rl-root" id="rlRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -50,9 +45,6 @@
             <button type="button" class="gm-fair" id="rlFair">Fair?</button>
           </div>
 
-          <!-- the table and the wheel, side by side: the table (a press on a number, on the line between two, where four
-               meet, at a row's outer end ... shows what it covers, and the chip lands when the finger lifts), and the
-               wheel beside it, with the numbers it gave last under it (beside it on a big screen) -->
           <div class="rl-stage gm-stage" id="rlStage">
             <div class="rl-board" id="rlBoard" tabindex="0" role="application" aria-roledescription="roulette table" aria-describedby="rlBoardHow">
               <svg class="rl-svg" id="rlSvg" aria-hidden="true" focusable="false"></svg>
@@ -72,7 +64,6 @@
           </div>
 
           <div class="gm-form rl-form" id="rlForm">
-            <!-- (a place kept for a limit's sentence beside the key; empty: a spin is never cut, a bet that could win more than the limit is not put down) -->
             <p class="sm-fine gm-line g4-cap" id="rlCap" hidden></p>
             <p class="sm-fine gm-line" id="rlLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="rlWallet">Spins play from your wallet's USDC.</p>
@@ -98,15 +89,12 @@
         <button class="gm-share" id="rlShare" type="button" hidden>Share</button>
         <button class="gm-share g4-owe" id="rlOwe" type="button" hidden>Copy message</button>
       </div>
-      <!-- your bets, each a tag: one press takes one off; then the last press undone, the table cleared. On a phone too
-           short for the row of chips under it, the chip itself is the first key here and opens its sizes. -->
       <div class="rl-slip" id="rlSlip">
         <button type="button" class="rl-tool rl-chipkey" id="rlChipKey" aria-label="The chip a press puts down. Change it"></button>
         <div class="rl-tags" id="rlTags" role="group" aria-label="Your bets: press one to take it off"></div>
         <button type="button" class="rl-tool" id="rlUndo">Undo</button>
         <button type="button" class="rl-tool" id="rlClear">Clear</button>
       </div>
-      <!-- the chip a press puts down -->
       <div class="sm-chips rl-chips" id="rlChips" role="group" aria-label="The chip a press puts down">
         <button type="button" data-usd="0.1" aria-pressed="false">10¢</button>
         <button type="button" data-usd="1" aria-pressed="false">$1</button>

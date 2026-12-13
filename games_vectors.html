@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — plinko, blackjack, hold’em: the sums, tested</title>
+  <title>Plinko, blackjack, hold’em: the sums, tested - confetti_</title>
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -11636,7 +11635,6 @@
  }
 }
 </script>
-  <!-- plinko2:begin -->
   <script type="application/json" id="gvPlinko2">{
  "$comment": "Plinko on every board from 8 to 24 rows: the second plinko contract (contracts/src/games/Plinko2.sol) as the kit worked it out, made by ops/games/tools/plinko2-vectors.js from fixed words (it writes the same file every time). Money is USDC with 6 decimals, as a decimal string. See `format`.",
  "version": 1,
@@ -21257,7 +21255,6 @@
  }
 }
 </script>
-  <!-- plinko2:end -->
   <script type="application/json" id="gvPlinko3">{
   "$comment": "Plinko3 (contracts/src/games/Plinko3.sol): plinko2's boards, big balls, a capped win. eip712: the Bet a session key signs (plinko2's ball with payCap, the win cap the page showed: two figures of it), the domain ('ConfettiPlinko3', '1'), one signed example and the same ball's plinko2 digest (another message). capped: worked payouts, micro-USDC strings: winCap = min(5,000, 25% of free); paid = stake + min(the table's profit, winCap).",
   "eip712": {

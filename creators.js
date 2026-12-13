@@ -1,4 +1,3 @@
-/* creators.html: the application form. One POST to the inbox on play.confetti.trade; nothing else leaves the page. */
 (function () {
   'use strict';
   var API = 'https://play.confetti.trade/apply';

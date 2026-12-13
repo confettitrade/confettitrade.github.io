@@ -1,31 +1,3 @@
-/* confetti_ — roulette.js (rlus1)
-   The roulette page (roulette.html, roulette.css, games.css, games2.css): an American wheel, 0 and 00. One key under the
-   thumb: Spin.
-
-   THE TABLE is the owner's picture: the American table, upright. 0 and 00 side by side on top under their two little
-   roofs, 1 to 36 in three columns of twelve rows (1 2 3 the top row), red and black squares with white numbers and thin
-   white lines between them; left of the numbers the dozens ("1st 12", "2nd 12", "3rd 12", each beside its four rows),
-   and left of those the even-money bets ("1 to 18", "EVEN", the red diamond, the black diamond, "ODD", "19 to 36", each
-   beside two rows); under the three columns "2 to 1" three times. It is drawn on one SVG at the size the screen leaves.
-
-   EVERY PLACE ON IT IS A BET, where a real table takes it: a number on its square; two on the line between them; three
-   at a row's outer end (the line beside the dozens); four where they meet; six at the outer end of the line between two
-   rows; the zeros' splits and trios on the zeros' lines; the top line (0, 00, 1, 2, 3) at the corner where the zeros,
-   the dozens and 1 2 3 meet. A press shows what it covers before anything is put down (the numbers lit, the rest of the
-   table quiet, a label over the finger, a ring where the chip will lie); sliding the finger moves it; the chip lands when
-   the finger lifts (taken away from the table, nothing is put down). The nearest place to the touch wins, a number's
-   own square a little ahead of the lines around it. Arrow keys and Enter do the same from a keyboard.
-
-   THE WHEEL stands beside the table the whole time: an American wheel (0, 28, 9, 26 ... 14, 2 clockwise, 00 straight
-   across from 0), drawn once on canvases (the bowl still; the head turned by the browser; only the ball drawn each
-   frame). The number is the game's (h_0 mod 38, gamesmath2.js): the ball rolls while the bet goes to the chain; from the
-   moment the number is known its path leads there, losing speed as a ball does, dropping from the track and hopping
-   over the frets into that pocket; the wheel slows to a stop with it on top, the number said in the hub, lit on the
-   table and first in the last numbers under the wheel. A press skips to the end; reduced motion shows the end at once.
-
-   The socket is gamesession.js's (live: the game server; demo: gamesdemo2.js in the page): a signed bet carries the chips,
-   the table's limit the page showed, the commit the server gave and a seed of the browser's own; the draw comes back;
-   "settled" shows the server's seed, and Fair? does the sum again. */
 (function () {
   'use strict';
 
@@ -33,22 +5,17 @@
   var h = U.h, add = U.add, btn = U.btn, txt = U.txt, show = U.show, usd = U.usd, usdShort = U.usdShort, perf = U.perf, lsGet = U.lsGet, lsSet = U.lsSet, reduced = U.reduced;
   var from6 = K.from6, cents = K.cents;
   var RL = M.RL, DZ = RL.DZ, PAYS = RL.PAYS, LAB = M.rlLabel;
-  /* (the last spin's bets are kept under a new name: a European spot number means another bet on this table) */
   var LS = { chip: 'confetti.roulette.chip', last: 'confetti.roulette.us.last' };
   var UNIT = { game: 'roulette', name: 'roulette', unit: 'spin', Unit: 'Spin', units: 'spins', fixed: 'when the spin was taken', GS: null, capped: function () { return !!(ST && ST.capped); }, cap: function () { return ST ? ST.cap : null; } };
   var QUICK = [0.1, 1, 5, 25, 100], MORE = [0.1, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000], SAID_MS = 1700, TAU = Math.PI * 2;
-  /* the owner's picture, colour for colour */
   var INK = { red: '#c31e3c', black: '#000000', white: '#ffffff', frame: '#606060', label: '#455a64', green: '#1f7a4a', box: '#fbf8f0' };
 
   var el = {}, GS = null, OWED = null, ST = null, COL = null;
-  /* the bets on the table, in the order they were first made: { kind, spot, c (cents), n (presses) } */
   var P = { chip: 5, bets: [], undo: [], last: null, res: null, why: '', key: null, said: 0, spun: false };
   var SPIN = null, history = [], usedCommits = {}, early = {};
 
-  /* ==== words ==== */
   function ord(n) { return n === 0 ? -2 : n === DZ ? -1 : n; }
   function nums(kind, spot) { return M.rlNumbers(kind, spot); }
-  /* the numbers a bet covers, as a person reads them: 0, 00, then 1 to 36 */
   function shown(kind, spot) { var a = nums(kind, spot); return a ? a.slice().sort(function (x, y) { return ord(x) - ord(y); }).map(LAB) : []; }
   function hasZero(kind, spot) { var a = nums(kind, spot); return !!a && (a.indexOf(0) >= 0 || a.indexOf(DZ) >= 0); }
   var ORD = ['first', 'second', 'third'], DOZ = ['1st 12', '2nd 12', '3rd 12'];
@@ -74,7 +41,6 @@
     if (kind === 8) return spot ? 'black' : 'red';
     return spot ? 'odd' : 'even';
   }
-  /* the label over the finger: the bet in a few words */
   function shortName(kind, spot) {
     var a = shown(kind, spot);
     if (kind === 1) return a[0];
@@ -89,10 +55,8 @@
   var KIND_WORD = [null, 'One number', 'Two numbers', 'Three numbers', 'Four that meet', 'Six in two rows', 'A column', 'A dozen', 'Red or black', 'Even or odd', 'Low or high', 'The top line'];
   function colorOf(n) { return M.rlColor(n); }
   function colorCls(n) { var c = colorOf(n); return c === 'red' ? ' is-red' : c === 'green' ? ' is-green' : ''; }
-  /* a number and its colour in words: "17 black", "00" */
   function numWords(n) { return LAB(n) + (M.rlIsZero(n) ? '' : ' ' + colorOf(n)); }
 
-  /* ==== THE TABLE: its size, drawn as his picture ==== */
   var GEO = null, ANCH = [], BOXES = [], CELL = {}, XBOX = {}, SPOT_AT = {};
   var SVGNS = 'http://www.w3.org/2000/svg';
   function sv(tag, attrs, parent, text) {
@@ -103,16 +67,12 @@
     return n;
   }
   function r1(v) { return Math.round(v * 10) / 10; }
-  /* the table's size from what the screen leaves: cw a number's width, rh a row's height; the zeros' row, the "2 to 1" row
-     and the two columns of bets at the left follow the picture's proportions */
   function geometry(cw, rh, big) {
     var ow = Math.round(cw * (big ? 0.62 : 0.6)), iw = Math.round(cw * (big ? 0.64 : 0.66)), zh = Math.round(rh * 1.22), ch = Math.round(rh * (big ? 0.78 : 0.82));
     var fw = big ? 2 : 1.5, lw = big ? 2.5 : 2, gx0 = ow + iw, gy0 = zh, gy1 = zh + 12 * rh;
     return { cw: cw, rh: rh, ow: ow, iw: iw, zh: zh, ch: ch, fw: fw, lw: lw, gx0: gx0, gy0: gy0, gy1: gy1, W: gx0 + 3 * cw, H: gy1 + ch, rise: Math.round(zh * 0.2), big: !!big,
-      /* (the figures as large as the chips on the lines around them leave: a chip never touches a figure) */
       fs: Math.round(rh * (big ? 0.62 : 0.6) * 10) / 10, chipS: Math.round(Math.min(cw * 0.36, rh * 0.44, big ? 24 : 19)), chipL: Math.round(Math.min(rh * 0.5, cw * 0.42, big ? 28 : 21)) };
   }
-  /* where the board's own scroller and the bar are: the height the table may take with the page at its top */
   var RH_MIN = 20;
   function scroller() { return window.innerWidth >= 641 ? el.tsec : el.main; }
   var LAY = { at: 0, top: 0, bar: 0 };
@@ -127,7 +87,6 @@
     var wc = Math.floor(el.tsec.clientWidth - pl - pr), br = el.board.getBoundingClientRect();
     var g, gap, sideW, wheel, cw, rh, room;
     if (wide) {
-      /* a big screen: the table at the height of the screen, the wheel large beside it, the keys under the wheel */
       room = window.innerHeight - br.top - (el.tsec.scrollTop || 0) - 26;
       rh = Math.max(36, Math.min(58, Math.floor(room / 14.1)));
       cw = Math.round(rh * 1.42);
@@ -135,17 +94,13 @@
       gap = 40;
       sideW = Math.max(240, wc - g.W - gap);
     } else {
-      /* a phone (and a narrow window): the table at the left, the wheel in the column at its right */
       gap = wc < 330 ? 6 : 8;
       cw = Math.max(37, Math.min(mid ? 66 : 58, Math.round(wc * (mid ? 0.118 : 0.119))));
       var bottom = mid ? window.innerHeight - el.cta.offsetHeight : el.cta.getBoundingClientRect().top;
       room = bottom - (br.top + (mid ? el.tsec.scrollTop : el.main.scrollTop)) - 8;
       rh = Math.floor((room - 2) / 14.04);
-      /* the whole table on the screen at once, every bet in sight (the owner, 2026-11-30: "make all the betterin places
-         fir on all the screen"): the rows give way down to RH_MIN; only a screen shorter than that scrolls the table */
       if (rh >= RH_MIN) rh = Math.min(mid ? 52 : 46, rh);
       else {
-        /* too short for the whole table: it scrolls under the wheel, and at rest the bar's edge falls on a row's line */
         var best = 40, bestS = 1e9, t, room0 = room + 8;
         for (t = 36; t <= 44; t++) { var zh = Math.round(t * 1.22), q = (room0 - zh) / t, f = q - Math.floor(q), px = Math.min(f, 1 - f) * t, sc2 = px + Math.abs(t - 40) * 0.6; if (sc2 < bestS) { bestS = sc2; best = t; } }
         rh = best;
@@ -160,14 +115,12 @@
     root.style.setProperty('--rl-sw', Math.floor(sideW) + 'px');
     var key = [g.W, g.H, g.cw, g.rh, g.big].join('|');
     if (!GEO || GEO.key !== key) { g.key = key; GEO = g; drawBoard(); placeAll(); }
-    /* the wheel: the column's width (a big screen: beside the last numbers, over the keys) */
     var histW = wide ? 66 : 0;
     if (wide) {
       var formH = el.form.offsetHeight || 260, avail = g.H - formH - 20;
       wheel = Math.floor(Math.max(170, Math.min(sideW - histW - 18, avail, 560)));
     } else wheel = Math.floor(Math.min(sideW, mid ? 340 : 280));
     root.style.setProperty('--rl-wd', wheel + 'px');
-    /* (a big screen of little height, a laptop's: the wheel gives way until the key under it is in sight whole) */
     if (wide && el.go && el.form.contains(el.go)) {
       var over = el.go.getBoundingClientRect().bottom + (el.tsec.scrollTop || 0) - (window.innerHeight - 14);
       if (over > 0 && wheel > 170) { wheel = Math.max(170, Math.floor(wheel - over)); root.style.setProperty('--rl-wd', wheel + 'px'); }
@@ -176,7 +129,6 @@
     histFit(wide, g, wheel);
   }
 
-  /* ---- the board's drawing: one SVG, his colours ---- */
   function drawBoard() {
     var g = GEO, svg = el.svg, i, r, c, n;
     svg.textContent = '';
@@ -186,11 +138,9 @@
     svg.style.setProperty('--rl-sy', (g.rh * 0.04).toFixed(1) + 'px');
     svg.style.setProperty('--rl-zx', (g.cw * 0.13).toFixed(1) + 'px');
     var defs = sv('defs', {}, svg);
-    /* the paper of the boxes: a hair lighter than the page, as a printed card */
     var paper = sv('g', { 'class': 'rl-paper' }, svg), cells = sv('g', { 'class': 'rl-cells' }, svg), labels = sv('g', { 'class': 'rl-labels' }, svg), frame = sv('g', { 'class': 'rl-frame' }, svg), rings = sv('g', { 'class': 'rl-rings' }, svg);
     void defs;
     var gx0 = g.gx0, gy0 = g.gy0, cw = g.cw, rh = g.rh, half = g.lw / 2;
-    /* the zeros: two boxes under their roofs */
     [[0, gx0, 1.5 * cw], [DZ, gx0 + 1.5 * cw, 1.5 * cw]].forEach(function (z) {
       var x = z[1], w = z[2], pts = [[x, gy0], [x, g.rise], [x + w / 2, 0], [x + w, g.rise], [x + w, gy0]].map(function (p) { return r1(p[0]) + ',' + r1(p[1]); }).join(' ');
       var grp = sv('g', { 'class': 'rl-n is-zero ' + (z[0] ? 'is-z00' : 'is-z0') }, cells);
@@ -199,7 +149,6 @@
       var ring = sv('polygon', { points: pts, 'class': 'rl-ring' }, rings);
       CELL[z[0]] = { g: grp, fill: poly, text: t, ring: ring, x: x, y: 0, w: w, h: gy0, cx: x + w / 2, cy: g.rise + (gy0 - g.rise) * 0.52 };
     });
-    /* the numbers' ground is white: it is the thin lines between the squares */
     sv('rect', { x: gx0, y: gy0, width: 3 * cw, height: 12 * rh, fill: INK.white }, cells);
     for (r = 0; r < 12; r++) for (c = 0; c < 3; c++) {
       n = 3 * r + c + 1;
@@ -210,7 +159,6 @@
       var rg = sv('rect', { x: r1(x0 + 1.25), y: r1(y0 + 1.25), width: r1(x1 - x0 - 2.5), height: r1(y1 - y0 - 2.5), 'class': 'rl-ring' }, rings);
       CELL[n] = { g: grp2, fill: sq, text: tx, ring: rg, x: gx0 + c * cw, y: gy0 + r * rh, w: cw, h: rh, cx: gx0 + (c + 0.5) * cw, cy: gy0 + (r + 0.5) * rh };
     }
-    /* the bets down the left and under the columns: paper boxes ruled in the frame's grey, the words in his slate */
     function box(kind, spot, x, y, w, hh, draw) {
       var grp = sv('g', { 'class': 'rl-x' }, paper);
       var rc = sv('rect', { x: r1(x), y: r1(y), width: r1(w), height: r1(hh), 'class': 'rl-xf' }, grp);
@@ -228,7 +176,6 @@
     OUTER.forEach(function (o, k) {
       box(o[0], o[1], 0, gy0 + 2 * k * rh, g.ow, 2 * rh, function (lab, cx, cy, w, hh) {
         if (o[2]) { turned(lab, cx, cy, Math.min(w * 0.44, hh * 0.17, g.big ? 19 : 13), [o[2]]); return; }
-        /* the diamonds, red and black, each in a white halo */
         var dw = Math.min(w * 0.3, hh * 0.15), dh = Math.min(hh * 0.33, dw * 1.85);
         sv('polygon', { points: [[cx, cy - dh], [cx + dw, cy], [cx, cy + dh], [cx - dw, cy]].map(function (p) { return r1(p[0]) + ',' + r1(p[1]); }).join(' '), 'class': 'rl-dia', fill: o[1] ? INK.black : INK.red, stroke: INK.white, 'stroke-width': g.big ? 3 : 2, 'stroke-linejoin': 'round', 'paint-order': 'stroke' }, lab);
       });
@@ -243,7 +190,6 @@
         sv('text', { x: r1(cx), y: r1(cy + hh * 0.02), 'class': 'rl-lt', 'font-size': r1(Math.min(hh * 0.42, w * 0.25, g.big ? 17 : 12.5)) }, lab, '2 to 1');
       });
     });
-    /* the frame: his grey, round the zeros, the numbers, every box */
     var fw = g.fw, f = function (d) { sv('path', { d: d, 'class': 'rl-fl', 'stroke-width': fw }, frame); };
     var zl = r1(gx0), zm = r1(gx0 + 1.5 * cw), zr = r1(gx0 + 3 * cw);
     f('M' + zl + ' ' + gy0 + 'V' + g.rise + 'L' + r1(gx0 + 0.75 * cw) + ' 0L' + zm + ' ' + g.rise + 'L' + r1(gx0 + 2.25 * cw) + ' 0L' + zr + ' ' + g.rise + 'V' + gy0);
@@ -259,9 +205,6 @@
     paintBoard();
   }
 
-  /* ---- every bet's place on the table: where its chip lies, how far a press reaches ----
-     ANCH: the places among the numbers, the nearest to a press wins (a number's own square counts a little closer);
-     BOXES: the bets down the left and under the columns, each its box (and the page's edge beside it). */
   function anchors() {
     var g = GEO, gx0 = g.gx0, gy0 = g.gy0, cw = g.cw, rh = g.rh, r, c, n, k;
     ANCH = []; BOXES = []; SPOT_AT = {};
@@ -272,12 +215,8 @@
       var a = { kind: kind, spot: spot, x: x, y: y, wt: wt, cx: cx == null ? x : cx, cy: cy == null ? y : cy, d: d || cl };
       ANCH.push(a); SPOT_AT[kind + ':' + spot] = a;
     }
-    /* the numbers: the chip in the square's top right corner, smaller, the figure stepping aside for it */
     for (n = 1; n <= 36; n++) { var C = CELL[n]; A(1, [n], C.cx, C.cy, 1.45, C.x + C.w - cs / 2 - 2, C.y + cs / 2 + 2, cs); }
-    /* (0's chip at the left end of its box, 00's at the right end: the line between them is 0-00's) */
     [0, DZ].forEach(function (z) { var C = CELL[z]; A(1, [z], C.cx, C.cy + 1, 1.45, z ? C.x + C.w - cs / 2 - 4 : C.x + cs / 2 + 4, C.cy, cs); });
-    /* the zeros' own: 0-00 on the line between them; 0-1, 0-2, 00-2, 00-3 on their line over the first row; the trios
-       where three meet; the top line at the outer corner of that line */
     A(2, [0, DZ], gx0 + 1.5 * cw, CELL[0].cy + 1, 1);
     A(2, [0, 1], gx0 + 0.5 * cw, gy0, 1);
     A(2, [0, 2], gx0 + 1.25 * cw, gy0, 1);
@@ -289,29 +228,23 @@
     A(11, [0, DZ, 1, 2, 3], gx0, gy0, 1.05);
     for (r = 0; r < 12; r++) {
       var y = gy0 + (r + 0.5) * rh, yb = gy0 + (r + 1) * rh;
-      /* two side by side; the row at its outer end */
       for (c = 0; c < 2; c++) A(2, [3 * r + c + 1, 3 * r + c + 2], gx0 + (c + 1) * cw, y, 1);
       A(3, [3 * r + 1, 3 * r + 2, 3 * r + 3], gx0, y, 1.08);
       if (r === 11) continue;
-      /* across the line to the next row: two, four where they meet, six at the outer end */
       for (c = 0; c < 3; c++) A(2, [3 * r + c + 1, 3 * r + c + 4], gx0 + (c + 0.5) * cw, yb, 1);
       for (c = 0; c < 2; c++) { k = 3 * r + c + 1; A(4, [k, k + 1, k + 3, k + 4], gx0 + (c + 1) * cw, yb, 1); }
       A(5, [1, 2, 3, 4, 5, 6].map(function (i) { return 3 * r + i; }), gx0, yb, 1.05);
     }
-    /* the boxes: the chip at the box's lower end, clear of its words */
     Object.keys(XBOX).forEach(function (key) {
       var b = XBOX[key], p = key.split(':'), kind = Number(p[0]), spot = Number(p[1]), col = kind === 6;
       var a = { kind: kind, spot: spot, box: b, cx: b.x + b.w / 2, cy: col ? b.y + b.h - cl * 0.42 : b.y + b.h - Math.min(b.h * 0.16, cl * 0.9), d: cl, x: b.x + b.w / 2, y: b.y + b.h / 2 };
-      /* (a column's chip on the foot of its "2 to 1": the box is too short for the words and a chip side by side) */
       if (col) a.cy = b.y + b.h - 0.5;
       BOXES.push(a); SPOT_AT[key] = a;
     });
   }
-  /* the bet a press at (x, y) on the board means (null: none). touch: a finger (the reach is a little longer) */
   function hitAt(x, y, touch) {
     var g = GEO, i, a, best = null, bd = Infinity, d;
     if (!g) return null;
-    /* (the rows' outer ends reach a little into the dozens: never as far as a dozen's middle, where a finger aims for it) */
     var mL = Math.max(5, Math.min(10, g.iw * 0.25)), right = g.gx0 + 3 * g.cw;
     if (x >= g.gx0 - mL && x <= right + (touch ? 8 : 3) && y >= (touch ? -10 : -2) && y <= g.gy1) {
       for (i = 0; i < ANCH.length; i++) {
@@ -325,7 +258,6 @@
       a = BOXES[i]; var b = a.box, l = b.x - (b.x <= 0.5 ? (touch ? 18 : 6) : 0), bt = b.y + b.h + (a.kind === 6 ? (touch ? 14 : 4) : 0);
       if (x >= l && x <= b.x + b.w && y >= b.y && y <= bt) return a;
     }
-    /* just above the zeros' roofs, or beside the board: the nearest place within a finger's reach */
     if (touch) {
       for (i = 0; i < ANCH.length; i++) { a = ANCH[i]; d = Math.hypot(x - a.x, y - a.y); if (d < bd) { bd = d; best = a; } }
       if (bd <= 16) return best;
@@ -333,8 +265,6 @@
     return null;
   }
 
-  /* ---- what the table shows: the numbers a press covers lit (the rest quiet), the number that came up, the boxes it
-     won in ---- */
   var LITSET = null, LITSPOT = null;
   function paintBoard() {
     var hit = P.res ? P.res.number : null, on = LITSET, n, key, i;
@@ -358,8 +288,6 @@
     }
     void i;
   }
-  /* the number that came up: a white frame laid over its square (its own element: it comes in by transform and opacity
-     alone, so the ball's last moments never wait for the table to be painted again) */
   var WIN = { el: null, n: null, key: '' };
   function winMark(n) {
     var C = n == null ? null : CELL[n], key = C ? n + '|' + GEO.key : '';
@@ -371,7 +299,6 @@
     w.style.width = C.w + 'px'; w.style.height = hh + 'px';
     w.style.transform = 'translate(' + C.x + 'px,' + top + 'px)';
     if (z) {
-      /* (a zero's box has a roof: its frame follows it) */
       var r = GEO.rise, W2 = C.w, H2 = hh, pts = '1.5,' + (H2 - 1.5) + ' 1.5,' + (r + 1) + ' ' + (W2 / 2) + ',1.5 ' + (W2 - 1.5) + ',' + (r + 1) + ' ' + (W2 - 1.5) + ',' + (H2 - 1.5);
       w.innerHTML = '<svg width="' + W2 + '" height="' + H2 + '" viewBox="0 0 ' + W2 + ' ' + H2 + '" aria-hidden="true" focusable="false"><polygon points="' + pts + '" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
     }
@@ -387,20 +314,16 @@
     paintBoard();
   }
 
-  /* ---- a press on the table: the preview, then the chip ---- */
   var PRESS = null, HOVER = null, KEYAT = null;
   function local(ev) { var r = el.board.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
   function preview(a, at, how) {
     if (!a) { el.ghost.hidden = true; el.bubble.hidden = true; lightSpot(null); return; }
-    /* (a pointer passing over the table quiets the rest of it less than a finger's press does) */
     el.board.classList.toggle('is-hover', how === 'mouse' && !PRESS);
     lightSpot(a);
-    /* where the chip will lie: a ring with its amount */
     var gh = el.ghost, d = a.d + 6;
     gh.style.width = d + 'px'; gh.style.height = d + 'px';
     gh.style.transform = 'translate(' + (a.cx - d / 2).toFixed(1) + 'px,' + (a.cy - d / 2).toFixed(1) + 'px)';
     gh.hidden = false;
-    /* the label: over the finger (it covers the place itself), beside the pointer, or over the place for a key */
     var bb = el.bubble, word = shortName(a.kind, a.spot), lay = bb._key !== a.kind + ':' + a.spot;
     if (lay) {
       bb._key = a.kind + ':' + a.spot;
@@ -409,10 +332,8 @@
     }
     bb.hidden = false;
     var bw = bb.offsetWidth || 120, bh = bb.offsetHeight || 34, x = at ? at.x : a.cx, y = at ? at.y : a.cy, up = how === 'touch' ? 62 : how === 'key' ? 26 : 34;
-    /* (over the table: a little into the page's edge at its left and toward the wheel at its right, never off the screen) */
     var brr = el.board.getBoundingClientRect(), minX = -Math.max(0, Math.min(14, brr.left - 4)), maxX = Math.min(GEO.W + 40, window.innerWidth - 4 - brr.left) - bw;
     var bx = maxX < minX ? (GEO.W - bw) / 2 : Math.max(minX, Math.min(maxX, x - bw / 2)), by = y - up - bh;
-    /* (never under the page's top bar: then below the finger instead) */
     var topLimit = el.main.getBoundingClientRect().top - brr.top + 4;
     if (by < topLimit) by = y + (how === 'touch' ? 44 : 24);
     bb.style.transform = 'translate(' + bx.toFixed(1) + 'px,' + by.toFixed(1) + 'px)';
@@ -426,10 +347,8 @@
     PRESS = { id: ev.pointerId, touch: touch, a: a, x0: ev.clientX, y0: ev.clientY, t0: perf(), moved: 0, locked: false };
     HOVER = null;
     preview(a, p, touch ? 'touch' : 'mouse');
-    /* a finger held still for a moment holds the table: from then on it slides any way to move the bet (the page does not
-       scroll under it); a finger that drags at once scrolls the page, and nothing is put down */
-    if (touch) { var pr = PRESS; pr.lockT = setTimeout(function () { if (PRESS === pr && pr.moved < 7) { pr.locked = true; el.board.classList.add('is-held'); if (navigator.vibrate && !reduced()) { try { navigator.vibrate(6); } catch (e) { /* none */ } } } }, 240); }
-    try { el.board.setPointerCapture(ev.pointerId); } catch (e) { /* the press still works */ }
+    if (touch) { var pr = PRESS; pr.lockT = setTimeout(function () { if (PRESS === pr && pr.moved < 7) { pr.locked = true; el.board.classList.add('is-held'); if (navigator.vibrate && !reduced()) { try { navigator.vibrate(6); } catch (e) { } } } }, 240); }
+    try { el.board.setPointerCapture(ev.pointerId); } catch (e) { }
   }
   function endPress() { if (PRESS && PRESS.lockT) clearTimeout(PRESS.lockT); el.board.classList.remove('is-held'); PRESS = null; }
   function onMove(ev) {
@@ -437,10 +356,9 @@
     if (PRESS && ev.pointerId === PRESS.id) {
       PRESS.moved = Math.max(PRESS.moved, Math.hypot(ev.clientX - PRESS.x0, ev.clientY - PRESS.y0));
       var a = hitAt(p.x, p.y, PRESS.touch);
-      /* far off the table: nothing will be put down */
       var g = GEO, off = p.x < -28 || p.y < -28 || p.x > g.W + 20 || p.y > g.H + 28;
       if (off) a = null;
-      if (!sameA(a, PRESS.a)) { PRESS.a = a; if (a && PRESS.touch && navigator.vibrate) { try { navigator.vibrate(4); } catch (e) { /* none */ } } }
+      if (!sameA(a, PRESS.a)) { PRESS.a = a; if (a && PRESS.touch && navigator.vibrate) { try { navigator.vibrate(4); } catch (e) { } } }
       preview(a, p, PRESS.touch ? 'touch' : 'mouse');
       return;
     }
@@ -453,14 +371,13 @@
     if (!PRESS || ev.pointerId !== PRESS.id) return;
     var a = PRESS.a, touch = PRESS.touch;
     endPress();
-    try { el.board.releasePointerCapture(ev.pointerId); } catch (e) { /* released */ }
+    try { el.board.releasePointerCapture(ev.pointerId); } catch (e) { }
     if (touch) preview(null);
     if (a) press(a.kind, a.spot);
     if (!touch) { var p = local(ev); HOVER = hitAt(p.x, p.y, false); preview(HOVER, p, 'mouse'); }
   }
   function onCancel(ev) { if (PRESS && ev.pointerId === PRESS.id) { endPress(); preview(null); } }
   function onLeave(ev) { if (ev.pointerType === 'mouse' && !PRESS) { HOVER = null; preview(null); } }
-  /* the keyboard: the arrows move between the places (the nearest one that way), Enter puts a chip down */
   function allPlaces() { return ANCH.concat(BOXES); }
   function onKey(ev) {
     var k = ev.key, dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
@@ -481,7 +398,6 @@
     txt(el.spotSay, KIND_WORD[KEYAT.kind] + ': ' + sayName(KEYAT.kind, KEYAT.spot) + '. Pays ' + PAYS[KEYAT.kind] + ' to 1.');
   }
 
-  /* ---- the chips on the table: one where each bet lies, its total on it; a stack when pressed more than once ---- */
   var CHIPS = {};
   function marks() { return P.res && P.res.marks ? P.res : null; }
   function placeAll() { Object.keys(CHIPS).forEach(function (k) { CHIPS[k].remove(); }); CHIPS = {}; if (GS && GS.S.booted) paintChipsOn(); }
@@ -514,30 +430,22 @@
     paintBoard();
   }
 
-  /* ==== the bets ==== */
   function betOf(kind, spot) { for (var i = 0; i < P.bets.length; i++) if (P.bets[i].kind === kind && P.bets[i].spot === spot) return P.bets[i]; return null; }
   function totalC(list) { return (list || P.bets).reduce(function (a, b) { return a + b.c; }, 0); }
   function chipsBig(list) { return (list || P.bets).map(function (b) { return { kind: b.kind, spot: b.spot, stake: BigInt(b.c) * 10000n }; }); }
   function b6(v) { return v == null ? null : BigInt(Math.round(v * 100)) * 10000n; }
-  /* the table's limits now: the status frame's (the limit, the house's room, the most a spin may stake) */
   function st() { return { cap: ST ? ST.cap : null, room: ST ? ST.room : null, maxBet: ST && ST.maxBet != null ? ST.maxBet : b6(GS.S.maxBet), floorBps: 10000 }; }
   function minChip() { return GS.S.minBet > 0 ? GS.S.minBet : 0.1; }
-  /* the table that takes a big bet (config contracts.roulette2): every chip up to the spin's most is taken; a win above
-     what the contract pays now is paid up to it and the rest is owed by the owner, by hand */
   function bigOn() { return !!(ST && ST.big); }
   function owedAbove() { return ST && ST.owedAbove != null ? ST.owedAbove : null; }
-  /* the profit above which the bets down are owed by hand on the big table (null: none of them can win that much) */
   function overOwed() { var oa = bigOn() ? owedAbove() : null; return oa != null && P.bets.length && profits().max > oa ? oa : null; }
   function beside() { return !!(el.root && el.root.classList.contains('is-beside')); }
   function busy() { return !!SPIN && SPIN.phase !== 'said'; }
-  /* may c cents more go on this spot now: '' or the reason, in the page's words */
   function canAdd(kind, spot, c) {
     var S = GS.S, s = st(), down = totalC(), chips = chipsBig(), v6 = BigInt(c) * 10000n, name = sayName(kind, spot);
     if (c < Math.round(minChip() * 100)) return 'The least a chip may be is ' + usd(minChip()) + '.';
     if (!betOf(kind, spot) && P.bets.length >= (ST ? ST.maxChips : RL.MAX_CHIPS)) return 'A spin carries ' + (ST ? ST.maxChips : RL.MAX_CHIPS) + ' bets at most. Add to one that is down, or take one off.';
     if (s.maxBet != null && BigInt(down + c) * 10000n > s.maxBet) return 'A spin may stake ' + usdShort(from6(s.maxBet)) + ' in all at most' + (down ? ': ' + usdShort(down / 100) + ' is down.' : '.');
-    /* (a spin is never cut: the table's limit is the most these bets may win together, so a chip that would take a
-       number's win over it is not put down) */
     var most = bigOn() ? null : M.rlRoomFor(chips, kind, spot, s);
     if (most != null && v6 > most) {
       var m = U.floorCents(from6(most)), has = betOf(kind, spot), lim = M.limitNow(s), head = 'This table pays up to ' + (lim != null ? usdShort(U.floorCents(from6(lim))) : 'its limit') + ' on one spin: ';
@@ -546,7 +454,6 @@
     if (S.bal != null && (down + c) / 100 > S.bal + 1e-9) return GS.holds() + ': not enough for ' + usdShort(c / 100) + ' more.';
     return '';
   }
-  /* a press on a spot: the chosen chip goes down on it (or the reason it cannot) */
   function press(kind, spot) {
     if (busy()) return;
     if (!nums(kind, spot)) return;
@@ -590,7 +497,6 @@
     GS.say('');
     paintAll();
   }
-  /* the last spin's bets, down again */
   function repeat() {
     if (busy() || !P.last || !P.last.length) return;
     clearResult();
@@ -601,7 +507,6 @@
   }
   function clearResult() { if (P.res) { P.res = null; } }
 
-  /* ==== a spin ==== */
   function freeCommit() { var c = GS.S.commits || [], i; for (i = 0; i < c.length; i++) if (!usedCommits[c[i]]) return c[i]; return null; }
   function spin() {
     var chips = chipsBig(), stake6 = M.rlStake(chips), nonce = GS.nextNonce(), commit = freeCommit();
@@ -631,11 +536,9 @@
   }
   function onDraw(raw) {
     var d = W.draw(raw), s = SPIN;
-    /* a spin's draw that came before its "opened": kept until the spin has its number (a server may not send in order) */
     if (s && !s.gameId && d.gameId) { early[d.gameId] = raw; return; }
     if (!s || d.gameId !== s.gameId || s.number != null || !(d.number >= 0 && d.number <= DZ)) return;
     s.number = d.number;
-    /* what the chips return on that number, and the table's limit on it: this page's own sum (the server's follows in "settled") */
     var cap6 = s.cap6 != null ? s.cap6 : s.signed6 > 0n ? s.signed6 : null, rp = M.rlReturns(s.chips, s.number), c = M.capCut(rp, s.stake6, cap6);
     s.rule6 = rp; s.pay6 = c.payout; s.closed = bigOn() && !!c.cut; s.cut = bigOn() ? null : K.cutOf(c, cap6); s.capUsd = cap6 != null ? from6(cap6) : null;
     s.wins = {}; M.rlWins(s.chips, s.number).forEach(function (w) { s.wins[w.kind + ':' + w.spot] = from6(w.returns); });
@@ -643,24 +546,20 @@
     wheelLand(s.number);
     paintKey(); paintSay();
   }
-  /* the ball is in its pocket: the number is said, the money moves */
   function landed() {
     var s = SPIN;
     if (!s || s.phase !== 'known') return;
     s.phase = 'said';
-    /* (said to the cent below what is paid; the record keeps the payout whole, to the millionth: games2.js) */
     var pay = K.floor6(s.pay6), net = cents(pay - s.usd), n = s.number;
     K.payDemo(GS, s.pay6);
     if (GS.S.demo && GS.demoRefill(Math.max(s.usd, minChip()))) GS.say(GS.refillWords(), true, 6000);
-    var res = words(s, pay, net); if (s.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(s, pay, net); if (s.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }
     var R = P.res = { number: n, wins: s.wins, pay: pay, net: net, words: res, cut: s.cut, gameId: s.gameId, usd: s.usd, at: perf(), mult: s.usd > 0 ? from6(s.rule6) / s.usd : 0, marks: true };
     setTimeout(function () { if (P.res === R && R.marks) { R.marks = false; paintAll(); } }, 3400);
     P.said = perf();
     record(s, pay, net, res);
     if (!GS.S.demo) GS.readSoon();
     live(res.say);
-    /* the moment scales with the win: every win throws the win's confetti from the wheel (its size by the win: games2.js);
-       from ten times the stake the win is said on a card too, over the table (the wheel beside it keeps its number in sight) */
     K.confetti({ net: cents(net + (s.cut ? s.cut.owed : 0)), stake: s.usd, mult: P.res.mult, at: el.wheel });
     if (P.res.mult >= 10 && net > 0) {
       var lv = K.bigLevel(P.res.mult);
@@ -670,7 +569,6 @@
     paintAll();
     setTimeout(function () { if (SPIN === s) { SPIN = null; paintAll(); } }, SAID_MS);
   }
-  /* the result in plain words: the line over the key, the key itself, the list */
   function words(s, pay, net) {
     var n = s.number, head = numWords(n) + '. ', stake = usdShort(s.usd);
     if (s.closed) return K.owedBig(UNIT, numWords(n), s.gameId, pay, null, net);
@@ -695,12 +593,11 @@
     paintList(); paintLast();
   }
   function onSettled(m, raw) {
-    if (bigOn() && (K.emptied(GS, P, UNIT, m) || K.capSaid(GS, P, UNIT, m))) paintAll();      /* (the kit's own word: the house was emptied, or a win was paid the cap) */
+    if (bigOn() && (K.emptied(GS, P, UNIT, m) || K.capSaid(GS, P, UNIT, m))) paintAll();
     var s = SPIN && SPIN.gameId === m.gameId ? SPIN : null, r = history.filter(function (x) { return x.gameId === m.gameId && !x.kept; })[0];
     var chain = m.capped ? { owed: from6(m.capped.shortfall), paid: from6(m.capped.paidProfit), rule: from6(m.capped.ruleProfit) } : null;
     if (s) { s.serverSeed = m.serverSeed; s.chainCut = chain; if (m.payCap != null && s.cap6 == null) s.cap6 = m.payCap; }
     if (r) { r.serverSeed = m.serverSeed; if (chain) r.chainCut = chain; r.v++; OWED.update(r); if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === r.gameId) fillFair(); paintList(); }
-    /* a payout the page did not work out the same way is said at once (it never happens when the seeds are honest) */
     var mine = s && s.pay6 != null ? s.pay6 : r && r.pay6 != null ? BigInt(r.pay6) : r ? BigInt(Math.round(r.pay * 100)) * 10000n : null;
     if (mine != null && m.payout != null && m.payout !== mine) GS.say('The server paid ' + usd(from6(m.payout)) + ' for that spin: Fair? shows the check.', false, 9000);
     void raw;
@@ -715,19 +612,16 @@
     GS.say(refusedWords(m.why, m), false, 9000);
     paintAll();
   }
-  /* the game server's reasons (GAMES_SPEC_ADDENDA.md H, J.7), in the page's words. Nothing was taken in any of them. */
   function refusedWords(why, m) {
     var w = String(why || '').toLowerCase(), s = st(), c = K.refusedCommon(UNIT, why), most = m && m.maxStake != null ? U.floorCents(from6(M.big(m.maxStake))) : null;
     if (c) return c;
     if (w === 'stake over the maximum') return 'A spin may stake ' + (s.maxBet != null ? usdShort(from6(s.maxBet)) : 'less') + ' in all at most. Nothing was taken.';
-    /* (the server names the largest whole stake of the same chips, each scaled alike, that fits now) */
     if (w.indexOf('the house cannot cover') === 0) return 'The house cannot cover those bets right now: ' + (most > 0 ? 'the same bets fit up to ' + usd(most) + ' in all' : 'make one smaller') + '. Nothing was taken.';
     if (w === 'no such bet') return 'One of those bets is not one the table has. Nothing was taken.';
     if (w === 'too many chips') return 'Too many bets for one spin. Nothing was taken.';
     return 'The game server did not take that spin. Nothing left your wallet.';
   }
 
-  /* ==== what may be spun, and why not ==== */
   function profits() { return M.rlProfits(chipsBig()); }
   function problem() {
     var S = GS.S, t = totalC() / 100, s = st();
@@ -741,7 +635,6 @@
     if (!(S.demo && !S.walk) && S.account && GS.room() + 1e-9 < t && S.bal != null && S.bal >= t) return { key: 'Set up to play', why: 'This device\'s set-up does not cover ' + usdShort(t) + ' more. One sheet sets it up again.', act: 'setup' };
     return null;
   }
-  /* a quick chip that does not fit now, in words (said when its quiet key is pressed); '' when it fits */
   function chipWhy(v) {
     var S = GS.S, s = st(), down = totalC() / 100;
     if (v < minChip() - 1e-9) return 'The least a chip may be is ' + usd(minChip()) + '.';
@@ -750,7 +643,6 @@
     return '';
   }
 
-  /* ==== painting ==== */
   function keyState() {
     var S = GS.S, s = SPIN, g, pr;
     if (!S.booted) return { label: 'One moment…', busy: true };
@@ -778,18 +670,14 @@
     else if (sp && sp.phase !== 'said') { text = 'No more bets: the ball is rolling.'; cls = 'is-ok'; }
     else if (R && R.cut) { text = window.innerWidth < 375 ? R.words.short : R.words.say; cls = 'is-won'; owe = true; }
     else if (R && (sp || perf() - R.at < 60000)) {
-      /* (the large one-line win is for the short sentence only: a win the limit cut is said in its whole sentence, which
-         wraps like any other line and never runs off the screen) */
       var bigLine = R.mult >= 10 && R.net > 0 && !K.wasCut(R);
       text = R.words.say; cls = R.net > 0 ? 'is-won' + (bigLine ? ' is-big' : '') : 'is-ok'; share = R.net > 0 && paidMult(R) >= 5;
       if (bigLine) text = LAB(R.number) + ': you win ' + usd(R.net) + '.';
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
-    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
-    /* (the big table, on a phone: the bets down could win more than the contract pays now: the one plain line, over the key) */
+    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';
     else if (!beside() && (oc = overOwed()) != null) { text = K.owedAboveNodes(oc, { win6: profits().max }, ST && ST.capped); cls = 'is-cap'; }
     else if (n) {
-      /* (the big table: what the bets can win is never said above what the table pays now) */
       var pr = profits(), t = totalC() / 100, b0 = P.bets[0], oa = bigOn() ? owedAbove() : null, can6 = K.capped6(pr.max, oa), now = can6 !== pr.max ? ' right now.' : '.';
       text = n === 1 ? [h('b', null, usdShort(t)), ' on ' + sayName(b0.kind, b0.spot) + ' pays ' + PAYS[b0.kind] + ' to 1: it can win ', h('b', null, usdShort(U.floorCents(from6(can6)))), now]
         : [h('b', null, usdShort(t)), ' on ' + n + ' bets. The most it can win is ', h('b', null, usdShort(U.floorCents(from6(can6)))), now];
@@ -803,14 +691,11 @@
     el.say.className = 'sm-say gm-say ' + cls + (owe ? ' is-owed' : '');
     show(el.share, share && !owe && !!window.ConfettiShare);
     show(el.owe, owe);
-    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
+    K.fitCapLine(el.say, R);
   }
-  /* your bets as tags by the thumb, the newest first: a press takes one off */
   var TAGS = new WeakMap();
   function paintSlip() {
     var box = el.tags, R = marks(), lock = busy(), list = P.bets.slice().reverse();
-    /* a spin the table's limit cut: its winning tags share out the profit that was PAID (by what each won in the rules),
-       so no tag ever shows a bigger win than the one paid */
     var paid = R && K.wasCut(R) ? K.paidShares(P.bets.filter(function (b) { return R.wins[b.kind + ':' + b.spot] != null; }).map(function (b) { var kk = b.kind + ':' + b.spot; return { k: kk, w: Math.round((R.wins[kk] - b.c / 100) * 100) }; }), R.net) : null;
     if (!list.length) {
       box.textContent = '';
@@ -858,15 +743,11 @@
   }
   function paintForm() {
     var S = GS.S, pr = problem(), s = st();
-    /* (on the form, not the page's root: a class there restyles the whole page at the ball's landing, its smoothest moment) */
     el.form.classList.toggle('is-playing', busy());
-    /* (the place of a limit's sentence beside the key: empty on the first table, where a spin is never cut; on the big
-       table one plain line when the bets down could win more than the contract pays now) */
     el.cap.textContent = '';
     var oc = beside() ? overOwed() : null;
     if (oc != null) add(el.cap, K.owedAboveNodes(oc, { win6: profits().max }, ST && ST.capped));
     show(el.cap, oc != null);
-    /* one line from the live table: what a spin may stake and what the house covers now */
     var lk = [s.maxBet, s.room, s.cap, S.minBet, bigOn()].join('|');
     if (lk !== P.lineKey) {
       P.lineKey = lk;
@@ -877,8 +758,6 @@
     }
     GS.walletLine(el.wallet, pr && pr.funds ? 'Not enough for ' + usdShort(totalC() / 100) + ' of bets.' : '');
   }
-  /* the numbers the wheel gave last, under it: the newest on top, red to the left, black to the right, 0 and 00 in the
-     middle, as the board beside a casino's wheel shows them */
   var HIST = { n: 10, wide: false, room: 0 };
   function histFit(wide, g, wheel) {
     var rowH = wide ? 30 : 23, room;
@@ -896,9 +775,7 @@
     box.textContent = '';
     if (list.length || !(HIST.room >= 140) || HIST.wide) add(box, h('span', 'rl-hist-h', 'Last'));
     if (!list.length) {
-      /* (the hint where the column has the room for it; else only where the numbers will show) */
       if (!(HIST.room >= 140) || HIST.wide) add(box, h('span', 'rl-hist-none', 'The wheel’s numbers show here'));
-      /* (until the first spin: what the lines and the corners of the table take, and how to move a press) */
       if (HIST.room >= 140 && !HIST.wide) add(box, h('span', 'rl-hint', [h('b', null, 'On a line'), ' between two numbers: both. ', h('b', null, 'Where four meet'), ': all four. ', h('b', null, 'Hold and slide'), ' to choose, lift to put the chip down.']));
       return;
     }
@@ -922,18 +799,12 @@
     if (!GS.S.booted) { paintKey(); return; }
     GS.paintTop(); GS.paintMode(); paintChipsOn(); paintSlip(); paintChipKeys(); paintForm(); paintKey(); paintSay();
     GS.gameLink(el.gameLink); K.more(el.root, el.main);
-    /* (a line over the table came or went, or the bar changed its height: the table is sized again) */
     if (LAY.at && (Math.abs(boardTop() - LAY.top) > 1 || Math.abs(barTop() - LAY.bar) > 1)) layout();
   }
 
-  /* ==== THE WHEEL ====
-     Three layers, so a frame costs the page next to nothing (a slow phone keeps its 60): the bowl stands still on a
-     canvas of its own, drawn once; the head (the numbers, the pockets, the cone) turns as one piece on another, drawn
-     once and turned by the browser (a CSS transform); only the ball and the number in the hub are drawn anew each frame,
-     on top. At rest nothing runs at all. */
   var WH = { box: null, bw: null, hd: null, spinEl: null, restEl: null, hubEl: null, cv: null, c: null, size: 0, dpr: 1, R: 0, rh: 0, hs: 0, bp: 0, ball: null, br: 0, raf: 0, on: false, phase: 'idle',
     a: 0, b: 0.75 * Math.PI, rb: 0, wv: 0, last: 0, plan: null, n: null, hubN: null, restN: null, ballOnTop: true, anim: null, t0: 0, from: null };
-  var W_WHEEL = TAU * 0.3, W_BALL = TAU * 1.15;      /* the wheel turns one way, the ball rolls the other (radians a second) */
+  var W_WHEEL = TAU * 0.3, W_BALL = TAU * 1.15;
   var POCKETS = RL.POCKETS, STEP = TAU / POCKETS;
   function sprite(w, hh, dpr, draw, into) {
     var cv = into || document.createElement('canvas');
@@ -944,11 +815,9 @@
   }
   function pocketInk(n) { return M.rlIsZero(n) ? INK.green : RL.isRed[n] ? INK.red : INK.black; }
   function pocketDeep(n) { return M.rlIsZero(n) ? '#14583a' : RL.isRed[n] ? '#8f1229' : '#1b1b1b'; }
-  /* the radii: R the bowl, rT the ball's track, rh the head; on the head the numbers' ring, the pockets, the cone */
   function radii() { var R = WH.R, rh = WH.rh; return { rT: rh + (R - rh) * 0.5, rNum: rh * 0.885, rP: rh * 0.66, rCone: rh * 0.56 }; }
   function sizeWheel(size) {
     if (!WH.box || !(size > 40)) return;
-    /* (a small wheel gives the numbers more of its width: the ball's track narrows, the numbers grow) */
     var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1)), R = size / 2 - 2, rh = R * (size < 150 ? 0.86 : size < 220 ? 0.84 : 0.8), cx = size / 2, C = COL || {};
     WH.size = size; WH.dpr = dpr; WH.R = R; WH.rh = rh;
     WH.box.style.width = size + 'px'; WH.box.style.height = size + 'px';
@@ -956,7 +825,6 @@
     WH.cv.width = Math.round(size * dpr); WH.cv.height = Math.round(size * dpr);
     WH.c = WH.cv.getContext('2d');
     var big = size >= 240, ink = C.ink || '#2a2520';
-    /* the bowl: an ink rim, the ball's track in light paper, the deflectors on a big wheel */
     sprite(size, size, dpr, function (c) {
       c.save(); c.shadowColor = 'rgba(42, 37, 32, 0.34)'; c.shadowBlur = big ? 16 : 8; c.shadowOffsetY = big ? 6 : 3;
       c.beginPath(); c.arc(cx, cx, R, 0, TAU); c.fillStyle = ink; c.fill(); c.restore();
@@ -975,8 +843,6 @@
       }
     }, WH.bw);
     WH.bw.style.width = size + 'px'; WH.bw.style.height = size + 'px';
-    /* the head: the numbers in the wheel's order, each over its pocket, turning as one piece */
-    /* (the numbers as large as a pocket's width lets them be: on a small wheel they reach to its frets) */
     var hs = Math.ceil(rh * 2 + 4), hc = hs / 2, rr2 = radii(), fs = Math.max(6.5, Math.min(rh * 0.155, STEP * rr2.rNum * (size < 170 ? 1.1 : 0.98)));
     sprite(hs, hs, dpr, function (c) {
       var i, n, a0;
@@ -985,17 +851,14 @@
         c.beginPath(); c.moveTo(hc, hc); c.arc(hc, hc, rh, a0, a0 + STEP); c.closePath(); c.fillStyle = pocketInk(n); c.fill();
         c.beginPath(); c.moveTo(hc, hc); c.arc(hc, hc, rh * 0.77, a0, a0 + STEP); c.closePath(); c.fillStyle = pocketDeep(n); c.fill();
       }
-      /* the frets between the pockets (light metal), and the fine rules between the numbers */
       c.strokeStyle = 'rgba(255, 255, 255, 0.55)'; c.lineWidth = Math.max(0.6, rh * 0.006);
       for (i = 0; i < POCKETS; i++) { a0 = -Math.PI / 2 + (i - 0.5) * STEP; c.beginPath(); c.moveTo(hc + Math.cos(a0) * rh * 0.77, hc + Math.sin(a0) * rh * 0.77); c.lineTo(hc + Math.cos(a0) * rh, hc + Math.sin(a0) * rh); c.stroke(); }
       c.strokeStyle = '#e9e2d0'; c.lineWidth = Math.max(1, rh * 0.012); c.lineCap = 'round';
       for (i = 0; i < POCKETS; i++) { a0 = -Math.PI / 2 + (i - 0.5) * STEP; c.beginPath(); c.moveTo(hc + Math.cos(a0) * rh * rr2.rCone / rh, hc + Math.sin(a0) * rh * rr2.rCone / rh); c.lineTo(hc + Math.cos(a0) * rh * 0.77, hc + Math.sin(a0) * rh * 0.77); c.stroke(); }
       c.beginPath(); c.arc(hc, hc, rh * 0.77, 0, TAU); c.strokeStyle = 'rgba(255, 255, 255, 0.7)'; c.lineWidth = Math.max(0.8, rh * 0.008); c.stroke();
       c.beginPath(); c.arc(hc, hc, rh - 0.5, 0, TAU); c.strokeStyle = '#0f0d0b'; c.lineWidth = 1; c.stroke();
-      /* the numbers, read from the rim, white as on the table */
       c.font = '600 ' + fs.toFixed(1) + 'px "Soehne Schmal", ' + (C.font || 'sans-serif'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
       for (i = 0; i < POCKETS; i++) { c.save(); c.translate(hc, hc); c.rotate(i * STEP); c.fillText(LAB(RL.WHEEL[i]), 0, -rr2.rNum); c.restore(); }
-      /* the cone: paper, a printed ring, four arms and the hub */
       c.beginPath(); c.arc(hc, hc, rr2.rCone, 0, TAU); c.fillStyle = '#f4ecd8'; c.fill(); c.strokeStyle = ink; c.lineWidth = Math.max(1, rh * 0.012); c.stroke();
       var cg = c.createRadialGradient(hc - rh * 0.14, hc - rh * 0.18, rh * 0.05, hc, hc, rr2.rCone);
       cg.addColorStop(0, 'rgba(255, 255, 255, 0.6)'); cg.addColorStop(0.6, 'rgba(255, 255, 255, 0)'); cg.addColorStop(1, 'rgba(42, 37, 32, 0.16)');
@@ -1012,10 +875,7 @@
     WH.hs = hs;
     WH.hd.style.width = hs + 'px'; WH.hd.style.height = hs + 'px';
     WH.spinEl.style.width = hs + 'px'; WH.spinEl.style.height = hs + 'px'; WH.spinEl.style.marginLeft = (-hs / 2) + 'px'; WH.spinEl.style.marginTop = (-hs / 2) + 'px';
-    /* (the number in the hub: a disc as wide as the cone) */
     WH.box.style.setProperty('--rl-hub', Math.round(rh * 1.0) + 'px');
-    /* the ball: ivory, with weight */
-    /* (on a phone's small wheel a little bigger than to scale: the ball is what the eye follows) */
     var br = Math.max(4, R * (size < 220 ? 0.05 : 0.042)), bp = Math.ceil(br + 4);
     WH.br = br;
     WH.ball = sprite(bp * 2, bp * 2, dpr, function (c) {
@@ -1026,7 +886,6 @@
       c.beginPath(); c.arc(bp, bp, br, 0, TAU); c.fillStyle = g; c.fill();
       c.beginPath(); c.arc(bp, bp, br - 0.35, 0, TAU); c.strokeStyle = 'rgba(42, 37, 32, 0.45)'; c.lineWidth = 0.7; c.stroke();
     });
-    /* (the same ball, resting in a pocket on the head) */
     WH.bp = bp;
     sprite(bp * 2, bp * 2, dpr, function (c) { c.drawImage(WH.ball, 0, 0, bp * 2, bp * 2); }, WH.restEl);
     WH.restEl.style.width = (bp * 2) + 'px'; WH.restEl.style.height = (bp * 2) + 'px';
@@ -1036,9 +895,7 @@
   function pocketAngle(n) { return RL.WHEEL.indexOf(n) * STEP; }
   function mod(a) { a = a % TAU; return a < 0 ? a + TAU : a; }
   function kick() { if (!WH.raf) { WH.last = perf(); WH.raf = requestAnimationFrame(wheelFrame); } }
-  /* the head's box turns: the numbers, the pockets and the ball resting in one of them, as one piece */
   function turnTo(a) { WH.a = a; if (WH.spinEl) WH.spinEl.style.transform = 'rotate(' + mod(a).toFixed(4) + 'rad)'; }
-  /* the ball at rest in pocket n, on the head itself (so it turns with the head, on the compositor) */
   function restBall(n) {
     var b = WH.restEl;
     WH.restN = n;
@@ -1047,7 +904,6 @@
     b.style.transform = 'translate(' + (hc + Math.sin(phi) * rr.rP - WH.bp).toFixed(2) + 'px,' + (hc - Math.cos(phi) * rr.rP - WH.bp).toFixed(2) + 'px)';
     b.hidden = false;
   }
-  /* the number in the hub: a disc in the colour of its pocket (an element of its own: it comes in on the compositor) */
   function hub(n, pop) {
     var u = WH.hubEl;
     WH.hubN = n;
@@ -1058,16 +914,13 @@
     u.className = 'rl-whub is-' + colorOf(n) + (lab.length > 1 ? ' is-two' : '') + (pop && !reduced() ? ' is-pop' : '');
     u.hidden = false;
   }
-  function settleStop() { if (WH.anim) { try { WH.anim.cancel(); } catch (e) { /* gone */ } WH.anim = null; } }
-  /* the head's angle at a moment of the plan (while the compositor turns it, the page knows where it is) */
+  function settleStop() { if (WH.anim) { try { WH.anim.cancel(); } catch (e) { } WH.anim = null; } }
   function angleAt(now) { var p = WH.plan; if (!p) return WH.a; return p.a0 + p.D * hcurve(Math.min(1, (now - p.t0) / p.Ttot), p.s); }
-  /* the spin begins: the wheel picks up speed, the ball leaves its pocket for the track, while the bet goes to the chain */
   function wheelStart() {
     if (!WH.size) return;
     var now = perf(), rr = radii();
     if (WH.phase === 'settle') { var a = angleAt(now); settleStop(); turnTo(a); }
     WH.from = { a: WH.a, restN: WH.restN, hubN: WH.hubN, b: WH.b, rb: WH.rb };
-    /* (the ball comes up out of the pocket it lay in; at the first spin it is on the track already) */
     if (WH.restN != null) { WH.b = WH.a + pocketAngle(WH.restN); WH.rb = rr.rP; }
     restBall(null); hub(null);
     WH.ballOnTop = true; WH.plan = null; WH.n = null; WH.wantLand = false;
@@ -1075,10 +928,6 @@
     WH.on = true; WH.phase = 'launch'; WH.t0 = now; WH.wv = 0; WH.from.rbNow = WH.rb;
     kick();
   }
-  /* the number is known. Against the wheel the ball has K radians still to go and loses speed evenly (K (1 - t/T)^2 left
-     at t), from the speed it has now, so nothing jumps: T = 2K / speed, and K is the angle to the pocket plus as many
-     whole turns as make T nearest a real spin's three seconds and a bit. The wheel slows on a curve of its own that stops
-     it with that pocket on top, the ball in it. */
   function wheelLand(n) {
     WH.n = n;
     if (reduced() || !WH.size) { restAt(n); landed(); return; }
@@ -1096,8 +945,6 @@
     WH.phase = 'land';
     kick();
   }
-  /* the ball is in its pocket: the rest of the wheel's slowing goes to the compositor (the head turns there with the ball
-     on it), so the page can say the number, light the table and move the money without the wheel waiting for it */
   function settle(now) {
     var p = WH.plan, u0 = Math.min(1, (now - p.t0) / p.Ttot), left = (1 - u0) * p.Ttot, N = 28, kf = [], k, u, end = p.a0 + p.D;
     WH.on = false;
@@ -1112,7 +959,6 @@
       mine.onfinish = function () { if (WH.anim === mine) { WH.anim = null; if (WH.phase === 'settle') { WH.phase = 'idle'; WH.plan = null; } } };
     } catch (e) { WH.anim = null; WH.phase = 'idle'; WH.plan = null; }
   }
-  /* the end of a spin at once: the pocket on top, the ball in it (a press on the wheel, or reduced motion) */
   function restAt(n) {
     settleStop();
     if (WH.raf) { cancelAnimationFrame(WH.raf); WH.raf = 0; }
@@ -1125,7 +971,6 @@
     if (WH.phase === 'land' && WH.plan) { restAt(WH.n); landed(); }
     else if (WH.phase === 'settle') restAt(WH.n);
   }
-  /* the bet was refused: the ball goes back where it was */
   function wheelStop() {
     settleStop();
     if (WH.raf) { cancelAnimationFrame(WH.raf); WH.raf = 0; }
@@ -1141,7 +986,6 @@
     var dt = Math.min(0.05, Math.max(0, (now - WH.last) / 1000)), rr = radii(), R = WH.R, done = false;
     WH.last = now;
     if (WH.phase === 'launch') {
-      /* half a second: the wheel to speed, the ball up out of its pocket and onto the track */
       var u = Math.min(1, (now - WH.t0) / 520), e = u * u;
       WH.wv = W_WHEEL * e;
       WH.a += WH.wv * dt;
@@ -1156,7 +1000,6 @@
       WH.a = p.a0 + p.D * hcurve(Math.min(1, t / p.Ttot), p.s);
       WH.b = WH.a + p.phi + left;
       var r = rr.rT;
-      /* off the track at just past half way, down to the pockets, two small hops over the frets, and still */
       if (tau > 0.56) {
         var s2 = Math.min(1, (tau - 0.56) / 0.24); r = rr.rT + (rr.rP - rr.rT) * s2 * s2;
         if (tau > 0.8) { var w2 = tau - 0.8; r = rr.rP + (w2 < 0.09 ? R * 0.06 * Math.sin(Math.PI * w2 / 0.09) : w2 < 0.155 ? R * 0.026 * Math.sin(Math.PI * (w2 - 0.09) / 0.065) : 0); }
@@ -1164,15 +1007,12 @@
       WH.rb = r;
       if (tau >= 1 && !p.landed) {
         p.landed = true; done = true;
-        /* in its pocket: the ball goes onto the head, the head's slowing to the compositor, the number into the hub */
         WH.ballOnTop = false; restBall(WH.n); hub(WH.n, true);
         drawWheelNow();
         settle(now);
       }
     }
     if (!done) drawWheelNow();
-    /* (the number is said a frame later, once the compositor has the wheel's slowing and the hub: the page's work then
-       never holds the wheel up) */
     if (done) requestAnimationFrame(function () { landed(); });
     if (WH.on) WH.raf = requestAnimationFrame(wheelFrame);
   }
@@ -1189,7 +1029,6 @@
     }
   }
 
-  /* ==== Fair?: a spin's number, worked out again here from the two seeds ==== */
   var FAIR = { sh: null, id: '' };
   function openFair(id) {
     var sh = FAIR.sh || (FAIR.sh = GS.sheet('Fair'));
@@ -1214,7 +1053,6 @@
       K.fairCapRows(UNIT, box, r, mine, function (rec, now) { OWED.open(rec, now); });
       K.fairSeeds(G, box, r, 'bet');
       add(box, h('div', 'gm-fairrow', [h('span', null, 'The number'), h('i', null, ['keccak256(the server\'s number, yours, 0, 0) is ', h('b', null, hh.slice(0, 14) + '…'), ' as a number. Divided by 38 it leaves ', h('b', null, String(n)), n === DZ ? ' (37 stands for 00)' : '', ': that is the pocket. The spin\'s own number is no part of the sum: the order spins are opened in changes nothing.'])]));
-      /* the bets, each with what it returned on that number */
       var dl = h('dl', 'gm-cmp');
       r.bets.forEach(function (b) {
         var won = M.rlCovers(b.kind, b.spot, n), ret = b.c / 100 * (1 + PAYS[b.kind]);
@@ -1225,7 +1063,6 @@
       add(sh.body, box);
       add(sh.body, K.fairNav(sh, done, i, function (id) { FAIR.id = id; fillFair(); }, 'spin'));
     }
-    /* the rules, as the contract has them */
     var rules = h('div', 'gm-rules');
     add(rules, [h('h3', null, 'The rules, as the contract has them'), h('ul', null, [
       h('li', null, 'One American wheel of 38 numbers: 1 to 36, half red and half black, and two green ones, 0 and 00. Every number is as likely as any other.'),
@@ -1246,7 +1083,6 @@
     add(sh.body, K.fairLinks(GS));
   }
 
-  /* ==== the chip's own sheet: a typed size, more keys ==== */
   var CHIP = { sh: null, A: null };
   function openChip() {
     if (busy()) return;
@@ -1279,7 +1115,6 @@
   }
   function setChip(v) { P.chip = Math.round(v * 100) / 100; lsSet(LS.chip, String(P.chip)); }
 
-  /* ==== the controls ==== */
   function go() {
     var k = P.key || {};
     if (k.busy || k.said) return;
@@ -1291,7 +1126,6 @@
     if (!freeCommit() || GS.S.netDown || SPIN) return;
     spin();
   }
-  /* (a win the big table's limit cut is shared at what was PAID: the payout over the bets, never the rules' multiple) */
   function paidMult(R) { return K.wasCut(R) && R.usd > 0 ? R.pay / R.usd : R.mult; }
   function shareWin() {
     var R = P.res;
@@ -1345,16 +1179,12 @@
     var c = Number(lsGet(LS.chip)), q = null;
     if (c >= 0.1 && c <= 1000) P.chip = Math.round(c * 100) / 100;
     try { var l = JSON.parse(lsGet(LS.last) || 'null'); if (Array.isArray(l) && l.every(function (b) { return b && nums(Number(b.kind), Number(b.spot)) && b.c > 0; })) P.last = l.map(function (b) { return { kind: Number(b.kind), spot: Number(b.spot), c: Math.round(b.c), n: Math.max(1, Math.round(b.n || 1)) }; }); } catch (e) { P.last = null; }
-    /* the demo's switches ?big=1 and ?cap=1 show a number hit straight up (gamesdemo2.js finds the seed for the bets on the table) */
     try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
-    /* (?cap=1: the table's limit at work: a $25 chip, so a third one on a number is over what the limit takes) */
     if (q && q.get('demo') === '1' && q.get('cap') === '1') P.chip = 25;
     COL = K.tokens(el.root);
-    /* (the wheel's layers: a box the size of the wheel; in it the bowl's canvas, the head's, and the page's own on top) */
     WH.box = document.createElement('div'); WH.box.className = 'rl-wbox';
     WH.bw = document.createElement('canvas'); WH.bw.className = 'rl-wbowl'; WH.bw.setAttribute('aria-hidden', 'true');
     WH.hd = document.createElement('canvas'); WH.hd.className = 'rl-whead'; WH.hd.setAttribute('aria-hidden', 'true');
-    /* (the head and the ball resting in its pocket turn together, in one box; the number in the hub over them) */
     WH.spinEl = document.createElement('div'); WH.spinEl.className = 'rl-wspin';
     WH.restEl = document.createElement('canvas'); WH.restEl.className = 'rl-wball'; WH.restEl.setAttribute('aria-hidden', 'true'); WH.restEl.hidden = true;
     WH.hubEl = document.createElement('b'); WH.hubEl.className = 'rl-whub'; WH.hubEl.setAttribute('aria-hidden', 'true'); WH.hubEl.hidden = true;
@@ -1374,9 +1204,8 @@
     paintAll(); paintList(); paintLast();
     try {
       document.fonts.ready.then(function () { COL = K.tokens(el.root); GEO = null; WH.size = 0; layout(); });
-      document.fonts.load('600 12px "Soehne Schmal"').then(function () { WH.size = 0; layout(); });      /* (a canvas does not ask for a face by itself) */
-    } catch (e) { /* the fallback face draws */ }
-    /* (read-only, for the previews and the checks: the places on the table and the wheel's state) */
+      document.fonts.load('600 12px "Soehne Schmal"').then(function () { WH.size = 0; layout(); });
+    } catch (e) { }
     window.ConfettiRoulettePeek = function () {
       return { geo: GEO && { W: GEO.W, H: GEO.H, cw: GEO.cw, rh: GEO.rh, gx0: GEO.gx0, gy0: GEO.gy0, gy1: GEO.gy1, ow: GEO.ow, iw: GEO.iw, zh: GEO.zh, ch: GEO.ch },
         places: ANCH.concat(BOXES).map(function (a) { return { kind: a.kind, spot: a.spot, x: a.x, y: a.y, cx: a.cx, cy: a.cy, d: a.d }; }),
@@ -1386,7 +1215,6 @@
     };
     GS.boot();
   }
-  /* a kept record of a spin the limit cut, back in the list after a reload */
   function revive(x) {
     if (!x || !x.gameId || !Array.isArray(x.bets) || !x.cut) return null;
     return { gameId: String(x.gameId), nonce: '', at: x.at || 0, contract: x.contract, usd: Number(x.usd) || 0, bets: x.bets, number: Number(x.number), pay: Number(x.pay) || 0, net: Number(x.net) || 0, commit: x.commit || '', playerSeed: x.playerSeed || '',

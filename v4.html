@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — v4</title>
+  <title>V4 - confetti_</title>
   <meta name="description" content="Close your Confetti v4 positions and withdraw. Their take profit and stop loss keep working here while this page is open.">
   <meta name="theme-color" content="#f4ecd8">
   <meta name="robots" content="noindex">
@@ -22,25 +21,16 @@
   <link rel="stylesheet" href="points.css?v=phone2">
   <script src="theme-cream.js?v=harden1"></script>
   <style>
-    /* The v4 run-off page (MIGRATION_ONE.md, V5P_SPEC 18.12): a trader arrives here to close what is still open on v4
-       and take the money out, most of them on a phone. v4 has no trigger contract, so the take profit and stop loss
-       set on a v4 trade stay the browser rule they always were: from the launch on this page shows them under each
-       position and sends the close when one is reached, while it is open (one-tap when it is on, else the wallet). Scoped to this page. */
-    /* once a wallet is connected its chip stands for it: the Connect key steps aside (tabs.js hides it) */
     body.cream-page[data-page="v4"] .sm-page-top .sm-connect[hidden] { display: none; }
-    /* the take profit / stop loss line under each position: its words wrap, they never run off the row */
     body.cream-page[data-page="v4"] .pos-lines .tpsl-sub span { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
     body.cream-page[data-page="v4"] .pos-lines .tpsl-sub .input { min-width: 0; flex: 1 1 140px; }
     @media (max-width: 640px) {
-      /* a row never scrolls sideways: its figures wrap, and its key (Close, Fill, Cancel) is a full-width key
-         under them, 48 px tall, in the thumb's reach */
       body.cream-page[data-page="v4"] .pos-lines { overflow-x: visible; }
       body.cream-page[data-page="v4"] .pos-lines .pos-line { min-width: 0; height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 12px; padding-bottom: 12px; }
       body.cream-page[data-page="v4"] .pos-lines .pos-line .grow { display: none; }
       body.cream-page[data-page="v4"] .pos-lines .pos-line .btn { flex: 1 0 100%; min-height: 48px; }
       body.cream-page[data-page="v4"] .act .btn { min-height: 48px; }
       body.cream-page[data-page="v4"] .tab-title { flex-wrap: wrap; row-gap: 6px; }
-      /* the header fits a 360 px screen: the wordmark, the wallet and Menu; the House chip gives way here */
       body.cream-page[data-page="v4"] .sm-page-top .sm-house { display: none; }
     }
   </style>
@@ -112,7 +102,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
 
-  <!-- Phones: the Menu sheet (the header's Menu) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phMenuSheet" aria-labelledby="phMenuTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phMenuTitle">Menu</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>
@@ -127,7 +116,6 @@
     </nav>
   </dialog>
 
-  <!-- Phones: the Account sheet (the header's account button) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phAcctSheet" aria-labelledby="phAcctTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phAcctTitle">Account</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>

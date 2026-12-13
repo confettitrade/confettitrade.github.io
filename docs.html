@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — docs</title>
+  <title>Docs - confetti_</title>
   <meta name="description" content="What happened to Paper, what Confetti reads instead, and why it goes up.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -21,10 +20,6 @@
   <link rel="stylesheet" href="points.css?v=phone2">
   <script src="theme-cream.js?v=harden1"></script>
   <style>
-    /* ------------------------------------------------------------------
-       docs.html only. Tokens and components come from paper.css?v=mono1.
-       ------------------------------------------------------------------ */
-
     .skip {
       position: absolute;
       left: -999px;
@@ -61,7 +56,6 @@
       text-overflow: ellipsis;
     }
 
-    /* Two columns on desktop: sticky contents, then the text. */
     .docs-layout {
       display: grid;
       grid-template-columns: 224px minmax(0, 1fr);
@@ -191,7 +185,6 @@
     }
     .rules li b { font-weight: 600; }
 
-    /* A parameter that can be read from chain. JS adds .is-live and a title. */
     .param {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
@@ -209,7 +202,6 @@
       white-space: normal;
     }
 
-    /* Formula blocks: mono, boxed, fractions built from flex columns. */
     .formula {
       margin: 12px 0 18px;
       padding: 12px 14px;
@@ -263,7 +255,6 @@
       line-height: 1;
     }
 
-    /* Figures: inline SVG drawn by the script from the formulas. */
     .fig {
       margin: 14px 0 18px;
       padding: 12px 12px 8px;
@@ -344,7 +335,6 @@
     .docs-foot a { color: var(--ink-muted); }
     .docs-foot .spacer { flex: 1 1 auto; }
 
-    /* Phones and narrow tablets: contents collapse above the text. */
     @media (max-width: 899px) {
       .docs-layout {
         grid-template-columns: minmax(0, 1fr);
@@ -369,7 +359,6 @@
     }
 
     @media (max-width: 600px) {
-      /* Two rows: wordmark and nav, then the status chip and the theme button. */
       .header .container { flex-wrap: wrap; row-gap: 4px; }
       .header-tools {
         flex-basis: 100%;

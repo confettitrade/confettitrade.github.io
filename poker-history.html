@@ -2,14 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- connect-src: this site (config.json), the chain's RPCs the page reads settled hands from by itself, and the poker
-       game servers over https (their hand records: read only, nothing is sent to them). No inline script, no eval;
-       every script is this site's own file. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
-  <!-- first of all: a poker page shows nothing and runs nothing inside another site's frame (poker-guard.js) -->
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — hand history</title>
+  <title>Hand history - confetti_</title>
   <meta name="description" content="Every hand played at a confetti_ poker stake: the cards, every bet and who won. Each is settled on chain.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -22,8 +18,6 @@
 </head>
 <body class="pk-page pk-hist-page">
 
-  <!-- The full hand history of one stake (?s=<level id>, &t=<table>: the table it was opened from). poker-history.js
-       reads the hands (the game server's newest, then the chain's) and poker-hands.js draws each one. -->
   <div class="pk-wrap" id="pkHist">
     <header class="pk-top">
       <a class="pk-key pk-back" id="pkBack" href="poker.html" aria-label="Back to the poker lobby"><span class="pk-arr" aria-hidden="true">←</span> Lobby</a>
@@ -51,8 +45,8 @@
   <script src="poker-client.js?v=poker8" defer></script>
   <script src="poker.js?v=poker17" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
-  <script src="poker-table.js?v=poker42" defer></script>
+  <script src="poker-table.js?v=poker44" defer></script>
   <script src="poker-hands.js?v=hands1" defer></script>
-  <script src="poker-history.js?v=history1" defer></script>
+  <script src="poker-history.js?v=history2" defer></script>
 </body>
 </html>

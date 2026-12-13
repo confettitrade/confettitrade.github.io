@@ -1,32 +1,3 @@
-/* confetti_ — plinko.js
-   The plinko page (plinko.html, plinko.css, games.css): a peg board drawn in ink on the paper, a ball dropped through it,
-   the slot it lands in paying its multiplier. One key under the thumb: Drop.
-
-   The ball's path is the game's, exactly: bounce j goes right when bit j of the game's first draw is 1 (GAMES_SPEC 2;
-   gamesmath.js plinkoBits). The page draws that path and nothing else: a fall from the chute, a moment on each peg, a hop
-   to the next row with the weight a real ball has, a squash where it lands; no physics engine that could disagree with the
-   result. The tables are gamesmath.js's (the contract's constants): every multiplier on the page comes from there.
-
-   The socket is gamesession.js's (live: the game server; demo: gamesdemo.js in the page): a signed bet carries the commit
-   the server gave for this ball and a seed of the browser's own; the draw comes back; the ball falls; "settled" shows the
-   server's seed, and the page checks the sum the moment it lands (Fair?). Several balls can be in the air: the auto count
-   drops one after another, each its own signed bet, and stops on a press, on a low wallet, and says so.
-
-   The frame: two canvases, one over the other. The one behind holds the board at rest (the chute, every peg, every tag)
-   and is drawn once per size; the one in front holds what moves and is drawn only while something does. A peg that nods
-   or a tag that stamps is lifted out of the one behind for as long as it moves, and put back. Pegs, tags and balls are
-   small pictures made once per size (sprites), so thirty balls in the air cost little more than one.
-
-   THE BIGGER BOARDS (plinko-big). The game has two contracts. On the second ("plinko2": config.json contracts.plinko2,
-   served as "plinko"; and the demo) the page plays every board from 8 to 24 rows (a slider with a step key at each end),
-   drops many balls AT ONCE (a burst of up to 15: each its own signed ball and path, one frame, released together) or
-   IN A ROW (up to 1,000, fast, several on the board at once, a tally in the board's corners, Stop at any time), takes
-   balls from $0.10, and its amount keys reach whatever the board takes right now, up to $5,000 (FULL PAY: a ball is
-   taken only when its edge's whole win fits the house, so the bankroll decides how big). A board too fine to share the
-   screen with the whole form is as tall as it needs, the form under it in whole parts, and a control pressed stays
-   under the thumb as the board grows or shrinks. A ball's path there is its two seeds' alone (gamesmath.js
-   plinko2Hash). On the first contract (only contracts.plinko) BIG.on is false and every line below does what it did:
-   8, 12 or 16 rows, the same keys, the same count, the same limits. */
 (function () {
   'use strict';
 
@@ -35,19 +6,13 @@
   var LS = { amt: 'confetti.plinko.amount', rows: 'confetti.plinko.rows', risk: 'confetti.plinko.risk', balls: 'confetti.plinko.balls' };
   var GAP_MS = 300, KEEP = 12;
   LS.how = 'confetti.plinko.how';
-  /* the bigger boards' own numbers: the gap between a run's balls and how many may wait for their block, the most balls
-     in a run and in a burst, how far apart the balls of one block are let go (ms), the amount keys' two ladders (a window
-     of eight is shown: the fine one while the board takes under $25), the counts' keys */
   var BIG = { on: false, set: false, drag: false, gap: 110, win: 12, maxRow: 1000, maxOnce: 15, stagOnce: 46, stagRow: 74,
     FINE: [0.1, 0.2, 0.5, 1, 2, 5, 10, 25], STD: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000], ONCE: [1, 5, 10, 15], ROW: [1, 10, 100, 1000], OLD: [1, 10, 25, 50] };
   var INKS = ['#2e7a4c', '#b44855', '#9a6400', '#2a2520', '#8a7f66'];
   var RISK_WORD = ['Low', 'Medium', 'High'];
 
   function xs(x100) { return (x100 % 100 === 0 ? String(x100 / 100) : x100 % 10 === 0 ? (x100 / 100).toFixed(1) : (x100 / 100).toFixed(2)) + 'x'; }
-  /* (in words: 1,000x) */
   function xw(x100) { return x100 >= 100000 && x100 % 100 === 0 ? (x100 / 100).toLocaleString('en-US') + 'x' : xs(x100); }
-  /* a tag too narrow for its whole figure (a board of twenty rows and more on a phone) says it short: 1k, 445, 79, 7.8,
-     0.3; the whole figure is in the landing, the line, the list, Fair? and under a press on the tag */
   function xc(x100) {
     var v = x100 / 100;
     if (v >= 1000) return (Math.round(v / 100) / 10) + 'k';
@@ -61,7 +26,6 @@
   var P = { rows: 16, risk: 1, text: '5', usd: 5, ballsText: '1', balls: 1, how: 'row', touched: false, seq: 0, last: null, sayAt: 0, inflight: 0 };
   var balls = [], history = [], landings = {}, auto = null, lastDrop = -1e9, lastStart = -1e9, usedCommits = {};
 
-  /* ==== the board: geometry, sprites, the frame ==== */
   var B = { cv: null, c: null, W: 0, H: 0, dpr: 1, R: 16, dx: 20, dy: 17, cx: 0, top: 0, pegR: 2.6, ballR: 6, tagY: 0, tagH: 20, tagW: 18, col: null, font: 'sans-serif', fontB: 'sans-serif',
     peg: null, pegOff: 0, tags: [], tagsHit: [], tagsBig: {}, ballS: {}, raf: 0, last: 0, hits: {}, anim: [], labels: [], bigs: [], flashes: [], fade: 0, two: false, tagY2: 0, type: null };
   function tokens() {
@@ -71,19 +35,15 @@
       pos: v('--pos', '#2e7a4c'), posT: v('--sm-pos-t', '#27693f'), negT: v('--sm-neg-t', '#a33d4a'), page: v('--page', '#f4ecd8'), raised: v('--raised', '#faf6ed'), sunken: v('--sunken', '#e8dec8'), rim: '#8a7f66' };
     B.font = v('--font-ui', 'sans-serif'); B.fontB = v('--font-brand', 'sans-serif');
   }
-  /* on a phone the board takes the height the screen leaves above the amount, its keys, and the rows and risk (all of
-     them whole above the key); when that would leave the board too small to read its tags, it takes the whole screen
-     above the key and the form starts just under it: never half under the bar */
-  var MIN_BOARD = 150;      /* (every key on the screen first: the board gives way down to this, 2026-11-30) */
+  var MIN_BOARD = 150;
   function pitchAt(w, hh) { return Math.min(46, (w - 8) / (P.rows + 1.3), (hh - 10 - (P.rows > 12 ? 50 : 24)) / ((P.rows + 1.45) * 0.86)); }
   function sizeStage() {
     var st = el.stage, main = el.main;
-    if (BIG.drag) return;                                                              /* (the slider is under a thumb: nothing moves it) */
+    if (BIG.drag) return;
     var f = document.activeElement;
-    if (f && f.tagName === 'INPUT' && f.type !== 'range' && el.form.contains(f)) return;      /* (the keyboard is up: the board stays as it is; the rows' slider brings none) */
-    [el.chips, el.ballChips, el.pick, el.riskKeys].forEach(function (n) { if (n.style.marginTop) n.style.marginTop = ''; });      /* (the bigger boards' gap at the bar, below: measured without it) */
-    if (window.innerWidth >= 1280) { if (st.style.height) st.style.height = ''; if (el.form.style.marginTop) el.form.style.marginTop = ''; return; }      /* (beside the board there) */
-    /* (the bet settings in their sheet, behind the Place bet key: the board has all the room over the bar) */
+    if (f && f.tagName === 'INPUT' && f.type !== 'range' && el.form.contains(f)) return;
+    [el.chips, el.ballChips, el.pick, el.riskKeys].forEach(function (n) { if (n.style.marginTop) n.style.marginTop = ''; });
+    if (window.innerWidth >= 1280) { if (st.style.height) st.style.height = ''; if (el.form.style.marginTop) el.form.style.marginTop = ''; return; }
     if (el.form.closest('.bs-sheet')) {
       if (el.form.style.marginTop) el.form.style.marginTop = '';
       var bvh = window.visualViewport ? window.visualViewport.height : window.innerHeight, bcta = el.cta.offsetHeight, bsr = st.getBoundingClientRect();
@@ -93,25 +53,17 @@
       return;
     }
     var sr = st.getBoundingClientRect(), pk = el.pick.getBoundingClientRect(), sayr = el.say.parentNode, minH = parseFloat(getComputedStyle(sayr).minHeight) || 0;
-    var ctaBase = el.cta.offsetHeight - Math.max(0, sayr.offsetHeight - minH);        /* (the bar with its line at one line: a long line never resizes the board) */
+    var ctaBase = el.cta.offsetHeight - Math.max(0, sayr.offsetHeight - minH);
     var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight, rootTop = el.root.getBoundingClientRect().top;
-    /* (one line of room kept over the bar: a limit's reason over the key can take two lines, and then covers nothing) */
     var sc = st.closest('.gm-table'), avail = rootTop + (el.root.offsetHeight || vh) - ctaBase - 22 - (sr.top + main.scrollTop + (sc ? sc.scrollTop : 0)) - 4, fm = parseFloat(el.form.style.marginTop) || 8, below = pk.bottom - sr.bottom - (fm - 8);
     var keep = avail - below - 6 >= MIN_BOARD, want = keep ? avail - below - 6 : avail, under = 0;
-    /* (the bigger boards: the form stays in sight while the board it leaves is still one a thumb can read, its pegs
-       11.5 px apart or more. A finer board has the screen: about as tall as it needs at the width it has (a tall
-       phone's 24 rows leave no bands of empty paper), and the form right under it, as much of it in sight as there is
-       room for: the amount and its keys, then the rows, then the risk, each part wholly over the bar (clear of the
-       line of room a two-line reason takes) or wholly under it, never cut by its edge. For one more part in sight the
-       board gives up a tenth of its height at most, or takes a little more air; the first part that does not fit
-       begins just under the bar, the paper over the bar left plain.) */
     if (BIG.on) {
       keep = avail - below - 6 >= 262 && pitchAt(st.offsetWidth, avail - below - 6) >= 11.5;
       if (keep) want = avail - below - 6;
       else {
         var parts = formParts(), barY = avail + 26, nat = natural(sr.width), j, top = 0, gap = 0;
         for (j = parts.length; j > 0; j--) { top = barY - 30 - parts[j - 1].b; if (top >= 0.9 * nat) break; }
-        if (!j) { want = avail; under = barY - want; }      /* (a small phone: the board has all of the screen over the bar, the form begins under it) */
+        if (!j) { want = avail; under = barY - want; }
         else {
           want = Math.min(top, nat + 24, avail);
           if (j < parts.length) gap = Math.max(0, Math.ceil(barY + 8 - (want + 8 + parts[j].a)));
@@ -121,14 +73,10 @@
     }
     want = Math.round(Math.max(keep ? MIN_BOARD : 220, Math.min(560, want)));
     if (Math.abs(st.offsetHeight - want) > 1) st.style.height = want + 'px';
-    /* the board has the screen: the form begins wholly under the bar (the line's spare room stays paper, never its edge) */
     var m2 = BIG.on ? (under > 0 ? Math.round(8 + under) + 'px' : '') : keep ? '' : '34px';
     if (el.form.style.marginTop !== m2) el.form.style.marginTop = m2;
     placeLines();
   }
-  /* (the bigger boards) the form's parts, top to bottom, each {a, b} from the form's own top and n, what takes the gap
-     that puts it under the bar: the amount and the count with their names; their quick keys; the board's two choices
-     (the rows and the risk, never one without the other) */
   function formParts() {
     var top = el.form.getBoundingClientRect().top;
     function span(list, n) {
@@ -139,17 +87,14 @@
     return [span([el.form.querySelector('.gm-l-amt'), el.form.querySelector('.gm-l-two'), el.amt, el.ballsBox], [el.form]), span([el.chips, el.ballChips], [el.chips, el.ballChips]),
       span([el.slide, el.riskKeys], [el.pick])].filter(function (p) { return p.b > p.a; });
   }
-  /* (the bigger boards) a board that grows or shrinks under a thumb on its controls moves the page with it, so the
-     control stays where the thumb is (Drop brings the whole board back into view) */
   function keepAt(n, y0) {
     var d = n.getBoundingClientRect().top - y0, s = [el.main, el.stage.closest('.gm-table')].filter(function (x) { return x && x.scrollHeight > x.clientHeight + 1; })[0];
     if (!s || Math.abs(d) < 1) return;
     s.scrollTop = Math.max(0, s.scrollTop + d);
   }
-  /* the lines under the keys: each wholly over the bar or wholly under it (gamesession.js placeLines) */
   function placeLines() {
     var a = [el.line, el.wallet];
-    if (el.form.style.marginTop) { a.forEach(function (n) { if (n.style.marginTop) n.style.removeProperty('margin-top'); }); return; }      /* (the form wholly under the bar already) */
+    if (el.form.style.marginTop) { a.forEach(function (n) { if (n.style.marginTop) n.style.removeProperty('margin-top'); }); return; }
     U.placeLines(a, { cta: el.cta, say: el.say, scrollers: [el.main, el.stage.closest('.gm-table')] });
   }
   function fit() {
@@ -162,17 +107,9 @@
     layout();
     kick();
   }
-  /* where every peg, slot and tag is for this many rows, at this size. The tags say what each slot pays at a size a phone
-     reads (the smallest figure drawn 13 px or more, its digits 11 px tall or more): one row of tags when every one fits
-     under its own slot at 15 px or more; else two staggered rows, the even slots (the two edges and the middle among them)
-     in the upper one nearest the board, the odd ones under them, each tag two slots wide, every lower one joined to its
-     slot by a fine leader. The board then takes the height that is left. */
-  /* the tags of a table at a pitch: their type, one row or two, their height, and the height the whole block of them
-     takes under the pegs */
   function tagsFor(t, d, fine) {
     var T = typeFor(t, singleW(d)), two = !T || T.fs < 15, tight = false, th;
     if (two && fine) {
-      /* two rows of tags, each two slots wide less a hair: the whole figures at 12.5 px or more; else the short ones */
       tight = true;
       T = typeFor(t, 2 * d - 3, 12.5, 4) || typeFor(t, 2 * d - 3, 11, 4, true) || { font: '600 11px "Soehne Schmal", ' + B.font, x: false, fs: 11, compact: true };
     }
@@ -180,8 +117,6 @@
     th = Math.round(Math.max(tight ? 18 : 20, Math.min(30, T.fs * 1.55)));
     return { T: T, two: two, tight: tight, th: th, block: two ? 2 * th + 6 : th + 3 };
   }
-  /* (the bigger boards) the height a board takes when the width it has sets its pitch: a board that has the screen is
-     as tall as this, never bands of empty paper above and below it */
   function natural(w) {
     var R = P.rows, d = Math.min(46, (w - 8) / (R + 1.3));
     return Math.ceil(d * 0.86 * (R + 1.45) + 10 + tagsFor(G.plinkoTable(R, P.risk), d, R > 16).block) + 8;
@@ -189,7 +124,7 @@
   function layout() {
     var R = B.R = P.rows, Wd = B.W, Hd = B.H, t = G.plinkoTable(R, P.risk);
     var dxW = Math.min(46, (Wd - 8) / (R + 1.3)), dx = dxW, k, T = null, two = false, th = 20;
-    var fine = R > 16;      /* (the bigger boards: finer pegs and balls, and on a phone tags cut closer to their figures) */
+    var fine = R > 16;
     function pick(d) { var o = tagsFor(t, d, fine); T = o.T; two = o.two; B.tight = o.tight; th = o.th; return o.block; }
     for (k = 0; k < 3; k++) {
       var block = pick(dx), dxH = (Hd - 10 - block) / ((R + 1.45) * 0.86), nd = Math.max(10, Math.min(dxW, dxH));
@@ -212,21 +147,16 @@
   function rowY(j) { return B.top + j * B.dy; }
   function pegX(j, i) { return B.cx + (i - (j + 2) / 2) * B.dx; }
   function slotX(k) { return B.cx + (k - B.R / 2) * B.dx; }
-  /* where slot k's tag lies: under its slot; in two rows, the odd slots' a row lower */
   function tagTop(k) {
     if (!B.two) return B.tagY;
     if (B.R % 2) { var m = (B.R - 1) / 2, d = Math.max(k, B.R - k) - (m + 1); return (m - d) % 2 ? B.tagY2 : B.tagY; }
     return k % 2 ? B.tagY2 : B.tagY;
   }
-  /* (a board with an odd number of rows has two middle slots that pay the same: in two rows of tags they share one tag
-     under the pair, and the rows alternate outward from it, so both edges sit in the upper row: the same picture left
-     and right. tagOf: the slot whose tag a slot uses.) */
   function tagOf(k) { return B.two && B.R % 2 && k === (B.R + 1) / 2 ? k - 1 : k; }
   function tagLeft(k) {
     if (B.two && B.R % 2 && (k === (B.R - 1) / 2 || k === (B.R + 1) / 2)) return B.cx - B.tagW / 2;
     return Math.max(1, Math.min(B.W - B.tagW - 1, slotX(k) - B.tagW / 2));
   }
-  /* a canvas of its own for a small picture, drawn once at the screen's density */
   function sprite(w, hh, draw) {
     var cv = document.createElement('canvas'), d = B.dpr;
     cv.width = Math.ceil(w * d); cv.height = Math.ceil(hh * d);
@@ -235,8 +165,6 @@
     return cv;
   }
   function rr(c, x, y, w, hh, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  /* a tag's shade: its paper quiet in the middle and ink at the edges; its figure always in full ink (the middle, where
-     most balls land, reads as plainly as the edge) */
   function tagLook(k) {
     var d = Math.abs(k - B.R / 2) / (B.R / 2);
     if (d > 0.86) return { face: B.col.ink, rim: '#0f0d0b', ink: B.col.page };
@@ -245,7 +173,6 @@
     if (d > 0.16) return { face: B.col.raised, rim: B.col.rim, ink: B.col.ink };
     return { face: B.col.page, rim: B.col.rim, ink: B.col.ink };
   }
-  /* a tag drawn at w x hh (the board's own, or a grown one for a big landing) */
   function drawTag(c, w, hh, label, lk, font) {
     var lip = Math.max(2, hh * 0.08), r = Math.min(7, hh * 0.28);
     c.fillStyle = lk.rim; rr(c, 0.5, 0.5 + lip, w - 1, hh - 1, r); c.fill();
@@ -271,7 +198,6 @@
         B.tagsHit.push(sprite(tw, th + lipH, function (c) { drawTag(c, tw, th, label, hitLook(k), B.type.font); }));
       })(k);
     }
-    /* a peg lit green (a big landing's path, flashed down the board) */
     var hp = Math.ceil(pr * 1.3 + 9);
     B.pegHot = sprite(hp * 2, hp * 2, function (c) {
       c.save(); c.shadowColor = 'rgba(46, 122, 76, 0.6)'; c.shadowBlur = pr * 2.4 + 3; c.shadowOffsetY = pr * 0.3;
@@ -279,7 +205,6 @@
       c.beginPath(); c.arc(hp - pr * 0.34, hp - pr * 0.38, pr * 0.38, 0, 6.2832); c.fillStyle = 'rgba(255, 255, 255, 0.4)'; c.fill();
     });
     B.ballS = {};
-    /* the board at rest: the chute the balls come from, every peg, every tag (and in two rows, the leaders) */
     var po = B.pegOff;
     B.still = sprite(B.W, B.H, function (c) {
       var cy0 = rowY(0) - B.dy * 1.25, cw = B.ballR + 3.5, j, i, k2;
@@ -294,33 +219,24 @@
       }
       for (k2 = 0; k2 <= B.R; k2++) if (tagOf(k2) === k2) c.drawImage(B.tags[k2], tagLeft(k2), tagTop(k2), B.tags[k2]._w, B.tags[k2]._h);
     });
-    /* the canvas behind: the board at rest, whole; nothing is lifted out of it any more */
     var bc = B.bc;
     bc.setTransform(1, 0, 0, 1, 0, 0); bc.clearRect(0, 0, B.bcv.width, B.bcv.height); bc.drawImage(B.still, 0, 0);
     B.lift = {}; B.anim.forEach(function (an) { if (an) an.lifted = false; });
   }
-  /* a square of the board at rest, in whole pixels: lifted out of the canvas behind (what moves there is drawn in front),
-     or put back as it was */
   function restRect(x, y, w, hh, back) {
     var d = B.dpr, x0 = Math.max(0, Math.floor(x * d)), y0 = Math.max(0, Math.floor(y * d)), x1 = Math.min(B.bcv.width, Math.ceil((x + w) * d)), y1 = Math.min(B.bcv.height, Math.ceil((y + hh) * d));
     if (x1 <= x0 || y1 <= y0) return;
     B.bc.clearRect(x0, y0, x1 - x0, y1 - y0);
     if (back) B.bc.drawImage(B.still, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
   }
-  /* a grown tag for a big landing (made when it is needed, at the size it is shown, so it stays sharp) */
   function bigTag(k, s) {
     var key = k + ':' + s.toFixed(2);
     if (B.tagsBig[key]) return B.tagsBig[key];
     var w = Math.round(B.tagW * s), hh = Math.round(B.tagH * s), fs = B.type.fs * s, font = B.type.font.replace(/[\d.]+px/, fs.toFixed(1) + 'px');
-    /* (a short tag grown says its whole figure when that fits its grown width) */
     var lab = tagLabel(k), whole = xs(G.plinkoTable(B.R, P.risk)[k]).replace(/x$/, '');
     if (B.type.compact && lab !== whole) { B.c.save(); B.c.font = font; if (B.c.measureText(whole).width <= w - 6) lab = whole; B.c.restore(); }
     return (B.tagsBig[key] = sprite(w, hh + Math.max(2, hh * 0.08) + 1, function (c) { drawTag(c, w, hh, lab, hitLook(k), font); }));
   }
-  /* one type for every tag of a board, so they read as one set: the largest size (18 px at most, 13 at least) at which
-     every multiplier fits its tag with room either side; the site's Söhne when it is within two sizes of the best, with
-     its x when that fits too; else Söhne's narrow cut (a board of sixteen rows on a phone). null: nothing fits at 13. */
-  /* (the bigger boards: least, the smallest size tried; pad, the room kept either side; compact, the short figures) */
   function typeFor(t, tw, least, pad, compact) {
     var c = B.c, labels = t.map(compact ? xc : xs), room = tw - (pad || 6), narrow = '"Soehne Schmal", ' + B.font, best = null;
     least = least || 13;
@@ -335,7 +251,6 @@
     [fits(B.font, '700', true), fits(B.font, '700', false), fits(narrow, '600', true), fits(narrow, '600', false)].forEach(function (o) { if (o && (!best || o.score > best.score)) best = o; });
     return best;
   }
-  /* what a landing paid, set once as a small picture (its words, a paper edge round them) and only moved after */
   var LABELS = { n: 0, m: {} };
   function labelSprite(L) {
     var key = B.dpr + (L.win ? 'w' : 'm') + L.text;
@@ -361,7 +276,6 @@
     return (B.ballS[ink] = sprite(pad * 2, pad * 2, function (c) {
       c.save(); c.shadowColor = 'rgba(42, 37, 32, 0.32)'; c.shadowBlur = 3; c.shadowOffsetX = 0.6; c.shadowOffsetY = 1.6;
       c.beginPath(); c.arc(pad, pad, r, 0, 6.2832); c.fillStyle = ink; c.fill(); c.restore();
-      /* paper: a lit edge above, a cut edge below, the punch's slight cup */
       var g = c.createRadialGradient(pad - r * 0.35, pad - r * 0.45, r * 0.1, pad, pad, r);
       g.addColorStop(0, 'rgba(255, 255, 255, 0.30)'); g.addColorStop(0.55, 'rgba(255, 255, 255, 0.06)'); g.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
       c.beginPath(); c.arc(pad, pad, r, 0, 6.2832); c.fillStyle = g; c.fill();
@@ -369,11 +283,9 @@
     }));
   }
 
-  /* ---- a ball's path: the seed's bounces, timed as a ball with weight falls ---- */
   function buildPath(b) {
-    /* (a long run's balls fall a third faster: the same hops, a heavier ball) */
     var R = b.rows, bits = b.bits, sp = b.fast ? 1.35 : 1, g = 392 * B.dx / 1e6 * sp * sp, rest = 26 / sp, rr2 = (B.pegR + B.ballR) * 0.95, segs = [], k = 0, j, t = 0;
-    var spare = BigInt(b.h) >> 32n;                                  /* the draw's bits past the path vary each hop a little */
+    var spare = BigInt(b.h) >> 32n;
     function vary(n) { var v = Number((spare >> BigInt(n * 4)) & 15n); return v / 15; }
     function contact(jj, kk, side) { return { x: B.cx + (2 * kk - jj) * B.dx / 2 + side * 0.3 * rr2, y: rowY(jj) - rr2 * 0.94 }; }
     function hop(p0, p1, height, kind) {
@@ -411,7 +323,6 @@
     return { x: q.x0 + (q.x1 - q.x0) * u / T, y: q.y0 - q.v0 * u + 0.5 * q.g * u * u, sq: Math.max(0, 0.5 - u / 70), sink: 0 };
   }
 
-  /* ---- the frame: drawn only while something moves ---- */
   function kick() { if (!B.raf) { B.last = perf(); B.raf = requestAnimationFrame(frame); } }
   function frame(now) {
     B.raf = 0;
@@ -427,17 +338,12 @@
     c.globalAlpha = fade;
     if (B.fadeOn || fade < 1) { B.fadeOn = fade < 1; B.bcv.style.opacity = fade < 1 ? fade.toFixed(3) : ''; }
     var cy0 = rowY(0) - B.dy * 1.25;
-    /* the balls' progress since the last frame: the pegs they touched nod (the bigger boards' finest pegs, under 2 px,
-       do not while more than three balls fall: a nod of a pixel is not seen among them, and the board at rest stays
-       one picture, untouched, so a burst on 24 rows still runs at 60 frames a second on a slow phone) */
     var nod = R <= 16 || balls.filter(function (b) { return b.state === 'fall'; }).length <= 3;
     balls.forEach(function (b) {
       if (b.state !== 'fall') return;
       var tm = now - b.t0, pg = b.pegs;
       while (b.pi < pg.length && pg[b.pi].hit <= tm) { if (nod) B.hits[pg[b.pi].peg[0] + ':' + pg[b.pi].peg[1]] = b.t0 + pg[b.pi].hit; b.pi++; }
     });
-    /* the board at rest (the chute, every peg, every tag), drawn once per size into its own layer; a peg that nods or a
-       tag that stamps is lifted out of it (its square cleared to the paper) and drawn where it is this frame */
     var pegS = B.peg, off = B.pegOff, hk;
     for (hk in B.hits) {
       var a = now - B.hits[hk];
@@ -447,7 +353,6 @@
       if (!B.lift[hk]) { B.lift[hk] = 1; restRect(x - off, y - off, off * 2, off * 2, false); }
       c.drawImage(pegS, x - off, y - off + dn, pegS._w, pegS._h);
     }
-    /* where the last balls landed: small dots over the slots, the newest darkest */
     var land = landings[R] || [], cnt = {};
     for (k = land.length - 1; k >= 0; k--) {
       var s0 = land[k], n = cnt[s0] = (cnt[s0] || 0) + 1;
@@ -457,7 +362,6 @@
       c.beginPath(); c.arc(slotX(s0), B.tagY - 6 - (n - 1) * (B.R > 16 ? dr * 2.6 : 5.2), dr, 0, 6.2832);
       c.fillStyle = age === 0 ? col.ink : age < 4 ? col.muted : col.ruleS; c.fill();
     }
-    /* a big landing's path: the pegs the ball took flash green, one row after another, down to its slot */
     if (B.flashes.length) {
       var hot = B.pegHot, ho = hot._w / 2;
       B.flashes = B.flashes.filter(function (fl) {
@@ -475,8 +379,6 @@
       c.globalAlpha = fade;
       busy = true;
     }
-    /* a tag a ball just landed in: under 1x a small nod; a win lifts and stamps green; from 10x it grows, green, stays up a
-       moment and settles (the bigger the win, the bigger it grows) */
     for (k = 0; k <= R; k++) {
       var an = B.anim[k];
       if (!an) continue;
@@ -498,12 +400,10 @@
       var big = bigTag(k, S), gw = B.tagW * s, gh = big._h * s / S, gx = Math.max(1, Math.min(Wd - gw - 1, tx + B.tagW / 2 - gw / 2)), gy = ty + sp._h - gh - 3 * Math.min(1, s - 1) / (S - 1 || 1);
       c.drawImage(big, gx, gy, gw, gh);
     }
-    /* the balls */
     var wk = 0;
     for (k = 0; k < balls.length; k++) {
       var b = balls[k], sprB = ballSprite(b.ink), pad = sprB._w / 2;
       if (b.state === 'wait') {
-        /* a ball waits in the chute for its block; the next ones queue above it */
         if (wk < 3) {
           var wob = still ? 0 : Math.sin((now - b.born) / 170) * 0.8;
           c.save(); c.globalAlpha = fade * (wk === 0 ? 1 : wk === 1 ? 0.8 : 0.55);
@@ -527,7 +427,6 @@
     var had = balls.length;
     balls = balls.filter(function (x) { return x.state !== 'gone'; });
     if (had && !balls.length) setTimeout(paintAll, 0);
-    /* what a landing paid, rising from its tag */
     B.labels = B.labels.filter(function (L) { return now - L.t0 < 1300; });
     B.labels.forEach(function (L) {
       var e = (now - L.t0) / 1300, yy = B.tagY - 10 - 26 * (1 - (1 - e) * (1 - e)), sp = L.sp || (L.sp = labelSprite(L));
@@ -536,16 +435,14 @@
       c.drawImage(sp, lx - sp._w / 2, yy - sp._base, sp._w, sp._h);
       busy = true;
     });
-    /* a big win's line, large: the multiplier and what it won rise from the slot to the board's empty upper corner on its
-       side, stay while the paper falls, then go */
     B.bigs = B.bigs.filter(function (L) { return now - L.t0 < 3100; });
     B.bigs.forEach(function (L) {
       var e = now - L.t0, sp = L.sp, pd = sp._pad, p = Math.min(1, e / 520), q = smooth(p), s = 0.55 + 0.45 * backOut(p);
       var side = slotX(L.k) < B.cx - B.dx ? -1 : slotX(L.k) > B.cx + B.dx ? 1 : 0, half = sp._w / 2 - pd + 4;
-      var xT = side < 0 ? half : side > 0 ? Wd - half : B.cx, yT = sp._h / 2 - pd + 4 + (tallyOn() ? (Wd > 600 ? 64 : 50) : 0);      /* (under the tally's lines) */
+      var xT = side < 0 ? half : side > 0 ? Wd - half : B.cx, yT = sp._h / 2 - pd + 4 + (tallyOn() ? (Wd > 600 ? 64 : 50) : 0);
       var x0 = Math.max(half * 0.55, Math.min(Wd - half * 0.55, slotX(L.k))), y0 = B.tagY - 4;
       var lx = x0 + (xT - x0) * q, ly = y0 + (yT - y0) * q, hw = (sp._w / 2 - pd) * s, hh2 = (sp._h / 2 - pd) * s;
-      lx = Math.max(hw + 2, Math.min(Wd - hw - 2, lx)); ly = Math.max(hh2 + 2, ly);                   /* (the card whole on the board as it pops) */
+      lx = Math.max(hw + 2, Math.min(Wd - hw - 2, lx)); ly = Math.max(hh2 + 2, ly);
       c.globalAlpha = fade * (e < 90 ? e / 90 : e > 2700 ? Math.max(0, 1 - (e - 2700) / 400) : 1);
       c.drawImage(sp, lx - sp._w * s / 2, ly - sp._h * s / 2, sp._w * s, sp._h * s);
       busy = true;
@@ -553,15 +450,11 @@
     c.globalAlpha = 1;
     return busy;
   }
-  /* where a rising win is drawn (whole on the board), and which upper corner a big win's card goes to */
   function labelX(L) { var sp = L.sp; return Math.max(sp._tw / 2 + 4, Math.min(B.W - sp._tw / 2 - 4, L.x)); }
   function bigSide(k) { return slotX(k) < B.cx - B.dx ? -1 : slotX(k) > B.cx + B.dx ? 1 : 0; }
   function smooth(p) { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); }
   function backOut(p) { var s = 1.70158; p = Math.max(0, Math.min(1, p)) - 1; return p * p * ((s + 1) * p + s) + 1; }
-  /* how big a landing is, 0 (10x) to 1 (800x and more, the biggest thing on the site): the paper, the grown tag and the line scale with it */
   function bigLevel(x100) { return Math.max(0, Math.min(1, Math.log(x100 / 1000) / Math.log(80))); }
-  /* a big win's line, on a paper card of its own (the site's tag: a raised face, an ink rim and lip, a soft shadow): the
-     multiplier in the site's broad type, what it won under it in green. Sized to the board, bigger the bigger the win. */
   function bigLabelSprite(x100, won) {
     var lv = bigLevel(x100), k = Math.max(0.78, Math.min(1.25, B.dx / 18)), fx = Math.round((30 + 22 * lv) * k), fw = Math.round((15 + 5 * lv) * k);
     var fontX = '700 ' + fx + 'px ' + B.fontB, fontW = '700 ' + fw + 'px ' + B.fontB, c0 = B.c, tX = xw(x100), wX, wW;
@@ -578,31 +471,22 @@
     sp._pad = pad;
     return sp;
   }
-  /* ==== a ball ==== */
-  /* a commit the server gave and no ball of this page has used (plinko keeps up to ten: one per ball, never twice) */
   function freeCommit() { var c = GS.S.commits || [], i; for (i = 0; i < c.length; i++) if (!usedCommits[c[i]]) return c[i]; return null; }
   function freeCommits() { return (GS.S.commits || []).filter(function (c) { return !usedCommits[c]; }).length; }
-  /* (the bigger boards) the commits of refused balls that the server's newest list names again: free once more. A list
-     that arrives after the refusal was made after it, so a commit it names is one the server still holds unused; one the
-     contract counted as used is never named again and stays spent. */
   var refusedCommits = {}, askedAt = -1e9;
   function releaseCommits() {
     var c = GS.S.commits || [];
     Object.keys(refusedCommits).forEach(function (k) { if (c.indexOf(k) >= 0) { delete usedCommits[k]; delete refusedCommits[k]; } });
   }
-  /* short of commits after refusals (fewer than a burst's worth): the server is asked for its list again (a hello,
-     answered with the commits it holds for this player), at most once in two seconds */
   function askCommits() {
     if (freeCommits() >= 15 || perf() - askedAt < 2000) return;
     askedAt = perf();
     GS.send(G.COMMON.hello('plinko', GS.me() || ''));
   }
-  /* a ball and its signed bet, made but not yet sent (its commit is this ball's from here on) */
   function makeBall(run) {
     var stake6 = BigInt(Math.round(P.usd * 1e6)), nonce = GS.nextNonce(), seed = GS.playerSeed(), commit = freeCommit(), who = GS.me();
     if (!commit) return null;
     var bet = { player: who, stake: stake6, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, nonce: nonce };
-    /* (the third contract: the limit the page shows, signed with the ball, in the contract's order) */
     if (BIG.whole) { var pc = GS.S.status && GS.S.status.payCap != null ? BigInt(GS.S.status.payCap) : 0n; bet = { player: who, stake: stake6, payCap: pc, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, nonce: nonce }; }
     bet.sig = GS.sign('bet', bet);
     var b = { id: ++P.seq, nonce: String(nonce), gameId: '', stake6: stake6, usd: P.usd, rows: P.rows, risk: P.risk, commit: commit, playerSeed: seed, ink: INKS[P.seq % INKS.length],
@@ -619,8 +503,6 @@
     kick();
     return true;
   }
-  /* a burst (the bigger boards): n balls in ONE frame, each its own signed bet and commit; the server puts them on
-     chain together. As many as the wallet covers: the first it would not stops the burst and is said. */
   function dropBurst(run, n) {
     var list = [], i, pr = null, m;
     for (i = 0; i < n; i++) {
@@ -628,7 +510,7 @@
       if (pr) break;
       m = makeBall(run);
       if (!m) break;
-      list.push(m); P.inflight = U.cents(P.inflight + m.b.usd);      /* (counted at once: the next ball's check sees it) */
+      list.push(m); P.inflight = U.cents(P.inflight + m.b.usd);
     }
     list.forEach(function (x) { P.inflight = U.cents(P.inflight - x.b.usd); });
     if (list.length && !GS.send(W.bets(GS.me(), list.map(function (x) { return x.bet; })))) { list.forEach(function (x) { delete usedCommits[x.b.commit]; }); GS.say('The connection dropped. Those balls were not dropped.', false, 5000); return { n: 0, pr: null, lost: true }; }
@@ -637,8 +519,6 @@
     kick();
     return { n: list.length, pr: pr };
   }
-  /* a burst the server would not read at all (the whole frame refused, before any of its balls was taken: too many at
-     once, or a frame it could not read): those balls never went in, nothing was taken, and their commits are unused */
   function burstLost(why) {
     var lost = balls.filter(function (b) { return b.burst && b.burst === BIG.burst && b.state === 'wait' && !b.accepted && !b.gameId; });
     if (!lost.length) return;
@@ -647,7 +527,6 @@
     if (auto && auto.big && !autoDone()) stopAuto(w.replace(/^./, function (c) { return c.toLowerCase(); }).replace(/ Nothing was taken\.$/, '')); else GS.say(w, false, 9000);
     kick(); paintAll();
   }
-  /* the open took the stake (plinko: opened and settled in one transaction, so the path follows at once) */
   function onOpened(m) {
     var b = balls.filter(function (x) { return x.nonce === m.nonce; })[0];
     if (!b || b.paid) return;
@@ -660,7 +539,6 @@
   var early = {};
   function onDraw(raw) {
     var d = W.draw(raw), b = balls.filter(function (x) { return d.gameId && x.gameId === d.gameId; })[0];
-    /* a ball's draw that came before its "opened": kept until the ball has its number (a server may not send in order) */
     if (!b && d.gameId && balls.some(function (x) { return x.state === 'wait' && !x.gameId; })) { early[d.gameId] = raw; var ks = Object.keys(early); if (ks.length > 30) delete early[ks[0]]; return; }
     if (!b || b.state !== 'wait') return;
     var bits = d.pathBits != null ? G.pathOf(d.pathBits, b.rows) : d.path.split('').map(function (ch) { return ch === 'R' ? 1 : 0; });
@@ -668,50 +546,40 @@
     b.bits = bits; b.pathBits = d.pathBits != null ? d.pathBits : bits.reduce(function (a, x, j) { return a + (x ? Math.pow(2, j) : 0); }, 0);
     b.slot = bits.reduce(function (a, x) { return a + x; }, 0); b.x100 = G.plinkoTable(b.rows, b.risk)[b.slot];
     b.payout6 = G.plinkoPay(b.stake6, b.rows, b.risk, b.slot);
-    b.h = G.keccakHex('0x' + G.word(b.gameId || 0) + G.word(b.pathBits));      /* (the small variety of each hop, the same every time this ball is drawn) */
-    if (b.rows !== P.rows) { b.state = 'gone'; landedNow(b); return; }      /* (a board changed under it: said, not drawn) */
+    b.h = G.keccakHex('0x' + G.word(b.gameId || 0) + G.word(b.pathBits));
+    if (b.rows !== P.rows) { b.state = 'gone'; landedNow(b); return; }
     buildPath(b);
     b.state = 'fall'; b.t0 = perf();
-    /* (the bigger boards: the balls of one block are let go a moment apart, a burst as a handful from the chute, a run
-       as a steady stream: each is seen leave, none hides another) */
     if (b.big && b.run) { b.t0 = Math.max(b.t0, lastStart + (b.run.how === 'once' ? BIG.stagOnce : BIG.stagRow)); lastStart = b.t0; }
     kick();
     if (!runBusy()) { paintKey(); paintSay(); }
     if (!(auto && auto.big)) autoNext();
   }
-  /* the ball is in its slot: the moment scales with what it won (under 1x a nod; a win, a lift, a stamp and the win's
-     confetti; from 10x the tag grows, the path's pegs flash down the board and the win is said large), the money moves,
-     the line says it */
   function landed(b, now) {
     b.landed = true;
     var x = b.x100, tier = x < 100 ? 'nod' : x < 1000 ? 'win' : 'big', lv = tier === 'big' ? bigLevel(x) : 0;
     var pay = from6(b.payout6), profit = U.cents(pay - b.usd);
     var tg = tagOf(b.slot);
     B.anim[tg] = { t0: now, tier: tier, scale: 1.4 + 0.45 * lv, lifted: !!(B.anim[tg] && B.anim[tg].lifted) };
-    /* a win rises from its tag; the rest the tag says (the bigger boards, where many balls land close together: a rising
-       win never lies over another, the newer one takes the place of any it would cover) */
     if (tier === 'win' && profit > 0) {
       var W1 = { k: b.slot, x: slotX(b.slot), t0: now, text: '+' + usdShort(profit), win: true };
       if (b.big) { W1.sp = labelSprite(W1); B.labels = B.labels.filter(function (q) { var s2 = q.sp || (q.sp = labelSprite(q)); return Math.abs(labelX(q) - labelX(W1)) >= (s2._tw + W1.sp._tw) / 2 + 6; }); }
       B.labels.push(W1);
     }
     if (tier === 'big') {
-      if (b.big) B.bigs = B.bigs.filter(function (q) { return bigSide(q.k) !== bigSide(b.slot); });      /* (one big win's card a side: the newer takes the older one's place) */
+      if (b.big) B.bigs = B.bigs.filter(function (q) { return bigSide(q.k) !== bigSide(b.slot); });
       B.bigs.push({ k: b.slot, t0: now, sp: bigLabelSprite(x, '+' + usd(profit)) });
       B.flashes.push({ t0: now, pegs: b.segs.filter(function (s) { return s.peg; }).map(function (s) { return s.peg; }), step: Math.max(24, 560 / b.rows) });
     }
-    /* every win throws the win's confetti (confetti-fx.js) from its slot, sized by the slot's multiple */
     if (profit > 0 && window.ConfettiFX) { var r = B.cv.getBoundingClientRect(); window.ConfettiFX.win({ net: profit, stake: b.usd, mult: x / 100, at: { x: r.left + slotX(b.slot), y: r.top + B.tagY } }); }
     landedNow(b);
-    var ua = navigator.userActivation;      /* (the bigger boards: no buzz asked of a page never touched, which the browser refuses and logs) */
-    if (navigator.vibrate && tier === 'big' && !reduced() && !(b.big && ua && !ua.hasBeenActive)) { try { navigator.vibrate(lv > 0.6 ? [16, 60, 22] : 14); } catch (e) { /* no buzz here */ } }
+    var ua = navigator.userActivation;
+    if (navigator.vibrate && tier === 'big' && !reduced() && !(b.big && ua && !ua.hasBeenActive)) { try { navigator.vibrate(lv > 0.6 ? [16, 60, 22] : 14); } catch (e) { } }
   }
   function landedNow(b) {
     b.landed = true;
     var L = landings[b.rows] || (landings[b.rows] = []);
     L.push(b.slot); if (L.length > KEEP) L.shift();
-    /* (the bigger boards take balls of ten cents: a pay can end in parts of a cent, which the pretend wallet keeps and
-       carries to the next ball, so many balls' books stay right to the cent) */
     if (b.big) { var tot6 = BigInt(b.payout6) + (P.carry6 || 0n); P.carry6 = tot6 % 10000n; GS.demoMove(Number(tot6 - P.carry6) / 1e6); }
     else GS.demoMove(from6(b.payout6));
     if (GS.S.demo && GS.demoRefill(P.usd) && !auto) GS.say(GS.refillWords(), true, 6000);
@@ -720,7 +588,7 @@
     var run = b.run || (auto && !auto.big ? auto : null);
     if (run) { run.landed++; run.paid += from6(b.payout6); run.in = U.cents((run.in || 0) + b.usd); }
     if (!GS.S.demo) GS.readSoon();
-    if (run && run.big && run.total > 20) { if (run.landed === run.total || run.landed % 10 === 0) live(run.landed + ' of ' + run.total + ' landed.'); }      /* (a long run is not read out ball by ball) */
+    if (run && run.big && run.total > 20) { if (run.landed === run.total || run.landed % 10 === 0) live(run.landed + ' of ' + run.total + ' landed.'); }
     else live(xs(b.x100) + '. ' + (b.x100 >= 100 ? 'You win ' + usd(from6(b.payout6) - b.usd) : usd(from6(b.payout6)) + ' back') + '.');
     if (run && run.big && run.total > 1 && !autoDone()) { tallySoon(); paintSoon(); } else { clearTimeout(paintT); paintT = 0; paintAll(); paintList(); }
   }
@@ -728,16 +596,12 @@
     var r = history.filter(function (x) { return x.gameId === b.gameId && x.nonce === b.nonce; })[0];
     if (!r) { r = { big: !!b.big, gameId: b.gameId, nonce: b.nonce, rows: b.rows, risk: b.risk, usd: b.usd, stake6: b.stake6, commit: b.commit, playerSeed: b.playerSeed, pathBits: b.pathBits, bits: b.bits, slot: b.slot, x100: b.x100, payout6: b.payout6, serverSeed: b.serverSeed || '', at: Date.now(), isNew: true }; history.unshift(r); }
     if (history.length > 40) history.length = 40;
-    if (runBusy()) listSoon(); else paintList();      /* (a run in flight: the list is brought up to date a few times a second, not at every landing) */
+    if (runBusy()) listSoon(); else paintList();
   }
   function onSettled(m) {
-    /* (a ball is named by its nonce here, not by its game id: the second contract counts its balls from 1 again, so after
-       the switch a ball of each contract can carry the same number, and the older one's seed must never be overwritten) */
     var b = balls.filter(function (x) { return x.gameId === m.gameId; })[0], r = history.filter(function (x) { return b ? x.nonce === b.nonce : x.gameId === m.gameId && !!x.big === BIG.on; })[0];
     if (b) b.serverSeed = m.serverSeed;
     if (r) { r.serverSeed = m.serverSeed; if (FAIR.sh && FAIR.sh.isOpen && FAIR.id === r.nonce) fillFair(); }
-    /* a payout the page did not work out the same way is said at once (it never happens when the seeds are honest) */
-    /* (the third contract: a win the cap cut is paid the cap; the result says so, once) */
     if (m.winCapped && b) { b.payout6 = m.payout; var won = from6(m.payout) - b.usd; GS.say('Paid ' + usd(from6(m.payout)) + ' (the ' + usd(U.floorCents(won)) + ' most a ball wins).', true, 12000); return; }
     if (b && b.payout6 != null && m.payout != null && m.payout !== b.payout6) GS.say('The server paid ' + usd(from6(m.payout)) + ' for that ball: Fair? shows the check.', false, 9000);
   }
@@ -745,19 +609,14 @@
     var b = balls.filter(function (x) { return x.nonce === m.nonce && x.state === 'wait'; })[0];
     if (!b) return;
     b.state = 'gone';
-    /* (the bigger boards: a ball the server did not take leaves its commit unused, and the server lists it again in its
-       next commits; it is this page's again once it is listed there. Without this, every refusal would cost one of the
-       45 for good, and a long run or a burst could find none left) */
     if (b.big && !b.paid) { refusedCommits[b.commit] = true; askCommits(); }
     if (!b.paid) P.inflight = Math.max(0, U.cents(P.inflight - b.usd)); else GS.demoMove(b.usd);
     if (!GS.S.demo) GS.readSoon();
     var w = refusedWords(m.why, m.maxStake), why = String(m.why || '').toLowerCase(), L = limits(P.rows, P.risk);
-    /* the count stops on it and says why in its own short words (the house's room moved: the table takes less now) */
     if (auto) stopAuto(L && (why === 'stake over the largest win' || why.indexOf('the house cannot cover') === 0) ? stopWords(L) : w);
     else GS.say(w, false, 9000);
     paintAll();
   }
-  /* the game server's reasons (GAMES_SPEC_ADDENDA.md H), in the page's words. Nothing was taken in any of them. */
   function refusedWords(why, most) {
     var w = String(why || '').toLowerCase();
     if (w === 'stake under the minimum') return 'That is under the least a ball may be. Nothing was taken.';
@@ -777,11 +636,6 @@
     return 'The game server did not take that ball. Nothing left your wallet.';
   }
 
-  /* ---- the auto count: one ball after another, each its own signed bet ---- */
-  /* (the bigger boards: how 'once', a burst, every ball in ONE frame (the server's "bets": at most its maxBatch, 15, on
-     chain together), sent as soon as there is a commit for each; how 'row', one every 110 ms, at most twelve waiting for
-     their block, a long run's balls a third faster. Each ball knows its run, so a tally is its own balls' and nothing
-     else's.) */
   function startAuto() {
     var once = BIG.on && P.how === 'once';
     auto = { total: P.balls, dropped: 0, landed: 0, paid: 0, staked: 0, in: 0, stopped: false, why: '', big: BIG.on, how: once ? 'once' : 'row', fast: BIG.on && !once && P.balls >= 50 };
@@ -794,7 +648,6 @@
     var pr = problem();
     if (pr) { var L = limits(P.rows, P.risk); stopAuto(pr.funds ? 'your wallet would not cover the next ' + usdShort(P.usd) + '.' : L && pr.why === limitWords(L) ? stopWords(L) : pr.why || pr.key); return; }
     if (auto.big && auto.how === 'once') {
-      /* a burst: all of it in one frame, as soon as there is a commit for every ball (there are 45; a moment after another burst, not yet) */
       var need = auto.total - auto.dropped, st = GS.S.status, most = st && st.maxBalls ? st.maxBalls : 45;
       if (freeCommits() < need || waitingN() + need > most) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, 50); return; }
       var got = dropBurst(auto, need), L2 = limits(P.rows, P.risk);
@@ -805,7 +658,7 @@
       return;
     }
     var win = !auto.big ? 3 : BIG.win, gap = !auto.big ? GAP_MS : BIG.gap;
-    if (!freeCommit() || waitingN() >= win) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, auto.big ? 50 : 120); return; }      /* the next commit brings the next ball */
+    if (!freeCommit() || waitingN() >= win) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, auto.big ? 50 : 120); return; }
     var wait = gap - (perf() - lastDrop);
     if (wait > 0) { clearTimeout(auto.t); auto.t = setTimeout(autoNext, wait); return; }
     var went = drop(auto);
@@ -818,21 +671,18 @@
     }
   }
   function tallyOn() { return !!(auto && auto.big && auto.total > 1); }
-  /* the tally of these balls, in the board's corner: how many are dropped and landed, and the books of the landed ones
-     (what they staked, what they were paid, the difference): always a sum that adds up, whatever is still in the air */
   function paintTally() {
     var on = tallyOn();
     show(el.tally, on);
     if (!on) return;
     var a = auto, paid = U.cents(a.paid), net = U.cents(paid - a.in);
-    show(el.tallyM, a.landed > 0);      /* (the money once a ball has landed: never three zeros over balls in the air) */
+    show(el.tallyM, a.landed > 0);
     txt(el.tallyN, a.dropped.toLocaleString('en-US') + ' / ' + a.total.toLocaleString('en-US'));
     txt(el.tallyL, a.landed.toLocaleString('en-US'));
     txt(el.tallyS, usd(a.in)); txt(el.tallyP, usd(paid));
     txt(el.tallyNet, (net > 0 ? '+' : net < 0 ? '−' : '') + usd(net));
     el.tallyNet.className = net > 0 ? 'is-up' : net < 0 ? 'is-down' : '';
   }
-  /* a run in flight: the page around the board is painted a few times a second, the board itself at every frame */
   var paintT = 0, listT = 0, tallyT = 0;
   function runBusy() { return !!(auto && auto.big && auto.total > 1 && !autoDone()); }
   function paintSoon() { if (!paintT) paintT = setTimeout(function () { paintT = 0; paintAll(); }, 260); }
@@ -845,16 +695,8 @@
   }
   function autoDone() { return auto && (auto.stopped || auto.dropped >= auto.total) && !balls.some(function (b) { return b.state === 'wait' || (b.state === 'fall' && !b.landed); }); }
 
-  /* ==== what may be dropped, and why not ==== */
-  /* the most a ball may be on this table right now, and what sets it: the server's largest stake that fits now
-     (gamesmath.js readFit), else its per-table largest (ADDENDA C.3), else the sum from maxBet and maxWin. The reason:
-     'bet' the most any ball may be; 'win' the edge times the stake may win maxWin at most; 'room' what the house can
-     cover right now; 'none' not even the least ball fits now. */
   function limits(rows, risk) {
     var S = GS.S, st = S.status, f = S.fit && S.fit.tables, top = G.plinkoTable(rows, risk)[0], fit6 = null;
-    /* the third contract (a capped win): a ball up to maxBet whatever it could win; none while the table is closed.
-       `cap` is the most a ball wins right now (the status frame's limitNow: min of the win cap and a share of what the
-       house holds) */
     if (BIG.whole) {
       var cap = st && st.limitNow != null ? U.floorCents(from6(BigInt(st.limitNow))) : null, mb = S.maxBet != null ? S.maxBet : null;
       if (mb == null) return null;
@@ -869,35 +711,30 @@
     var win6 = maxWin6 != null ? G.profitBound6('plinko', maxWin6, rows, risk) : null;
     return { most: U.floorCents(from6(fit6)), why: G.limitWhy(fit6, BigInt(Math.round(S.minBet * 1e6)), maxBet6, win6), top: top, x: xw(top) };
   }
-  /* the words for a limit, the same wherever it is said (a quiet key pressed, a typed amount, a refusal) */
-  /* (short: they are said over the key, where two lines is the most; the line under the form says the rest) */
   function limitWords(L) {
     if (BIG.whole) return L.why === 'none' ? 'This table is closed for now.' : 'A ball may be ' + usd(L.most) + ' at most.';
-    if (BIG.on) {      /* (the bigger boards: full pay, so what sets the most is said by name) */
+    if (BIG.on) {
       if (L.why === 'none') return 'This board takes no ball right now: its edge pays ' + L.x + ', more than the house\'s bankroll covers.';
       if (L.why === 'bet') return 'A ball may be ' + usd(L.most) + ' at most.';
       if (L.why === 'win') return 'The most here is ' + usd(L.most) + ': the edge pays ' + L.x + ', and a ball wins ' + usdShort(GS.S.maxWin) + ' at most.';
       return 'The house\'s bankroll covers ' + usd(L.most) + ' a ball here: the edge pays ' + L.x + '.';
     }
-    if (L.why === 'none') return 'This table takes no ball now: its edge pays ' + L.x + '.';      /* (the line under the form says the rest) */
+    if (L.why === 'none') return 'This table takes no ball now: its edge pays ' + L.x + '.';
     if (L.why === 'bet') return 'A ball may be ' + usd(L.most) + ' at most.';
     return 'The most this table takes right now is ' + usd(L.most) + ': its edge pays ' + L.x + '.';
   }
-  /* (a count stopped by the table's limit says it short: two lines over the key with its "in" and "back") */
   function stopWords(L) { return L.why === 'none' ? (BIG.on ? 'the board takes no ball now.' : 'the table takes no ball now.') : 'the most is now ' + usd(L.most) + '.'; }
   function tableMost() { var L = limits(P.rows, P.risk); return L ? L.most : null; }
-  /* what the wallet can still put in: its USDC, less the balls on their way */
   function walletLeft() { var S = GS.S; return S.bal == null ? null : U.cents(S.bal - P.inflight); }
   function waitingN() { return balls.filter(function (b) { return b.state === 'wait'; }).length; }
   function problem() {
     var S = GS.S, pr;
-    if (P.inflight > 0 && S.bal != null) { var keep = S.bal; S.bal = U.cents(S.bal - P.inflight); pr = GS.problem(P.usd, 0); S.bal = keep; }      /* balls on their way count already */
+    if (P.inflight > 0 && S.bal != null) { var keep = S.bal; S.bal = U.cents(S.bal - P.inflight); pr = GS.problem(P.usd, 0); S.bal = keep; }
     else pr = GS.problem(P.usd, 0);
     if (pr) return pr;
     if (!(S.demo && !S.walk) && S.account && GS.room() + 1e-9 < P.usd && S.bal != null && S.bal >= P.usd) return { key: 'Set up to play', why: 'This device\'s set-up does not cover ' + usdShort(P.usd) + ' more. One sheet sets it up again.', act: 'setup' };
     return null;
   }
-  /* the table's limit, as gamesession.js problem() asks it (before the wallet): the key's words and the reason */
   function limitProblem(amount) {
     var L = limits(P.rows, P.risk);
     if (!L) return null;
@@ -905,7 +742,6 @@
     if (amount > L.most + 1e-9) return { key: 'The most is ' + usd(L.most), why: limitWords(L), field: true };
     return null;
   }
-  /* a quick amount that does not fit now, in words (said when its quiet key is pressed); '' when it fits */
   function chipWhy(v) {
     var L = limits(P.rows, P.risk), left = walletLeft();
     if (L && (L.why === 'none' || v > L.most + 1e-9)) return limitWords(L);
@@ -913,7 +749,6 @@
     return '';
   }
 
-  /* ==== painting ==== */
   function paintKey() {
     var S = GS.S, k = el.go, label = 'One moment…', cls = 'is-primary', dis = false, busy = false, why = '', g, pr;
     if (!S.booted) busy = true;
@@ -923,7 +758,7 @@
     else if (S.netDown) { label = 'Reconnecting…'; busy = true; }
     else if ((pr = problem())) { label = pr.key; dis = !pr.act; why = pr.why && (!pr.field || P.touched) ? pr.why : ''; }
     else if (!freeCommit()) { label = waitingN() ? 'Dropping…' : 'One moment…'; busy = true; }
-    else if (BIG.on && P.balls > 1) label = 'Drop ' + P.balls.toLocaleString('en-US') + (P.how === 'once' ? ' at once' : ' in a row') + ' · ' + usdShort(U.cents(P.balls * P.usd));      /* (the choice, and all it stakes) */
+    else if (BIG.on && P.balls > 1) label = 'Drop ' + P.balls.toLocaleString('en-US') + (P.how === 'once' ? ' at once' : ' in a row') + ' · ' + usdShort(U.cents(P.balls * P.usd));
     else label = P.balls > 1 ? 'Drop ' + P.balls + ' × ' + usdShort(P.usd) : 'Drop ' + usdShort(P.usd);
     txt(k, label);
     k.className = 'sm-btn gm-go ' + cls + (busy ? ' is-busy' : '') + (label.length > 22 ? ' is-long' : '');
@@ -939,12 +774,12 @@
       text = (auto.stopped && auto.landed < auto.total ? 'Stopped after ' + auto.landed + ' of ' + auto.total + (auto.why ? ': ' + auto.why : '.') + ' ' : auto.landed + ' balls. ') + usdShort(auto.staked) + ' in, ' + usdShort(back) + ' back.';
       cls = back > auto.staked ? 'is-won' : 'is-ok';
     }
-    else if (auto && auto.big && !auto.stopped) { text = auto.how === 'once' ? auto.total + ' balls at once: ' + auto.landed + ' landed.' : 'Ball ' + Math.max(1, auto.dropped).toLocaleString('en-US') + ' of ' + auto.total.toLocaleString('en-US') + '.'; cls = 'is-ok'; }      /* (the money is in the tally) */
+    else if (auto && auto.big && !auto.stopped) { text = auto.how === 'once' ? auto.total + ' balls at once: ' + auto.landed + ' landed.' : 'Ball ' + Math.max(1, auto.dropped).toLocaleString('en-US') + ' of ' + auto.total.toLocaleString('en-US') + '.'; cls = 'is-ok'; }
     else if (auto && !auto.stopped) { text = 'Ball ' + Math.max(1, auto.dropped) + ' of ' + auto.total + (auto.landed ? ' · ' + usdShort(U.cents(auto.paid)) + ' back so far' : '') + '.'; cls = 'is-ok'; }
     else if (L && perf() - P.sayAt < 120000) {
       var pay = from6(L.payout6), profit = U.cents(pay - L.usd);
       text = L.x100 >= 100 ? xw(L.x100) + ': you win ' + usd(profit) + '.' : xs(L.x100) + ': ' + usd(pay) + ' back.';
-      cls = L.x100 >= 100 && profit > 0 ? 'is-won' + (L.x100 >= 1000 ? ' is-big' : '') : 'is-ok';      /* (from 10x the win line is large) */
+      cls = L.x100 >= 100 && profit > 0 ? 'is-won' + (L.x100 >= 1000 ? ' is-big' : '') : 'is-ok';
       share = L.x100 >= 1000;
     }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
@@ -956,17 +791,14 @@
   function paintForm() {
     var S = GS.S, playing = !!auto && !autoDone(), air = balls.length > 0, pr = problem(), L = limits(P.rows, P.risk), left = walletLeft();
     el.root.classList.toggle('is-playing', playing);
-    /* the eight quick amounts: those over what fits now are quiet, and say why when pressed */
     if (!playing) chipSet(L);
     U.paintChips(el.chips, P.usd, playing, chipWhy);
-    /* the most that fits now, beside the label: the table's, or the wallet's when that is less */
     var most = L && L.why !== 'none' ? L.most : null;
     if (most != null && left != null && left < most) most = U.floorCents(Math.max(0, left));
     U.paintMost(el.most, most != null && most >= S.minBet ? most : null, playing);
     Array.prototype.forEach.call(el.ballChips.children, function (b) { var v = Number(b.getAttribute('data-n')); b.setAttribute('aria-pressed', v === P.balls ? 'true' : 'false'); b.disabled = playing; });
     Array.prototype.forEach.call(el.rowsKeys.querySelectorAll('button'), function (b) { var v = Number(b.getAttribute('data-rows')); b.setAttribute('aria-pressed', v === P.rows ? 'true' : 'false'); b.disabled = air || playing; });
     if (BIG.on) {
-      /* the rows' slider and its two step keys; the two ways to drop many */
       if (Number(el.rowsR.value) !== P.rows) el.rowsR.value = String(P.rows);
       el.rowsR.style.setProperty('--p', ((P.rows - 8) / 16 * 100).toFixed(2) + '%');
       el.rowsR.setAttribute('aria-valuetext', P.rows + ' rows');
@@ -977,20 +809,16 @@
     paintTally();
     Array.prototype.forEach.call(el.riskKeys.querySelectorAll('button'), function (b) { var v = Number(b.getAttribute('data-risk')); b.setAttribute('aria-pressed', v === P.risk ? 'true' : 'false'); b.disabled = air || playing; });
     el.amount.disabled = playing; el.ballsIn.disabled = playing;
-    el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));      /* (not while a game is in play: the box is shut then) */
-    /* one line from the live table: where most balls land, what the edge pays, and what that does to the most a ball
-       may be right now (the number itself is on the key beside the label) */
+    el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && P.touched && !playing));
     var t = G.plinkoTable(P.rows, P.risk), mid = t[Math.floor(P.rows / 2)], top = t[0], lk = [BIG.on, P.rows, P.risk, L ? L.why + L.most : '', S.maxWin, S.minBet, S.maxBet].join('|');
-    if (lk !== P.lineKey) {      /* (built again only when it changes; then placed whole over the bar or whole under it) */
+    if (lk !== P.lineKey) {
       P.lineKey = lk;
       el.line.textContent = '';
       add(el.line, ['Most balls land near ', h('b', null, xs(mid)), '. The edges pay ', h('b', null, xw(top))]);
       if (BIG.whole && L) {
-        /* the third contract: a ball up to maxBet; the one line when this ball's edge could win more than the house */
         if (L.why === 'bet') add(el.line, ['. A ball may be ', h('b', null, usdShort(L.most)), ' at most.']);
         if (L.cap != null && P.usd * (top / 100) - P.usd > L.cap + 1e-9) add(el.line, [' Wins are paid up to ', h('b', null, usd(L.cap)), ' a ball right now.']);
       } else if (BIG.on && L) {
-        /* the bigger boards: every ball is paid in full, so the line says what sets the most by name */
         if (L.why === 'bet') add(el.line, ['. A ball may be ', h('b', null, usdShort(L.most)), ' at most.']);
         else if (L.why === 'win') add(el.line, [', and one ball may win ', h('b', null, usdShort(S.maxWin)), ' at most: ', h('b', null, usd(L.most)), ' a ball here.']);
         else if (L.why === 'room') add(el.line, [', always in full: right now the house\'s bankroll covers that on ', h('b', null, usd(L.most)), ' a ball at most.']);
@@ -1004,14 +832,13 @@
     }
     var wk = el.wallet.textContent.length;
     GS.walletLine(el.wallet, pr && pr.funds && P.touched ? 'Not enough for a ' + usdShort(P.usd) + ' ball.' : '');
-    if (Math.abs(el.wallet.textContent.length - wk) > 6) placeLines();      /* (a line more or less there: placed again) */
+    if (Math.abs(el.wallet.textContent.length - wk) > 6) placeLines();
   }
   function paintList() {
     var f = el.list;
     show(el.liveDot, GS.S.booted); el.liveDot.classList.toggle('is-demo', GS.S.demo); el.liveDot.classList.toggle('is-off', GS.S.netDown);
     txt(el.liveWord, GS.S.netDown ? 'Reconnecting' : GS.S.demo ? 'Demo' : 'Live');
     if (!history.length) { f.textContent = ''; add(f, h('div', 'gm-list-say', 'Your balls show here, each with its check.')); return; }
-    /* a ball's row never changes once it is made: the rows on the list stay, a new ball's row is added on top */
     var want = history.slice(0, 12);
     Array.prototype.slice.call(f.children).forEach(function (n) { if (!n._rec || want.indexOf(n._rec) < 0) f.removeChild(n); });
     want.forEach(function (r, i) {
@@ -1034,9 +861,6 @@
   function paintAll() { if (!GS.S.booted) { paintKey(); return; } GS.paintTop(); GS.paintMode(); paintForm(); paintKey(); paintSay(); GS.gameLink(el.gameLink); more(); }
   function more() { var m = el.main; el.root.classList.toggle('is-more', m.scrollHeight - m.clientHeight - m.scrollTop > 6); }
 
-  /* ==== Fair?: a ball's path, worked out again here from the two seeds ==== */
-  /* (FAIR.id is the ball's nonce, which no other ball of this player shares; a game id can repeat once the second
-     contract counts its balls from 1 again) */
   var FAIR = { sh: null, id: '' };
   function openFair(id) {
     var sh = FAIR.sh || (FAIR.sh = GS.sheet('Fair'));
@@ -1053,7 +877,6 @@
     add(sh.body, h('p', 'sm-fine', 'Every ball\'s path is fixed before you drop it. Before each ball the game server picks a secret number and shows you its fingerprint (the commit). Your browser adds a secret number of its own, and the two together decide every bounce: one bit each, right or left. Once the ball has landed the server shows its number, and your browser does the sum again, here:'));
     if (!r) add(sh.body, h('div', 'gm-fairbox', h('div', 'gm-fairrow', [h('span', null, 'No ball to check yet'), h('i', null, 'A ball\'s numbers are shown the moment it lands. Drop one and its check shows here.')])));
     else {
-      /* (a ball of the bigger boards: the two seeds alone, 0 in the ball's number's place) */
       var commitOk = G.commitOf(r.serverSeed) === String(r.commit).toLowerCase(), hh = r.big ? G.plinko2Hash(r.serverSeed, r.playerSeed) : G.drawHash(r.serverSeed, r.playerSeed, r.gameId, 0);
       var bits = G.plinkoBits(hh, r.rows), slot = G.plinkoSlot(hh, r.rows), same = lr(bits) === lr(r.bits), x100 = ((r.big ? G.plinko2Table(r.rows, r.risk) : G.plinkoTable(r.rows, r.risk)) || [])[slot], all = commitOk && same && x100 === r.x100;
       var box = h('div', 'gm-fairbox');
@@ -1068,7 +891,6 @@
       older.disabled = !done[i + 1]; newer.disabled = i <= 0;
       add(nav, [older, newer]); add(sh.body, nav);
     }
-    /* the rules, as the contract has them, and the table now chosen */
     var t = G.plinkoTable(P.rows, P.risk), rules = h('div', 'gm-rules');
     add(rules, [h('h3', null, 'The rules'), h('ul', null, [
       h('li', null, 'A ball falls through ' + (BIG.on ? 'any number of rows from 8 to 24' : '8, 12 or 16 rows') + ' of pegs and bounces left or right at each one. The slot it lands in pays its multiplier times the amount.'),
@@ -1089,7 +911,6 @@
   var IN = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
   function chance(p) { return p >= 0.01 ? (p * 100).toFixed(p >= 0.1 ? 0 : 1) + '%' : '1 in ' + Math.round(1 / p).toLocaleString('en-US'); }
 
-  /* ==== the controls ==== */
   function setAmount(text, fromField) {
     var v = String(text).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^(\d*\.\d{0,2}).*$/, '$1');
     P.text = v; P.usd = Number(v) || 0;
@@ -1097,9 +918,9 @@
     lsSet(LS.amt, v);
   }
   function setBalls(text, fromField) {
-    var most = !BIG.set ? BIG.maxRow : !BIG.on ? 100 : P.how === 'once' ? BIG.maxOnce : BIG.maxRow;      /* (before the config says which contract: nothing kept is cut) */
+    var most = !BIG.set ? BIG.maxRow : !BIG.on ? 100 : P.how === 'once' ? BIG.maxOnce : BIG.maxRow;
     var v = String(text).replace(/[^0-9]/g, '').slice(0, BIG.on || !BIG.set ? 4 : 3), n = Math.max(1, Math.min(most, Number(v) || 1));
-    if (BIG.set && v && Number(v) > most) v = String(most);                    /* (the most a burst or a run may be, shown as it is taken) */
+    if (BIG.set && v && Number(v) > most) v = String(most);
     P.ballsText = v; P.balls = v ? n : 1;
     el.ballsBox.classList.toggle('is-few', v.length <= 2); txt(el.unit, P.balls === 1 ? 'ball' : 'balls');
     if (!fromField || el.ballsIn.value !== v) el.ballsIn.value = v;
@@ -1113,15 +934,12 @@
     P.rows = rows; P.risk = risk;
     lsSet(LS.rows, String(rows)); lsSet(LS.risk, String(risk));
     if (changed) {
-      if (BIG.on) { if (auto && autoDone()) auto = null; hideTip(); fit(); } else layout();      /* (a bigger board may take the screen; the last balls' tally goes with their board) */
-      B.anim = []; B.labels = []; B.bigs = []; B.flashes = []; B.fade = reduced() || BIG.drag ? 0 : perf(); kick(); GS.say('');      /* (a word about the last table goes with it) */
+      if (BIG.on) { if (auto && autoDone()) auto = null; hideTip(); fit(); } else layout();
+      B.anim = []; B.labels = []; B.bigs = []; B.flashes = []; B.fade = reduced() || BIG.drag ? 0 : perf(); kick(); GS.say('');
     }
     paintAll();
-    if (y0 != null) keepAt(anchor, y0);      /* (the key or the slider pressed stays under the thumb) */
+    if (y0 != null) keepAt(anchor, y0);
   }
-  /* ---- the bigger boards' own controls ---- */
-  /* the amount keys: a window of eight on a ladder, ending at the biggest key this board takes right now (up to $5,000);
-     the first contract's eight never change */
   function chipSet(L) {
     var a = [1, 5, 10, 25, 50, 100, 250, 500], hi = 0, M;
     if (BIG.on) {
@@ -1135,7 +953,7 @@
     Array.prototype.forEach.call(el.chips.children, function (b, i) { b.setAttribute('data-usd', String(a[i])); txt(b, chipWord(a[i])); });
   }
   function ballKeys() {
-    var a = !BIG.on ? BIG.OLD : P.how === 'once' ? [1, Math.min(5, BIG.maxOnce), Math.min(10, BIG.maxOnce), BIG.maxOnce] : BIG.ROW;      /* (the last key: the most one burst may be) */
+    var a = !BIG.on ? BIG.OLD : P.how === 'once' ? [1, Math.min(5, BIG.maxOnce), Math.min(10, BIG.maxOnce), BIG.maxOnce] : BIG.ROW;
     Array.prototype.forEach.call(el.ballChips.children, function (b, i) { b.setAttribute('data-n', String(a[i])); txt(b, a[i].toLocaleString('en-US')); });
   }
   function setHow(how) {
@@ -1143,8 +961,6 @@
     lsSet(LS.how, P.how);
     ballKeys(); setBalls(String(P.balls));
   }
-  /* which contract the page plays: the bigger boards' (the demo, and config.json contracts.plinko2 when it is the one in
-     use) or the first. True when it changed. */
   function applyMode() {
     var S = GS.S, c = S.cfg && S.cfg.contracts, at = S.addr ? S.addr.toLowerCase() : '';
     var whole = !!(!S.demo && c && U.isAddr(c.plinko3) && at === c.plinko3.toLowerCase());
@@ -1161,7 +977,6 @@
     ballKeys(); setBalls(String(P.balls));
     return true;
   }
-  /* a press on a tag (a mouse over it): its whole multiplier, how often a ball lands there, what the amount would pay */
   var TIP = { k: -1, t: 0 };
   function tagAt(x, y) { var k; for (k = 0; k <= B.R; k++) { var l = tagLeft(k), t = tagTop(k); if (x >= l - 1 && x <= l + B.tagW + 1 && y >= t - 2 && y <= t + B.tagH + 4) return k; } return -1; }
   function hideTip() { clearTimeout(TIP.t); TIP.k = -1; if (el.tip) el.tip.hidden = true; }
@@ -1200,11 +1015,10 @@
       lines: ['Plinko', 'Drop a ball. Edges pay big.', 'Fully onchain on hyperliquid'] }, { key: 'plinko:' + L.gameId + ':' + L.usd, title: 'Share your win' });
   }
 
-  /* ==== the frames, from either socket ==== */
   function onFrame(m, raw) {
     if (m.t === 'next') { if (BIG.on) releaseCommits(); if (!runBusy()) paintKey(); autoNext(); return; }
     if (m.t === 'status') { if (m.maxBatch > 0) BIG.maxOnce = Math.max(1, Math.min(45, m.maxBatch)); if (m.maxBalls > 0) BIG.win = Math.max(1, Math.min(12, m.maxBalls)); var ch = applyMode(); if (BIG.on && BIG.keysFor !== BIG.maxOnce) { BIG.keysFor = BIG.maxOnce; ballKeys(); setBalls(String(P.balls)); } if (m.tables && G.setTables(m.tables) && !balls.length) { layout(); kick(); } if (ch) fit(); if (runBusy() && !ch) paintSoon(); else paintAll(); return; }
-    if (m.t === 'accepted') { balls.forEach(function (b) { if (b.nonce === m.nonce) b.accepted = true; }); return; }      /* (taken: on its way to the chain) */
+    if (m.t === 'accepted') { balls.forEach(function (b) { if (b.nonce === m.nonce) b.accepted = true; }); return; }
     if (m.t === 'error') { if (BIG.on) burstLost(m.why); return; }
     if (m.t === 'opened') { onOpened(m); return; }
     if (m.t === 'draw') { onDraw(raw); return; }
@@ -1218,22 +1032,19 @@
     [el.amount, el.ballsIn].forEach(function (f) {
       f.addEventListener('blur', function () { P.touched = true; if (f === el.ballsIn && !P.ballsText) setBalls('1'); paintAll(); });
       f.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); f.blur(); } });
-      f.addEventListener('focus', function () { setTimeout(function () { try { f.select(); } catch (e) { /* fine */ } }, 0); });
+      f.addEventListener('focus', function () { setTimeout(function () { try { f.select(); } catch (e) { } }, 0); });
     });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
     el.ballsBox.addEventListener('click', function (ev) { if (ev.target !== el.ballsIn) el.ballsIn.focus(); });
-    /* a quick amount that fits is taken; one that does not says why, and the amount stays as it was */
     Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { if (b._why) { GS.say(b._why, true, 8000); paintSay(); return; } P.touched = true; setAmount(b.getAttribute('data-usd')); GS.say(''); paintAll(); }); });
     el.most.addEventListener('click', function () {
       if (!(el.most._most > 0)) return;
       var L = limits(P.rows, P.risk);
       P.touched = true; setAmount(String(el.most._most));
-      GS.say(L && L.why !== 'none' && el.most._most + 1e-9 >= L.most ? limitWords(L) : '', true, 8000);      /* (the most, and why it is the most) */
+      GS.say(L && L.why !== 'none' && el.most._most + 1e-9 >= L.most ? limitWords(L) : '', true, 8000);
       paintAll();
     });
     Array.prototype.forEach.call(el.ballChips.children, function (b) { b.addEventListener('click', function () { setBalls(b.getAttribute('data-n')); paintAll(); }); });
-    /* the bigger boards: the slider (the board is drawn again at every stop it passes; the stage keeps its height until
-       the thumb lets go), its step keys (held: they repeat), the two ways to drop many, a press on a tag */
     el.rowsR.addEventListener('input', function () { setBoard(Number(el.rowsR.value), P.risk, el.slide); });
     ['pointerdown', 'touchstart'].forEach(function (e) { el.rowsR.addEventListener(e, function () { BIG.drag = true; }, { passive: true }); });
     ['pointerup', 'pointercancel', 'touchend', 'change', 'blur'].forEach(function (e) { el.rowsR.addEventListener(e, function () { if (!BIG.drag) return; var y0 = el.slide.getBoundingClientRect().top; BIG.drag = false; fit(); paintAll(); keepAt(el.slide, y0); }, { passive: true }); });
@@ -1269,7 +1080,6 @@
     el.pick = el.form.querySelector('.pl-pick');
     var a = lsGet(LS.amt), r = Number(lsGet(LS.rows)), k = lsGet(LS.risk), n = lsGet(LS.balls);
     if (a && Number(a) > 0) setAmount(a); else setAmount('5');
-    /* (until the config says which contract: the 51 tables, of which the first contract's nine are nine) */
     G.plinkoUse(2);
     if (G.ROWS2.indexOf(r) >= 0) P.rows = r;
     if (lsGet(LS.how) === 'once') P.how = 'once';
@@ -1277,8 +1087,6 @@
     setBalls(n && Number(n) >= 1 ? n : '1');
     GS = GSM.create({
       game: 'plinko', prefix: 'pl', name: 'Plinko', page: 'plinko.html', unit: 'ball', units: 'balls', choice: 'drop',
-      /* the bigger boards' contract (config.json contracts.plinko2) first, the first contract (contracts.plinko) else;
-         the status frame's contract decides between them (gamesession.js followContract), as for hold'em's two */
       addrKeys: ['plinko3', 'plinko2', 'plinko'], msgGame: function () { return BIG.whole ? 'plinko3' : BIG.on ? 'plinko2' : 'plinko'; },
       amount: function () { return P.usd; }, limit: limitProblem, onFrame: onFrame, onChange: paintAll, onStart: function () { applyMode(); paintAll(); paintList(); fit(); }, openFair: function () { openFair(''); }, onResize: fit,
       onAccount: function () { history = []; paintList(); }
@@ -1289,8 +1097,8 @@
     paintAll(); paintList();
     try {
       document.fonts.ready.then(function () { tokens(); fit(); });
-      document.fonts.load('600 12px "Soehne Schmal"').then(function () { fit(); });      /* (a canvas does not ask for a face by itself) */
-    } catch (e) { /* the fallback face draws */ }
+      document.fonts.load('600 12px "Soehne Schmal"').then(function () { fit(); });
+    } catch (e) { }
     GS.boot();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

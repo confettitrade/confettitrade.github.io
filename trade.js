@@ -1,43 +1,6 @@
-/* ==========================================================================
-   confetti_  —  trade.js
-   Drives trade.html: Hyperliquid price feeds (allMids every 2 s, candles,
-   24h stats), the lightweight-charts candlestick chart, contract reads from
-   a plain RPC, direct ethers v6 wallet transactions (approve, deposit,
-   withdraw, request / execute / cancel open and close, register a referral
-   code), the positions / history / refer / status tabs and the wallet
-   plumbing (chain switch, account changes, revert reasons).
-   Fills are two-step: requestOpen / requestClose file a request at the
-   oracle price p0; a fill keeper executes it a few seconds later at the
-   oracle price then (p1). The page shows the request as "filling…" with a
-   countdown, watches for the keeper, and after the keeper window offers an
-   executeOpen / executeClose from the user's own wallet (the fallback fill:
-   the worse of p0 and p1 for the trader). After expiry it offers a cancel.
-   One-click trading (v3): with a live SessionRouter session the browser's
-   session key files requests, cancels and fallback fills with no wallet
-   popup; anything it may not do (or a dead session) goes to the wallet.
-   Deposits from Hyperliquid (v3): the Deposit dialog shows the trader's
-   DepositProxyFactory address and sweeps it.
-   The ticket (intuitive1): BUY / LONG or SELL / SHORT, an amount, a
-   leverage chip, three money lines and OPEN POSITION. After a click that
-   button turns into a progress card (Sent, Opening at the oracle price,
-   Open) and every open position is a card with CLOSE POSITION. On a phone
-   the two direction buttons sit in a bar pinned to the bottom and the
-   ticket opens as a sheet. A first-trade tour rings each real button.
-   No build step. Config comes from config.json (falls back to
-   config.example.json). Contract ABI fragments are written by hand from
-   contracts/src and cross-checked against contracts/out
-   (ops/check_site_abi.js).
-   ========================================================================== */
 (function () {
   'use strict';
 
-  /* The demo: a pretend funded account, no wallet, no chain. ?demo=1 (the account), ?demo=tour (and the
-     tour), ?demo=pending (an open request counting down in the ticket) or ?demo=idle (the account with
-     nothing in flight). Built for screenshots on 127.0.0.1; public on every host since 2026-10-25 (the
-     owner: a visitor should try the page before buying eyes for it), reached from the 'Try the demo' link
-     under Connect wallet. Without the query DEMO is null, and every demo branch below starts by checking
-     it, so nothing of the demo runs, loads or is stored on a real visit. In the demo nothing is ever sent:
-     the bar under the header says so and links back to the real page. */
   var DEMO = (function () {
     try {
       var v = new URLSearchParams(location.search).get('demo');
@@ -51,26 +14,16 @@
   var CTX_EVERY_MS = 30000;
   var CANDLES_EVERY_MS = 60000;
   var CHAIN_EVERY_MS = 10000;
-  var ORACLE_EVERY_MS = 2000;   /* the settlement price of markets with an open position (the P&L cards) */
+  var ORACLE_EVERY_MS = 2000;
   var INSTRUMENTS_EVERY_MS = 300000;
   var V2_EVERY_MS = 30000;
   var CANDLE_COUNT = 300;
-  /* While a request is pending the page polls it every 400 ms (a fill is noticed within half a block,
-     not a second after: the owner, 2026-10-25, a friend's close "took 6 seconds") and redraws the
-     countdown four times a second; outcomes are read from the logs for up to this many tries (12 s). */
   var PENDING_POLL_MS = 400;
   var COUNTDOWN_MS = 250;
   var OUTCOME_TRIES = 30;
-  /* Blocks scanned back first for OpenRequested when pendingOf says a request exists that the
-     page does not know (another tab, a reload): about ten minutes of 1 s blocks. When margin is
-     still unaccounted for after that, the scan widens to deployBlock (an unfilled request
-     outlives the keeper window: with the keeper down it sits in pendingOf until someone cancels
-     it, however old it is). */
   var PENDING_SCAN_BLOCKS = 600;
   var THEME_KEY = 'confetti.theme';
 
-  /* Phones (<= 640 px): one flag for every phone-only behaviour, so desktop stays as it is.
-     phoneFx: the phone feedback layer (price tint, buzz, highlight, burst), off under reduced motion. */
   var PHONE_MQ = (function () { try { return window.matchMedia('(max-width: 640px)'); } catch (e) { return null; } })();
   var REDUCED_MQ = (function () { try { return window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { return null; } })();
   function isPhone() { return !!(PHONE_MQ && PHONE_MQ.matches); }
@@ -80,12 +33,8 @@
     if (PHONE_MQ.addEventListener) PHONE_MQ.addEventListener('change', fn);
     else if (PHONE_MQ.addListener) PHONE_MQ.addListener(fn);
   }
-  /* Desktop (>= 901 px, the width where the chart and the ticket sit side by side): one flag for every
-     desktop-only behaviour (the strip, the tables, the receipt), so phones and tablets stay as they are. */
   var DESK_MQ = (function () { try { return window.matchMedia('(min-width: 901px)'); } catch (e) { return null; } })();
   function isDesk() { return !!(DESK_MQ && DESK_MQ.matches); }
-  /* Your positions on a desktop: the cards (traders, 2026-10-25: they liked the boxes, not the lines); the table of
-     desk piece C stays in the code behind this switch. History, Portfolio and $FETTI keep their tables. */
   var POS_VIEW_KEY = 'confetti.trade.posview';
   function posTable() { return isDesk() && lsGet(POS_VIEW_KEY) === 'rows'; }
   function initPosView() {
@@ -98,7 +47,7 @@
       b.addEventListener('click', function () {
         lsSet(POS_VIEW_KEY, b.getAttribute('data-view'));
         paint();
-        ui.posSig = ''; // the cards or rows are rebuilt from the same positions
+        ui.posSig = '';
         renderPositions();
       });
     });
@@ -109,41 +58,25 @@
     if (DESK_MQ.addEventListener) DESK_MQ.addEventListener('change', fn);
     else if (DESK_MQ.addListener) DESK_MQ.addListener(fn);
   }
-  /* A short buzz on phones that support it (iOS ignores it; the visual feedback carries it there). */
   function buzz(pattern) {
     if (!phoneFx()) return;
-    try { if ('vibrate' in navigator) navigator.vibrate(pattern); } catch (e) { /* not allowed here */ }
+    try { if ('vibrate' in navigator) navigator.vibrate(pattern); } catch (e) { }
   }
   var LS = {
     market: 'confetti.trade.market', side: 'confetti.trade.side', lev: 'confetti.trade.lev.', tab: 'confetti.trade.tab',
     ref: 'confetti.ref', pending: 'confetti.trade.pending.', autoFill: 'confetti.trade.autofill',
     session: 'confetti.trade.session.', sweep: 'confetti.trade.sweep.',
     tf: 'confetti.trade.tf', ind: 'confetti.trade.ind', lines: 'confetti.trade.lines.',
-    /* intuitive1: the last amount, the Details toggle, the tour (per wallet, or 'visitor'), the
-       big-trade check's "don't ask again", and the last block seen per account */
     amount: 'confetti.trade.amount', details: 'confetti.trade.details', tour: 'confetti.trade.tour.',
     noConfirm: 'confetti.trade.noconfirm', seen: 'confetti.trade.seen.',
-    /* First steps (2026-11-02): '1' per wallet once its first trade is in */
     setup: 'confetti.trade.setup.',
-    /* (2026-11-05, the owner: "a way to close the window ... with the tutorial") '1' per wallet (or 'visitor') once its X is hit */
     setupClosed: 'confetti.trade.setupClosed.'
   };
   var TZ_OFFSET_S = new Date().getTimezoneOffset() * 60;
   var ZERO = '0x0000000000000000000000000000000000000000';
-  /* Referral codes: 3..16 of [a-z0-9_] (Referrals.sol). The link is confetti.trade/?ref=CODE. */
   var REF_RE = /^[a-z0-9_]{3,16}$/;
   var SITE_URL = 'https://confetti.trade/';
 
-  /* The deployment, pinned. config.json may restate these, but a config whose addresses differ is
-     refused (console error + status line) and these are used, so a hijacked config cannot
-     redirect a deposit; an empty pin is off (config.json cannot fill it in). ops/write_config.py
-     rewrites the block between the markers from the deploy broadcast when it writes
-     site/config.json, and ops/check_site_pins.js checks that the two agree. Once the exchange is
-     readable its own getters (CHECKED) are compared with the pins: one that disagrees is reported
-     and never becomes a transaction target. USDC is Circle's native token on HyperEVM: an exchange
-     on any other token gets no deposit. The RPC and info hosts are pinned the same way; the
-     pages' CSP allows exactly these hosts. */
-  /* ---- BEGIN PINNED CONTRACTS (ops/write_config.py) ---- */
   var CONTRACTS = {
     exchange: '0xed8ee016b5684816cfff550f202e211db1d2cdd9',
     exchangeExt: '0xf296441c94736296845bbc7832d3b96c7fccf3cf',
@@ -170,8 +103,8 @@
     v4SessionRouter: '0x5477ab941a551874596aeeb16d3bcf79a120351d',
     v4DepositFactory: '0xe5bb8b4703787f428aaa6a3755add72b9c82fb75',
     v4CodeVaultFactory: '0x72955C3C315890dE44A3dF7bE6Bdc2FB8C69F27d',
-    coinFlip: '0xF9702C710c7aa1df82f028339d9abd876b1E2555',      /* the coin flip's own contract (flip.html) */
-    crash: '0x20e83763CFbea848d62E15dd2895F62221257B0E',         /* the crash game's own contract (crash.html) */
+    coinFlip: '0xF9702C710c7aa1df82f028339d9abd876b1E2555',
+    crash: '0x20e83763CFbea848d62E15dd2895F62221257B0E',
     v5Exchange: '',
     v5ExchangeExt: '',
     v5Staking: '',
@@ -183,87 +116,48 @@
     v5CodeVaultFactory: '',
     triggerBook: '0xf4D5eBBeB7f4d2fC47497Df23FB38071C625b8D7'
   };
-  /* ---- END PINNED CONTRACTS ---- */
   var USDC = CONTRACTS.usdc;
   var CHECKED = ['usdc', 'oracle', 'staking', 'referrals', 'sessionRouter', 'marketRules', 'extension'];
-  /* the CHECKED addresses this page sends transactions to (usdc has its own refusal: usdcBad) */
   var TX_TARGETS = { referrals: 'Refer', sessionRouter: 'One-click' };
   var RPC_HOSTS = ['rpc.hyperliquid.xyz', 'hyperliquid.drpc.org', 'rpc.purroofgroup.com', 'rpc.blockfront.network'];
   var INFO_HOSTS = ['api.hyperliquid.xyz'];
   var DEFAULT_RPC = 'https://rpc.hyperliquid.xyz/evm';
-  /* Blockfront (2026-11-04, CF_PNL): the owner's own Hyperliquid nodes, which the keeper and the house bots read
-     through. Every read of this page goes there first and falls back to config.json's rpcUrl (then the official
-     RPC) when it fails or falls behind; the WebSocket's newHeads drives the P&L cards and the fill watch block by
-     block. Pinned here like the contracts; config.json "blockfront": false turns it off. Blockfront's eth_getLogs
-     takes at most about 1,000 blocks a call on this plan, so the history scans keep config.json's logRpcUrl. */
   var BLOCKFRONT_RPC = 'https://rpc.blockfront.network/v1/confetti/rpc';
   var BLOCKFRONT_WS = 'wss://rpc.blockfront.network/v1/confetti/ws';
   var DEFAULT_INFO = 'https://api.hyperliquid.xyz/info';
-  /* One-time acceptance of terms.html, kept in localStorage; the order button waits for it. */
   var TERMS_KEY = 'confetti.terms';
 
-  /* Fixed protocol constants (ImpactLib). Config may restate them but cannot change the contract. */
-  /* Bust move = the smaller of 95% of 1/leverage and 1/leverage - BUST_GAP_BPS (ImpactLib):
-     5 bps at 1000x, 15 at 500x, 35 at 250x; the 95% rule binds at 100x and below. */
   var BUST_BUFFER_PCT = 95;
   var BUST_GAP_BPS = 5;
-  /* Owner settings (minMarginUsdc, winFeeBps, lossFeeBps, borrowFreeHours, maxWinBps) are read
-     from the exchange by refreshHouse; until the first read the page uses config.json's restated
-     values (minMarginUsdc, winFeeBps, lossFeeBps, borrowFreeHours, maxWinBps). The win / loss fee,
-     the deadband, the entry spread, the borrow rate and the maximum profit are stamped on each
-     position at open, so an open position's preview uses its own stamped terms (positions()). */
 
-  /* One-click trading (SessionRouter). The wallet sends this much HYPE with authorize; the router
-     forwards it to the session key for gas. Below SESSION_MIN_GAS the key is treated as dry and the
-     wallet signs again. A session never outlives MAX_SESSION (30 days, the router's limit). */
   var SESSION_GAS_HYPE = '0.02';
   var SESSION_WALLET_KEEP_HYPE = '0.002';
-  var SESSION_MIN_GAS = 1000000000000000n; /* 0.001 HYPE: a few requests at a few gwei */
-  /* the gas one request or close takes, at the network's fee now: a key under that is dry (2026-10-29: at a
-     25-60 gwei base fee a 0.01 HYPE key ran dry in a few trades and every trade quietly went to the wallet) */
+  var SESSION_MIN_GAS = 1000000000000000n;
   var SESSION_TX_GAS = 400000n;
-  /* FORCED ONE-TAP (the owner, 2026-10-29: "can we make it where people are forced to use one tap"): a trade that
-     the session cannot carry (none, expired, out of gas, over its cap, another browser's key) first turns one-tap on
-     or renews it with one wallet confirmation, then goes through it. The keeper's gas station keeps the keys topped
-     up, so after that the wallet only shows for deposits, withdrawals and revoking. */
   var ONE_TAP_FORCED = true;
   var ONE_TAP_DAYS = 30;
   var ONE_TAP_MIN_CAP_USD = 1000;
   var SESSION_MAX_S = 30 * 86400;
-  /* Router errors that mean "this session cannot act": the call goes to the wallet instead. */
   var SESSION_ERRORS = { NoSession: true, SessionExpired: true, MarginAboveSessionCap: true };
 
-  /* HyperCore deposits (DepositProxy): read precompiles and the proxy's own thresholds. Core USDC
-     has 8 decimals, perp withdrawable 6. The proxy keeps 0.05 USDC on Core spot for the bridge
-     fee and bridges only 1 USDC or more above it; perp moves to spot from 1 USDC. */
   var SPOT_BALANCE_PRECOMPILE = '0x0000000000000000000000000000000000000801';
   var WITHDRAWABLE_PRECOMPILE = '0x0000000000000000000000000000000000000803';
   var CORE_FEE_RESERVE_WEI = 5000000n;
   var MIN_BRIDGE_WEI = 100000000n;
   var MIN_PERP_USD = 1000000n;
 
-  /* Under this much HYPE in the wallet the page says so before a transaction fails for gas. */
-  var HYPE_LOW_WEI = 5000000000000000n; /* 0.005 HYPE */
+  var HYPE_LOW_WEI = 5000000000000000n;
   var HYPE_NOTE = 'You need a little HYPE on HyperEVM to pay network fees (about 0.01).';
-  /* The leverage chips; a market shows the ones up to its cap, then Custom. */
   var LEV_CHIPS = [5, 10, 20, 50, 100, 250, 500, 1000];
-  /* A big trade (this leverage and up, or Max) gets one check before the wallet. */
   var CONFIRM_LEV = 100;
-  /* "Taking longer than usual" goes on screen this long before the fallback window opens, so the
-     wallet prompt (autoFill) can go out the moment it opens and still have its reason in view. */
   var LATE_SHOW_MS = 1500;
-  /* Wallet chain ids people arrive on, named in "Your wallet is on Ethereum". */
   var CHAIN_NAMES = {
     1: 'Ethereum', 10: 'Optimism', 56: 'BNB Chain', 100: 'Gnosis', 137: 'Polygon', 324: 'zkSync', 998: 'HyperEVM testnet',
     8453: 'Base', 42161: 'Arbitrum', 43114: 'Avalanche', 59144: 'Linea', 81457: 'Blast', 11155111: 'Sepolia'
   };
 
-  /* ---- tiny helpers ------------------------------------------------------- */
-
   function $(id) { return document.getElementById(id); }
 
-  // On phones the timeframe picker floats over the chart (trade.html, .chart-bar at <=600px). The price scale's width
-  // depends on the coin's decimals, so hand it to the CSS as --scale-w and the picker sits just left of it.
   function placeChartBar() {
     var bar = $('chartBar');
     if (!bar || !chart.api || !window.requestAnimationFrame) return;
@@ -281,7 +175,7 @@
   }
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -309,9 +203,6 @@
     return fmtUsd(n);
   }
 
-  /* Five significant figures, like Hyperliquid quotes: 0.085187, 1.9107, 82766.00.
-     Hyperliquid prices carry at most (6 - szDecimals) decimals; the on-chain mid is the
-     average of bid and ask, so one more decimal can appear. Cap there when sz is known. */
   function pricePrecision(p, szDecimals) {
     if (!(p > 0)) return 4;
     var cap = szDecimals == null ? 7 : Math.max(2, 7 - szDecimals);
@@ -328,7 +219,6 @@
     return (signed && x > 0 ? '+' : '') + (x * 100).toFixed(2) + '%';
   }
 
-  /* "$412.3K": the House LP figure on a phone's market strip (the House page has it to the cent). */
   function fmtUsdK(n) {
     if (n == null || !isFinite(n)) return '—';
     var a = Math.abs(n);
@@ -340,31 +230,24 @@
 
   function fmtInt(n) { return isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—'; }
 
-  /* "$10" for whole dollars, "$12.50" otherwise: the amount as people say it. */
   function fmtUsdShort(n) {
     if (n == null || !isFinite(n)) return '—';
     return Math.abs(n - Math.round(n)) < 0.005 && n >= 0 ? '$' + Math.round(n).toLocaleString('en-US') : fmtUsd(n);
   }
 
-  /* "+3.6%": P&L as a share of the amount put in. */
   function fmtPct1(x) {
     if (x == null || !isFinite(x)) return '';
     return (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x * 100).toFixed(1) + '%';
   }
 
-  /* A move already in percent, trimmed: 4.75, 0.95, 9.5, 0.05. */
   function fmtMove(p) { return isFinite(p) ? String(Number(p.toFixed(p >= 1 ? 2 : 3))) : '—'; }
 
-  /* A coin quantity for "about 1,000 DOGE". */
   function fmtQty(q) {
     if (!isFinite(q) || q <= 0) return '—';
     if (q >= 1000) return fmtInt(q);
     return String(Number(q.toPrecision(q >= 1 ? 4 : 3)));
   }
 
-  /* "about 8,928,571 PEPE": a position's coin amount in the units its symbol names. Hyperliquid quotes the
-     k-markets (kPEPE, kFLOKI, kSHIB, kBONK, ...) per 1,000 coins, so notional / price counts thousands: times
-     1,000 to count the coins the label names. */
   function coinsPerUnit(sym) {
     var m = sym && state.bySym ? state.bySym[sym] : null;
     return m && /^k[A-Z]/.test(m.coin || '') ? 1000 : 1;
@@ -391,8 +274,6 @@
     return new Date(ts * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   }
 
-  /* The phone history rows' "when": the clock today ('10:10'), the day before it otherwise
-     ('19 Oct 11:20'), since a phone has no hover for the date. */
   function fmtWhen(ts) {
     if (!ts) return '…';
     var d = new Date(ts * 1000), now = new Date();
@@ -404,14 +285,11 @@
   function px18ToNum(x) { return Number(x) / 1e18; }
 
   function numToUsd6(v) {
-    /* round half-up to the micro-USDC the contract works in */
     var s = (Math.round(v * 1e6) / 1e6).toFixed(6);
     return window.ethers.parseUnits(s, 6);
   }
 
   function isAddr(a) { return !!(window.ethers && a && window.ethers.isAddress(a) && a.toLowerCase() !== ZERO); }
-
-  /* ---- config ------------------------------------------------------------ */
 
   var cfg = null;
 
@@ -434,18 +312,11 @@
     return !!h && hosts.indexOf(h) !== -1 && /^https:/i.test(String(url));
   }
 
-  /* Pin the loaded config to the constants above: every contract address, the chain id and the
-     RPC / info hosts. Returns the fields that disagreed (empty for a clean config); the pinned
-     values are in force either way, so a transaction target never comes from the network. A zero
-     address (config.example.json) counts as unset, not as a disagreement; an address under a name
-     with no pin is a disagreement. */
   function pinConfig(c) {
     var bad = [];
     var src = c.contracts && typeof c.contracts === 'object' ? c.contracts : {};
     Object.keys(src).forEach(function (k) {
       var s = src[k] == null ? '' : String(src[k]);
-      /* a name this script has no pin for (a contract added to config.json after this build, for another page) is not
-         this page's business: it is never used here, so it is left out quietly instead of alarming the reader */
       if (!Object.prototype.hasOwnProperty.call(CONTRACTS, k)) return;
       var pin = CONTRACTS[k];
       if (s && s.toLowerCase() !== ZERO && s.toLowerCase() !== pin.toLowerCase()) bad.push('contracts.' + k + ' ' + s);
@@ -464,16 +335,10 @@
 
   function hasExchange() { return !!(cfg && cfg.contracts && isAddr(cfg.contracts.exchange)); }
 
-  /* A v5 exchange (config.json "version" >= 5): partial closes and add margin. Below 5 every read
-     and call is the v4 one, unchanged. */
   function isV5() { return !!cfg && Number(cfg.version) >= 5; }
 
-  /* A v6 exchange (config.json "version" >= 6): v5 and take profit and stop loss on chain (the TriggerBook, V5P_SPEC
-     section 18). Every v5 path stays as it is. */
   function isV6() { return !!cfg && Number(cfg.version) >= 6; }
 
-  /* The Exchange ABI for this config: EXCHANGE_ABI; on v5 with EXCHANGE_V5_ABI's fragments in
-     place of the ones of the same name (positions, closeRequest) and its new ones added; on v6 with EXCHANGE_V6_ABI too. */
   function exchangeAbi() {
     if (!isV5()) return EXCHANGE_ABI;
     var head = function (s) { return s.slice(0, s.indexOf('(')); };
@@ -481,7 +346,6 @@
     EXCHANGE_V5_ABI.forEach(function (s) { v5[head(s)] = true; });
     return EXCHANGE_ABI.filter(function (s) { return !v5[head(s)]; }).concat(EXCHANGE_V5_ABI, EXCHANGE_V5_FAST_ABI, EXCHANGE_V5_FEE_ABI, isV6() ? EXCHANGE_V6_ABI : []);
   }
-  /* The router's fragments for this config: ROUTER_ABI, and on v6 the open with levels and setTriggers. */
   function routerAbi() { return isV6() ? ROUTER_ABI.concat(ROUTER_V6_ABI) : ROUTER_ABI; }
 
   function explorer(kind, value) {
@@ -489,14 +353,10 @@
     return base.replace(/\/$/, '') + '/' + kind + '/' + value;
   }
 
-  /* ---- ABI fragments (hand-written from the Solidity interfaces) ---------- */
-
   var EXCHANGE_ABI = [
-    /* collateral */
     'function deposit(uint256 amountUsdc)',
     'function depositFor(address beneficiary, uint256 amountUsdc)',
     'function withdraw(uint256 amountUsdc)',
-    /* trading: request, then execute (keeper first, anyone after the grace window) or cancel (after expiry) */
     'function requestOpen(uint32 instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, address referrer) returns (uint256 requestId)',
     'function executeOpen(uint256 requestId) returns (uint256 positionId)',
     'function cancelOpen(uint256 requestId)',
@@ -506,7 +366,6 @@
     'function liquidate(uint256 positionId) returns (uint256 bountyUsdc)',
     'function harvest(uint256 maxEntries) returns (uint256 entriesPaid, uint256 paidUsdc)',
     'function pushFees() returns (uint256 toStakersUsdc, uint256 toRecipientUsdc)',
-    /* views */
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
     'function pendingOf(address user) view returns (uint256 usdc)',
@@ -556,7 +415,6 @@
     'function feeRecipient() view returns (address)',
     'function sessionRouter() view returns (address)',
     'function marketRules() view returns (address)',
-    /* events */
     'event Deposited(address indexed user, address indexed payer, uint256 amountUsdc)',
     'event Withdrawn(address indexed user, uint256 amountUsdc)',
     'event OpenRequested(uint256 indexed requestId, address indexed trader, uint32 indexed instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, uint256 px0, address referrer)',
@@ -596,8 +454,6 @@
     'event MarketOpensPausedSet(uint32 indexed instrumentId, bool paused)',
     'event GlobalOpensPausedSet(bool paused)',
     'event InstrumentRetired(uint32 indexed instrumentId, uint256 frozenPx18)',
-    /* errors: Exchange (the open rules are arg-less; their selectors also appear as the
-       `reason` of OpenRequestCancelled when an execution refunds a request) */
     'error Unauthorized()',
     'error ZeroAddress()',
     'error ZeroAmount()',
@@ -630,11 +486,9 @@
     'error EntryBusted()',
     'error HouseExposureExceeded()',
     'error NoLastPrice(uint32 instrumentId)',
-    /* errors: PriceOracle, bubble up through request / execute */
     'error FeedUnavailable(uint32 instrumentId)',
     'error ZeroPrice(uint32 instrumentId)',
     'error ClampOutOfBounds(uint16 clampBps)',
-    /* errors: OpenZeppelin, bubble up through deposit/withdraw */
     'error OwnableUnauthorizedAccount(address account)',
     'error OwnableInvalidOwner(address owner)',
     'error ReentrancyGuardReentrantCall()',
@@ -645,7 +499,6 @@
     'error ERC20InvalidSender(address sender)'
   ];
 
-  /* Referrals.sol: created by the Exchange; its address comes from exchange.referrals(). */
   var REFERRALS_ABI = [
     'function registerCode(string code)',
     'function codeToReferrer(string code) view returns (address)',
@@ -666,8 +519,6 @@
     'error ShareOutOfBounds(uint16 shareBps)'
   ];
 
-  /* CodeVaultFactory.sol: extra referral codes, one small CodeVault contract per code that pays
-     its owner. cfg.contracts.codeVaultFactory; without it the "More codes" block stays hidden. */
   var VAULT_FACTORY_ABI = [
     'function create(string code) returns (address)',
     'function claimAll(address[] vaults) returns (uint256)',
@@ -694,7 +545,6 @@
     'error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)'
   ];
 
-  /* SessionRouter.sol (v3): created by the Exchange; its address comes from exchange.sessionRouter(). */
   var ROUTER_ABI = [
     'function authorize(address sessionKey, uint64 expiry, uint128 maxMarginPerTrade, address referrer, bytes keySig) payable',
     'function authorizationDigest(address trader, address sessionKey, uint64 expiry, uint128 maxMarginPerTrade, address referrer) view returns (bytes32)',
@@ -721,7 +571,6 @@
     'error NotYours()'
   ];
 
-  /* DepositProxyFactory.sol (v3): config contracts.depositFactory, used only if it names this exchange. */
   var FACTORY_ABI = [
     'function proxyOf(address trader) view returns (address)',
     'function sweep(address trader) returns (uint256 depositedUsdc, uint64 bridgedWei, uint64 perpToSpotWei)',
@@ -731,40 +580,29 @@
     'error ZeroAddress()'
   ];
 
-  /* DepositProxy.sol: the Swept event in a sweep receipt and the errors a sweep can bubble. */
   var PROXY_ABI = [
     'event Swept(uint256 depositedUsdc, uint64 bridgedWei, uint64 perpToSpotWei)',
     'error NotTrader()'
   ];
 
-  /* The v2 Exchange (config contracts.v2Exchange): the three balances behind the banner's
-     link to v2.html. Checked by ops/check_site_abi.js against ops/abi/ExchangeV2.json, not the v3 build. */
   var V2_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
     'function pendingOf(address user) view returns (uint256 usdc)'
   ];
 
-  /* The v3 Exchange (config contracts.v3Exchange, a v4 config): the same three balances behind the
-     banner's link to v3.html. Checked by ops/check_site_abi.js against ops/abi/ExchangeV3.json. */
   var V3_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
     'function pendingOf(address user) view returns (uint256 usdc)'
   ];
 
-  /* The v4 Exchange once the config is v5 (contracts.v4Exchange, the run-off): the same three balances behind the
-     banner's link to v4.html and Simple's note. To be checked by ops/check_site_abi.js against the v4 build. */
   var V4_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
     'function pendingOf(address user) view returns (uint256 usdc)'
   ];
 
-  /* v5 (config.json "version" >= 5): partial closes and add margin. positions() and closeRequest()
-     each gain one field, appended last, so on a v5 config these two take the place of their
-     EXCHANGE_ABI fragments and the rest is added (exchangeAbi); a v4 config never sees them.
-     Checked by ops/check_site_abi.js against the compiled IExchange. */
   var EXCHANGE_V5_ABI = [
     'function positions(uint256 positionId) view returns (tuple(address owner, uint32 instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, uint96 maxProfitUsdc, uint256 entryPx18, uint64 openedAt, uint16 deadbandBps, uint16 payoutCapX, uint16 winFeeBps, uint16 lossFeeBps, uint16 entryDeadbandBps, uint16 borrowRateX10, uint16 borrowFreeHours, uint64 addedMarginUsdc))',
     'function closeRequest(uint256 positionId) view returns (tuple(uint64 requestedAt, uint256 px0, uint16 bps))',
@@ -772,34 +610,20 @@
     'function previewAddMargin(uint256 positionId, uint256 amountUsdc) view returns (uint256 collateralUsdc, uint256 bustPx18)',
     'event PositionPartiallyClosed(uint256 indexed positionId, address indexed owner, uint256 exitPx18, int256 pnlUsdc, uint256 feeUsdc, uint256 payoutUsdc, uint256 queuedUsdc, uint256 borrowUsdc, bool keeperFill, uint16 bps, uint128 closedMarginUsdc, uint128 marginUsdc, uint64 addedMarginUsdc, uint96 maxProfitUsdc)',
     'event MarginAdded(uint256 indexed positionId, address indexed owner, uint256 amountUsdc, uint64 addedMarginUsdc, uint256 bustPx18)',
-    /* after the second review (V5P_SPEC 16.1): a liquidation on a price from before a margin add judges the position
-       without that add and gives it back (MarginReturned, right after PositionLiquidated); marginMark is what such
-       a price is judged on */
     'event MarginReturned(uint256 indexed positionId, address indexed owner, uint256 amountUsdc)',
     'function marginMark(uint256 positionId) view returns (uint64 addedAt, uint64 addedBeforeUsdc, uint256 bustBeforePx18)',
     'error CloseBpsOutOfRange(uint16 bps)',
     'error PositionBusted(uint256 positionId, uint256 px18, uint256 bustPx18)'
   ];
 
-  /* The v5 overloads that take a share in bps (10000 = all of it). In no version's EXCHANGE_ABI:
-     beside requestClose(uint256) ethers cannot pick an overload once a call carries overrides
-     ({ gasLimit }, sendTx), so they get contract objects of their own and are always called by
-     their full signature (CLOSE_BPS, PREVIEW_BPS). Checked against the compiled IExchange. */
   var EXCHANGE_V5_BPS_ABI = [
     'function requestClose(uint256 positionId, uint16 bps)',
     'function previewClose(uint256 positionId, uint16 bps) view returns (int256 pnlUsdc, uint256 feeUsdc, uint256 payoutUsdc)'
   ];
 
-  /* SessionRouter (v5): the share close a session key may file, in its own array for the same
-     reason. A session key never adds margin (the router has no addMargin). */
   var ROUTER_V5_ABI = [
     'function requestClose(uint256 positionId, uint16 bps)'
   ];
-  /* v5 fast pricing (V5P_SPEC, the frozen interface): a market the owner switched to it fills on the one signed
-     Pyth print for the request's time + delay; the HyperCore oracle stays as the guard and as the close path when
-     Pyth is not there. The page reads which markets are fast and their windows, decodes the print a fill used
-     (FillPriced) and names the new refusals. Joined to exchangeAbi() on a v5 config only; a v4 config never sees
-     them. Checked by ops/check_site_abi.js against the compiled IExchange. */
   var EXCHANGE_V5_FAST_ABI = [
     'function fastPricing(uint32 instrumentId) view returns (tuple(bool on, uint32 delay, uint16 maxDevBps, uint16 maxConfBps))',
     'function fastWindows() view returns (uint32 fastWindow, uint32 maxPubLag, uint32 liqMaxAge)',
@@ -815,20 +639,11 @@
     'error PriceUncertain(uint256 conf18, uint256 px18)'
   ];
 
-  /* The keeper's three entry points of a fast market. In an array of their own, on no contract object the page
-     sends from: the page never calls them. After the keepers' head start anyone may send the first two (V5P_SPEC
-     12.1), but a fill needs the signed Pyth update for the request's second and Pyth gives that out with a key
-     only, which a public page cannot hold; the page's own fallback is the one-argument executeOpen / executeClose
-     after the fast window. Here so the ABI check pins their signatures next to the events they emit. */
   var EXCHANGE_V5_PYTH_ABI = [
     'function executeOpenPyth(uint256 requestId, bytes[] update) payable returns (uint256 positionId)',
     'function executeClosePyth(uint256 positionId, bytes[] update) payable returns (uint256 payoutUsdc, uint256 queuedUsdc)',
     'function liquidatePyth(uint256 positionId, bytes[] update) payable returns (uint256 bountyUsdc)'
   ];
-  /* v5, the size fee (V5P_SPEC section 13): each side of a trade pays min(rateX10 / 10 bps of its size, capBps of
-     its stake) into the fee pool. The page reads the rate per market, a position's stamp, what a waiting request
-     reserved and whether the account is a house wallet (those pay none), and decodes what a fill charged. Joined
-     to exchangeAbi() on a v5 config only. setTradeFee is the owner's; it is here so the ABI check pins it. */
   var EXCHANGE_V5_FEE_ABI = [
     'function tradeFee(uint32 instrumentId) view returns (uint16 rateX10, uint16 capBps)',
     'function tradeFeeOf(uint256 positionId) view returns (uint16 shareX10)',
@@ -841,39 +656,19 @@
   var CLOSE_BPS = 'requestClose(uint256,uint16)';
   var PREVIEW_BPS = 'previewClose(uint256,uint16)';
 
-  /* v6 (config.json "version" >= 6): take profit and stop loss on chain (V5P_SPEC section 18, the frozen interface of
-     v6/tpsl-contracts 07cadb1). The Exchange gains the address of its TriggerBook and the second each market's fast
-     pricing was last switched on, and liquidatePyth a refusal (TriggerFirst: a stop loss inside the liquidation price
-     owns that exit). Joined to exchangeAbi() on a v6 config only; a v4 or v5 config never sees them. Checked by
-     ops/check_site_abi.js against the compiled IExchange. */
   var EXCHANGE_V6_ABI = [
     'function triggerBook() view returns (address)',
     'function fastSince(uint32 instrumentId) view returns (uint64)',
     'error TriggerFirst(uint256 positionId)'
   ];
-  /* The Exchange's entry the book alone may call (it settles a fire). On no contract object the page sends from: here
-     so the ABI check pins its signature beside the book's. */
   var EXCHANGE_V6_SETTLE_ABI = [
     'function settleTrigger(uint256 positionId, address executor, uint8 kind, uint256 exitPx18, uint64 at, uint256 px18, uint256 conf18)'
   ];
-  /* SessionRouter (v6): the open with its levels in one transaction (a session key: requestOpenWithTriggers, with the
-     per-trade cap and the session's referrer, as requestOpen; any wallet for itself: openWithTriggers), and a session
-     key's setTriggers, which the router forwards to the book for the trader (the book's own setTriggers has the same
-     selector by design). Joined to the router's contract objects on a v6 config only. */
   var ROUTER_V6_ABI = [
     'function requestOpenWithTriggers(uint32 instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, uint96 tpPx18, uint96 slPx18) returns (uint256 requestId)',
     'function openWithTriggers(uint32 instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, address referrer, uint96 tpPx18, uint96 slPx18) returns (uint256 requestId)',
     'function setTriggers(uint256 positionId, uint96 tpPx18, uint96 slPx18)'
   ];
-  /* TriggerBook.sol (ITriggerBook, v6): created by the Exchange's constructor, its address read from
-     exchange.triggerBook() and pinned like the router. Levels are USDT terms at 1e18, the scale of FillPriced.px18 and
-     of every price this page shows on a fast market (0 = not set). A record is (tpPx18, slPx18, armedAt): armedAt is
-     the first second it may judge, the block time it was written in + the market's fast delay. triggers(id) gives the
-     older and the newer record; the newer is in force from its armedAt, the older until then. The page sends
-     setTriggers (the wallet; a session key goes through the router) and reads the rest; executeTriggersPyth is
-     anyone's with Pyth's signed prints, which a public page cannot hold (a key), so the page never sends it: here so
-     the ABI check pins it beside the events it causes. Checked by ops/check_site_abi.js against the compiled
-     TriggerBook. */
   var TRIGGER_BOOK_ABI = [
     'function TRIGGER_WINDOW() view returns (uint64)',
     'function exchange() view returns (address)',
@@ -908,101 +703,58 @@
     'error PriceDeviates(uint256 px18, uint256 ref18)'
   ];
 
-  var exIface = null; /* ethers.Interface for exchangeAbi() */
-  var refIface = null; /* ethers.Interface for REFERRALS_ABI */
-  var vaultIface = null; /* ethers.Interface for VAULT_FACTORY_ABI */
-  var routerIface = null; /* ROUTER_ABI */
-  var proxyIface = null; /* PROXY_ABI */
-  var bookIface = null; /* TRIGGER_BOOK_ABI (v6) */
-
-  /* ---- state --------------------------------------------------------------- */
+  var exIface = null;
+  var refIface = null;
+  var vaultIface = null;
+  var routerIface = null;
+  var proxyIface = null;
+  var bookIface = null;
 
   var state = {
-    markets: [],          /* config markets, enriched: inst (on-chain), instrumentId */
+    markets: [],
     bySym: {},
     byCoin: {},
     byInstId: {},
-    market: null,         /* selected market */
-    mids: {},             /* coin -> number */
-    midsAt: 0,            /* Date.now() of the last mids that arrived (allMids, or the 1s feed) */
-    ctx: {},              /* coin -> { vol24h, prevDayPx, markPx } */
+    market: null,
+    mids: {},
+    midsAt: 0,
+    ctx: {},
     midsFailures: 0,
     instrumentsLoaded: false,
     busy: false
   };
 
-  /* The ticket. margin starts at $10 (or the last amount used); touched: the user edited it;
-     maxed: the amount came from Max (that trade gets the check); levCustom: Custom is open. */
   var form = { side: 'long', margin: 10, lev: 20, touched: false, maxed: false, levCustom: false };
 
-  /* Page furniture: sheet, the ticket sheet is open (phones); closing, position ids waiting on the
-     wallet for their close; checking, ids whose close request is gone from chain and whose result
-     is being looked up in the logs (the position as last read, so its card can say so even once
-     the position is gone); settling, ids whose close is known to have filled (their card says so
-     until the next read drops them); retrying, ids whose expired close is being cleared and filed
-     again; reported, ids whose end (closed or liquidated) has been reported, so a second report
-     from another path stays quiet; recent, result cards (closed, liquidated, away); hypeWei, the
-     wallet's HYPE; posSig, the shape of the last positions render; awayDone, per account: the
-     "while you were away" scan is 'running', 'done' or 'failed' (LS.seen moves only after 'done');
-     owedSig / owedAt, the queue state and time of the last "owed to you" read. */
   var ui = {
     sheet: false, closing: {}, checking: {}, settling: {}, retrying: {}, reported: {}, recent: [], hypeWei: null, posSig: '',
     awayDone: {}, posInView: false, owedSig: '', owedAt: 0,
-    /* phones: the positions label row in view, all rows shown, the last close */
     phHeadInView: true, phMore: false, phClosed: null,
-    /* the Position sheet: what it shows ({ mode: 'pos', pid } or { mode: 'all', ids, resolve }); per
-       position, the figures frozen at the Close tap and the close's result (the row and the sheet
-       say it); a trade.html#pos=<id> deep link waiting for the account */
     phSheet: null, phFrozen: {}, phResult: {}, phDeepLink: null,
-    /* v5: the share closes already reported, by transaction and position */
     partials: {}
   };
 
-  /* The ticket's progress card: what OPEN POSITION turned into after the click. phase: null (the
-     form), 'wallet' (waiting on the wallet or the one-click key), 'req' (filed as reqId: its own
-     phase says opening, late or expired), 'opened' (entry), 'refunded', 'error' or 'unknown' (msg:
-     the request is gone and the logs never said how). */
   var tk = { phase: null, reqId: null, isLong: true, sym: '', lev: 0, margin: 0, entry: NaN, posId: null, msg: '', timer: null };
 
   var wallet = { eth: null, provider: null, signer: null, account: null, chainId: null, subscribed: false };
 
-  /* pending: margin held by the account's open requests (pendingOf); closeReqs: per position id,
-     the pending close request { requestedAt, px0 } or nothing. */
   var acct = { loaded: false, available: 0, marginInUse: 0, pending: 0, positions: [], closeReqs: {}, walletUsdc: 0, allowance: 0 };
 
   var house = {
     addrs: {}, unpinned: {}, lp: null, feePool: null, queued: null, queueLen: null, queueHead: null,
     globalPaused: false, breakerTripped: false, breakerBps: null, instCount: null, block: null, blockAt: 0, oi: {},
-    /* latest block timestamp and when it was read, for the request countdowns (chainNow) */
     chainTs: null, chainTsAt: 0,
-    /* per instrument id: the on-chain HyperCore oracle price (execPrice), refreshed with the
-       chain poll; this is what every fill and liquidation settles on */
     oraclePxById: {},
-    oraclePxAt: {},       /* id -> Date.now() of that read */
-    oraclePx18ById: {},   /* id -> the same price as the exchange holds it, 1e18 BigInt (the exact P&L works on this) */
-    /* owner settings read from the exchange (null until read; see the constants above) */
+    oraclePxAt: {},
+    oraclePx18ById: {},
     winFeeBps: null, lossFeeBps: null, minMargin: null, borrowFreeHours: null, maxWinBps: null, free: null,
-    /* per instrument id: { long, short } maxPositionUsd() in USD, read with the chain poll */
     maxPos: {},
-    /* why this page sends nothing (v4 gate), or null; see sendGate() */
     gate: null,
-    /* request windows in seconds (minDelay / grace / expiry), the jump guard, the fee shares */
     minDelay: 2, grace: 3, expiry: 60, maxJumpBps: null, stakerShareBps: null, referralShareBps: null,
-    /* v5 fast pricing: instrument id -> { on, delay, maxDevBps, maxConfBps } as fastPricing(id) answers, and the
-       global window after T = request + delay in which a fill on the Pyth print can land (fastWindows(); 5 s by
-       default: the fill keepers alone for the first `grace` seconds, then anyone who holds the signed print) */
     fast: {}, fastWindow: 5, maxPubLag: 2, liqMaxAge: 2, fastAt: 0,
-    /* v5 size fee: instrument id -> { rateX10, capBps } as tradeFee(id) answers; whether the connected account is a
-       house wallet (isHouseWallet: those pay none), and for which account that was read */
     tradeFee: {}, isHouse: false, isHouseFor: null
   };
 
-  /* ---- house market-activity bots ----------------------------------------------------
-     config.json "houseBots": the addresses of the house-run accounts (disclosed in docs.html). They look
-     like any other trader on screen and are left out of every public number: the open-interest
-     chips here and any volume, 24h stat, leaderboard or points ranking (ConfettiHouseBots.filter takes a
-     list of rows and drops theirs). The order form's headroom check keeps the contract's real open
-     interest, because the cap counts them. */
   var hbots = { idx: {}, n: 0, oi: {}, loaded: false, busy: false, at: 0 };
   var HBOT_EVERY_MS = 30000;
 
@@ -1016,8 +768,6 @@
   function excludeHouseBots(rows, addrOf) { return hbots.n ? rows.filter(function (r) { return !isHouseBot(addrOf(r)); }) : rows; }
   window.ConfettiHouseBots = { isBot: isHouseBot, filter: excludeHouseBots, count: function () { return hbots.n; } };
 
-  /* Open interest as shown to the public: the contract's, minus the house bots' own positions.
-     Until their share has been read the chips show a dash rather than a number that includes them. */
   function publicOi(sym, instId) {
     var oi = house.oi[sym];
     if (!oi || !hbots.n) return oi || null;
@@ -1052,43 +802,26 @@
     });
   }
 
-  /* Open requests this page is watching, by request id (string): the OpenRequest fields plus
-     the block it was filed in (for the outcome lookup) and what the page is doing about it. */
   var pend = { opens: {}, done: {}, timer: null, tick: null, inFlight: false, scanning: false, scan: { account: null, from: Infinity }, lastPoll: 0 };
 
-  /* Referral state for the connected account: the stored ?ref code, its resolved address, the
-     account's own code / earnings and whether its referrer is already locked on chain. */
   var ref = { code: lsGet('confetti.ref') || '', addr: null, locked: null, referrer: null, myCode: '', earned: null, loaded: false, vaults: [], vaultsLoaded: false };
 
   var read = { provider: null, logProvider: null, sendProvider: null, exchange: null, referrals: null, router: null, factory: null, v2: null, v3: null };
 
-  /* The v2 / v3 banners: each shown for the connected account while that Exchange still holds its
-     balance, margin or a pending open request (a pending close keeps its position's margin in use). */
   var oldLinks = { v2: { account: null, at: 0, show: false, total: 0 }, v3: { account: null, at: 0, show: false, total: 0 }, v4: { account: null, at: 0, show: false, total: 0 } };
 
-  /* One-click session of the connected account. key: ethers.Wallet from localStorage (or null);
-     onchain: router.sessionOf(account) { key, expiry, cap } once read; gasWei: the key's HYPE. */
   var sess = { key: null, onchain: null, gasWei: null, feeWei: null, loaded: false, demoOn: false, nonce: null, nonceFor: null, nonceOk: false, priorityWei: null };
-  /* Opens filed through one-tap that have no request on chain yet (the owner, 2026-10-31: "people hate waiting for their
-     trades to go through"): list = their cards and chart lines from the tap on, queue = the session key's sends, one at a time. */
   var quick = { list: [], next: 1, last: 0, queue: Promise.resolve() };
-  var QUICK_GAP_MS = 800;       // one tap is one trade: a second tap this soon is a double tap, not a second order
-  var QUICK_QUEUE_MS = 45000;   // a send that never answers must not hold the next one back for ever
+  var QUICK_GAP_MS = 800;
+  var QUICK_QUEUE_MS = 45000;
 
-  /* Deposit from Hyperliquid: the account's proxy and what waits on it. spotFreeWei: Core spot USDC
-     (total - hold, 8 dec), perp6: Core perp withdrawable, evm6: HyperEVM USDC on the proxy; null when
-     unreadable. */
   var hl = { account: null, proxy: null, spotFreeWei: null, perp6: null, evm6: null };
 
-  /* The fill keeper's last-fill age (keeper.js), shown in the Status tab; read every 30 s. */
   var keeper = null;
   var keeperAt = 0;
   var KEEPER_EVERY_MS = 30000;
 
-  /* The terms tick for this visit (also read back from localStorage when storage works). */
   var termsOk = false;
-
-  /* ---- Hyperliquid info API ---------------------------------------------- */
 
   function postInfo(body, timeoutMs) {
     if (typeof fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
@@ -1121,18 +854,16 @@
         if (isFinite(v) && v > 0) { state.mids[m.coin] = v; noteMidHist(m.coin, v, state.midsAt); }
       });
       onPrices();
-      try { limTick(); } catch (e) { /* never stops the prices */ }
-      try { checkLimits(); } catch (e) { /* never stops the prices */ }
-      try { tpslTick(); trigBackup(); checkTpSl(); } catch (e) { /* never stops the prices */ }
+      try { limTick(); } catch (e) { }
+      try { checkLimits(); } catch (e) { }
+      try { tpslTick(); trigBackup(); checkTpSl(); } catch (e) { }
     }).catch(function () {
       state.midsFailures += 1;
       if (state.midsFailures >= 2) setLive(false);
-      /* no new prices: redraw anyway, so a card whose price has gone stale says "price delayed" (settlePrice) */
-      try { updatePositionPrices(); renderAccount(); } catch (e) { /* never stops the poll */ }
+      try { updatePositionPrices(); renderAccount(); } catch (e) { }
     }).then(function () { midsInFlight = false; });
   }
 
-  /* The live dot says nothing while prices flow; it shows words only when they stop. */
   function setLive(ok) {
     var chip = $('chipLive');
     if (!chip) return;
@@ -1159,27 +890,19 @@
           prevDayPx: Number(c.prevDayPx),
           markPx: Number(c.markPx),
           midPx: Number(c.midPx),
-          /* the same validator oracle the chain settles on, as a fallback estimate */
           oraclePx: Number(c.oraclePx), oraclePxStr: c.oraclePx, at: Date.now()
         };
       });
       renderMarketHeader();
       renderMarketMenuPrices();
-    }).catch(function () { /* stats are decoration; keep the last values */ })
+    }).catch(function () { })
       .then(function () { ctxInFlight = false; });
   }
 
-  /* ---- chart --------------------------------------------------------------- */
-
-  /* Timeframes: Hyperliquid candleSnapshot intervals and each bucket's length. */
   var TF_MS = { '1s': 1000, '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
-  /* 1s (the owner, 2026-10-29: "can we get 1 second candles"): Hyperliquid serves no candles under a minute, so these
-     are built here from its live bid/ask feed (liveFeed below): the chart starts empty and fills as you watch. */
   var LIVE_TF = { '1s': true };
-  /* A gap shorter than this many bars (the feed was quiet, the tab was away) is filled with flat bars at the last close. */
   var LIVE_GAP_FILL = 120;
 
-  /* Indicators in menu order. Line colours: the night palette's confetti colours (share.js). */
   var INDS = [
     { key: 'vol', label: 'Volume', short: 'Vol' },
     { key: 'ema9', label: 'EMA 9', short: 'EMA 9', color: '#facc15' },
@@ -1189,13 +912,10 @@
   ];
   var USER_LINE_HIT_PX = 6;
 
-  /* candles: { t, o, h, l, c, v } oldest first; byTime: bar time -> index; on: indicator keys shown;
-     ind: key -> its series; vals: key -> values per candle (null before enough history); pos: the
-     connected wallet's entry / bust price lines; lines: the drawn { price, line }; arm: the next click draws. */
   var chart = {
     api: null, series: null, coin: null, tf: '1m', candles: [], byTime: {}, loading: false, seq: 0, precision: 4,
     on: {}, ind: {}, vals: {}, hover: false, pos: [], posSig: '', lines: [], linesCoin: null, arm: false,
-    pick: null   /* the picked position's id: the hover box reads its P&L at the price under the cursor */
+    pick: null
   };
 
   function chartTheme() {
@@ -1224,10 +944,8 @@
   function indDef(k) { return INDS.filter(function (d) { return d.key === k; })[0] || null; }
   function indColor(d) { return d.color || chartTheme().muted; }
 
-  /* With volume on, the candles keep off the bottom fifth where the bars stand. */
   function priceMargins() { return { top: 0.12, bottom: chart.on.vol ? 0.24 : 0.08 }; }
 
-  /* the axis labels: 12 px on phones and on the desktop (the trader reads them all day), 11 on the tablet as before */
   function chartFontSize() { return isPhone() ? 12 : 11; }
 
   function chartOptions() {
@@ -1239,7 +957,6 @@
       grid: { vertLines: { color: t.rule, style: 1 }, horzLines: { color: t.rule, style: 1 } },
       rightPriceScale: { borderColor: t.ruleStrong, scaleMargins: priceMargins() },
       timeScale: { borderColor: t.ruleStrong, timeVisible: true, secondsVisible: !!LIVE_TF[chart.tf], rightOffset: 3, barSpacing: 7 },
-      /* let a phone scroll the page over the chart; horizontal drag and pinch still pan/zoom */
       handleScroll: { vertTouchDrag: false, horzTouchDrag: true, mouseWheel: true, pressedMouseMove: true },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
       crosshair: {
@@ -1286,9 +1003,6 @@
     onDeskChange(refont);
   }
 
-  /* RESET (the owner, 2026-10-22: "chart reset at the bottom of the chart ... like a little circle"): the circle under
-     the candles shows once the chart is scrolled away from the latest bar, zoomed, or its price axis was dragged off
-     auto; one tap puts it back: latest candles, the default bar width, the price scale on auto. */
   function initChartReset() {
     var b = $('chartReset'), box = $('chartBox');
     if (!b || !box || !chart.api) return;
@@ -1337,10 +1051,6 @@
     return { time: barTime(k.t), open: k.o, high: k.h, low: k.l, close: k.c };
   }
 
-  /* CONTINUOUS CANDLES (the owner, 2026-10-23: "the most paramount thing right now is fixing the chart design"):
-     each loaded bar opens at the previous bar's close, as updateChartFromMid already opens a live bar, so a quiet
-     minute is a short body joined to its neighbours instead of a lone tick floating at its own first trade. High and
-     low widen to take the new open: no price the bar traded at is hidden. */
   function joinCandles(bars) {
     for (var i = 1; i < bars.length; i++) {
       var k = bars[i], o = bars[i - 1].c;
@@ -1355,7 +1065,6 @@
     chart.candles.forEach(function (k, i) { chart.byTime[barTime(k.t)] = i; });
   }
 
-  /* force: a market or timeframe switch, which supersedes a load in flight; the 60 s refresh does not. */
   function loadCandles(force) {
     var m = state.market;
     syncLiveFeed();
@@ -1413,7 +1122,6 @@
       .then(function () { if (seq === chart.seq) chart.loading = false; });
   }
 
-  /* 1s: nothing to fetch. A new coin starts an empty chart at its price's precision; the feed's mids fill it. */
   function startLiveCandles(m) {
     chart.seq++;
     chart.loading = false;
@@ -1428,7 +1136,6 @@
     chartNote('1-second candles start now and fill as you watch', true);
   }
 
-  /* Empty the chart for a new market or timeframe; the next load fills it. */
   function clearCandles() {
     chart.coin = null;
     chart.candles = [];
@@ -1440,14 +1147,12 @@
     renderLegend(-1);
   }
 
-  /* Fold a fresh mid into the open bucket of the shown timeframe, or open the next one. */
   function updateChartFromMid(px) {
     if (!chart.series || !state.market || chart.coin !== state.market.coin) return;
     var ms = TF_MS[chart.tf];
     var bucket = Math.floor(Date.now() / ms) * ms;
     if (chart.candles.length === 0) {
       if (!LIVE_TF[chart.tf] || !(px > 0)) return;
-      /* the first 1 s bar */
       chart.candles.push({ t: bucket, o: px, h: px, l: px, c: px, v: 0 });
       indexCandles();
       chart.series.setData(chart.candles.map(toBar));
@@ -1459,7 +1164,6 @@
       return;
     }
     var last = chart.candles[chart.candles.length - 1];
-    /* 1s: a quiet second still gets its bar (flat at the last close), so the axis keeps time */
     if (LIVE_TF[chart.tf] && bucket - last.t > ms && bucket - last.t <= LIVE_GAP_FILL * ms) {
       for (var gt = last.t + ms; gt < bucket; gt += ms) {
         var flat = { t: gt, o: last.c, h: last.c, l: last.c, c: last.c, v: 0 };
@@ -1486,11 +1190,6 @@
     if (!chart.hover) renderLegend(-1);
   }
 
-  /* ---- your trades on the chart ----
-     (the owner, 2026-10-29: "buy and sell markers on the chart for our prior buys and sells"): the connected wallet's
-     opens, closes and liquidations on the shown coin, from the history loaded at connect. A long's open and a short's
-     close are buys (green, under the bar); a short's open and a long's close are sells (red, over the bar). Each sits on
-     the bar its block's time falls in; trades older than the loaded bars, or whose block time is not read yet, wait. */
   var tradeMarks = { sig: '' };
 
   function syncTradeMarkers() {
@@ -1522,10 +1221,6 @@
     chart.series.setMarkers(out);
   }
 
-  /* ---- the live bid/ask feed (1s only) ----
-     One websocket to Hyperliquid while the 1s timeframe is shown and the tab is visible, subscribed to the shown coin's
-     best bid and ask; closed otherwise. Their mid is folded into the chart every LIVE_FOLD_MS and, once a second, into
-     the page's price (the 2 s allMids poll keeps running and stays the source on every other timeframe). */
   var LIVE_FOLD_MS = 250, LIVE_PRICE_MS = 1000, LIVE_PING_MS = 30000;
   var liveFeed = { ws: null, coin: null, mid: NaN, fold: null, ping: null, retry: 0, again: null, priced: 0 };
 
@@ -1536,14 +1231,13 @@
 
   function liveSend(msg) {
     var ws = liveFeed.ws;
-    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(msg)); } catch (e) { /* closing */ } }
+    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(msg)); } catch (e) { } }
   }
 
   function liveSub(coin, on) {
     liveSend({ method: on ? 'subscribe' : 'unsubscribe', subscription: { type: 'bbo', coin: coin } });
   }
 
-  /* Open, move or close the feed to match what is shown. */
   function syncLiveFeed() {
     var want = LIVE_TF[chart.tf] && state.market && !document.hidden ? state.market.coin : null;
     if (!want) { closeLiveFeed(); return; }
@@ -1554,7 +1248,7 @@
       liveSub(want, true);
       return;
     }
-    if (liveFeed.ws) { liveFeed.coin = want; liveFeed.mid = NaN; return; }   /* still connecting: onopen subscribes */
+    if (liveFeed.ws) { liveFeed.coin = want; liveFeed.mid = NaN; return; }
     if (!liveFeed.again) openLiveFeed(want);
   }
 
@@ -1581,13 +1275,12 @@
       if (liveFeed.ws !== ws) return;
       stopLiveTimers();
       liveFeed.ws = null;
-      /* dropped while still wanted: back off 1, 2, 4 ... 30 s */
       if (LIVE_TF[chart.tf] && !document.hidden) {
         var wait = Math.min(30000, 1000 * Math.pow(2, liveFeed.retry++));
         liveFeed.again = setTimeout(function () { liveFeed.again = null; syncLiveFeed(); }, wait);
       }
     };
-    ws.onerror = function () { /* onclose follows */ };
+    ws.onerror = function () { };
   }
 
   function stopLiveTimers() {
@@ -1600,7 +1293,7 @@
     stopLiveTimers();
     var ws = liveFeed.ws;
     liveFeed.ws = null; liveFeed.coin = null; liveFeed.mid = NaN;
-    if (ws) { try { ws.close(); } catch (e) { /* gone */ } }
+    if (ws) { try { ws.close(); } catch (e) { } }
   }
 
   function foldLiveMid() {
@@ -1617,8 +1310,6 @@
     }
   }
 
-  /* ---- chart indicators ---- */
-
   function emaVals(cs, n) {
     var out = new Array(cs.length).fill(null), k = 2 / (n + 1), e = 0;
     for (var i = 0; i < cs.length; i++) {
@@ -1629,7 +1320,6 @@
     return out;
   }
 
-  /* VWAP over the loaded range (the session is what the chart holds). */
   function vwapVals(cs) {
     var pv = 0, vol = 0;
     return cs.map(function (k) {
@@ -1638,7 +1328,6 @@
     });
   }
 
-  /* Bollinger 20 / 2: [upper, middle, lower] per candle. */
   function bbVals(cs) {
     var n = 20;
     return cs.map(function (k, i) {
@@ -1659,7 +1348,6 @@
     return bbVals(cs);
   }
 
-  /* The points of series j of indicator k at candle i, or null. */
   function indPoint(k, j, i) {
     var v = chart.vals[k][i], c = chart.candles[i], time = barTime(c.t);
     if (v == null) return null;
@@ -1670,7 +1358,6 @@
     return { time: time, value: k === 'bb' ? v[j] : v };
   }
 
-  /* full: setData from every candle; else update the last bar only (a live tick). */
   function fillInds(full) {
     INDS.forEach(function (d) {
       var k = d.key, list = chart.ind[k];
@@ -1728,8 +1415,6 @@
     renderLegend(-1);
   }
 
-  /* ---- chart legend: the hovered candle (else the live one) and each indicator's value ---- */
-
   function fmtChartPx(v) { return v == null || !isFinite(v) ? '—' : Number(v).toFixed(chart.precision); }
 
   function fmtVol(v) {
@@ -1744,15 +1429,9 @@
     var i = param && param.point && param.time != null ? chart.byTime[param.time] : undefined;
     chart.hover = i != null;
     renderLegend(chart.hover ? i : -1);
-    try { renderHoverPnl(param); } catch (e) { /* the box never stops the chart */ }
+    try { renderHoverPnl(param); } catch (e) { }
   }
 
-  /* ---- hover P&L (the owner, 2026-10-26: "you click on your position and it highlights then you can do the
-     hover"; 2026-11-10: "wherever you hover over the chart while you have an open position it shows you what your PnL
-     would be at that price", "pnl and position worth"): every position on this market, read at the price under the
-     cursor, with its P&L and what it is worth there (what a close would give back). Picking a card narrows it to that
-     one; with several and none picked, one line each (up to four) and the total. On a phone the box follows a
-     press-and-drag on the chart. ---- */
   var HOVER_ROWS = 4;
   function hoverTargets() {
     var m = state.market;
@@ -1769,7 +1448,6 @@
     chart.posSig = ''; syncPositionLines();
     renderHoverPnl(null);
   }
-  /* one position at price px: its P&L, what it is worth there (the close payout; 0 past liquidation) */
   function hoverAt(p, px) {
     var inst = state.byInstId[p.instrumentId];
     var queueEmpty = house.queueLen == null ? true : house.queueHead === house.queueLen;
@@ -1820,7 +1498,6 @@
     if (box) box.addEventListener('mouseleave', function () { var b = $('chartHoverPnl'); if (b) b.hidden = true; });
   }
 
-  /* i: candle index, -1 for the last one. */
   function renderLegend(i) {
     var host = $('chartLegend');
     if (!host) return;
@@ -1853,8 +1530,6 @@
     host.appendChild(irow);
   }
 
-  /* ---- chart price lines: the wallet's positions on the shown market, and drawn lines ---- */
-
   function syncPositionLines() {
     if (!chart.series) return;
     var m = state.market;
@@ -1871,7 +1546,7 @@
     var t = chartTheme();
     mine.forEach(function (p) {
       var tag = mine.length > 1 ? ' ' + sideWord(p.isLong).toLowerCase() + ' ' + p.leverage + 'x' : '';
-      var picked = chart.pick && String(p.id) === chart.pick;   // the picked position's entry line is solid and heavier
+      var picked = chart.pick && String(p.id) === chart.pick;
       chart.pos.push(chart.series.createPriceLine({ price: p.entry, color: picked ? t.accent : t.ink, lineWidth: picked ? 2 : 1, lineStyle: picked ? 0 : 2, axisLabelVisible: true, title: 'entry' + tag }));
       var bust = px18ToNum(posBust18(p));
       if (bust > 0) chart.pos.push(chart.series.createPriceLine({ price: bust, color: t.accent, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: 'liq.' + tag }));
@@ -1882,11 +1557,9 @@
   }
 
   function userLineOpts(price) {
-    /* the axis label carries the price; no title beside it */
     return { price: price, color: chartTheme().muted, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: '' };
   }
 
-  /* The shown market's drawn lines from localStorage (prices, per coin). */
   function loadUserLines() {
     if (!chart.series || !state.market) return;
     var coin = state.market.coin;
@@ -1926,7 +1599,6 @@
     renderLineTools();
   }
 
-  /* Armed: the click draws a line at its price. Else a click on a drawn line removes it. */
   function onChartClick(param) {
     if (!param || !param.point || !chart.series) return;
     var y = param.point.y;
@@ -1948,15 +1620,12 @@
     saveUserLines();
   }
 
-  /* ---- chart header: timeframe buttons, indicators menu, line tool ---- */
-
   function initChartTools() {
     var tfs = $('chartTf');
     if (tfs) tfs.addEventListener('click', function (e) {
       var b = e.target.closest('[data-tf]');
       if (b) setTf(b.getAttribute('data-tf'));
     });
-    /* phones: one 44 px picker instead of six small buttons */
     var tfSel = $('tfSelect');
     if (tfSel) tfSel.addEventListener('change', function () { setTf(tfSel.value); });
     var menu = $('indMenu'), btn = $('indBtn');
@@ -2031,8 +1700,6 @@
     if (tfSel && tfSel.value !== chart.tf) tfSel.value = chart.tf;
   }
 
-  /* ---- markets --------------------------------------------------------------- */
-
   function tierLetter(m) { return m.inst ? ['A', 'B', 'C'][m.inst.tier] || '?' : String(m.tier || '?'); }
   function maxLev(m) { return m.inst ? m.inst.maxLeverage : Number(m.maxLeverage) || 1; }
   function marketPrice(m) { return m ? state.mids[m.coin] : NaN; }
@@ -2042,8 +1709,6 @@
       return {
         symbol: m.symbol, coin: m.coin || m.symbol, hlAssetIndex: Number(m.hlAssetIndex),
         szDecimals: Number(m.szDecimals), tier: m.tier, maxLeverage: Number(m.maxLeverage),
-        /* v5: the market's fast-price delay as config.json restates it (seconds, 1 to 10; none: not restated). The real
-           page reads fastPricing(id) from the chain and never this; the demo, which has no chain, fills by it */
         fastDelay: Number(m.fastDelay) >= 1 && Number(m.fastDelay) <= 10 ? Math.round(Number(m.fastDelay)) : null,
         launch: !!m.launch, instrumentId: null, inst: null
       };
@@ -2052,16 +1717,12 @@
     state.markets.forEach(function (m) { state.bySym[m.symbol] = m; state.byCoin[m.coin] = m; });
   }
 
-  /* The hash as a coin symbol ('#WIF'). '#pos=<id>' is Portfolio's deep link to a position
-     (piece 12): readDeepLink takes it first, and it is never read as a symbol. */
   function hashSymbol() {
     var h = location.hash || '';
     if (/^#pos=/.test(h)) return '';
     return decodeURIComponent(h.replace(/^#/, ''));
   }
 
-  /* trade.html#pos=<id>: keep the id; the Position sheet opens once the account is in
-     (renderPhRows), and a gone id does nothing. */
   function readDeepLink() {
     var dl = /^#pos=(\d+)$/.exec(location.hash || '');
     if (dl) ui.phDeepLink = dl[1];
@@ -2081,10 +1742,9 @@
     if (!m) return;
     var changed = state.market !== m;
     state.market = m;
-    /* the limit price was the old market's number: clear it; Limit mode reseeds from this market's price */
     if (changed) { lim.px = NaN; var lp = $('dkLimitPx'); if (lp) { lp.value = ''; var np = marketPrice(m); if (lim.type === 'limit' && isFinite(np) && np > 0) { lp.value = String(Number(np.toPrecision(6))); lim.px = Number(lp.value); } } }
     lsSet(LS.market, sym);
-    try { history.replaceState(null, '', '#' + encodeURIComponent(sym)); } catch (e) { /* ignore */ }
+    try { history.replaceState(null, '', '#' + encodeURIComponent(sym)); } catch (e) { }
 
     var savedLev = Number(lsGet(LS.lev + sym));
     form.lev = clamp(isFinite(savedLev) && savedLev >= 1 ? Math.round(savedLev) : defaultLeverage(m), 1, maxLev(m));
@@ -2106,16 +1766,10 @@
     }
   }
 
-  /* A first visit opens at 20x (or the market's cap when lower); after that the user's own
-     choice is remembered per market (LS.lev). */
   function defaultLeverage(m) { return Math.min(20, maxLev(m)); }
 
-  /* On chain and open: a market the page may offer. Before the instruments are read, every market counts. A market the
-     config holds back ("launch": false: one added on chain before the site shows it) never does, whether the chain has it
-     or not: it is listed as coming soon and cannot be picked; config.json flips it on, no other change. */
   function marketOnChain(m) { return m.launch !== false && (!hasExchange() || !state.instrumentsLoaded || !!m.inst); }
 
-  /* The word beside the coin when it takes no new trades. */
   function marketTagText(m) {
     if (!m) return '';
     if (!marketOnChain(m)) return 'soon';
@@ -2137,7 +1791,6 @@
     setText('marketPrice', fmtPrice(px, m.szDecimals));
     var pxEl = $('marketPrice');
     if (pxEl) pxEl.classList.toggle('is-long', fmtPrice(px, m.szDecimals).length > 8);
-    /* a k-market's price is for 1,000 coins (Hyperliquid's kPEPE): say so on hover; amounts count single coins */
     if (pxEl) { var kt = coinsPerUnit(m.symbol) > 1 ? 'Price of 1,000 ' + m.symbol + ' (Hyperliquid ' + m.coin + ')' : ''; if (pxEl.title !== kt) pxEl.title = kt; }
     tickTint(m.symbol, px);
     var c = state.ctx[m.coin];
@@ -2146,7 +1799,6 @@
     if (chg) {
       var ct = isFinite(pct) ? fmtPct(pct, true) : '';
       if (chg.getAttribute('data-v') !== ct) {
-        /* desktop reads '+1.85%'; phones read the arrow instead of the sign ('▲ 1.85%') */
         chg.setAttribute('data-v', ct);
         chg.textContent = '';
         if (ct) {
@@ -2162,7 +1814,6 @@
     var oi = publicOi(m.symbol, m.instrumentId);
     setText('chipLongOi', oi ? fmtUsdCompact(oi.long) : (hasExchange() ? '—' : 'n/a'));
     setText('chipShortOi', oi ? fmtUsdCompact(oi.short) : (hasExchange() ? '—' : 'n/a'));
-    /* desktop at 1,440-1,599 px the strip has no room for "Traded here 24h"; its number rides in the Open bets title */
     var oiChip = isDesk() && $('chipLongOi') ? $('chipLongOi').closest('.chip') : null;
     if (oiChip) {
       if (!oiChip.hasAttribute('data-title')) oiChip.setAttribute('data-title', oiChip.title);
@@ -2172,10 +1823,9 @@
     }
     setText('sheetTitle', m.symbol + ' · ' + fmtPrice(px, m.szDecimals));
     renderPhTicketHead(m, px, pct);
-    document.title = (isFinite(px) ? fmtPrice(px, m.szDecimals) + ' ' : '') + m.symbol + ' — confetti_';
+    document.title = (isFinite(px) ? fmtPrice(px, m.szDecimals) + ' ' : '') + m.symbol + ' - confetti_';
   }
 
-  /* Phones: the price tints up or down for 400 ms when it ticks (text only), then fades back. */
   var tick = { sym: null, px: null, timer: null };
   function tickTint(sym, px) {
     var prev = tick.sym === sym ? tick.px : null;
@@ -2189,9 +1839,6 @@
     tick.timer = setTimeout(function () { n.classList.remove('tick-up', 'tick-down'); tick.timer = null; }, 400);
   }
 
-  /* Market menu: grouped by how far leverage goes (Up to 1000x, Up to 250x ...), BTC and ETH first.
-     Markets not on chain yet are one greyed "Coming soon" line that cannot be picked. */
-
   function buildMarketMenu() {
     var list = $('marketList');
     if (!list) return;
@@ -2202,13 +1849,12 @@
       if (filter && m.symbol.toLowerCase().indexOf(filter) === -1) return;
       (marketOnChain(m) ? live : soon).push(m);
     });
-    var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE']; // by market cap, biggest first (the owner, 2026-11-21: 'order them by mcap size'; CoinGecko at ~16:00 UTC: BTC $1,211B, ETH $206B, XRP $59B, SOL $42B, ZEC $13B, DOGE $8.7B, LINK $6.6B, PEPE $1.4B, PUMP $0.85B, then the small caps); a coin not listed follows in the config's order
+    var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE'];
     function rank(m) { var i = firsts.indexOf(m.symbol); return i < 0 ? firsts.length : i; }
     live.sort(function (a, b) { return rank(a) - rank(b) || state.markets.indexOf(a) - state.markets.indexOf(b); });
     var caps = [];
     live.forEach(function (m) { if (caps.indexOf(maxLev(m)) < 0) caps.push(maxLev(m)); });
     caps.sort(function (a, b) { return b - a; });
-    /* desktop (piece B): numbers in columns, with a head row: coin, price, 24h, leverage */
     var dk = isDesk();
     if (dk && live.length) {
       var head = el('div', 'market-cols');
@@ -2262,7 +1908,7 @@
     if (!menu) return;
     buildMarketMenu();
     menu.removeAttribute('hidden');
-    if (isDesk()) renderMarketMenuPrices();   /* desktop (piece B): the 24h column at once (buildMarketMenu ran while the menu was still hidden) */
+    if (isDesk()) renderMarketMenuPrices();
     $('marketBtn').setAttribute('aria-expanded', 'true');
     var f = $('marketFilter');
     if (f && window.matchMedia && !window.matchMedia('(hover: none)').matches) f.focus();
@@ -2281,13 +1927,10 @@
     var filter = $('marketFilter');
     if (!btn || !menu) return;
     btn.addEventListener('click', function () {
-      /* phones: the ticket sheet opens straight on its coin page (piece 14); a pick there closes the sheet */
       if (isPhone()) { closeMarketMenu(); if (!ui.sheet) openSheet(); if (!cp.on) openPhCoinPage('strip', btn); return; }
       if (menu.hasAttribute('hidden')) openMarketMenu(); else closeMarketMenu();
     });
     if (filter) filter.addEventListener('input', buildMarketMenu);
-    /* keys (piece B): ArrowDown / ArrowUp walk the rows (aria-selected moves), Enter picks the row through its own
-       click handler (so the tour hears it), Escape stays the document's closer below */
     menu.addEventListener('keydown', function (ev) {
       if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'Enter') return;
       var rows = Array.prototype.slice.call(menu.querySelectorAll('.market-row'));
@@ -2295,7 +1938,7 @@
       var i = -1;
       rows.forEach(function (r, k) { if (r.getAttribute('aria-selected') === 'true') i = k; });
       if (ev.key === 'Enter') {
-        if (ev.target !== filter && ev.target.classList && ev.target.classList.contains('market-row')) return;   /* a focused row's own Enter is its click */
+        if (ev.target !== filter && ev.target.classList && ev.target.classList.contains('market-row')) return;
         ev.preventDefault();
         (rows[i] || rows[0]).click();
         return;
@@ -2313,14 +1956,11 @@
       if (ev.key === 'Escape') closeMarketMenu();
     });
     window.addEventListener('hashchange', function () {
-      /* a #pos=<id> reaching an open page (Portfolio in another tab): that position, not a coin */
       if (readDeepLink()) { renderPhRows(); return; }
       var sym = hashSymbol();
       if (sym && state.bySym[sym] && state.market !== state.bySym[sym]) selectMarket(sym);
     });
   }
-
-  /* ---- settlement maths (ImpactLib port, float, for estimates) --------------- */
 
   function curveOf(inst) {
     var d = (cfg && cfg.impactDefaults) || {};
@@ -2336,7 +1976,6 @@
     };
   }
 
-  /* scale = (1 - baseRate) / (1 + 1/(move * rateMultiplier) + referenceNotional / (move * positionMultiplier)) */
   function impactScale(move, c) {
     if (!(move > 0)) return 0;
     var rateTerm = 1 / (move * c.rateMultiplier);
@@ -2344,42 +1983,28 @@
     return (1 - c.baseRate) / (1 + rateTerm + sizeTerm);
   }
 
-  /* A setting read from the exchange, else config.json's restated value, else null. */
   function liveOr(v, key) {
     if (v != null) return v;
-    /* v5: the cut of a win or a loss starts at 0 / 0 in the contract (the size fee took its place). Until the chain
-       answers, that is the stand-in, not the 5% / 5% a config carried over from v4 may still say. */
     if (isV5() && (key === 'winFeeBps' || key === 'lossFeeBps')) return 0;
     var c = cfg && cfg[key] != null ? Number(cfg[key]) : NaN;
     return isFinite(c) ? c : null;
   }
 
-  /* Win fee rate (winFeeBps / 1e4) and loss fee rate (lossFeeBps / 1e4) for new positions. */
   function feeRate() { var b = liveOr(house.winFeeBps, 'winFeeBps'); return b != null ? b / 1e4 : 0; }
   function lossFeeRate() { var b = liveOr(house.lossFeeBps, 'lossFeeBps'); return b != null ? b / 1e4 : 0; }
 
-  /* Smallest margin a request takes, USD (minMarginUsdc). */
   function minMargin() { var v = liveOr(house.minMargin, 'minMarginUsdc'); return v != null && v > 0 ? v : 1; }
-  /* v5: the minimum is the chain's own (minMarginUsdc(), an owner setting: $4.50 at launch so that $5 typed fits its
-     stake and what opening takes at every leverage). Until it has answered, the config's figure is shown where a
-     figure is needed, but no order is checked against it and no smallest amount is named from it. */
   function minKnown() { return !isV5() || house.minMargin != null; }
 
-  /* Whole hours a new position holds before the borrow starts (borrowFreeHours). */
   function freeHours() { return liveOr(house.borrowFreeHours, 'borrowFreeHours'); }
 
-  /* "5%", "0.5%": a rate for UI text; a dash before anything is known. */
   function pctText(rate) { return rate == null || !isFinite(rate) ? '—' : (rate * 100).toFixed(2).replace(/\.?0+$/, '') + '%'; }
   function feePctText() { return liveOr(house.winFeeBps, 'winFeeBps') == null ? '—' : pctText(feeRate()); }
-  /* v5, the size fee of the ticket's trade in words: "0.04% of the position" or, where the cap decides, "10% of
-     your amount"; '' on a v4 config, for a house wallet and on a market without it */
   function sizeFeeText() {
     var m = state.market, f = m && m.instrumentId != null ? tradeFeeCfg(m.instrumentId) : null;
     if (!f || !(f.rateX10 > 0) || !ticketShare()) return '';
     return f.rateX10 * form.lev > f.capBps * 10 ? pctText(f.capBps / 1e4) + ' of your amount' : pctText(f.rateX10 / 1e5) + ' of the position';
   }
-  /* the ticket's costs line, after the spread: v4 "5% of wins"; v5 the size fee each way, and the cut of wins only
-     while the owner has one set */
   function feeCosts() {
     var out = [], sf = sizeFeeText();
     if (sf) out.push('fee ' + sf + ' each way' + (ticketFee() > 0 ? ' (' + fmtUsd(ticketFee()) + ')' : ''));
@@ -2387,12 +2012,8 @@
     return out;
   }
 
-  /* A market's borrow rate as a percent of the position per hour: borrowRateX10 is tenths of a bps. */
   function borrowPctText(inst) { return inst && inst.borrowRateX10 != null ? pctText(inst.borrowRateX10 / 1e5) : '—'; }
 
-  /* The most one new position on inst could win with this margin (USD), as executeOpen stamps
-     it: the smaller of margin x payoutCapX and maxWinBps of the house's free cash. NaN when a
-     part is unknown. */
   function maxProfitFor(margin, inst) {
     if (!inst || !(margin > 0)) return NaN;
     var cap = inst.payoutCapX > 0 ? margin * inst.payoutCapX : Infinity;
@@ -2402,8 +2023,6 @@
     return isFinite(m) ? m : NaN;
   }
 
-  /* Borrow a position owes after heldS seconds (ImpactLib.borrowFee): rateX10 tenths of a bps of
-     notional per whole hour held beyond its free hours; a part hour is free. */
   function borrowFor(pos, heldS) {
     var rate = pos.borrowRateX10 > 0 ? pos.borrowRateX10 : 0;
     var free = (pos.borrowFreeHours >= 0 ? pos.borrowFreeHours : 0) * 3600;
@@ -2411,25 +2030,16 @@
     return Math.floor((pos.margin * pos.leverage * 1e6) * rate * Math.floor((heldS - free) / 3600) / 1e5) / 1e6;
   }
 
-  /* What close() would settle to at price px. Returns { pnl, fee, payout, borrow, flat } in USD.
-     A position carries its terms stamped at open (deadbandBps, winFeeBps, lossFeeBps,
-     maxProfit, borrowRateX10, borrowFreeHours) and settles on those; a pretend position (the
-     ticket) uses the live settings. The impact curve is live. On a win the fee is winFeeBps of
-     the gain left after the impact haircut; on a loss the trader pays the loss and nothing more
-     (a loss fee is carved from the house's side). The borrow comes off the payout. */
   function estimateClose(pos, inst, px, queueEmpty) {
     var borrow = pos.openedAt > 0 ? borrowFor(pos, Math.max(0, chainNow() - pos.openedAt)) : 0;
     function done(r) {
       r.borrow = Math.min(borrow, Math.max(0, r.payout));
       r.payout -= r.borrow;
-      /* v5: the close-side size fee after the borrow, out of the payout and never more than it (tradeFee). net:
-         the result against everything that went in, the open fee included; pnl stays the exchange's own figure. */
       r.tradeFee = Math.min(feeOnStake(pos.margin, posFeeX10(pos)), Math.max(0, r.payout));
       r.payout -= r.tradeFee;
-      r.net = r.payout - posColl(pos);    /* the owner, 2026-11-23: counted from what is in the trade, the open fee left out of the result */
+      r.net = r.payout - posColl(pos);
       return r;
     }
-    /* the collateral (v5: margin plus added margin) caps a loss and comes back with the result */
     var coll = posColl(pos);
     var out = { pnl: 0, fee: 0, payout: coll, flat: true };
     if (!(px > 0) || !(pos.entry > 0)) return done(out);
@@ -2451,30 +2061,16 @@
     var move = Math.abs(exit - pos.entry) / pos.entry;
     var gain = notional * move;
     var adjusted = gain * impactScale(move, c);
-    /* the maximum profit stamped at open caps the adjusted gain before the fee */
     var cap = pos.maxProfit >= 0 ? pos.maxProfit : maxProfitFor(pos.margin, inst);
     if (cap >= 0) adjusted = Math.min(adjusted, cap);
     var fee = adjusted * rate;
     return done({ pnl: adjusted - fee, fee: fee, payout: coll + adjusted - fee, flat: false });
   }
 
-  /* (amt2) What a trade has made or lost as money: what a close gives back less what went in. The exchange's own pnl
-     (previewClose, PositionClosed) is the result BEFORE the borrow, which it then takes off the payout, so a trade old
-     enough to owe borrow read "+$5.00" over "Close · take about $14.00" with $10 in. Simple names no cost, so the
-     figure it shows is the money itself (smApi: positions, autoRead, worthAt, result). Nothing back at all (the
-     closing price reached) is the whole amount lost; without a payout (a late price) the figure stays as it was. */
   function netPnl(e, margin) { return e && isFinite(e.payout) && margin > 0 ? e.payout - margin : e ? e.pnl : NaN; }
 
-  /* The price a fill settles on: the HyperCore oracle price (every open, close and liquidation
-     uses it; the book mid on the chart is display only). The on-chain read when the page has
-     one, else the same oracle from the Hyperliquid stats feed, else the mid as a rough stand-in. */
   function oraclePriceFor(m) { return settlePrice(m).px; }
 
-  /* FRESH PRICES ONLY (the owner, 2026-10-29: a FARTCOIN card showed +$554 at a 10-minute-old chain read while the
-     live price was already past the position's liquidation; failed chain reads had kept the last price with no age).
-     The on-chain price while it is under PX_FRESH_MS old; else the live mid while that is (a fill settles on the mid
-     held within a few bps of the oracle, so it is the honest stand-in); else nothing, with fresh: false, and the
-     cards say "price delayed" instead of a number. */
   var PX_FRESH_MS = 15000;
 
   function settlePrice(m) {
@@ -2489,16 +2085,8 @@
     return { px: NaN, fresh: false };
   }
 
-  /* (est1) A LIVE ESTIMATE between settlement prints (the owner, 2026-11-06: "the pnl cards seem to be going slow",
-     "Yes, add estimate"). The settlement price is the oracle print, which moves every 3 s on a busy coin and only every
-     10-30 s on a quiet one, while the chart moves every tick, so a card that holds the exact figure reads as stuck. Between
-     prints a card now shows "≈" and the P&L at the print scaled by the market mid's move since that print
-     (est = print x mid now / mid at the print), recomputed with settle.js like the exact figure; the moment the next print
-     lands the "≈" goes and the exact figure is back. It keeps the print-to-mid gap (basis), so it is off only by how much
-     the oracle's next print differs from the mid's move: usually a few bps, which at high leverage is a real share of the
-     margin; the title always carries the exact figure at the last print. */
   var EST_MID_FRESH_MS = 5000;
-  var midAtPrint = {};   /* instrument id -> the market mid when its settlement price last changed (null: none fresh) */
+  var midAtPrint = {};
 
   function notePrintMid(id) {
     var inst = state.byInstId[id];
@@ -2512,7 +2100,6 @@
     var S = window.ConfettiSettle;
     var inst = state.byInstId[pos.instrumentId];
     if (!S || !inst || inst.retired || !pos.raw || !inst.raw) return null;
-    /* a fast market's figures are already at its estimated print, which carries the mid's move (fastPx18) */
     if (fastOf(pos.instrumentId)) return null;
     var m = positionMarket(pos);
     var px18 = house.oraclePx18ById[pos.instrumentId];
@@ -2521,38 +2108,17 @@
     if (!(base > 0) || !(mid > 0) || px18 == null || !(px18 > 0n)) return null;
     if (!state.midsAt || Date.now() - state.midsAt > EST_MID_FRESH_MS) return null;
     var ratio = mid / base;
-    if (!isFinite(ratio) || Math.abs(ratio - 1) < 1e-9) return null;   /* nothing moved since the print: the exact figure */
+    if (!isFinite(ratio) || Math.abs(ratio - 1) < 1e-9) return null;
     var est18 = px18 * BigInt(Math.round(ratio * 1e9)) / 1000000000n;
     var now = house.chainTs != null ? house.chainTs : Math.floor(Date.now() / 1000);
     var queueEmpty = house.queueLen == null ? true : house.queueHead === house.queueLen;
     var v = S.value(pos.raw, inst.raw, est18, BigInt(Math.floor(now)), queueEmpty);
-    /* pnl: the result against what went in (v5: less the close fee the payout carries and the open fee paid) */
     return { pnl: S.usd(v.pnl - (v.tradeFee || 0n)) - posOpenFee(pos), gross: S.usd(v.pnl), payout: S.usd(v.payout), liquidated: v.liquidated, px: S.px(est18) };
   }
 
-  /* (SITE4) ONE PRICE SCALE IN A FAST MARKET (V5P_SPEC 17; the owner, 2026-11-18, on quoting in USDT: "do this").
-     A fast market's fills, closes and liquidations settle on the converted Pyth print of their own second (Pyth's
-     X/USD over Pyth's USDT/USD of that second): USDT terms, the scale of the HyperCore oracle and Hyperliquid's chart.
-     The page cannot read Pyth (the print is given out with a key only), so a fast market's card prices its position
-     on its best estimate of the next print: the latest print the exchange logged for that market (FillPriced, any
-     trader's fill or liquidation: the price and its second), carried by Hyperliquid's mid since that second, blended
-     into the HyperCore price (with the live estimate's move, est1) as that print ages:
-       px = hc + (print x mid now / mid at the print's second - hc) x w(age)
-       w = 1 while a fill on that print can still be landing (the fast window + 2 s: 7 s at launch), then
-           0.3 + 0.7 / sqrt(1 + (age - that) / 5); let go between 30 and 60 min.
-     So a position reads flat when it first shows (its own print is the anchor, at full weight whenever the keeper's
-     fill lands in the window). The weight is the one that kept the card closest to the print a close would get,
-     measured on the live 24 h test (80,040 market-seconds, 15 markets, 2026-11-18 22:27-23:56 UTC;
-     cte_v5px/SITE4/meas): with the page's own 2 s mid, against the print 2 s later the error went from 3.26 bps rms
-     (the HyperCore price alone) to 1.84, a minute later from 3.31 to 2.16, half an hour later from 3.25 to 2.41 (at
-     1000x one bp is a tenth of the stake). On the 48 minutes after that window (23:56-00:44 UTC) it stayed within
-     0.13 bps rms of the best fixed weight at every age and 1.0 to 1.2 bps under the HyperCore price alone. No print
-     in hand, one the page cannot place (older than the mids it keeps) or one more than ANCHOR_MAX_GAP_BPS from the
-     HyperCore price: the HyperCore price and its live estimate, as before. The contract's figures at the very price a card shows are read with previewCloseAt at every block
-     (readAtHead). */
   var MID_KEEP_MS = 180000, ANCHOR_FADE_S = 1800, ANCHOR_END_S = 3600, ANCHOR_MAX_GAP_BPS = 100;
-  var midHist = {};      /* coin -> [[Date.now(), mid], ...] over the last MID_KEEP_MS */
-  var fastAnchor = {};   /* instrument id -> { px18, at (the print's second), mid (the page's mid at that second) } */
+  var midHist = {};
+  var fastAnchor = {};
 
   function noteMidHist(coin, mid, at) {
     if (!coin || !(mid > 0) || !(at > 0)) return;
@@ -2562,8 +2128,6 @@
     h.push([at, mid]);
     while (h.length && at - h[0][0] > MID_KEEP_MS) h.shift();
   }
-  /* The page's mid at chain second sec: the sample nearest that second's start + 0.25 s (a print of second sec is
-     Pyth's first of that second), within 2.5 s; null when the page holds none that near. */
   function midAtSec(coin, sec) {
     var h = midHist[coin];
     if (!h || !h.length) return null;
@@ -2575,9 +2139,6 @@
     }
     return bd <= 2500 ? best : null;
   }
-  /* how much of the print's own gap to the HyperCore price the card keeps, by the print's age in seconds: all of it
-     while a fill on that print can still be landing (the fast window, 5 s at launch, and 2 s for the block and the
-     page), so a fresh position reads flat when it first shows */
   function anchorFullS() { return (house.fastWindow > 0 ? house.fastWindow : 5) + 2; }
   function anchorWeight(age) {
     if (!(age >= 0)) age = 0;
@@ -2586,8 +2147,6 @@
     var w = age <= full ? 1 : 0.3 + 0.7 / Math.sqrt(1 + (age - full) / 5);
     return age > ANCHOR_FADE_S ? w * (ANCHOR_END_S - age) / (ANCHOR_END_S - ANCHOR_FADE_S) : w;
   }
-  /* a converted print the exchange logged (FillPriced): the market's anchor when it is newer than the one in hand
-     and the page can place it (its mid at that second) */
   function noteAnchor(instId, at, px18) {
     var inst = state.byInstId[instId], m = inst && inst.market;
     if (!m || !(at > 0) || px18 == null || !(px18 > 0n)) return;
@@ -2597,7 +2156,6 @@
     if (!(mid > 0)) return;
     fastAnchor[instId] = { px18: px18, at: at, mid: mid };
   }
-  /* the HyperCore price with the live estimate's move since its print (est1); the price itself when that is off */
   function hcLive18(id, px18) {
     var inst = state.byInstId[id], m = inst && inst.market;
     var base = midAtPrint[id], mid = m && state.mids[m.coin];
@@ -2606,15 +2164,12 @@
     if (!isFinite(ratio) || Math.abs(ratio - 1) < 1e-9) return px18;
     return px18 * BigInt(Math.round(ratio * 1e9)) / 1000000000n;
   }
-  /* A live fast market's price for its cards, 1e18 BigInt (above); null for any other market or with no fresh price
-     (the card then says "price delayed", as settlePrice decides). */
   function fastPx18(id) {
     var inst = state.byInstId[id], m = inst && inst.market;
     if (!inst || !m || inst.retired || !fastOf(id)) return null;
     var sp = settlePrice(m);
     if (!sp.fresh) return null;
     var hc = house.oraclePx18ById[id], at = house.oraclePxAt[id];
-    /* the HyperCore price while it is fresh; else the mid settlePrice stands in with */
     var base = hc != null && hc > 0n && at && Date.now() - at < PX_FRESH_MS ? hcLive18(id, hc) : toPx18(sp.px);
     var a = fastAnchor[id], mid = state.mids[m.coin];
     if (!a || !(mid > 0) || !(a.mid > 0) || !state.midsAt || Date.now() - state.midsAt > EST_MID_FRESH_MS) return base;
@@ -2626,42 +2181,28 @@
     return base + (anc - base) * BigInt(Math.round(w * 1e6)) / 1000000n;
   }
 
-  /* A position whose price is not fresh: its card shows "price delayed" in place of P&L, Now and the distance. */
   function priceDelayed(p) {
     var inst = state.byInstId[p.instrumentId];
     if (inst && inst.retired) return false;
     return !settlePrice(positionMarket(p)).fresh;
   }
 
-  /* Entry a request filed now would fill at if the oracle does not move (a keeper fills at the
-     oracle print a few seconds later; the fallback fill takes the worse of request and fill).
-     A fast market: its estimated print (fastPx18), the price its fill is expected near. */
   function openPriceFor(m) {
     var f = m && m.instrumentId != null ? fastPx18(m.instrumentId) : null;
     return f != null ? px18ToNum(f) : oraclePriceFor(m);
   }
 
-  /* Price a close of the position would settle on now. A fast market: its estimated print (fastPx18), the price its
-     P&L, payout and distance to closing itself are worked out at; the HyperCore price is what a close past the fast
-     window takes (ownClosePx), not this. */
   function closePriceFor(pos) {
     var f = pos ? fastPx18(pos.instrumentId) : null;
-    return f != null ? px18ToNum(f) : livePrice(positionMarket(pos)).px;   /* display: live between oracle reads */
+    return f != null ? px18ToNum(f) : livePrice(positionMarket(pos)).px;
   }
 
-  /* Seconds on the chain's clock right now: the latest block timestamp plus the time since it
-     was read. The request windows are measured on this clock. */
   function chainNow() {
     if (chainClock.off != null && Date.now() - chainClock.at < 15000) return Date.now() / 1000 + chainClock.off;
     if (house.chainTs == null) return Date.now() / 1000;
     return house.chainTs + (Date.now() - house.chainTsAt) / 1000;
   }
 
-  /* (CF_PNL) The chain clock, smooth. A block's timestamp is its second, floored, and its head reaches the page some
-     way into that second (0.4-0.7 s through Blockfront), so a clock set to each head's timestamp ran back half a second
-     at every block and the countdowns stuttered (2.7, 2.5, 3.0 s). The chain's lead over this computer's clock is the
-     largest (timestamp - time seen) of the last 30 heads: a head is never seen before its second began, so the largest
-     is the closest. */
   var chainClock = { off: null, at: 0, samples: [] };
   function noteChainClock(ts, seenMs) {
     chainClock.samples.push(ts - seenMs / 1000);
@@ -2670,22 +2211,15 @@
     chainClock.at = seenMs;
   }
 
-  /* When a fill (or a close) that lands in the block with timestamp t shows on the card, on the chain clock: t, plus
-     how long into its second the block feed's answer for a block comes in (heads.seenLag, about 0.7 s). The countdowns
-     count to this, so 0.0 is the moment the card changes. */
   function fillEta(requestedAt, instId) { return requestedAt + fillSecs(instId) + (headsFresh() && heads.seenLag != null ? heads.seenLag : 0); }
 
-  /* The bust move in units of 1 / (lev x 10000), as ImpactLib.bustPrice works it: the smaller
-     of 9500 (95% of 1/lev) and 10000 - BUST_GAP_BPS x lev (1/lev minus the gap). */
   function bustMoveUnits(lev) {
     var gap = BUST_GAP_BPS * lev;
     return Math.min(BUST_BUFFER_PCT * 100, gap < 10000 ? 10000 - gap : 0);
   }
 
-  /* The bust move as a percentage of price: 0.05% at 1000x, 9.5% at 10x. */
   function bustMovePct(lev) { return bustMoveUnits(lev) / (lev * 100); }
 
-  /* Bust price, float version of ImpactLib.bustPrice: entry * (den -/+ move) / den. */
   function bustPriceNum(entry, isLong, lev) {
     if (!(entry > 0) || !(lev >= 1)) return NaN;
     var den = lev * 10000;
@@ -2693,7 +2227,6 @@
     return isLong ? entry * (den - move) / den : entry * (den + move) / den;
   }
 
-  /* Exact version on the 1e18 entry, same rounding as the contract (long ceil, short floor). */
   function bustPrice18(entryPx18, isLong, lev) {
     var den = BigInt(lev) * 10000n;
     var move = BigInt(bustMoveUnits(lev));
@@ -2704,8 +2237,6 @@
     return entryPx18 * (den + move) / den;
   }
 
-  /* ImpactLib.rawEntry: the fill before the entry spread a position's entry carries (long down,
-     short up, the contract's rounding). The bust is measured from it. */
   function rawEntry18(entryPx18, isLong, spreadBps) {
     var s = BigInt(spreadBps || 0);
     if (s === 0n) return entryPx18;
@@ -2714,9 +2245,6 @@
     return (entryPx18 * 10000n + den - 1n) / den;
   }
 
-  /* Exact ImpactLib.bustPriceOf (v5) on 6-decimal amounts: the bust of coll6 of collateral backing
-     notional6, its move min(0.95 x coll / notional, coll / notional - BUST_GAP_BPS) worked in units
-     of 1 / (notional x 10000); with coll6 = margin it is bustPrice18 at the leverage. */
   function bustPriceOf18(entryPx18, isLong, coll6, notional6) {
     var den = notional6 * 10000n;
     var pct = BigInt(BUST_BUFFER_PCT * 100) * coll6;
@@ -2728,8 +2256,6 @@
     return entryPx18 * (den + move) / den;
   }
 
-  /* A position's liquidation price, as bustPrice(positionId) works it: the chain's own figure when
-     the account read took one (v5, margin added), else worked here on its collateral. */
   function posBust18(p) {
     if (p.bust18) return p.bust18;
     var raw = rawEntry18(p.entryPx18, p.isLong, p.entryDeadbandBps);
@@ -2737,28 +2263,18 @@
     return bustPriceOf18(raw, p.isLong, p.margin6 + p.added6, p.margin6 * BigInt(p.leverage));
   }
 
-  /* v5: a position's collateral (its margin plus the margin added after the open: what a loss is
-     capped at and a liquidation forfeits) and its effective leverage (notional / collateral, the
-     opening leverage until margin is added). A v4 position has no added margin. */
   function posColl(p) { return p.margin + (p.added > 0 ? p.added : 0); }
   function posLev(p) { return p.added > 0 ? p.margin * p.leverage / posColl(p) : p.leverage; }
-  /* The leverage a position shows: "20", or "13.33" once margin was added */
   function levShown(p) { return String(Math.round(posLev(p) * 100) / 100); }
-  /* " · opened at 20x, 13.33x with the margin added" for a card's hover text; '' without added margin */
   function levNote(p) { return p.added > 0 ? ' · opened at ' + p.leverage + 'x, ' + levShown(p) + 'x with the margin added' : ''; }
-  /* The added margin of a positions() read: v5's 16th field (addedMarginUsdc); a v4 read has 15 */
   function addedOf(p) { return p && p.length > 15 ? BigInt(p[15]) : 0n; }
 
-  /* "50%", "33.33%": a share in bps */
   function fmtBps(bps) { return String(Number(bps) / 100) + '%'; }
 
-  /* The entry a fill at px books on inst: moved by the market's entry spread against the trader. */
   function spreadEntry(px, isLong, inst) {
     var s = inst && inst.entryDeadbandBps > 0 ? inst.entryDeadbandBps : 0;
     return isLong ? px * (1 + s / 1e4) : px * (1 - s / 1e4);
   }
-
-  /* ---- order form ------------------------------------------------------------- */
 
   function levFromSlider(v, max) { return clamp(Math.round(Math.pow(max, v / 1000)), 1, max); }
   function sliderFromLev(l, max) { return max > 1 ? Math.round(1000 * Math.log(l) / Math.log(max)) : 0; }
@@ -2776,8 +2292,6 @@
     renderLevChips(max);
   }
 
-  /* The leverage chips up to the market's cap, then Custom (the slider and the box). The chip equal
-     to the leverage is lit; a leverage between chips lights Custom and keeps it open. */
   function renderLevChips(max) {
     var host = $('levChips');
     if (!host) return;
@@ -2787,10 +2301,6 @@
     var sig = vals.join(',');
     if (host.getAttribute('data-sig') !== sig) {
       host.textContent = '';
-      /* phones (piece 13): the ladder is two rows in the same slot. Base: the chips under 100x and
-         'Higher ›'; high: '‹', 100x and up, the standard chips above the coin's cap shown disabled
-         (a tap says the cap), and Custom. A coin capped under 100x has no high row: Custom sits in
-         the base row. The ph-only chips are display:none above 640 px, so the desktop row is as before. */
       var hasHigh = max >= CONFIRM_LEV;
       vals.forEach(function (v) {
         if (hasHigh && v >= CONFIRM_LEV && !host.querySelector('.lev-back')) {
@@ -2830,7 +2340,6 @@
       if (v === 'back' || v === 'higher' || v === 'over') return;
       b.setAttribute('aria-pressed', (v === 'custom' ? custom : !custom && Number(v) === form.lev) ? 'true' : 'false');
     });
-    /* phones: which row shows (a new coin opens on the row its saved leverage lives on; Higher / ‹ and the keypad move it) */
     host.classList.toggle('is-high', !!ui.phLevHigh && host.classList.contains('has-high'));
     var box = $('levCustom');
     if (box) box.hidden = !custom && !isDesk();
@@ -2843,25 +2352,20 @@
     renderLeverage(); renderForm(); renderAction();
   }
 
-  /* The amount chips: $10 $25 $50 lit when the box says so, Max while the amount came from it. */
   function renderAmountChips() {
     var host = $('amtChips');
     if (!host) return;
     Array.prototype.forEach.call(host.querySelectorAll('[data-amt]'), function (b) {
       var v = b.getAttribute('data-amt');
-      if (v === 'custom' || v === 'typed') return;   /* the phone's keypad chips (piece 14) keep their own state */
+      if (v === 'custom' || v === 'typed') return;
       var on = v === 'max' ? form.maxed : !form.maxed && Number(v) === form.margin;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (isPhone()) renderPhTypedChip();
   }
 
-  /* A position as if opened now at px with the ticket's amount, side and leverage: what the money
-     lines and the check before a big trade are priced on. Its entry carries the market's entry
-     spread; -1 terms mean the live settings (fees, maximum profit). */
   function pretendPos(px, margin) {
     var m = state.market, isLong = form.side === 'long';
-    /* v5: with the size fee a trade opened now would carry (the stamp and the open fee on top of this stake) */
     var share = m && m.instrumentId != null ? feeShareFor(m.instrumentId, form.lev) : 0;
     return {
       entry: spreadEntry(px, isLong, m && m.inst), margin: margin, leverage: form.lev, isLong: isLong,
@@ -2870,60 +2374,41 @@
     };
   }
 
-  /* ---- v5: the size fee (V5P_SPEC section 13) ------------------------------------------------------------------
-     Each side of a trade pays min(rateX10 / 10 bps of its size, capBps of its stake) into the fee pool. The open
-     side is reserved on top of the stake when the request is filed and taken at the fill; a refund returns both. The
-     close side comes out of the payout, never more than it. A liquidation has no close side. The share is fixed at
-     the request and stamped on the position, so a later change of the rate never touches an open trade. Every
-     amount goes through settle.js's integer maths (the contract's own). On a v4 config all of these answer 0, or
-     the amount itself, and nothing changes. */
   function tradeFeeCfg(instId) {
     if (!isV5() || instId == null) return null;
     var f = house.tradeFee[instId];
     if (f) return f;
-    /* until tradeFee(id) answers: config.json "tradeFee" { rateX10, capBps }, else the contract's default for a
-       new market. For what the page shows only: no open is filed before the chain's own answer is in (feeKnown). */
     var c = cfg && cfg.tradeFee;
     return { rateX10: c && c.rateX10 != null ? Number(c.rateX10) : 45, capBps: c && c.capBps != null ? Number(c.capBps) : 1000 };
   }
   function feeKnown(instId) { return !isV5() || (instId != null && house.tradeFee[instId] != null); }
-  /* what one side of a new trade of this account pays, in tenths of a bp of its stake (0: nothing) */
   function feeShareFor(instId, lev) {
     var f = tradeFeeCfg(instId), S = window.ConfettiSettle;
     if (!f || !S || !(lev >= 1) || house.isHouse) return 0;
     return Number(S.feeShare(f.rateX10, f.capBps, Math.round(lev)));
   }
-  /* the fee on a stake at a share, in dollars, to the micro-dollar (rest: the stake that stays open in a part close) */
   function feeOnStake(margin, shareX10, rest) {
     var S = window.ConfettiSettle;
     if (!S || !(shareX10 > 0) || !(margin > 0) || !window.ethers) return 0;
     return usd6ToNum(S.sizeFee(shareX10, numToUsd6(margin), rest > 0 ? numToUsd6(rest) : 0n));
   }
-  /* the stake an amount buys with the open fee on top: the most that, with its fee, still fits in the amount */
   function stakeOfAmount(amount, shareX10) {
     var S = window.ConfettiSettle;
     if (!S || !(shareX10 > 0) || !(amount > 0) || !window.ethers) return amount;
     return usd6ToNum(S.stakeFor(numToUsd6(amount), shareX10));
   }
-  /* what a stake takes from the balance: the stake and its open fee */
   function amountOfStake(margin, shareX10) { return margin > 0 ? margin + feeOnStake(margin, shareX10) : margin; }
-  /* the ticket's stake with the open fee it needs on top (the Pro ticket types the stake) */
   function ticketShare() { var m = state.market; return m && m.instrumentId != null ? feeShareFor(m.instrumentId, form.lev) : 0; }
   function ticketFee() { return isFinite(form.margin) && form.margin > 0 ? feeOnStake(form.margin, ticketShare()) : 0; }
-  /* a position's stamp, the open fee its open stake paid (a part closed took its share of it along), and what
-     went in: the stake, the margin added and that fee */
   function posFeeX10(p) { return p && p.feeX10 > 0 ? p.feeX10 : 0; }
   function posOpenFee(p) { return p && p.openFee > 0 ? p.openFee : 0; }
   function posIn(p) { return posColl(p) + posOpenFee(p); }
-  /* a waiting open: the fee it reserved (the chain's openFeeOf once read, else worked from its market and leverage)
-     and what it holds, which is what a refund returns */
   function reqFee(r) {
     if (!r || !isV5()) return 0;
     if (r.fee == null) r.fee = feeOnStake(r.margin, feeShareFor(r.instrumentId, r.leverage));
     if (r.id != null && !r.feeAsked && !DEMO && read.exchange) {
       r.feeAsked = true;
       read.exchange.openFeeOf(BigInt(r.id)).then(function (x) {
-        /* 0 for a request that is already gone: keep the worked figure for its result card */
         var v = usd6ToNum(x);
         if (v > 0 || house.isHouse) { if (r.fee !== v) { r.fee = v; renderPositions(); } }
       }).catch(function () { r.feeAsked = false; });
@@ -2931,7 +2416,6 @@
     return r.fee > 0 ? r.fee : 0;
   }
   function reqIn(r) { return r.margin + reqFee(r); }
-  /* the share a waiting open pays, for the position its card draws */
   function reqShare(r) {
     var fee = reqFee(r);
     if (!(fee > 0) || !(r.margin > 0)) return 0;
@@ -2940,10 +2424,6 @@
     return Math.ceil(fee * 1e5 / r.margin - 1e-9);
   }
 
-  /* Seconds from a request to its expected fill: the keeper's wait plus a block. */
-  /* v5: the fast-pricing setting of a market (no id: the ticket's market), or null on the HyperCore rule: a v4
-     config, a market with fast pricing off, a retired market (the contract ignores the setting there), or a
-     setting not read yet. */
   function fastOf(instId) {
     if (!isV5()) return null;
     if (instId == null) instId = state.market ? state.market.instrumentId : null;
@@ -2951,41 +2431,28 @@
     var f = house.fast[instId], inst = state.byInstId[instId];
     return f && f.on && f.delay > 0 && !(inst && inst.retired) ? f : null;
   }
-  /* v5: has fastPricing(id) answered for this market (no id: the ticket's)? */
   function fastKnown(instId) {
     if (instId == null) instId = state.market ? state.market.instrumentId : null;
     return instId != null && house.fast[instId] != null;
   }
-  /* Seconds from the request's block to the block the keeper's fill lands in: a fast market's delay + 1 (the print
-     for request + delay exists right after that second; the fill lands one block later), else minDelay + 1. */
   function fillSecs(instId) { var f = fastOf(instId); return f ? f.delay + 1 : house.minDelay + 1; }
   function secsWord(n) { return n + (n === 1 ? ' second' : ' seconds'); }
-  /* "the market price 2 seconds after you tap": the price a fast market's request fills at */
-  /* what a market settles on, in the page's words: a fast market's fills are the market price (a signed Pyth
-     print), the others' the HyperCore oracle price */
   function pxWord(instId) { return fastOf(instId) ? 'market price' : 'oracle price'; }
-  /* The clock starts at the block the request lands in, not at the tap: a wallet that takes five seconds to confirm
-     adds its five seconds (review finding L5). */
   function fastWhen(f) { return 'the market price ' + secsWord(f.delay) + ' after your order reaches the chain'; }
-  /* "about 3 s" for positions that all fill alike, "about 3 to 6 s" when they are on both rules */
   function fillSecsOf(list) {
     var lo = Infinity, hi = 0;
     (list || []).forEach(function (p) { var n = fillSecs(p.instrumentId); if (n < lo) lo = n; if (n > hi) hi = n; });
     if (!hi) { lo = hi = fillSecs(); }
     return 'about ' + (lo === hi ? hi : lo + ' to ' + hi) + ' s';
   }
-  /* the market of a close request's position */
   function crInst(pid) { var p = posById(pid); return p ? p.instrumentId : null; }
 
-  /* The ticket in money: the liquidation price on each direction button, what the leverage means,
-     the position size, what a 1% move pays, the price it opens near. Details holds the win cap, the
-     trim on small wins, the fee and the biggest position. No house balance anywhere. */
   function renderForm() {
     var m = state.market;
     var sz = m ? m.szDecimals : null;
     var sym = m ? m.symbol : '';
     var inst = m && m.inst ? m.inst : null;
-    var px = lim.type === 'limit' && lim.px > 0 ? lim.px : openPriceFor(m);   // a limit prices its own receipt
+    var px = lim.type === 'limit' && lim.px > 0 ? lim.px : openPriceFor(m);
     var margin = isFinite(form.margin) && form.margin > 0 ? form.margin : NaN;
     var notional = isFinite(margin) ? margin * form.lev : NaN;
     var isLong = form.side === 'long';
@@ -2996,14 +2463,12 @@
     setText('moveKey', 'If ' + (sym || 'the price') + ' moves 1% your way');
     var win = isFinite(notional) && px > 0 ? estimateClose(pretendPos(px, margin), inst, px * (isLong ? 1.01 : 0.99), true) : null;
     setText('moveWin', win && !win.flat ? fmtUsd(win.net, true) : '—');
-    /* v5 fast market (fp): the fill is the market price `delay` seconds after the request, in about delay + 1 s */
     var fp = fastOf();
     setText('opensNear', lim.type === 'limit' && lim.px > 0 ? 'Opens when ' + sym + ' reaches ' + fmtPrice(px, sz) + (fp ? '; it then fills at the market price ' + secsWord(fp.delay) + ' later' : '; the fill lands at the oracle a few seconds after')
       : fp ? 'Opens at ' + fastWhen(fp) + (px > 0 ? ', near ' + fmtPrice(px, sz) : '') + ', in about ' + fillSecs() + ' s'
       : 'Opens near ' + (px > 0 ? fmtPrice(px, sz) + ' (oracle price)' : 'the oracle price') + ' in about ' + fillSecs() + ' s');
     setText('fillsNote', fp ? 'Every ' + (sym || 'trade') + (sym ? ' trade' : '') + ' fills at ' + fastWhen(fp) + ': one signed price for that second, the same whoever sends the fill. If it has not filled ' + secsWord(house.fastWindow) + ' after that, an open is refunded and a close fills at the Hyperliquid oracle price for ' + secsWord(FALLBACK_SECS) + '; after those only your own wallet can finish it, at that price or the price when you asked to close, whichever is worse for you. Prices on the chart come from Hyperliquid.'
       : 'Every trade fills at the oracle price a few seconds after you click. Prices on the chart come from Hyperliquid.');
-    /* the win cap line (in Details) shows only when a 20% move would reach it */
     var capUsd = ticketCap(inst, margin);
     var big = isFinite(capUsd) && px > 0 ? estimateClose(pretendPos(px, margin), inst, px * (isLong ? 1.2 : 0.8), true) : null;
     var capped = !!big && big.pnl >= capUsd * 0.999;
@@ -3032,18 +2497,12 @@
     var mp = inst ? house.maxPos[inst.id] : null;
     var room = mp ? (isLong ? mp.long : mp.short) : null;
     setText('posCapLine', room != null ? 'Biggest ' + sym + ' ' + (isLong ? 'long' : 'short') + ' right now ' + fmtUsd(room) : 'Biggest position: —');
-    /* phones (piece 13): the same numbers in the receipt rows */
     if (isPhone()) renderPhReceipt({ m: m, sz: sz, sym: sym, inst: inst, px: px, margin: margin, notional: notional, isLong: isLong, win: win, capUsd: capUsd, capped: capped });
-    /* desktop (piece B): the same numbers in the desktop receipt, right above OPEN */
     else if (isDesk()) renderDkReceipt({ sz: sz, sym: sym, inst: inst, px: px, margin: margin, notional: notional, isLong: isLong, win: win });
   }
 
-  /* Text into an element only when it changed: renderForm runs on every price tick. No layout read. */
   function dkSet(id, text) { var n = $(id); if (n && n.textContent !== text) n.textContent = text; }
 
-  /* The desktop receipt (piece B), from renderForm's own locals (c: sz, sym, inst, px, margin, notional, isLong,
-     win), in the phone receipt's words: You risk, Position, Liquidation · a X% drop, If DOGE rises 1%, Opens near,
-     Costs. The notices (paused, HYPE) stay in #ticketNotice above OPEN; the check before a big trade reuses it. */
   function dkReceiptRows(c) {
     var lev = form.lev;
     var qty = fmtCoinQty(c.notional, c.px, c.sym);
@@ -3051,7 +2510,6 @@
     if (c.inst && c.inst.entryDeadbandBps > 0) costs.push(pctText(c.inst.entryDeadbandBps / 1e4) + ' spread');
     costs = costs.concat(feeCosts());
     return {
-      /* what the trade can lose: the stake and, on v5, the open fee taken with it */
       risk: isFinite(c.margin) ? fmtUsd(amountOfStake(c.margin, ticketShare())) : '—',
       size: isFinite(c.notional) ? fmtUsdShort(c.notional) + (qty ? ' · ' + qty : '') : '—',
       liq: 'Liquidation ' + fmtPrice(bustPriceNum(c.px, c.isLong, lev), c.sz) + ' · a ' + fmtMove(bustMovePct(lev)) + '% ' + (c.isLong ? 'drop' : 'rise'),
@@ -3077,7 +2535,6 @@
     dkSet('dkRcCosts', r.costs);
   }
 
-  /* The receipt rows as a block of their own, for the check before a big trade (desktop). */
   function dkReceiptNode(r, loseText) {
     var box = el('div', 'dk-rc dk-rc-check');
     var a = el('div', 'dk-rc-a');
@@ -3091,15 +2548,11 @@
     return box;
   }
 
-  /* The most the ticket's trade could win after the fee (USD), as it would be stamped now; NaN
-     when unknown. */
   function ticketCap(inst, margin) {
     var mp = maxProfitFor(margin, inst);
     return isFinite(mp) ? mp * (1 - feeRate()) : NaN;
   }
 
-  /* The win cap in dollars for the ticket's amount when a 20% move would reach it, else NaN: the
-     line in Details and the check before a big trade. */
   function ticketCapUsd() {
     var m = state.market;
     var inst = m && m.inst ? m.inst : null;
@@ -3111,9 +2564,6 @@
     return big && big.pnl >= capUsd * 0.999 ? capUsd : NaN;
   }
 
-  /* The one-time terms acceptance: the line shows until ticked, the tick is remembered and the
-     order button stays disabled without it. */
-  /* No tick needed: Connect and the order button are active from the start; terms.html stays linked in the footer. */
   function termsAccepted() { return true; }
 
   function initTerms() {
@@ -3133,7 +2583,6 @@
     render();
   }
 
-  /* BUY / LONG and SELL / SHORT pick the side; the picked one is pressed (filled). */
   function renderSide() {
     var pair = $('sidePair');
     if (!pair) return;
@@ -3141,7 +2590,6 @@
     for (var i = 0; i < items.length; i++) {
       items[i].setAttribute('aria-pressed', items[i].getAttribute('data-side') === form.side ? 'true' : 'false');
     }
-    /* phones (piece 13): the picked leverage chip fills in the side's colour */
     var f = $('orderForm');
     if (f) f.classList.toggle('is-short', form.side === 'short');
   }
@@ -3152,8 +2600,6 @@
     renderSide(); renderForm(); renderAction();
   }
 
-  /* Why this market takes no new trades, or null. Checked before any wallet step, so a visitor
-     reads it before connecting. Before the instruments are read nothing is blocked. */
   function marketBlock() {
     var m = state.market;
     if (house.gate) return house.gate;
@@ -3165,8 +2611,6 @@
     return null;
   }
 
-  /* An open market to offer instead: BTC, then ETH, then the first open one. Null while every
-     market is paused (the global pause and the loss breaker). */
   function altMarket() {
     if (house.gate || house.globalPaused || house.breakerTripped) return null;
     var pick = null;
@@ -3178,11 +2622,6 @@
     return pick;
   }
 
-  /* The owner, 2026-10-26: a trade too big for the room on its side at this leverage drops to one
-     under the most leverage that fits (the room is read with the chain poll and can shrink before
-     the fill), and the box over OPEN says what changed and why, with Still place trade? YES. An
-     amount too big even at 1x keeps the "Too big right now" line: lowering leverage cannot fix it.
-     A firing limit order keeps the leverage it was placed with. */
   function fitLeverage() {
     var m = state.market;
     if (lim.firing || !m || !m.inst || !(form.margin > 0)) return;
@@ -3200,9 +2639,6 @@
     renderLeverage(); renderForm();
   }
 
-  /* The box over OPEN after fitLeverage: the new leverage, the room that set it, and YES to place the
-     trade as it now stands. It goes once the trade it describes changes (coin, side, amount, leverage)
-     or is placed, and stays hidden while OPEN is off for another reason. */
   function renderLevFit(enabled) {
     var box = $('levFitBox');
     if (!box) return;
@@ -3235,7 +2671,6 @@
     box.appendChild(row);
   }
 
-  /* Problems with the trade itself, in plain words, or null when it can go. */
   function orderProblem() {
     var m = state.market;
     var block = marketBlock();
@@ -3245,13 +2680,9 @@
     if (!minKnown()) return 'Loading the market…';
     var mm = minMargin();
     if (form.margin < mm) return 'Minimum is ' + fmtUsd(mm) + '.';
-    /* v5: the request takes the stake and its open fee, so both must fit; and no open is filed on a rate the chain
-       has not confirmed (the stake is worked out from it) */
     if (isV5() && !feeKnown(m.instrumentId)) return 'Loading the market…';
     if (form.margin + ticketFee() > acct.available + 1e-9) return 'That is more than your balance (' + fmtUsd(acct.available) + ').';
     if (form.lev < 1 || form.lev > m.inst.maxLeverage) return 'Leverage on ' + m.symbol + ' goes up to ' + m.inst.maxLeverage + 'x.';
-    /* maxPositionUsd(id, isLong): every open-time limit in one number (static caps, side and book
-       limits sized to the house's free cash), read with the chain poll */
     var mp = house.maxPos[m.inst.id];
     var room = mp ? (form.side === 'long' ? mp.long : mp.short) : null;
     if (room != null && form.margin * form.lev > room + 1e-6) {
@@ -3261,13 +2692,8 @@
     return null;
   }
 
-  /* Not enough HYPE in the wallet for gas (a live one-click key pays its own). */
   function hypeLow() { return !!wallet.account && ui.hypeWei != null && ui.hypeWei < HYPE_LOW_WEI && !sessionLive(); }
 
-  /* The one button under the ticket: the next setup step (Connect wallet, Switch to HyperEVM, Add
-     USDC, Enter an amount) until the account can trade, then OPEN POSITION in the side's colour. A
-     market that takes no new trades says so first, before any wallet step. While a request is out
-     the button gives way to the progress card (renderTicketProgress). */
   function renderAction() {
     var btn = $('actionBtn');
     var hint = $('actionHint');
@@ -3292,8 +2718,6 @@
     } else if (!acct.loaded) {
       label = 'Loading your account…'; disabled = true;
     } else if (acct.available < minMargin()) {
-      /* the owner, 2026-10-25: "make it obvious that people need to convert their hyperliquid to usdc": a wallet
-         with HYPE and no USDC gets a button that names the step (it opens Add USDC on the one-tap swap) */
       if (depSwapFirst() && $('depSwap')) {
         swapState = true; label = 'Swap HYPE for USDC';
         note = 'Trades are in USDC, not HYPE. One tap swaps your ' + (Number(ui.hypeWei) / 1e18).toFixed(2) + ' HYPE, then you deposit it.';
@@ -3329,10 +2753,8 @@
     if (setup) cls += ' go-setup';
     if (state.busy && !tk.phase) { disabled = true; note = sendWord(); err = false; }
     if (!termsAccepted()) disabled = true;
-    /* phones (piece 13): OPEN says the trade, an armed OPEN says 'Tap again', the problem goes to row D */
     var ph = isPhone() ? phActionView({ label: label, cls: cls, disabled: disabled, note: note, err: err, setup: setup }) : null;
     if (ph) { label = ph.label; cls = ph.cls; note = ph.note; err = ph.err; }
-    /* desktop (piece B): OPEN says the trade (OPEN LONG · $25 × 50x); the hint keeps what happens next, or the problem */
     else if (!setup && isDesk() && isFinite(form.margin) && form.margin > 0) {
       label = 'OPEN ' + (form.side === 'long' ? 'LONG' : 'SHORT') + ' · ' + fmtUsdShort(form.margin) + ' × ' + form.lev + 'x';
       cls += ' dk-trade';
@@ -3350,12 +2772,9 @@
     renderTicketProgress(false);
     var closeAll = $('closeAllBtn');
     if (closeAll) closeAll.disabled = state.busy;
-    try { setupRender(); } catch (e) { /* First steps never block the ticket */ }
+    try { setupRender(); } catch (e) { }
   }
 
-  /* Phones and tablets: the ticket is a sheet behind BUY / SELL, so a HYPE holder with no USDC saw $0.00 and
-     nothing naming USDC. This banner says it on the first screen, with the swap one tap away. Never on desktop
-     (the ticket is in view), never for a funded wallet or one holding USDC; it goes once the swap lands. */
   function renderUsdcBanner() {
     var b = $('usdcBanner'); if (!b) return;
     var on = !!(isSheetMode() && wallet.account && wallet.chainId === CHAIN_ID && hasExchange() && acct.loaded && acct.available < minMargin() && depSwapFirst());
@@ -3363,8 +2782,6 @@
     if (on) setText('usdcBannerHype', (Number(ui.hypeWei) / 1e18).toFixed(2));
   }
 
-  /* The line above the button: a paused or coming-soon market (with an open one to switch to), or
-     too little HYPE for gas. Rebuilt only when its words change. */
   function renderTicketNotice(text, alt) {
     var n = $('ticketNotice');
     if (!n) return;
@@ -3391,7 +2808,6 @@
     var formEl = $('orderForm');
 
     form.side = lsGet(LS.side) === 'short' ? 'short' : 'long';
-    /* the amount box starts ready: $10, or the last amount used */
     var saved = Number(lsGet(LS.amount));
     form.margin = isFinite(saved) && saved >= minMargin() ? Math.floor(saved * 100) / 100 : minMargin();
     if (marginInput) marginInput.value = String(form.margin);
@@ -3406,7 +2822,6 @@
         tourEvent('side');
       });
     }
-    /* phones: the pinned bar picks the side and opens the ticket sheet */
     var bar = $('mbarPair');
     if (bar) {
       bar.addEventListener('click', function (ev) {
@@ -3426,7 +2841,6 @@
       });
       marginInput.addEventListener('change', function () { tourEvent('amount'); });
     }
-    /* Enter in the amount or leverage box only commits the number: a trade needs the button */
     [marginInput, levInput].forEach(function (inp) {
       if (inp) inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); } });
     });
@@ -3436,13 +2850,10 @@
         var b = ev.target && ev.target.closest ? ev.target.closest('[data-amt]') : null;
         if (!b) return;
         var v = b.getAttribute('data-amt');
-        /* phones: $… opens the in-sheet keypad; the typed chip reopens it with its value (piece 14) */
         if (v === 'custom' || v === 'typed') { if (isPhone()) openPhKeypad('amt', v === 'typed'); return; }
         var next = minMargin();
         form.maxed = false;
         if (v === 'max') {
-          /* Max is the whole balance; that trade gets the check first */
-          /* v5: the stake that, with its open fee on top, is the whole balance */
           var all = acct.loaded ? Math.floor(stakeOfAmount(Math.floor(acct.available * 100) / 100, ticketShare()) * 100) / 100 : NaN;
           if (all > 0) { next = all; form.maxed = true; }
           else if (wallet.account && acct.loaded) toast('Your balance is ' + fmtUsd(acct.available) + '. Add USDC to trade.');
@@ -3459,17 +2870,14 @@
         var b = ev.target && ev.target.closest ? ev.target.closest('[data-lev]') : null;
         if (!b) return;
         var v = b.getAttribute('data-lev');
-        /* phones (piece 13): Higher › and ‹ swap the ladder's row; a chip above the cap only says the cap */
         if (v === 'higher' || v === 'back') { ui.phLevHigh = v === 'higher'; buzz(8); renderLevChips(state.market ? maxLev(state.market) : 1000); return; }
         if (v === 'over') return;
-        /* phones: Custom opens the in-sheet keypad in leverage mode (piece 14); desktop opens the slider and box */
         if (v === 'custom') { if (isPhone()) { openPhKeypad('lev', false); return; } form.levCustom = true; renderLeverage(); }
         else { form.levCustom = false; setLev(Number(v)); }
         tourEvent('lev');
       });
     }
     if (slider) {
-      /* the slider leaves its own thumb alone while dragging; everything else follows */
       slider.addEventListener('input', function () {
         var max = state.market ? maxLev(state.market) : 1000;
         form.levCustom = true;
@@ -3501,17 +2909,11 @@
         onAction();
       });
     }
-    /* Details starts closed and remembers being opened; at 901 px and up it starts closed every time (2026-11-06, the
-       owner: "what is this dumb shit that never closes": opened once, it came back over the chart on every load). Desktops
-       open in Simple since 2026-11-12; this layout still shows on a tablet, or a phone held sideways, wider than 640 px. */
     var details = $('detailsBox');
     if (details) {
       details.open = !isDesk() && lsGet(LS.details) === '1';
-      /* the phone's More page opens it for its lines (piece 13) without touching the remembered choice */
       details.addEventListener('toggle', function () { if (!more.setting && !more.on) lsSet(LS.details, details.open ? '1' : '0'); });
     }
-    /* desktop (piece B): Details ▾ in the receipt's costs row opens the same Details (its summary is hidden at
-       901 px and up); the lines open under the button area and fit the ticket */
     var dkMore = $('dkDetailsBtn');
     if (details && dkMore) {
       var dkSync = function () {
@@ -3521,8 +2923,6 @@
       dkMore.addEventListener('click', function () { details.open = !details.open; dkSync(); dkFitTicket(); });
       details.addEventListener('toggle', dkSync);
       dkSync();
-      /* opened beside the ticket over the chart (dk-det-fly), it closes on its X and on any tap or click outside it, like a
-         menu; Details ▴ and Escape still close it */
       var dkShut = function () { details.open = false; dkSync(); dkFitTicket(); };
       var dkX = $('dkDetailsX');
       if (dkX) dkX.addEventListener('click', dkShut);
@@ -3533,8 +2933,6 @@
         dkShut();
       }, true);
     }
-    /* desktop (piece B): crossing 901 px redraws the leverage row (the typed box shows at 901 and up), the
-       receipt and the button's words */
     onDeskChange(function () { renderLeverage(); renderForm(); renderAction(); });
     var x = $('sheetClose');
     if (x) x.addEventListener('click', closeSheet);
@@ -3544,7 +2942,6 @@
     if (chip) chip.addEventListener('click', showPositions);
     var dpg = $('dkPosGo');
     if (dpg) dpg.addEventListener('click', function () {
-      /* the newest position that has a card (one mid-close shows as a result card, not a position card) */
       var top = acct.positions.slice().sort(function (a, b) { return a.id < b.id ? 1 : -1; }).filter(function (p) { return !!posCardEl(String(p.id)); })[0];
       if (top) showNewPosition(String(top.id)); else showPositions();
     });
@@ -3554,7 +2951,6 @@
       else if (tk.phase) openSheet(); else showPositions();
     });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && ui.sheet && !tour.on) closeSheet(); });
-    /* every "If a fill is slow, ask my wallet to finish it" box is the same setting */
     document.addEventListener('change', function (ev) {
       var t = ev.target;
       if (t && t.hasAttribute && t.hasAttribute('data-autofill')) { lsSet(LS.autoFill, t.checked ? '1' : '0'); syncAutoFill(); }
@@ -3564,12 +2960,6 @@
     initDkFit();
   }
 
-  /* cf_FIX: the desktop ticket fits a short screen (1366 x 768, a laptop with the points bar, the owed row, a v2 / v3
-     banner). Measured, never guessed: when its content is taller than its room, it tightens first (dk-tight: the
-     side pair 44 px, the amount 36 px, the notice's button beside its words, 4 px gaps); if Details still does not
-     fit, Details opens beside the ticket over the chart's right edge (dk-det-fly), so OPEN never moves and the
-     ticket never scrolls. A ResizeObserver on the ticket and its content and a resize listener run it; the
-     classes come off and on in one pass, so nothing paints in between. */
   function dkFitTicket() {
     var t = $('ticket'), d = $('detailsBox');
     if (!t) return;
@@ -3581,8 +2971,6 @@
   function dkFlyAt() {
     var t = $('ticket'), btn = $('dkDetailsBtn'), d = $('detailsBox'), ch = $('chartBox');
     if (!t || !btn || !d) return;
-    /* its foot level with the Details button, or with the chart's foot when that is higher and the lines still fit
-       under the ticket's top, so it never covers the positions table's Close buttons */
     var foot = btn.getBoundingClientRect().bottom + 4, cb = ch ? ch.getBoundingClientRect().bottom : foot;
     if (cb < foot && cb - d.offsetHeight >= t.getBoundingClientRect().top) foot = cb;
     var v = Math.max(16, Math.round(innerHeight - foot)) + 'px';
@@ -3610,8 +2998,6 @@
     Array.prototype.forEach.call(document.querySelectorAll('input[data-autofill]'), function (c) { c.checked = on; });
   }
 
-  /* yes: the YES in the lowered-leverage box (renderLevFit), which already asked, so the big-trade
-     check and the phone's second tap are skipped */
   function onAction(yes) {
     if (state.busy || tk.phase) return;
     if (marketBlock()) { renderAction(); return; }
@@ -3623,15 +3009,12 @@
     if (!(form.margin > 0) || orderProblem()) { renderAction(); return; }
     ui.levFit = null;
     if (yes === true) { if (lim.type === 'limit' && lim.firing === null) placeLimit(); else submitOpen(); return; }
-    if (lim.type === 'limit' && lim.firing === null) {   /* (2026-11-02) on every width: the picker is on phones too */
-      /* the big-trade check happens here, at placement: nobody is watching when a limit fires */
+    if (lim.type === 'limit' && lim.firing === null) {
       if ((form.lev >= CONFIRM_LEV || form.maxed) && lsGet(LS.noConfirm) !== '1') { confirmOpen().then(function (yes) { if (yes && !state.busy && !tk.phase && !orderProblem()) placeLimit(); }); return; }
       placeLimit(); return;
     }
     if ((form.lev >= CONFIRM_LEV || form.maxed) && lsGet(LS.noConfirm) !== '1') {
       if (isPhone()) {
-        /* phones (piece 13): the first tap arms OPEN; the second tap has just passed every guard above
-           again and goes on to submitOpen; a tap within 500 ms of arming is the same tap */
         if (!arm.on) { phArm(); return; }
         if (Date.now() - arm.at < ARM_GUARD_MS) return;
         phDisarm(true);
@@ -3644,8 +3027,6 @@
     submitOpen();
   }
 
-  /* The check before a big trade (100x and up, or Max): the trade in one short read, then the
-     wallet. "Don't ask again" is remembered (LS.noConfirm). */
   function confirmOpen() {
     var m = state.market;
     var sz = m.szDecimals;
@@ -3661,7 +3042,6 @@
     ];
     var cap = ticketCapUsd();
     if (isFinite(cap)) lines.push('Wins above ' + fmtUsd(cap) + ' are capped.');
-    /* desktop (piece B): the same check as the ticket's receipt, and OK says the trade */
     var node = null, ok = 'OPEN POSITION';
     if (isDesk()) {
       var notional = form.margin * form.lev;
@@ -3676,8 +3056,6 @@
     });
   }
 
-  /* One dialog for every check (a big trade, Close all, disconnect). Resolves true on the OK
-     button, false on Back, the cross, Esc or a click outside. */
   var confirmDone = null;
   function askConfirm(o) {
     var d = $('confirmModal');
@@ -3687,7 +3065,6 @@
     var body = $('confirmBody');
     if (body) {
       body.textContent = '';
-      /* desktop (piece B): a prebuilt receipt in place of the lines */
       if (o.node) body.appendChild(o.node);
       else (o.lines || []).forEach(function (l) {
         var t = typeof l === 'string' ? { text: l } : l;
@@ -3712,9 +3089,8 @@
     });
   }
 
-  /* No wallet in this browser (mostly a phone browser): links that open this page in a wallet app. */
   function openWalletApps() {
-    var page = (/^https:$/.test(location.protocol) ? location.origin + location.pathname : SITE_URL + 'trade.html') + (smShown() ? '?mode=simple' : '') + (location.hash || '');   /* [simple] hook: the wallet app opens the view this phone shows */
+    var page = (/^https:$/.test(location.protocol) ? location.origin + location.pathname : SITE_URL + 'trade.html') + (smShown() ? '?mode=simple' : '') + (location.hash || '');
     var bare = page.replace(/^https:\/\//, '');
     var ph = $('waPhantom'), mm = $('waMetaMask'), cb = $('waCoinbase'), okx = $('waOkx');
     if (ph) ph.href = 'https://phantom.app/ul/browse/' + encodeURIComponent(page) + '?ref=' + encodeURIComponent(/^https:$/.test(location.protocol) ? location.origin : SITE_URL.replace(/\/$/, ''));
@@ -3725,8 +3101,6 @@
     if (copy) copy.setAttribute('data-link', page);
     openDialog('walletAppModal');
   }
-
-  /* ---- phones: the ticket as a bottom sheet ---------------------------------------- */
 
   function isSheetMode() { return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches); }
 
@@ -3751,7 +3125,6 @@
     renderTicketProgress(false);
   }
 
-  /* The chip over the bar only shows while the positions panel is out of view. */
   function watchPosPanel() {
     var p = $('posPanel');
     if (!p || typeof IntersectionObserver !== 'function') return;
@@ -3761,20 +3134,15 @@
     }, { threshold: 0.15 }).observe(p);
   }
 
-  /* The positions panel in view, the sheet out of the way; with a selector, that card (the one
-     just opened) instead of the top of the panel. */
   function showPositions(sel) {
     closeSheet();
     var p = (typeof sel === 'string' && document.querySelector(sel)) || (isPhone() && $('phPosHead')) || $('posPanel');
     if (p && p.scrollIntoView) p.scrollIntoView({ block: typeof sel === 'string' ? 'center' : 'start', behavior: 'smooth' });
   }
-  /* A 600 ms ring on a row or card (never under reduced motion). */
   function flashFresh(n) {
     if (!n || reducedMotion()) return;
     n.classList.remove('is-fresh'); void n.offsetWidth; n.classList.add('is-fresh');
   }
-  /* Land on a position: the phone's rows head (the newest row sits right under it), else its card or row,
-     then ring it. View position used to scroll to a card that is display:none on phones. */
   function showNewPosition(pid) {
     closeSheet();
     var t = isPhone() ? $('phPosHead') : (pid && posCardEl(pid)) || $('posPanel');
@@ -3782,16 +3150,8 @@
     flashFresh(isPhone() ? (pid && phRowFor(pid)) : (pid && posCardEl(pid)));
   }
 
-  /* ---- phones (<= 640 px): builds 6, 8 and 10 of the phone spec ---------------------------------
-     Everything below runs only while isPhone() is true; above 640 px the markup it fills is ph-only
-     (display: none) and the page works as before. */
-
   function reducedMotion() { return !!(REDUCED_MQ && REDUCED_MQ.matches); }
 
-  /* Build 6: drag a sheet down by its grab handle or its head to dismiss it: past 80 px, or a flick
-     faster than 0.5 px/ms; short of that it springs back. Pointer events, so a finger and a mouse
-     alike; the zones are touch-action: none, so the in-app browser's own pull gestures stay out.
-     A tap on a button in the head (the 44 px close) stays a tap. */
   function sheetDrag(panel, zones, close) {
     if (!panel) return;
     var st = null;
@@ -3800,7 +3160,7 @@
       var t = ev.target;
       if (t && t.closest && t.closest('button, a, input, select, textarea, label')) return;
       st = { id: ev.pointerId, zone: ev.currentTarget, y0: ev.clientY, dy: 0, v: 0, lastY: ev.clientY, lastT: ev.timeStamp };
-      try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { /* not capturable */ }
+      try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { }
       panel.classList.add('is-dragging');
       panel.style.transition = 'none';
     }
@@ -3817,7 +3177,7 @@
       if (!st || ev.pointerId !== st.id) return;
       var s = st;
       st = null;
-      try { s.zone.releasePointerCapture(ev.pointerId); } catch (e) { /* already released */ }
+      try { s.zone.releasePointerCapture(ev.pointerId); } catch (e) { }
       var v = ev.timeStamp - s.lastT > 100 ? 0 : s.v;
       var go = ev.type === 'pointerup' && (s.dy > 80 || (v > 0.5 && s.dy > 8));
       panel.classList.remove('is-dragging');
@@ -3827,7 +3187,6 @@
         close(s.dy);
         return;
       }
-      /* spring back */
       panel.style.transition = reducedMotion() ? 'none' : 'transform var(--t-sheet-out, 200ms) var(--ease-out, ease-out)';
       panel.style.transform = '';
       setTimeout(function () { if (!st) panel.style.transition = ''; }, 240);
@@ -3841,7 +3200,6 @@
     });
   }
 
-  /* A sheet-modal slides out (200 ms) before it closes; at once under reduced motion or above 640 px. */
   function sheetOut(d, done) {
     if (!d || !d.open) { if (done) done(); return; }
     if (!isPhone() || reducedMotion() || !d.classList.contains('sheet-modal')) { d.style.transform = ''; done(); return; }
@@ -3858,33 +3216,18 @@
   }
 
   function initPhoneSheets() {
-    /* the ticket: its head (with the grab handle) drags it down */
     var tkt = $('ticket');
     if (tkt) sheetDrag(tkt, [tkt.querySelector('.sheet-head')], function () { tkt.style.transform = ''; closeSheet(); });
-    /* every sheet-modal: the grab handle and the head */
     Array.prototype.forEach.call(document.querySelectorAll('dialog.sheet-modal'), function (d) {
       sheetDrag(d, [d.querySelector('.sheet-grab'), d.querySelector('.panel-head')], function () { closeDialog(d.id); });
-      /* Esc: the same slide out on a phone */
       d.addEventListener('cancel', function (ev) { if (isPhone() && !reducedMotion()) { ev.preventDefault(); closeDialog(d.id); } });
     });
-    /* leaving the phone layout (a rotate, a resize) closes the phone-only sheets */
     onPhoneChange(function () {
       if (isPhone()) return;
       ['phMenuSheet', 'phAcctSheet', 'phPosSheet'].forEach(function (id) { var d = $(id); if (d && d.open) d.close(); });
       if (tkt) tkt.style.transform = '';
     });
   }
-
-  /* ---- Piece 14: the in-sheet keypad and the coin page (phones, <= 640 px) ----------------------
-     The keypad draws inside the ticket sheet for the amount ($…) and a custom leverage (Custom). Every
-     key writes the real marginInput / levInput and dispatches 'input', so form.margin, form.lev,
-     orderProblem and renderAction are today's code paths. 'Use keyboard' shows the real input and
-     focuses it. The coin page is a page inside the same sheet (the sheet keeps its height): Recent
-     (the last five coins traded here, try/catch storage) nearest the thumb, All coins above it in
-     today's order, a 16 px search pinned under the list that is never auto-focused. The market
-     strip's coin button opens the sheet straight on this page, and a pick from there closes the
-     sheet (the chart was wanted, not the ticket); a pick from the ticket's pill returns to the ticket.
-     Above 640 px none of this runs: the markup is ph-only and desktop keeps its dropdown and inputs. */
 
   var kp = { on: false, mode: 'amt', buf: '', timer: null };
   var cp = { on: false, from: null, opener: null };
@@ -3893,7 +3236,6 @@
 
   function phTicketEl() { return document.querySelector('#ticket .ticket'); }
 
-  /* The sheet head's coin pill and quote (renderMarketHeader fills them) */
   function renderPhTicketHead(m, px, pct) {
     if (!isPhone()) return;
     setText('phTkSym', m.symbol);
@@ -3905,8 +3247,6 @@
       c.className = 'ph-tk-chg ' + (pct > 0 ? 'pos' : pct < 0 ? 'neg' : 'muted');
     }
   }
-
-  /* ---- the keypad ---- */
 
   function kpMax() { return state.market ? maxLev(state.market) : MAX_LEV_FALLBACK; }
 
@@ -3928,8 +3268,7 @@
       if (dot) dot.disabled = kp.mode === 'lev';
     }
     renderPhKeypad();
-    /* the keypad sits where the controls were; keep it in view in a sheet that had to scroll */
-    if (host && host.scrollIntoView) { try { host.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } }
+    if (host && host.scrollIntoView) { try { host.scrollIntoView({ block: 'nearest' }); } catch (e) { } }
   }
 
   function closePhKeypad() {
@@ -3941,8 +3280,6 @@
     var host = $('phKeypad');
     if (host) host.hidden = true;
     if (kp.mode === 'lev') {
-      /* a typed leverage that is one of the chips lights that chip, not Custom (the desktop box keeps Custom open);
-         the ladder shows the row the leverage lives on */
       form.levCustom = LEV_CHIPS.indexOf(form.lev) < 0 && form.lev !== kpMax();
       ui.phLevHigh = form.lev >= CONFIRM_LEV;
       renderLeverage();
@@ -3950,7 +3287,6 @@
     renderAmountChips();
   }
 
-  /* 'Use keyboard': the real input shows in the controls' place and takes focus (VoiceOver reads it) */
   function kpUseKeyboard() {
     var mode = kp.mode;
     closePhKeypad();
@@ -3958,7 +3294,7 @@
     if (t) t.classList.add(mode === 'lev' ? 'is-kbd-lev' : 'is-kbd-amt');
     if (mode === 'lev') { form.levCustom = true; renderLeverage(); }
     var inp = $(mode === 'lev' ? 'levInput' : 'marginInput');
-    if (inp) { try { inp.focus(); inp.select(); } catch (e) { /* focus is a convenience */ } }
+    if (inp) { try { inp.focus(); inp.select(); } catch (e) { } }
   }
 
   function kpKey(k) {
@@ -3970,13 +3306,13 @@
     } else {
       if (kp.mode === 'amt') {
         var parts = b.split('.');
-        if (parts.length > 1 && parts[1].length >= 2) return;   /* cents, no finer */
-        if (parts.length === 1 && parts[0].length >= 7) return;  /* $9,999,999 is plenty */
+        if (parts.length > 1 && parts[1].length >= 2) return;
+        if (parts.length === 1 && parts[0].length >= 7) return;
         if (b === '0') b = '';
       } else {
         if (b === '0') b = '';
         var next = Number(b + k);
-        if (next > kpMax()) { kpFlashLimit(); return; }        /* over the coin's cap: the limit line says so */
+        if (next > kpMax()) { kpFlashLimit(); return; }
         if (b.length >= 4) return;
       }
       b += k;
@@ -3987,7 +3323,6 @@
     renderPhKeypad();
   }
 
-  /* Write the buffer into the real input and let today's handler take it from there. */
   function kpWrite() {
     if (kp.mode === 'amt') {
       var inp = $('marginInput');
@@ -3999,7 +3334,7 @@
       var li = $('levInput');
       if (!li) return;
       var n = Math.round(Number(kp.buf));
-      if (kp.buf === '' || !isFinite(n) || n < 1) return;      /* nothing typed yet: the leverage stays */
+      if (kp.buf === '' || !isFinite(n) || n < 1) return;
       li.value = String(n);
       li.dispatchEvent(new Event('input', { bubbles: true }));
     }
@@ -4030,7 +3365,6 @@
     }
   }
 
-  /* The typed amount as its own chip ($37.50, lit) while the amount is not $10, $25, $50 or Max. */
   function renderPhTypedChip() {
     var host = $('amtChips');
     if (!host) return;
@@ -4044,8 +3378,6 @@
     else chip.setAttribute('aria-pressed', 'false');
   }
 
-  /* ---- the coin page ---- */
-
   function recentCoins() {
     try {
       var a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
@@ -4053,14 +3385,13 @@
     } catch (e) { return []; }
   }
 
-  /* A coin traded here (its open request sent): first in Recent, five kept. Storage may refuse; then there is no Recent group. */
   function noteRecent(sym) {
     if (!isPhone() || !sym) return;
     try {
       var a = recentCoins().filter(function (s) { return s !== sym; });
       a.unshift(sym);
       localStorage.setItem(RECENT_KEY, JSON.stringify(a.slice(0, 5)));
-    } catch (e) { /* no storage: no Recent group */ }
+    } catch (e) { }
   }
 
   function phCoinRow(m) {
@@ -4094,8 +3425,7 @@
       if (filter && m.symbol.toLowerCase().indexOf(filter) === -1) return;
       (marketOnChain(m) ? live : soon).push(m);
     });
-    /* today's order: by market cap (firsts), then the config order */
-    var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE']; // by market cap, biggest first (the owner, 2026-11-21: 'order them by mcap size'; CoinGecko at ~16:00 UTC: BTC $1,211B, ETH $206B, XRP $59B, SOL $42B, ZEC $13B, DOGE $8.7B, LINK $6.6B, PEPE $1.4B, PUMP $0.85B, then the small caps); a coin not listed follows in the config's order
+    var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE'];
     function rank(m) { var i = firsts.indexOf(m.symbol); return i < 0 ? firsts.length : i; }
     live.sort(function (a, b) { return rank(a) - rank(b) || state.markets.indexOf(a) - state.markets.indexOf(b); });
     var recent = recentCoins().map(function (s) { return state.bySym[s]; }).filter(function (m) { return m && live.indexOf(m) >= 0; });
@@ -4111,7 +3441,6 @@
     if (!live.length && !soon.length) list.appendChild(el('div', 'ph-cp-soon', 'No coin by that name.'));
   }
 
-  /* The sheet keeps its height while a page is open: the page fills the box the ticket had. */
   function phPageOpen(cls) {
     var tkt = $('ticket'), t = phTicketEl();
     if (!tkt || !t) return;
@@ -4132,7 +3461,7 @@
     var back = $('phPageBack'), title = $('phPageTitle');
     if (back) back.hidden = true;
     if (title) title.hidden = true;
-    phFitSize();   /* the receipt is on screen again: its position line fitted to what it says now (a coin picked on the page) */
+    phFitSize();
   }
 
   function openPhCoinPage(from, opener) {
@@ -4149,8 +3478,8 @@
     if (opener) opener.setAttribute('aria-expanded', 'true');
     var list = $('phCoinList');
     if (list) {
-      list.scrollTop = list.scrollHeight;     /* Recent, nearest the thumb */
-      try { list.focus({ preventScroll: true }); } catch (e) { /* focus is a convenience */ }
+      list.scrollTop = list.scrollHeight;
+      try { list.focus({ preventScroll: true }); } catch (e) { }
     }
   }
 
@@ -4162,13 +3491,11 @@
     phPageClose('is-coins');
     if (cp.opener) {
       cp.opener.setAttribute('aria-expanded', 'false');
-      if (refocus) { try { cp.opener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+      if (refocus) { try { cp.opener.focus({ preventScroll: true }); } catch (e) { } }
     }
     cp.opener = null;
   }
 
-  /* A coin picked on the page: the ticket keeps its side and amount; the leverage is the one saved for
-     that coin, capped at its max (selectMarket), and a cap that bit is said in plain words. */
   function pickPhCoin(sym) {
     var m = state.bySym[sym];
     if (!m) return;
@@ -4180,15 +3507,12 @@
     else if (was > maxLev(m)) phTicketNote(m.symbol + ' goes up to ' + maxLev(m) + 'x, so leverage is ' + form.lev + 'x.');
   }
 
-  /* A short note about the ticket (the coin cap bit, a chip above the cap). Piece 13 puts it in the
-     receipt's notice row; until then it is a quiet toast. */
   function phTicketNote(text) {
     if (!text) return;
     if (typeof phRowDNote === 'function') { phRowDNote(text); return; }
     toast(text, null, null, 4000);
   }
 
-  /* Leaving the ticket (the sheet closes, the width changes): no page, no keypad, the inputs hidden again. */
   function phTicketReset() {
     closePhKeypad();
     closePhCoinPage(false);
@@ -4222,22 +3546,8 @@
     if (done) done.addEventListener('click', function () { closePhKeypad(); tourEvent(kp.mode === 'lev' ? 'lev' : 'amount'); });
     var kbd = $('phKpKbd');
     if (kbd) kbd.addEventListener('click', kpUseKeyboard);
-    /* the live price on the coin page while it is open */
     onPhoneChange(function () { if (!isPhone()) phTicketReset(); });
   }
-
-  /* ---- Piece 13: the one-screen ticket (phones, <= 640 px) --------------------------------------
-     The facts first, read-only, at the top of the sheet: row A what you risk and the position, row B
-     the liquidation and the move to it, row C the 1% outcome, row D the open price and timing (the
-     notices take this slot, so the height never changes), row E the costs and More. The controls
-     under them, in the thumb's half: the side toggle with both liquidations, the amount chips, the
-     leverage ladder (base 5 / 10 / 20 / 50 / Higher; high 100 / 250 / 500 / 1000 / Custom, following
-     the coin's real cap), OPEN that says the trade. Every number is renderForm's, with the targets
-     moved; the maths is untouched. The arm rule is today's (CONFIRM_LEV, form.maxed, LS.noConfirm):
-     on phones the first tap arms OPEN instead of opening confirmModal, the second tap goes back
-     through onAction's guards and only then to submitOpen, with a 500 ms double-tap guard; the arm
-     lapses after 5 s or on any change. More is a page inside the sheet that shows the real Details
-     lines, the account numbers and the settings. Desktop keeps the form, Details and the modal. */
 
   var arm = { on: false, at: 0, key: '', timer: null };
   var ARM_MS = 5000, ARM_GUARD_MS = 500;
@@ -4246,7 +3556,6 @@
 
   function phSideWord() { return form.side === 'long' ? 'LONG' : 'SHORT'; }
 
-  /* The receipt rows, from renderForm's own numbers (ctx: m, sz, sym, inst, px, margin, notional, isLong, win, capUsd, capped) */
   function renderPhReceipt(c) {
     var lev = form.lev;
     setText('phRcRisk', isFinite(c.margin) ? fmtUsd(amountOfStake(c.margin, ticketShare())) : '—');
@@ -4261,8 +3570,6 @@
     var b = $('phRcLiq');
     if (b) {
       b.textContent = liqText; b.classList.toggle('is-armed', arm.on);
-      /* armed, the row says what is lost too; where that wraps (360 and 375 wide), one step down to 14 px keeps it one
-         line, so the sheet does not grow and scroll at 360 x 640 (cf_FIX). Read only while armed. */
       b.classList.remove('is-tight');
       if (arm.on && b.offsetHeight > 30) b.classList.add('is-tight');
     }
@@ -4273,29 +3580,20 @@
     if (c.inst && c.inst.entryDeadbandBps > 0) costs.push(pctText(c.inst.entryDeadbandBps / 1e4) + ' spread');
     costs = costs.concat(feeCosts());
     setText('phRcCosts', 'Costs ' + costs.join(' · '));
-    /* the amount row's label and the balance beside it */
     setText('phAmtNow', isFinite(c.margin) ? fmtUsdShort(c.margin) : '—');
     setText('phAmtBal', wallet.account && acct.loaded ? fmtUsd(acct.available) : '—');
-    /* the More page's open line (the spread named there, not in row D) */
     var near = c.px > 0 ? fmtPrice(c.px, c.sz) : 'the market price';
     setText('phMoreOpens', 'Opens near ' + near + (c.inst && c.inst.entryDeadbandBps > 0 ? ' plus a ' + pctText(c.inst.entryDeadbandBps / 1e4) + ' spread' : '') + ', in about ' + fillSecs() + ' s.');
     ui.phRc = { near: near, capUsd: c.capUsd, capped: c.capped };
     renderPhRowD();
   }
 
-  /* The position line (row A) never clips. The cell is 170 px wide at 375 and 162 at 360, and Soehne
-     Mono is 9 px a character at 15 px, so '$1,000 · 12,513 DOGE' (180 px) clipped to '$1,000 · 12,513 D…'
-     (the tower's live check). Measured, not guessed, since the width differs by phone: 15 px on one line
-     when it fits; else one step down to 14 px (the lead's line is 168 px: it fits at 375 and 390); else
-     the coin amount on its own line under the dollar figure, the figure whole and first (paper.css keeps
-     the row at 50 px, so You risk and every row below stay put). Cached by text, width and font state;
-     fitted again once the fonts are in (initPhTicket13). Each line keeps the ellipsis as the last resort. */
   var phFit = { key: '', cls: '' };
   function phFitSize() {
     var el = $('phRcSize'), cell = el && el.parentNode, row = cell && cell.parentNode;
     if (!el || !cell || !row) return;
     var w = cell.getBoundingClientRect().width;
-    if (!(w > 0)) { phFit.key = ''; return; }   /* not laid out (a page is over it): fitted when the page closes (phPageClose) */
+    if (!(w > 0)) { phFit.key = ''; return; }
     var key = el.textContent + '|' + Math.round(w) + '|' + (document.fonts ? document.fonts.status : '');
     var cls = phFit.cls;
     if (key !== phFit.key) {
@@ -4314,16 +3612,12 @@
     row.classList.toggle('is-wrap', cls === 'is-wrap');
   }
 
-  /* the laid-out width of an element's text, to the fraction (scrollWidth rounds, and a half pixel over shows the ellipsis) */
   function phTextWidth(el) {
     var r = document.createRange();
     r.selectNodeContents(el);
     return r.getBoundingClientRect().width;
   }
 
-  /* Row D, one slot, by priority: the trade's problem, a market or gas notice (with 'Trade BTC instead'
-     when there is one), the armed trade's win cap, a short note (a chip above the cap, the coin cap
-     that bit), the paying-earlier-winners line, the win cap that binds, else the open price and timing. */
   function renderPhRowD() {
     var d = $('phRcD');
     if (!d || !isPhone()) return;
@@ -4335,7 +3629,7 @@
     else if (phNote.text) { text = phNote.text; cls = 'is-note'; }
     else if (house.queued > 0) { text = 'The house is paying earlier winners first. A win right now may be paid later.'; cls = 'is-warn'; }
     else if (rc.capped && isFinite(rc.capUsd)) { text = 'Wins above ' + fmtUsd(rc.capUsd) + ' are capped at this amount and leverage.'; cls = 'is-warn'; }
-    else if (lim.type === 'limit' && lim.px > 0) { text = 'Opens when ' + (state.market ? state.market.symbol : 'the price') + ' reaches ' + fmtPrice(lim.px, state.market && state.market.szDecimals != null ? state.market.szDecimals : 4) + '; the fill lands a few seconds after'; cls = 'is-default'; }   /* a limit prices its own row D */
+    else if (lim.type === 'limit' && lim.px > 0) { text = 'Opens when ' + (state.market ? state.market.symbol : 'the price') + ' reaches ' + fmtPrice(lim.px, state.market && state.market.szDecimals != null ? state.market.szDecimals : 4) + '; the fill lands a few seconds after'; cls = 'is-default'; }
     else { text = 'Opens near ' + (rc.near || 'the market price') + ' in about ' + fillSecs() + ' s'; cls = 'is-default'; }
     var key = text + '|' + cls + '|' + (alt ? alt.symbol : '');
     if (d.getAttribute('data-key') === key) return;
@@ -4352,7 +3646,6 @@
     }
   }
 
-  /* A short note in row D for a few seconds (a chip above the coin's cap, a cap that bit on a coin change). */
   function phRowDNote(text) {
     phNote.text = text || '';
     if (phNote.timer) { clearTimeout(phNote.timer); phNote.timer = null; }
@@ -4360,8 +3653,6 @@
     renderPhRowD();
   }
 
-  /* What OPEN says on a phone: the trade in words, or 'Tap again' while armed; setup labels stay. A
-     problem leaves the hint to row D. An armed button whose trade changed is disarmed here. */
   function phActionView(v) {
     var out = { label: v.label, cls: v.cls, note: v.note, err: v.err };
     if (arm.on && armKey() !== arm.key) phDisarm(true);
@@ -4372,8 +3663,7 @@
       } else if (isFinite(form.margin) && form.margin > 0) {
         out.label = 'OPEN ' + phSideWord() + ' · ' + fmtUsdShort(form.margin) + ' × ' + form.lev + 'x';
       }
-      if (v.err) { out.note = ''; out.err = false; }   /* the problem is in row D */
-      /* the button says the trade, so the hint keeps only what happens next */
+      if (v.err) { out.note = ''; out.err = false; }
       else out.note = String(out.note || '').replace(/^(BUY \/ LONG|SELL \/ SHORT) .*? at \d+x\.\s*/, '');
     }
     if (v.disabled && arm.on) phDisarm(true);
@@ -4391,7 +3681,6 @@
     renderForm(); renderAction();
   }
 
-  /* quiet: called from inside renderAction, so it must not re-enter it */
   function phDisarm(quiet) {
     if (!arm.on) return;
     arm.on = false;
@@ -4401,8 +3690,6 @@
     else renderForm();
   }
 
-  /* The More page: the real Details lines (the element stays in the DOM for desktop), the open line,
-     the account numbers, the auto-finish box, the big-trade "don't ask" (LS.noConfirm) and the session row. */
   function openPhMore(opener) {
     if (!isPhone() || more.on) return;
     more.on = true; more.opener = opener || null;
@@ -4431,12 +3718,11 @@
     phPageClose('is-more');
     if (more.opener) {
       more.opener.setAttribute('aria-expanded', 'false');
-      if (refocus) { try { more.opener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+      if (refocus) { try { more.opener.focus({ preventScroll: true }); } catch (e) { } }
     }
     more.opener = null;
   }
 
-  /* The account numbers and the owed line on the More page (renderAccount's words, copied) */
   function renderPhMoreAcct(owedText) {
     var box = $('phMore');
     if (!box) return;
@@ -4451,11 +3737,9 @@
   function initPhTicket13() {
     var mb = $('phMoreBtn');
     if (mb) mb.addEventListener('click', function () { if (more.on) closePhMore(true); else openPhMore(mb); });
-    /* the position line is fitted against the fonts on screen: once they are in, fit it again */
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (isPhone()) renderForm(); }, function () { /* none */ });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (isPhone()) renderForm(); }, function () { });
     var chk = $('phNoConfirm');
     if (chk) chk.addEventListener('change', function () { lsSet(LS.noConfirm, chk.checked ? '1' : '0'); });
-    /* a tap on a leverage chip above the coin's cap: the reason in row D */
     var chips = $('levChips');
     if (chips) chips.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('.lev-over') : null;
@@ -4465,9 +3749,6 @@
     }, true);
   }
 
-  /* ---- Build 8: the compact header's account button and its Menu and Account sheets ---- */
-
-  /* "$50.00"; past $10,000 "$12.3K", so the header row fits a 360 px phone */
   function fmtUsdHead(n) { return Math.abs(n) >= 1e4 ? fmtUsdK(n) : fmtUsd(n); }
 
   function renderPhAcct() {
@@ -4483,7 +3764,6 @@
     if (t && t.textContent !== txt) t.textContent = txt;
     b.classList.toggle('is-out', mode === 'out');
     b.classList.toggle('is-warn', mode === 'warn');
-    /* an address is wider than a balance: the points pill drops its second word so the wordmark stays whole (cf_FIX) */
     b.classList.toggle('is-addr', !!wallet.account && mode !== 'out' && txt === shortAddr(wallet.account));
     var owed = !!(wallet.account && acct.loaded && acct.owed > 0);
     b.classList.toggle('has-owed', owed);
@@ -4492,7 +3772,6 @@
     b.setAttribute('aria-haspopup', mode === 'out' ? 'false' : 'dialog');
   }
 
-  /* The Account sheet: the ticket strip's three numbers, the owed line, Deposit / Withdraw, the address. */
   function renderPhAccount(owedText) {
     var d = $('phAcctSheet');
     if (!d) return;
@@ -4525,7 +3804,6 @@
       renderAccount();
       openPhSheet('phAcctSheet', ab);
     });
-    /* every Connect / Connecting / wrong-network label the header button gets reaches the phone's */
     if (cb && typeof MutationObserver === 'function') new MutationObserver(renderPhAcct).observe(cb, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     var d = $('phAcctSheet');
     if (d) {
@@ -4539,11 +3817,10 @@
     ['phMenuSheet', 'phAcctSheet', 'phPosSheet'].forEach(function (id) {
       var s = $(id);
       if (s) s.addEventListener('close', function () {
-        if (s._opener) { s._opener.setAttribute('aria-expanded', 'false'); try { s._opener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+        if (s._opener) { s._opener.setAttribute('aria-expanded', 'false'); try { s._opener.focus({ preventScroll: true }); } catch (e) { } }
         s._opener = null;
       });
     });
-    /* the page you are on: its row just closes the sheet */
     var ms = $('phMenuSheet');
     if (ms) ms.addEventListener('click', function (ev) {
       var a = ev.target && ev.target.closest ? ev.target.closest('a[aria-current="page"]') : null;
@@ -4552,13 +3829,10 @@
     renderPhAcct();
   }
 
-  /* ---- Build 10: Your positions as 64 px rows, and the live P&L strip on the bar ---- */
-
   var PH_ROWS_MAX = 3;
 
   function phBusy(pid) { return !!(acct.closeReqs[pid] || ui.closing[pid] || ui.settling[pid] || ui.checking[pid] || ui.retrying[pid]); }
 
-  /* The position cards in newest-first order, as the cards are */
   function phList() {
     if (!wallet.account || !acct.loaded) return [];
     return acct.positions.slice().sort(function (a, b) { return a.id < b.id ? 1 : a.id > b.id ? -1 : 0; }).map(function (p) {
@@ -4577,7 +3851,6 @@
 
   function fmtAway(away) { return (away * 100).toFixed(away >= 0.01 ? 1 : 2) + '%'; }
 
-  /* A row is one button: it opens the Position sheet (piece 11), which holds the details and Close. */
   function phRowEl(it) {
     var b = el('button', 'ph-row');
     b.type = 'button';
@@ -4600,15 +3873,12 @@
     var away = el('span', 'ph-away'); away.setAttribute('data-role', 'away');
     liq.appendChild(away);
     b.appendChild(liq);
-    /* the row is the only way to Close on a phone and it read as a P&L line: it says so (the sheet it opens
-       still asks, so the word never closes anything on its own) */
     var go = el('span', 'ph-row-go'); go.setAttribute('data-role', 'go');
     go.appendChild(document.createTextNode('Close'));
     var ch = el('i', 'ph-row-chev', '›'); ch.setAttribute('aria-hidden', 'true'); go.appendChild(ch);
     b.appendChild(go);
     var note = el('span', 'ph-row-note'); note.setAttribute('data-role', 'note'); note.hidden = true;
     b.appendChild(note);
-    /* the 3 px line under the status sentence that fills over fillSecs while a close is in flight */
     var prog = el('span', 'ph-row-prog'); prog.setAttribute('data-role', 'prog'); prog.setAttribute('aria-hidden', 'true'); prog.hidden = true;
     prog.appendChild(el('i'));
     b.appendChild(prog);
@@ -4616,9 +3886,6 @@
     return b;
   }
 
-  /* (CF_PNL) Phones: an order on its way in is a row at the top, shaped as the position row it becomes (the side, the
-     coin, the leverage, the P&L of the position filled at the print now), its status line counting the fill down where
-     the liquidation bar will be. Newest first, above the open positions, as the cards are. */
   function phOpenings() {
     if (!wallet.account) return [];
     var out = [];
@@ -4653,7 +3920,6 @@
 
   function fillPhOpening(row, o) {
     if (o.kind === 'end') {
-      /* a refund or a revert: the reason in red where the countdown was, the money untouched */
       setRole(row, 'pnl', ''); setRole(row, 'pct', '');
       var en = row.querySelector('[data-role="note"]'), ep = row.querySelector('[data-role="prog"]');
       if (en && en.textContent !== o.say) { en.textContent = o.say; en.className = 'ph-row-note is-bad'; }
@@ -4691,7 +3957,7 @@
   function fillPhRow(row, it, nearest, many) {
     var p = it.p, m = positionMarket(p), sz = m ? m.szDecimals : null;
     var est = it.est, delayed = !!(est && est.delayed), known = !delayed && isFinite(it.px);
-    var live = known ? liveEstimate(p, est) : null;   /* (est1) between prints: the live estimate, marked "≈" */
+    var live = known ? liveEstimate(p, est) : null;
     var shown = live || est;
     var cls = shown && shown.pnl > 0 ? ' pos' : shown && shown.pnl < 0 ? ' neg' : '';
     var pnlText = delayed ? 'price delayed' : known ? (live ? '≈ ' : '') + fmtUsd(shown.pnl, true) : '—';
@@ -4712,8 +3978,6 @@
     var liqRow = row.querySelector('[data-role="liqrow"]'), note = row.querySelector('[data-role="note"]'), prog = row.querySelector('[data-role="prog"]');
     var st = busy ? closeStatus(it.pid, p) || { text: 'Closing…', tone: '', share: 0 } : null;
     if (st) {
-      /* the status slot: one sentence, the 3 px line that fills over fillSecs, and the action the
-         sheet offers when one is needed (the row opens the sheet) */
       if (note) {
         var k = st.text + '|' + (st.btn || '') + '|' + st.tone;
         if (note.getAttribute('data-k') !== k) {
@@ -4744,7 +4008,6 @@
     }
     row.classList.toggle('is-near', !busy && it.room.cls === 'is-red');
     row.setAttribute('aria-expanded', phSheetFor(it.pid) ? 'true' : 'false');
-    /* every money fact the sheet has, for a screen reader; the sheet itself is one tap away */
     var label = sideWord(p.isLong) + ' ' + (m ? m.symbol : 'market ' + p.instrumentId) + ' ' + levShown(p) + 'x. ' +
       (known ? 'P&L ' + fmtUsd(est.pnl, true) + ', ' + fmtPct1(est.pnl / p.margin) + '. ' : '') +
       'Entry ' + fmtPrice(p.entry, sz) + ', now ' + (isFinite(it.px) ? fmtPrice(it.px, sz) : 'unknown') +
@@ -4774,11 +4037,9 @@
         }
       }
     }
-    /* Close all whenever two or more can be closed (closeAll skips the ones already closing) */
     var closable = list.filter(function (it) { return !phBusy(it.pid); }).length;
     var ca = $('phCloseAll');
     if (ca) { ca.hidden = closable < 2; ca.disabled = state.busy; }
-    /* a position past the first three whose close needs a tap (Finish now, Try again) shows them all */
     if (n > PH_ROWS_MAX && !ui.phMore && list.slice(PH_ROWS_MAX).some(function (it) { var st = closeStatus(it.pid, it.p); return !!(st && st.btn); })) ui.phMore = true;
     var many = n > PH_ROWS_MAX && !ui.phMore;
     var shown = many ? list.slice(0, PH_ROWS_MAX) : list;
@@ -4815,16 +4076,12 @@
       var t = 'Show ' + rest + ' more' + (hid ? ' · nearest liquidation ' + fmtAway(nearest.room.away) : '');
       if (mr.textContent !== t) mr.textContent = t;
     }
-    /* a result neither a row nor the sheet needs any more */
     Object.keys(ui.phResult).forEach(function (pid) { if (!posById(pid) && !(ui.phSheet && ui.phSheet.pid === pid)) delete ui.phResult[pid]; });
     renderPhSheet();
-    /* trade.html#pos=<id> (Portfolio's rows, piece 12): that position's sheet once the account is
-       in; when the id is gone, nothing happens */
     if (ui.phDeepLink && wallet.account && acct.loaded) {
       var dl = ui.phDeepLink, dp = posById(dl);
       ui.phDeepLink = null;
       if (isPhone() && dp) {
-        /* the chart behind the sheet shows that position's coin (selectMarket swaps the hash for the symbol) */
         var dm = positionMarket(dp);
         if (dm && (!state.market || state.market.symbol !== dm.symbol)) selectMarket(dm.symbol);
         openPhPosSheet(dl, phRowFor(dl));
@@ -4838,8 +4095,6 @@
     if (!row) return;
     if (row.hasAttribute('data-more')) { ui.phMore = true; renderPhRows(); return; }
     if (row.hasAttribute('data-open')) {
-      /* an order on its way in: its row acts only when it needs a tap (Finish now when late, Get $X back when expired);
-         an ended one goes on a tap */
       var k = row.getAttribute('data-open');
       if (k.charAt(0) === 'e') { ui.openEnds = (ui.openEnds || []).filter(function (x) { return 'e' + x.key !== k; }); dropRecent(k.slice(1)); renderPhRows(); return; }
       if (k.charAt(0) === 'o' && pend.opens[k.slice(1)]) openReqAction(pend.opens[k.slice(1)]);
@@ -4848,8 +4103,6 @@
     openPhPosSheet(row.getAttribute('data-pid'), row);
   }
 
-  /* The live P&L strip: on the bar whenever the "Open 2 · P&L" row is out of view, so total P&L is
-     on screen exactly once. It takes the ticket's one-line progress (#barStatus) into its middle. */
   function renderPhPnl() {
     var s = $('phPnl');
     if (!s) return;
@@ -4920,25 +4173,13 @@
     onPhoneChange(function () { renderPhRows(); });
   }
 
-  /* ---- Piece 11: the Position sheet. A row's details and the close check in one: the money
-     coming back sits over the Close button, and Close all uses the same sheet with the count and
-     the total. Close calls submitClose unchanged: the sheet is the phone's in-app check (desktop
-     CLOSE POSITION is as before). While a close is in flight the button pair gives way to the
-     status slot, the figures stay as they were at the tap, and the settle step shows the real
-     payout. The rows carry the same status sentence. ---- */
-
   function phRowFor(pid) { return document.querySelector('#phRows .ph-row[data-pid="' + String(pid) + '"]'); }
 
-  /* The sheet when it is open on this position, else null. */
   function phSheetFor(pid) {
     var d = $('phPosSheet');
     return d && d.open && ui.phSheet && ui.phSheet.mode === 'pos' && ui.phSheet.pid === String(pid) ? d : null;
   }
 
-  /* One sentence for a close in flight, with its tone ('' is the close blue; warn, bad, done,
-     plain), the button the trader may need (Finish now, Try again), the note under it and how far
-     the fill countdown has run (0..1). The row's second line and the sheet's status slot say what
-     the card's progress steps say. null while the position is idle. */
   function closeStatus(pid, p) {
     pid = String(pid);
     var cr = acct.closeReqs[pid], res = ui.phResult[pid];
@@ -4953,8 +4194,6 @@
       var on = (v.steps || []).filter(function (s) { return /is-on/.test(s[1]); })[0];
       var left = cr.requestedAt != null ? fillEta(cr.requestedAt, iid) - chainNow() : fillSecs(iid);
       var text = on ? on[0] : 'Closing…', note = v.note || '';
-      /* the slow state reads as one sentence ('Still closing. Your wallet will ask you to finish
-         it.'); the money rule stays as the note under it */
       if (v.cls === 'is-late' && /^Your wallet will ask/.test(note)) {
         var cut = note.indexOf('. ');
         if (cut > 0) { text += ' ' + note.slice(0, cut + 1); note = note.slice(cut + 2); }
@@ -4970,7 +4209,6 @@
     return null;
   }
 
-  /* The end of a close, in the chain's own figures. */
   function resultStatus(res) {
     if (res.liq) return { text: 'Liquidated at ' + res.exit + '. ' + lostWords(res.lost, res.back || 0), tone: 'bad', share: 1, final: true };
     return { text: 'Closed. ' + fmtUsd(res.paid) + ' is back in your balance.', tone: res.pnl > 0 ? 'done' : 'plain', share: 1, final: true };
@@ -4984,8 +4222,6 @@
     renderPhRows();
   }
 
-  /* Close all's check on a phone: the same sheet with the count and the total. Resolves like
-     askConfirm: true on Close all, false on Keep open, the cross, a swipe down, Esc or the scrim. */
   function askPhCloseAll(list) {
     return new Promise(function (resolve) {
       ui.phSheet = { mode: 'all', ids: list.map(function (p) { return String(p.id); }), resolve: resolve };
@@ -4999,7 +4235,6 @@
   function phText(d, c, t) { var n = phq(d, c); if (n && n.textContent !== t) n.textContent = t; return n; }
   function phCls(d, c, k) { var n = phq(d, c); if (n && n.className !== k) n.className = k; return n; }
 
-  /* Every render pass (prices, the countdown tick) redraws the open sheet in place. */
   function renderPhSheet() {
     var d = $('phPosSheet'), s = ui.phSheet;
     if (!d || !s || !d.open) return;
@@ -5010,23 +4245,18 @@
     var m = positionMarket(p), sz = m ? m.szDecimals : null;
     var st = closeStatus(pid, p);
     if (!st) delete ui.phFrozen[pid];
-    /* (CF_PNL) live through the close (the owner: "updating in realtime as the trade is taking place"): the close fills at
-       the oracle print of the block it lands in, so the figures at the latest print are the ones it settles to; the
-       real ones replace them when it lands. Frozen only once the position is gone and its result is not read yet. */
     var fz = posById(pid) ? null : ui.phFrozen[pid];
     var est = fz ? fz.est : positionEstimate(p);
     var px = fz ? fz.px : est.px > 0 ? est.px : closePriceFor(p);
     var room = fz ? fz.room : liqRoom(p, px);
     var known = !est.delayed && isFinite(px);
     var fin = !!(st && st.final);
-    /* head: side tag, coin, leverage */
     phCls(d, '.js-ps-who', 'ph-ps-who js-ps-who ' + (p.isLong ? 'is-long' : 'is-short'));
     phText(d, '.js-ps-side', p.isLong ? 'LONG' : 'SHORT');
     phShow(d, '.js-ps-side', true);
     phText(d, '.js-ps-sym', m ? m.symbol : 'Market ' + p.instrumentId);
     phText(d, '.js-ps-lev', levShown(p) + 'x');
     phShow(d, '.js-ps-lev', true);
-    /* P&L: live; as it was at the tap while the close is in flight; the real figure once closed */
     var pnl = fin ? (res.liq ? -res.lost : res.pnl) : est.pnl;
     var have = known || fin;
     var tone = have ? (pnl > 0 ? ' pos' : pnl < 0 ? ' neg' : '') : '';
@@ -5037,7 +4267,6 @@
     phCls(d, '.js-ps-pnl', 'ph-ps-pnl-n js-ps-pnl' + tone);
     phText(d, '.js-ps-pct', have ? fmtPct1(pnl / p.margin) : '');
     phCls(d, '.js-ps-pct', 'ph-ps-pct js-ps-pct' + tone);
-    /* the liquidation bar and the distance, in the row's colours; gone once the position has closed */
     phShow(d, '.js-ps-liqblock', !fin);
     if (!fin) {
       var full = bustMovePct(posLev(p)) / 100;
@@ -5049,7 +4278,6 @@
       phText(d, '.js-ps-away', isFinite(room.away) ? fmtAway(room.away) + ' away' : '');
       phCls(d, '.js-ps-away', 'ph-away js-ps-away' + (lt ? ' ' + lt : ''));
     }
-    /* Entry, Now (the close price once closed), Put in, Size: today's card rows */
     phShow(d, '.js-ps-grid', true);
     phShow(d, '.js-ps-list', false);
     phText(d, '.js-ps-entry', fmtPrice(p.entry, sz));
@@ -5057,11 +4285,9 @@
     phText(d, '.js-ps-now', fin ? res.exit : isFinite(px) ? fmtPrice(px, sz) : '—');
     phText(d, '.js-ps-margin', fmtUsd(posColl(p)));
     phText(d, '.js-ps-size', fmtUsd(p.margin * p.leverage));
-    /* the money coming back: the estimate until the close lands, then the real amount */
     phShow(d, '.js-ps-back', !(fin && res.liq));
     phText(d, '.js-ps-backk', fin ? 'Back in your balance' : 'You get back about');
     phText(d, '.js-ps-est', fin ? fmtUsd(res.paid) : known ? (est.liquidated ? '$0.00' : fmtUsd(est.payout)) : '—');
-    /* the one muted line */
     var fps = fastOf(p.instrumentId);
     var note = !st ? (fps ? 'Closes at ' + fastWhen(fps, 'tap') + ', in about ' + fillSecs(p.instrumentId) + ' s.'
         : 'Closes at the oracle price of the block it fills in, about ' + fillSecs(p.instrumentId) + ' s after you tap.') + (sessionLive() ? '' : ' Your wallet asks next.')
@@ -5069,13 +4295,12 @@
     if (fin && res && res.at) note = res.at.charAt(0).toUpperCase() + res.at.slice(1) + '.';
     phText(d, '.js-ps-note', note);
     phShow(d, '.js-ps-note', !!note);
-    /* Keep open and Close, or the status slot in their place */
     phShow(d, '.js-ps-pair', !st);
     phShow(d, '.js-ps-status', !!st);
     phShow(d, '.js-ps-tpsl', !st && !!posById(pid));
-    try { pmSheet(d, !st && !!posById(pid)); } catch (e) { /* never blocks the sheet */ }
+    try { pmSheet(d, !st && !!posById(pid)); } catch (e) { }
     if (!st) {
-      try { tpslPhSheet(d, pid, p); } catch (e) { /* never blocks the sheet */ }
+      try { tpslPhSheet(d, pid, p); } catch (e) { }
       phText(d, '.js-ps-keep', 'Keep open');
       var cb = phq(d, '.js-ps-close');
       if (cb) {
@@ -5088,7 +4313,6 @@
     renderPhStatus(d, st, fin);
   }
 
-  /* The status slot: the sentence, the 3 px line, the note, and Finish now / Try again or Done. */
   function renderPhStatus(d, st, fin) {
     phCls(d, '.js-ps-status', 'ph-ps-status js-ps-status' + (st.tone ? ' is-' + st.tone : ''));
     phText(d, '.js-ps-line', st.text);
@@ -5102,7 +4326,6 @@
     phShow(d, '.js-ps-actrow', !!st.btn || fin);
   }
 
-  /* Close all: the count, each position with its P&L, the total coming back, one check. */
   function renderPhSheetAll(d, s) {
     var list = s.ids.map(posById).filter(function (p) { return p && !phBusy(String(p.id)); });
     if (!list.length) { closeDialog('phPosSheet'); return; }
@@ -5124,7 +4347,7 @@
     phCls(d, '.js-ps-pct', 'ph-ps-pct js-ps-pct' + tone);
     phShow(d, '.js-ps-liqblock', false);
     phShow(d, '.js-ps-grid', false);
-    try { pmSheet(d, false); } catch (e) { /* never blocks the sheet */ }
+    try { pmSheet(d, false); } catch (e) { }
     var host = phShow(d, '.js-ps-list', true);
     if (host) {
       var sig = list.map(function (p) { return String(p.id); }).join(',');
@@ -5164,8 +4387,6 @@
     }
   }
 
-  /* Close (one position: submitClose, with the figures frozen at the tap) or Close all (the check
-     resolves and closeAll runs as on desktop). */
   function onPhSheetGo() {
     var s = ui.phSheet;
     if (!s) return;
@@ -5183,12 +4404,10 @@
     ui.phFrozen[pid] = { px: px, est: positionEstimate(p), room: liqRoom(p, px) };
     tourEvent('close');
     submitClose(p).then(function (ok) {
-      /* refused or not sent: the live figures again */
       if (!ok && !acct.closeReqs[pid]) { delete ui.phFrozen[pid]; renderPhRows(); }
     });
   }
 
-  /* Finish now (late) or Try again (expired): at once, the trader already chose to close. */
   function onPhSheetAct() {
     var s = ui.phSheet;
     if (!s || s.mode !== 'pos') return;
@@ -5210,16 +4429,8 @@
     });
   }
 
-  /* ---- read provider and contract reads -------------------------------------- */
-
-  /* (CF_PNL) ethers polls for a new block every pollingInterval while it waits for a receipt: at its default 4000 ms a
-     request mined in a second was noticed after 4 s (measured, ethers 6.13.2 as loaded here: 4,035 ms for a receipt
-     that existed at 1,000 ms), the biggest part of "fills seemed to lag". 500 ms here; the newHeads watch below
-     answers even sooner. */
   var TX_POLL_MS = 500;
-  /* A read that hangs this long moves to the next endpoint; that endpoint then sits out RPC_COOLDOWN_MS. */
   var RPC_TIMEOUT_MS = 4000, RPC_COOLDOWN_MS = 30000;
-  /* JSON-RPC errors that mean "this node cannot serve that" (rate limit, range, capacity), not "the call reverted" */
   var RPC_CAPACITY = { '-32005': 1, '-32016': 1, '-32029': 1, '-32090': 1, '35': 1, '429': 1 };
   var rpcState = { down: {}, used: '', read: '', fails: 0 };
 
@@ -5233,9 +4444,6 @@
     });
   }
 
-  /* A provider on urls[0] whose every call moves to the next url when the one before fails (no answer, a timeout,
-     or a capacity error); a revert or any other answer is the answer. A raw transaction is never sent twice on a
-     timeout (the first may have gone through); only a send that never left goes on to the next url. */
   function makeProvider(url, fallbacks) {
     var urls = [url].concat(fallbacks || []).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
     var p = rawProvider(urls[0]);
@@ -5260,7 +4468,7 @@
           clearTimeout(timer);
           if (k + 1 < order.length && capacity(resp)) { var c = new Error('capacity'); c.rpcCapacity = true; throw c; }
           rpcState.used = u;
-          if (p === read.provider) rpcState.read = u;   /* [simple] hook: the READ provider's own last good endpoint (used is also written by the log scans and the send race) */
+          if (p === read.provider) rpcState.read = u;
           return resp;
         }).catch(function (e) {
           clearTimeout(timer);
@@ -5274,10 +4482,6 @@
     return p;
   }
 
-  /* (CF_PNL) The send path's provider: the dry run, the gas estimate and the raw transaction go to Blockfront and to
-     config.json's rpcUrl at once, and the first good answer is taken. A trader far from one of them still gets the near
-     one (measured from California: Blockfront 250 ms a call, drpc 55), and the same signed transaction sent twice is
-     one transaction (the second node answers "already known"). A revert comes back only when every node says so. */
   function makeRaceProvider(urls) {
     urls = urls.filter(function (u, i, a) { return u && a.indexOf(u) === i; });
     var ps = urls.map(rawProvider);
@@ -5308,7 +4512,6 @@
     return p;
   }
 
-  /* Blockfront first unless config.json says "blockfront": false. */
   function blockfrontOn() { return !DEMO && !(cfg && cfg.blockfront === false); }
 
   function initRead() {
@@ -5322,7 +4525,6 @@
     bookIface = new E.Interface(TRIGGER_BOOK_ABI);
     read.provider = blockfrontOn() ? makeProvider(BLOCKFRONT_RPC, [cfg.rpcUrl, DEFAULT_RPC]) : makeProvider(cfg.rpcUrl, [DEFAULT_RPC]);
     read.sendProvider = blockfrontOn() ? makeRaceProvider([BLOCKFRONT_RPC, cfg.rpcUrl]) : read.provider;
-    /* the history scans ask for 20,000-block ranges: config.json's logRpcUrl, then the read endpoints */
     read.logProvider = cfg.logRpcUrl && cfg.logRpcUrl !== cfg.rpcUrl ? makeProvider(cfg.logRpcUrl, [cfg.rpcUrl]) : read.provider;
     if (hasExchange()) read.exchange = new E.Contract(cfg.contracts.exchange, exchangeAbi(), read.provider);
     if (hasExchange() && isV5()) read.exchangeBps = new E.Contract(cfg.contracts.exchange, EXCHANGE_V5_BPS_ABI, read.provider);
@@ -5330,10 +4532,7 @@
     if (isAddr(refAddr)) read.referrals = new E.Contract(refAddr, REFERRALS_ABI, read.provider);
     if (isAddr(cfg.contracts && cfg.contracts.v2Exchange)) read.v2 = new E.Contract(cfg.contracts.v2Exchange, V2_EXCHANGE_ABI, read.provider);
     if (isAddr(cfg.contracts && cfg.contracts.v3Exchange)) read.v3 = new E.Contract(cfg.contracts.v3Exchange, V3_EXCHANGE_ABI, read.provider);
-    /* only a v5 config names a v4 Exchange apart from contracts.exchange */
     if (isV5() && isAddr(cfg.contracts && cfg.contracts.v4Exchange)) read.v4 = new E.Contract(cfg.contracts.v4Exchange, V4_EXCHANGE_ABI, read.provider);
-    /* the launch config (version 6) carries v4 the same way and no v5 generation (MIGRATION_ONE): v4.html is the run-off
-       page, where a v4 trade's take profit and stop loss keep their browser rule */
   }
 
   function normInst(r, id) {
@@ -5347,26 +4546,18 @@
       maxNotional: usd6ToNum(r.maxNotionalUsd), payoutCapX: Number(r.payoutCapX),
       entryDeadbandBps: Number(r.entryDeadbandBps), borrowRateX10: Number(r.borrowRateX10),
       opensPaused: !!r.opensPaused, retired: !!r.retired, frozenPx: px18ToNum(r.lastPx18),
-      /* the live impact curve in the contract's units, and the frozen price of a retired market (settle.js) */
       raw: window.ConfettiSettle ? window.ConfettiSettle.curve(r) : null, lastPx18: r.lastPx18 != null ? BigInt(r.lastPx18) : null
     };
   }
 
   var instrumentsInFlight = false;
 
-  /* v5: which markets fill on Pyth and with what delay (fastPricing(id) for every market, fastWindows()). Read
-     with the markets, then every FAST_EVERY_MS, and at once when a fallback call is refused with KeeperWindow
-     (the owner can switch a market back to the HyperCore rule in one transaction; the page follows the chain's
-     flag). A read that fails keeps the last answer; a market never read counts as on the HyperCore rule, whose
-     times are the longer ones. Nothing here runs on a v4 config or in the demo. */
   var FAST_EVERY_MS = 60000, fastInFlight = false;
   function loadFast() {
     if (DEMO || !isV5() || !read.exchange || fastInFlight || house.instCount == null) return Promise.resolve();
     fastInFlight = true;
     var ex = read.exchange, none = function () { return null; }, ids = [];
     for (var i = 0; i < house.instCount; i++) ids.push(i);
-    /* v6: the second each market's fast pricing was last switched on (a market back on Pyth: its levels judge prints
-       from fastSince + delay only) */
     var since = isV6() ? ids.map(function (id) { return ex.fastSince(id).then(function (v) { if (Number(v) !== trig.since[id]) { trig.since[id] = Number(v); } }, none); }) : [];
     return Promise.all([ex.fastWindows().catch(none)].concat(ids.map(function (id) { return ex.fastPricing(id).catch(none); }), ids.map(function (id) { return ex.tradeFee(id).catch(none); }), since)).then(function (r) {
       var changed = false;
@@ -5383,7 +4574,6 @@
         if (!was || was.on !== now.on || was.delay !== now.delay) changed = true;
         house.fast[id] = now;
       });
-      /* the size fee of every market (tradeFee(id)); a read that fails keeps the last answer */
       ids.forEach(function (id, k) {
         var t = r[k + 1 + ids.length];
         if (!t) return;
@@ -5393,8 +4583,8 @@
       });
       house.fastAt = Date.now();
       if (changed) { renderForm(); renderAction(); renderStatus(); renderPositions(); smEmit('account'); }
-      if (isV6()) trigChanged();      /* a market off Pyth pauses its levels on chain (the browser acts on them meanwhile) */
-    }).catch(function () { /* keep the last answer */ }).then(function () { fastInFlight = false; });
+      if (isV6()) trigChanged();
+    }).catch(function () { }).then(function () { fastInFlight = false; });
   }
 
   function loadInstruments() {
@@ -5425,7 +4615,6 @@
     }).then(function () { instrumentsInFlight = false; });
   }
 
-  /* Latest block: number for the status tab, timestamp for the request countdowns. */
   function noteBlock(blk) {
     if (!blk) return;
     house.block = Number(blk.number); house.blockAt = Date.now();
@@ -5457,7 +4646,7 @@
       house.queueLen = Number(r[3]); house.queueHead = Number(r[4]); house.globalPaused = !!r[5];
       noteBlock(r[6]); house.breakerTripped = !!r[7];
       if (r[8] != null) house.winFeeBps = Number(r[8]);
-      if (r[9] != null) { house.minDelay = Number(r[9]); house.delaysAt = Date.now(); }      /* delaysAt: the chain's own wait is in */
+      if (r[9] != null) { house.minDelay = Number(r[9]); house.delaysAt = Date.now(); }
       if (r[10] != null) house.grace = Number(r[10]);
       if (r[11] != null) house.expiry = Number(r[11]);
       if (r[12] != null) house.maxJumpBps = Number(r[12]);
@@ -5469,15 +4658,9 @@
       if (r[18] != null) house.maxWinBps = Number(r[18]);
       if (r[19] != null) house.free = usd6ToNum(r[19]);
       renderStatus(); renderForm(); renderAction();
-    }).catch(function () { /* transient RPC trouble: keep the last values */ });
+    }).catch(function () { });
   }
 
-  /* The exchange's own addresses, checked against the pins. One that disagrees is reported
-     (console error; a status line when transactions to it go off) and never becomes a transaction
-     target: Refer goes off for referrals, one-click for the router; reads follow the exchange's
-     referrals. The router is used only when its pin and exchange.sessionRouter() agree (v2 has
-     none: the call reverts and one-click stays off). An exchange that does not settle in native
-     USDC gets no deposit (requireSigner refuses). */
   function loadHouseAddresses() {
     if (DEMO) return Promise.resolve();
     var ex = read.exchange;
@@ -5517,10 +4700,6 @@
     });
   }
 
-  /* v6: the TriggerBook, used only when exchange.triggerBook() is the pinned contracts.triggerBook and the book names
-     this exchange, its router and its oracle back (the Exchange's constructor binds them both ways for good). Until
-     then, without a pin, or on a v4 / v5 config, take profit and stop loss stay the browser rule. A read that fails is
-     tried again with the next account read (trigEnsureBook). */
   function loadTriggerBook() {
     if (DEMO || !isV6() || !read.exchange || read.book || trig.bookAsked) return Promise.resolve();
     var pin = cfg.contracts.triggerBook, E = window.ethers;
@@ -5543,11 +4722,9 @@
         read.book = b;
         trigReady();
       });
-    }).catch(function () { trig.bookAsked = false; /* unreadable: asked again with the next account read */ });
+    }).catch(function () { trig.bookAsked = false; });
   }
 
-  /* The code vault factory (pinned), kept only if it makes codes on this exchange's registry;
-     until then, or without one, the "More codes" block stays hidden. */
   function loadVaultFactory() {
     if (DEMO) return Promise.resolve();
     var a = cfg.contracts.codeVaultFactory;
@@ -5561,10 +4738,9 @@
       } else {
         console.error('contracts.codeVaultFactory ' + a + ' makes codes for ' + r[0] + ', not this exchange; extra codes are off.');
       }
-    }).catch(function () { /* unreadable: the block stays hidden */ });
+    }).catch(function () { });
   }
 
-  /* The deposit factory from config, kept only if it deposits into this exchange in native USDC. */
   function loadFactory() {
     if (DEMO) return Promise.resolve();
     var a = cfg.contracts.depositFactory;
@@ -5576,39 +4752,23 @@
       } else {
         console.error('config.json contracts.depositFactory ' + a + ' deposits into ' + r[0] + ', not this exchange; Hyperliquid deposits are off.');
       }
-    }).catch(function () { /* unreadable: the Hyperliquid section stays a dash */ }).then(function () {
+    }).catch(function () { }).then(function () {
       renderStatus(); renderDepositModal();
     });
   }
 
-  /* The settlement price of a market right now (the oracle; a retired market's frozen price), 1e18 as a BigInt.
-     Resolves to null when the feed is dead. */
   function readOraclePx(id) {
     return read.exchange.execPrice(id, true, true).then(function (px) { return BigInt(px); }).catch(function () { return null; });
   }
 
-  /* ---- the settlement price, exact (CF_PNL, 2026-11-04) ----
-     The owner: "i want the pnl card to be updating in realtime as the trade is taking place", "very accurate and fast".
-     Every fill, close and liquidation settles on the HyperCore oracle print the exchange reads through the price
-     precompile (Exchange._execPrice -> PriceOracle.oraclePrice). Hyperliquid's validators publish that print about every
-     3 s; between prints the exchange settles at the last one, whatever the book does. So a card shows the latest print,
-     exactly, as soon as it exists, and nothing in between: measured over 10 minutes on 8 markets, the bbo-anchored
-     price the cards showed before (the mid's move since the last 2 s oracle read) sat 0.8-4 bps off the settlement
-     price at the 90th percentile and up to 29 bps at worst (at 1000x, 1 bp is a tenth of the margin); the print is off
-     only in the quarter second it takes to read it.
-     Sources, best first: the block feed below (Blockfront newHeads, execPrice at every block: the number the contract
-     itself would use; first with a new print 70 % of the time, about 0.4 s ahead of Hyperliquid's stream), then
-     Hyperliquid's activeAssetCtx stream (the same oracle a little later, plus a few prints a minute that never reach
-     the EVM: used only while the block feed is quiet, and in the demo), then the 2 s poll (tickOracle). A print is taken
-     only from a look newer than the one in hand, so a slow answer never puts an older price back. */
-  var oracle = { at: {}, src: {}, block: {} };   /* id -> when the price in hand was observed, by which source, at which block */
+  var oracle = { at: {}, src: {}, block: {} };
 
   function setOraclePx(id, px18, src, seenAt, block) {
     if (id == null || px18 == null || !(px18 > 0n)) return false;
     var at = seenAt || Date.now();
-    if (oracle.at[id] && at < oracle.at[id] && house.oraclePx18ById[id] != null) return false;   /* an older look */
+    if (oracle.at[id] && at < oracle.at[id] && house.oraclePx18ById[id] != null) return false;
     var moved = house.oraclePx18ById[id] !== px18;
-    if (moved || midAtPrint[id] == null) notePrintMid(id);   /* (est1) the live estimate's starting point */
+    if (moved || midAtPrint[id] == null) notePrintMid(id);
     house.oraclePx18ById[id] = px18;
     house.oraclePxById[id] = px18ToNum(px18);
     house.oraclePxAt[id] = Date.now();
@@ -5617,7 +4777,6 @@
     return moved;
   }
 
-  /* The 2 s poll: only while the block feed is quiet (the feed reads the same price at every block). */
   var oracleBusy = false;
   function tickOracle() {
     if (DEMO || document.hidden || oracleBusy || !read.exchange || headsFresh()) return;
@@ -5631,10 +4790,9 @@
       var moved = false;
       ids.forEach(function (id, i) { if (opx[i] != null && setOraclePx(id, opx[i], 'poll', asked)) moved = true; });
       if (moved) drawCards();
-    }).catch(function () { /* the 10 s chain poll still reads it */ }).then(function () { oracleBusy = false; });
+    }).catch(function () { }).then(function () { oracleBusy = false; });
   }
 
-  /* The markets a card needs a price for: open positions, orders on their way in, the market on the ticket. */
   function cardInstruments() {
     var ids = [];
     function add(id) { if (id != null && ids.indexOf(id) < 0) ids.push(id); }
@@ -5642,8 +4800,6 @@
     pendingOpenList().forEach(function (r) { add(r.instrumentId); });
     quick.list.forEach(function (r) { add(r.instrumentId); });
     if (state.market && state.market.instrumentId != null) add(state.market.instrumentId);
-    /* (amt3) the coin a Simple sheet is pricing (sheetPriced), while it is: a trade opens at that coin's oracle print,
-       not at the book mid, so the sheet needs the print as the cards do (it fell back to the mid: up to 15 bps off) */
     var t = Date.now();
     if (sheetSeen) Object.keys(sheetSeen).forEach(function (id) { if (t - sheetSeen[id] < SHEET_SEEN_MS) add(Number(id)); else delete sheetSeen[id]; });
     return ids;
@@ -5651,20 +4807,14 @@
   var SHEET_SEEN_MS = 20000, sheetSeen = {};
   function sheetPriced(m) { if (m && m.instrumentId != null) sheetSeen[m.instrumentId] = Date.now(); }
 
-  /* One redraw per frame however many prices and blocks land in it. */
   var drawPending = false;
   function drawCards() {
     if (drawPending) return;
     drawPending = true;
-    var run = function () { drawPending = false; try { updatePositionPrices(); renderAccount(); } catch (e) { /* never stops the feed */ } };
+    var run = function () { drawPending = false; try { updatePositionPrices(); renderAccount(); } catch (e) { } };
     if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(run); else setTimeout(run, 16);
   }
 
-  /* ---- Hyperliquid's oracle stream (activeAssetCtx), one socket for the coins the cards need ----
-     The second source of the settlement price (the demo's only one): the validator oracle the precompile returns,
-     parsed digit for digit into the precompile's integer. Built on the 2026-11-02 feed's socket (one per page, while a
-     card needs it and the tab is visible, 1-30 s backoff, a ping every 30 s); that feed's bbo-anchored price is gone
-     from the cards: it was not the price anything settles on. */
   var fast = { ws: null, subs: {}, retry: 0, again: null, ping: null, px: {}, at: {} };
 
   function fastCoins() {
@@ -5677,7 +4827,7 @@
     var ws = fast.ws;
     if (!ws || ws.readyState !== 1) return;
     var want = fastCoins();
-    var send = function (method, coin) { try { ws.send(JSON.stringify({ method: method, subscription: { type: 'activeAssetCtx', coin: coin } })); } catch (e) { /* closing */ } };
+    var send = function (method, coin) { try { ws.send(JSON.stringify({ method: method, subscription: { type: 'activeAssetCtx', coin: coin } })); } catch (e) { } };
     Object.keys(want).forEach(function (c) { if (!fast.subs[c]) { fast.subs[c] = true; send('subscribe', c); } });
     Object.keys(fast.subs).forEach(function (c) { if (!want[c]) { delete fast.subs[c]; send('unsubscribe', c); } });
   }
@@ -5687,8 +4837,6 @@
     return DEMO ? true : !!(wallet.account && acct.loaded);
   }
 
-  /* A print from the stream: taken in the demo always, on the live page only while the block feed is quiet (the
-     chain answers first most of the time, and the stream carries a few prints a minute the EVM never sees). */
   function onFastCtx(coin, ctx) {
     var m = state.byCoin[coin];
     if (!m || m.instrumentId == null || !ctx || !window.ConfettiSettle) return;
@@ -5715,7 +4863,7 @@
       fast.retry = 0;
       fast.subs = {};
       fastResub();
-      fast.ping = setInterval(function () { try { ws.send(JSON.stringify({ method: 'ping' })); } catch (e) { /* closing */ } }, LIVE_PING_MS);
+      fast.ping = setInterval(function () { try { ws.send(JSON.stringify({ method: 'ping' })); } catch (e) { } }, LIVE_PING_MS);
     };
     ws.onmessage = function (ev) {
       var msg;
@@ -5732,7 +4880,7 @@
         fast.again = setTimeout(function () { fast.again = null; syncFastFeed(); }, wait);
       }
     };
-    ws.onerror = function () { /* onclose follows */ };
+    ws.onerror = function () { };
   }
 
   function closeFastFeed() {
@@ -5740,33 +4888,21 @@
     if (fast.ping) { clearInterval(fast.ping); fast.ping = null; }
     var ws = fast.ws;
     fast.ws = null; fast.subs = {};
-    if (ws) { try { ws.close(); } catch (e) { /* gone */ } }
+    if (ws) { try { ws.close(); } catch (e) { } }
   }
 
-  /* The price a card shows for market m: the settlement price, as the exchange would take it now. */
   function livePrice(m) { return settlePrice(m); }
 
-  /* ---- the block feed (Blockfront newHeads) ----
-     One WebSocket while the tab is visible. Each new block: the chain clock (the countdowns), and one JSON-RPC batch
-     read at that very block: execPrice of every market a card needs, previewClose of every open position (each card is
-     held to it, block by block: heads.audit), the payout queue (the loss fee), and while a trade is in flight the
-     exchange's logs in that block (request, fill, refund, close, liquidation: the cards change in the block it happens,
-     with no poll and no wait on a receipt) and the receipts a send waits on. The 2 s oracle poll and the 400 ms request
-     poll stand in whenever this goes quiet for HEADS_STALE_MS. */
   var HEADS_STALE_MS = 2500, HEADS_PING_MS = 25000, HEAD_READ_MS = 4000;
   var heads = {
     ws: null, retry: 0, again: null, ping: null, last: 0, block: 0, ts: 0, hash: null, busy: false, next: null,
     receipts: {}, logs: {}, rounds: 0, warned: {},
     audit: { blocks: 0, checked: 0, agree: 0, disagree: 0, last: null }
   };
-  /* (CF_PNL) for a test or a curious trader in the console: how the cards stand against the contract, and the last
-     60 block reads (when the head came, when its read answered, how many calls) */
   heads.trace = [];
   window.ConfettiPnlAudit = function () { return JSON.parse(JSON.stringify({ heads: { block: heads.block, rounds: heads.rounds, fresh: headsFresh(), seenLag: heads.seenLag, clockOff: chainClock.off }, audit: heads.audit, src: oracle.src, rpc: rpcState.used, trace: heads.trace }, function (k, v) { return typeof v === 'bigint' ? String(v) : v; })); };
 
   function headsFresh() { return !!heads.ws && heads.last > 0 && Date.now() - heads.last < HEADS_STALE_MS; }
-  /* only for a connected trader (a visitor's ticket price comes from the 10 s chain read, as before): one socket and at
-     most one small batch a block per trader */
   function headsWanted() { return blockfrontOn() && !document.hidden && typeof WebSocket === 'function' && !!read.exchange && !!exIface && !!wallet.account; }
 
   function syncHeads() {
@@ -5780,11 +4916,9 @@
       heads.retry = 0;
       try {
         ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }));
-        /* (CF_PNL) and the exchange's logs, pushed as each block lands: measured on Blockfront 120 ms after its head and
-           0.5 s ahead of reading them at the head; the read at the head stays as the backstop */
         ws.send(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'eth_subscribe', params: ['logs', { address: cfg.contracts.exchange }] }));
-      } catch (e) { /* closing */ }
-      heads.ping = setInterval(function () { try { ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] })); } catch (e) { /* closing */ } }, HEADS_PING_MS);
+      } catch (e) { }
+      heads.ping = setInterval(function () { try { ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] })); } catch (e) { } }, HEADS_PING_MS);
     };
     ws.onmessage = function (ev) {
       var msg;
@@ -5804,7 +4938,7 @@
         heads.again = setTimeout(function () { heads.again = null; syncHeads(); }, wait);
       }
     };
-    ws.onerror = function () { /* onclose follows */ };
+    ws.onerror = function () { };
   }
 
   function closeHeads() {
@@ -5812,7 +4946,7 @@
     if (heads.ping) { clearInterval(heads.ping); heads.ping = null; }
     var ws = heads.ws;
     heads.ws = null;
-    if (ws) { try { ws.close(); } catch (e) { /* gone */ } }
+    if (ws) { try { ws.close(); } catch (e) { } }
   }
 
   function onHead(h) {
@@ -5820,7 +4954,7 @@
     if (!(n > heads.block)) return;
     heads.block = n; heads.ts = ts; heads.hash = h.hash;
     noteChainClock(ts, Date.now());
-    if (h.baseFeePerGas) { try { heads.baseFee = BigInt(h.baseFeePerGas); } catch (e) { /* not a number */ } }
+    if (h.baseFeePerGas) { try { heads.baseFee = BigInt(h.baseFeePerGas); } catch (e) { } }
     noteHeadTs(n, ts);
     noteBlock({ number: n, timestamp: ts });
     heads.audit.blocks++;
@@ -5829,19 +4963,15 @@
     readAtHead(job);
   }
 
-  /* Anything whose end the cards are waiting for: an order on its way in, a request, a close, a send. */
   function inFlight() {
     return quick.list.length > 0 || pendingOpenList().length > 0 || Object.keys(acct.closeReqs).length > 0 ||
       Object.keys(ui.closing).length > 0 || Object.keys(heads.receipts).length > 0 || !!(tk.phase && tk.phase !== 'opened') || nearBust() || trigBusy();
   }
 
-  /* (CF_PNL, weak spot 1) A position in the last fifth of its way to liquidation, or past it: its liquidation can land in
-     any block, so the block feed reads the logs then too and the result card comes in the block it happens (it came
-     with the next 10 s account read before). */
   function nearBust() {
     if (!wallet.account || !acct.loaded) return false;
     return acct.positions.some(function (p) {
-      var px = closePriceFor(p);   /* a fast market: its estimated print, the price its card measures from */
+      var px = closePriceFor(p);
       if (!(px > 0)) return false;
       var room = liqRoom(p, px);
       return room.cls === 'is-red' || room.away === 0;
@@ -5855,8 +4985,6 @@
     var calls = [], use = [];
     cardInstruments().forEach(function (id) { calls.push(rpcCall(ex, exIface.encodeFunctionData('execPrice', [id, true, true]), tag)); use.push(['px', id]); });
     var mine = wallet.account && acct.loaded ? acct.positions.slice() : [];
-    /* (SITE4) a live fast market's card is held to the contract at the price it shows: previewCloseAt at its
-       estimated print (the contract's own figures at a given price), not previewClose at the HyperCore price */
     mine.forEach(function (p) {
       var f = isV5() ? fastPx18(p.instrumentId) : null;
       if (f != null) { calls.push(rpcCall(ex, exIface.encodeFunctionData('previewCloseAt', [p.id, 10000, f]), tag)); use.push(['pv', p, f]); }
@@ -5870,8 +4998,6 @@
     if (wallet.account && inFlight()) {
       range = logsRange(job.n);
       calls.push(['eth_getLogs', [{ address: ex, fromBlock: '0x' + range.from.toString(16), toBlock: tag }]]); use.push(['logs']);
-      /* v6: the book's events in the same blocks (a level set or moved, a fire): its own query, so a node that takes one
-         address a call answers both */
       if (isV6() && read.book) { calls.push(['eth_getLogs', [{ address: read.book.target, fromBlock: '0x' + range.from.toString(16), toBlock: tag }]]); use.push(['blogs']); }
     } else heads.logsFrom = null;
     Object.keys(heads.receipts).forEach(function (hash) { calls.push(['eth_getTransactionReceipt', [hash]]); use.push(['rc', hash]); });
@@ -5891,7 +5017,6 @@
       heads.last = Date.now();
       heads.trace.push({ n: job.n, seen: job.seen, done: Date.now(), calls: calls.length, logs: !!range });
       if (heads.trace.length > 60) heads.trace.shift();
-      /* how far into a block's second its answer lands, smoothed: what the countdowns add to reach 0 with the card */
       if (chainClock.off != null) {
         var lag = clamp(Date.now() / 1000 + chainClock.off - job.ts, 0, 3);
         heads.seenLag = heads.seenLag == null ? lag : heads.seenLag * 0.8 + lag * 0.2;
@@ -5908,15 +5033,15 @@
           else if (u[0] === 'logs') { logs = x.result; if (range) heads.logsFrom = range.to + 1; }
           else if (u[0] === 'blogs') blogs = x.result;
           else if (u[0] === 'rc') onHeadReceipt(u[1], x.result);
-        } catch (e) { /* one bad answer never stops the rest */ }
+        } catch (e) { }
       });
       if (at.qlen != null && at.qhead != null) { house.queueLen = at.qlen; house.queueHead = at.qhead; }
       at.pv.forEach(function (c) { auditCard(c, job, at); });
       if (at.pv.length) pnlBeat(job.n);
-      if (blogs) { try { trigNoteLogs(blogs); } catch (e) { /* never stops the block */ } }
+      if (blogs) { try { trigNoteLogs(blogs); } catch (e) { } }
       if (logs) onBlockLogs(logs, job);
       if (moved || at.pv.length || logs) drawCards();
-    }).catch(function () { /* the next block reads again; the polls stand in while this stays quiet */ }).then(function () {
+    }).catch(function () { }).then(function () {
       clearTimeout(timer);
       heads.busy = false;
       var next = heads.next; heads.next = null;
@@ -5924,13 +5049,6 @@
     });
   }
 
-  /* Hold a card to the contract: this page's settlement of position p at block job.n (that block's price, time and
-     queue) against previewClose(p) read at the same block. Equal to the 1e-6 USDC, or the card shows the contract's
-     figures (p.chainPv) until the model agrees again, and the position and its market are read afresh. */
-  /* (CF_PNL, weak spot 2) Between two oracle prints (3 s, and 6-24 s on a quiet coin) the P&L rightly holds still while the
-     chart moves, and a still number reads as a stuck one. A dot by Your positions pulses at every block the cards were
-     read and held to the contract (or, in the demo, at every oracle print): the number is still because the price that
-     counts is, not because the page stopped. Hidden with no position open or while the feeds are quiet. */
   function pnlBeat(block) {
     ['pnlBeat', 'phPnlBeat'].forEach(function (id) {
       var d = $(id);
@@ -5949,14 +5067,12 @@
     });
   }
   setInterval(function () {
-    /* a beat that stops: the dot dims (and "price delayed" follows after PX_FRESH_MS) */
     var quiet = !DEMO ? !headsFresh() : !(Object.keys(fast.at).some(function (c) { return Date.now() - fast.at[c] < 5000; }));
     ['pnlBeat', 'phPnlBeat'].forEach(function (id) { var d = $(id); if (d) d.classList.toggle('is-quiet', quiet); });
   }, 1000);
 
   function auditCard(c, job, at) {
     var p = c.p, S = window.ConfettiSettle, inst = state.byInstId[p.instrumentId];
-    /* the price the contract was asked at: a fast market's estimated print (previewCloseAt), else the block's */
     var px18 = c.px18 != null ? c.px18 : at.px[p.instrumentId];
     if (!S || !p.raw || !inst || !inst.raw || px18 == null) return;
     var qEmpty = at.qlen == null ? true : at.qlen === at.qhead;
@@ -5974,7 +5090,6 @@
     }
   }
 
-  /* A receipt the block feed found for a send that waits on it (sendTx races this with ethers' own wait). */
   function onHeadReceipt(hash, rc) {
     var w = heads.receipts[hash];
     if (!w || !rc) return;
@@ -5986,13 +5101,6 @@
     return new Promise(function (ok) { heads.receipts[hash] = ok; });
   }
 
-  /* ---- (CF_PNL) the trade's own events, in the block they happen ----
-     The exchange's logs, read at each head while something is in flight (readAtHead): this account's request, its
-     fill or refund, a close request, the close or the liquidation. Each is handled once (heads.logs), by whichever path
-     sees it first (this, a send's receipt, the request poll, which stays as the stand-in); the account read that
-     follows only confirms it. Before this the page learned of a fill from a receipt ethers noticed after 4 s, then a
-     request poll that trusted an empty read only 4 s after that, then a log query: a 3 s fill reached the card after
-     about 9. */
   var BLOCK_TS_KEEP = 64;
   heads.tsByBlock = {};
 
@@ -6002,20 +5110,15 @@
     if (heads.tsByBlock[old] != null) delete heads.tsByBlock[old];
   }
 
-  /* A log the block feed pushed: handled at once if it is this account's (onBlockLogs dedupes it with the read at the
-     head). Its block's time is the head's when that came first, else the latest head's plus the blocks between. */
   function onPushedLog(l) {
     if (l && l.topics && !l.removed) noteFastLogs([l]);
-    if (l && !l.removed && termsChanged(l)) return;   /* (amt2) what a trade costs was changed: read again in that block */
+    if (l && !l.removed && termsChanged(l)) return;
     if (!wallet.account || !l || !l.topics || l.removed) return;
     var n = Number(l.blockNumber);
     var ts = heads.tsByBlock[n] != null ? heads.tsByBlock[n] : heads.ts ? heads.ts + Math.max(0, n - heads.block) : Math.floor(chainNow());
     onBlockLogs([l], { n: n, ts: ts, seen: Date.now() });
   }
 
-  /* v5: the owner changed a market's pricing rule, the fast windows or a market's size fee (FastPricingSet,
-     FastWindowsSet, TradeFeeSet): read them again at once, wallet or not, so the page's times, windows and amounts
-     are the chain's within a block. */
   var fastTopics = null;
   function noteFastLogs(logs) {
     if (!isV5() || !exIface) return;
@@ -6052,7 +5155,6 @@
     if (any) renderPositions();
   }
 
-  /* A request this account filed: the order's card starts its countdown from the request's own block. */
   function onOpenRequested(ev, at) {
     var a = ev.args, id = String(a.requestId);
     if (pend.done[id]) return;
@@ -6067,13 +5169,8 @@
     if (tk.phase === 'wallet' && tk.txHash && tk.txHash.toLowerCase() === String(ev.tx).toLowerCase()) tkSet('req', { reqId: id });
   }
 
-  /* The position as executeOpen just booked it, from its PositionOpened event: the terms the exchange stamps at the
-     fill are the market's and the house's right now, so the card is exact at once; positions(id), read right after,
-     replaces it (provisional until then: the maximum profit is the one stamp that may differ, and only on a win the
-     size of the house's cap). */
   function provisionalPosition(ev, at, r) {
     var a = ev.args, S = window.ConfettiSettle;
-    /* v5: the size-fee stamp is the share its request reserved */
     var feeX10 = r ? reqShare(r) : isV5() ? feeShareFor(Number(a.instrumentId), Number(a.leverage)) : 0;
     var inst = state.byInstId[Number(a.instrumentId)] || {};
     var margin6 = BigInt(a.marginUsdc), lev = Number(a.leverage);
@@ -6095,8 +5192,6 @@
     };
   }
 
-  /* A request of this account ended: filled (the position takes the order's place in the same render) or refunded
-     (the reason takes it, at once). */
   function onOpenEnded(ev, logs, at) {
     var a = ev.args, id = String(a.requestId);
     if (pend.done[id]) return;
@@ -6109,11 +5204,9 @@
         acct.positions.push(p);
         acct.positions.sort(function (x, y) { return x.id < y.id ? -1 : x.id > y.id ? 1 : 0; });
         acct.marginInUse += p.margin;
-        /* the reservation leaves pending whole: the stake into the position, the open fee to the pool */
         acct.pending = Math.max(0, acct.pending - p.margin - posOpenFee(p));
       }
     } else if (r) {
-      /* a refund returns what the request held: the stake and the fee reserved with it */
       acct.available += reqIn(r);
       acct.pending = Math.max(0, acct.pending - reqIn(r));
     }
@@ -6122,7 +5215,6 @@
     afterTx();
   }
 
-  /* A close request of this account: the card counts the close down from the request's own block. */
   function onCloseRequested(ev, at) {
     var a = ev.args, pid = String(a.positionId);
     if (!posById(pid)) return;
@@ -6132,8 +5224,6 @@
     watchPending();
   }
 
-  /* A close of this account ended: closed or liquidated (the result takes the position's place in the same render),
-     or a close request cancelled (the position stays open). */
   function onCloseEnded(ev, logs, mine) {
     var a = ev.args, pid = String(a.positionId);
     var pos = mine[pid] || posById(pid) || (ui.checking[pid] && ui.checking[pid] !== true ? ui.checking[pid] : null);
@@ -6147,8 +5237,6 @@
     afterTx();
   }
 
-  /* The logs to read at a head: every block since the last read while something is in flight (a busy read can
-     skip heads; HyperEVM blocks are final, so a range by number is safe), at most 900 blocks back. */
   function logsRange(n) {
     if (heads.logsFrom == null || heads.logsFrom > n) heads.logsFrom = n;
     var from = Math.max(heads.logsFrom, n - 900);
@@ -6171,20 +5259,12 @@
       m.inst = inst;
       state.byInstId[id] = inst;
       if (r[2] != null) setOraclePx(id, r[2], 'read', asked);
-      /* maxPositionUsd(id, isLong): the biggest open the exchange takes right now, every limit in one number */
       if (r[3] != null && r[4] != null) house.maxPos[id] = { long: usd6ToNum(r[3]), short: usd6ToNum(r[4]) };
       loadHouseBotOi();
       renderMarketHeader(); renderLeverage(); renderForm(); renderAction(); renderStatus(); renderAccount(); renderPositions();
-    }).catch(function () { /* keep the last values */ });
+    }).catch(function () { });
   }
 
-  /* (amt2) THE TERMS OF THE COIN ON SCREEN, FRESH. Every market's terms (entry spread, exit deadband, borrow, win cap,
-     top leverage) are read at load and then every INSTRUMENTS_EVERY_MS (5 minutes, and not while the tab is hidden);
-     only the Pro ticket's own market is read by the 10 s chain poll above. Simple prices whatever coin it shows, so
-     after a spread was changed on the exchange, a page already open kept pricing that coin on the old one for up to
-     5 minutes: at 1000x a 1 bp change is a tenth of the amount put in that the sheet did not show. So the coin a
-     sheet is pricing has its terms read again at most every TERMS_EVERY_MS (one eth_call), and a changed answer is
-     drawn at once. termsChanged: the same read the moment the block feed pushes the exchange's own change event. */
   var TERMS_EVERY_MS = 10000, termsAt = {};
   function termsFresh(m) {
     var ex = read.exchange, id = m ? m.instrumentId : null, now = Date.now();
@@ -6192,19 +5272,19 @@
     termsAt[id] = now;
     ex.instrument(id).then(function (r) {
       var was = state.byInstId[id], inst = normInst(r, id);
-      if (!was || was.market !== m || m.instrumentId !== id) return;   /* the whole list was read meanwhile: that answer stands */
+      if (!was || was.market !== m || m.instrumentId !== id) return;
       inst.market = m; m.inst = inst; state.byInstId[id] = inst;
       if (was.entryDeadbandBps !== inst.entryDeadbandBps || was.deadbandBps !== inst.deadbandBps || was.borrowRateX10 !== inst.borrowRateX10 ||
         was.payoutCapX !== inst.payoutCapX || was.maxLeverage !== inst.maxLeverage || was.opensPaused !== inst.opensPaused) { renderLeverage(); renderForm(); renderAction(); }
-    }).catch(function () { termsAt[id] = now - TERMS_EVERY_MS + 3000; });   /* a failed read tries again about 3 s later */
+    }).catch(function () { termsAt[id] = now - TERMS_EVERY_MS + 3000; });
   }
   var TERMS_EVENTS = ['MarketFeesSet', 'InstrumentParamsSet', 'PositionCapsSet', 'MaxLeverageSet'], HOUSE_EVENTS = ['FeeBpsSet', 'BorrowFreeHoursSet'], termsTopics = null;
   function termsChanged(l) {
     if (!exIface || !l || !l.topics || !l.topics.length) return false;
     if (!termsTopics) {
       termsTopics = {};
-      TERMS_EVENTS.forEach(function (n) { try { termsTopics[exIface.getEvent(n).topicHash] = 'market'; } catch (e) { /* not in this ABI */ } });
-      HOUSE_EVENTS.forEach(function (n) { try { termsTopics[exIface.getEvent(n).topicHash] = 'house'; } catch (e) { /* not in this ABI */ } });
+      TERMS_EVENTS.forEach(function (n) { try { termsTopics[exIface.getEvent(n).topicHash] = 'market'; } catch (e) { } });
+      HOUSE_EVENTS.forEach(function (n) { try { termsTopics[exIface.getEvent(n).topicHash] = 'house'; } catch (e) { } });
     }
     var kind = termsTopics[l.topics[0]];
     if (kind === 'house') refreshHouse();
@@ -6217,7 +5297,6 @@
 
   function usdcAddress() { return house.addrs.usdc || (cfg.contracts && cfg.contracts.usdc); }
 
-  /* Three reads on each of the v2 / v3 Exchanges, at most every V2_EVERY_MS per account, for the banners. */
   function refreshOldLinks() {
     if (DEMO) return Promise.resolve();
     return Promise.all(Object.keys(oldLinks).map(function (k) {
@@ -6231,13 +5310,11 @@
         l.show = r[0] > 0n || r[1] > 0n || r[2] > 0n;
         l.total = usd6ToNum(r[0]) + usd6ToNum(r[1]) + usd6ToNum(r[2]);
         renderOldLinks();
-        if (k === 'v4') smEmit('account');   /* Simple's note on Home follows */
+        if (k === 'v4') smEmit('account');
       }, function () { l.at = 0; });
     }));
   }
 
-  /* A banner each, only while that exchange still holds this account's money: "You have $X on
-     v2. [Move it]" (v2.html), the same for v3 (v3.html). */
   function renderOldLinks() {
     Object.keys(oldLinks).forEach(function (k) {
       var l = oldLinks[k], b = $(k + 'Banner');
@@ -6248,9 +5325,6 @@
     dkBannerRoom();
   }
 
-  /* cf_FIX: the v2 / v3 banners push the grid down on desktop; their height (with the 8 px under each) goes into
-     --dk-banner-h, which the ticket's sticky top and max-height and the chart's height take off (trade.html), as
-     the owed row's 40 px does. 0 when none shows, and on phones and tablets. */
   function dkBannerRoom() {
     var h = 0;
     if (isDesk()) ['v2Banner', 'v3Banner', 'v4Banner'].forEach(function (id) {
@@ -6270,19 +5344,13 @@
     var none = function () { return null; };
     return Promise.all([ex.balanceOf(a), ex.marginInUse(a), ex.positionIdsOf(a), ex.pendingOf(a).catch(function () { return 0n; })]).then(function (r) {
       var ids = Array.from(r[2]).map(function (x) { return BigInt(x); });
-      /* each position with the contract's own previewClose (exactly what a keeper fill would
-         pay now) and its pending close request, if any; v5: with margin added, its liquidation
-         price from bustPrice too */
       return Promise.all(ids.map(function (id) {
-        /* v5: with the position's size-fee stamp (tradeFeeOf), row[3] */
         return Promise.all([ex.positions(id), ex.previewClose(id).catch(none), ex.closeRequest(id).catch(none), isV5() ? ex.tradeFeeOf(id).catch(none) : null]).then(function (row) {
           if (!isV5() || !row[0] || row[0].owner === ZERO || !(addedOf(row[0]) > 0n)) return row;
           return ex.bustPrice(id).then(function (b) { return row.concat([b]); }, function () { return row; });
         });
       })).then(function (rows) {
         if (wallet.account !== a) return;
-        /* v5: is this account a house wallet (no size fee)? Asked once per account; a new request works its stake
-           from it. Until it answers the account counts as a trader, so a request never takes more than was typed. */
         if (isV5() && house.isHouseFor !== a) {
           house.isHouseFor = a; house.isHouse = false;
           ex.isHouseWallet(a).then(function (h) { if (wallet.account === a && house.isHouse !== !!h) { house.isHouse = !!h; renderForm(); renderAction(); smEmit('account'); } }, function () { house.isHouseFor = null; });
@@ -6292,42 +5360,33 @@
         rows.forEach(function (row, i) {
           var p = row[0], pv = row[1], cr = row[2], added6 = p ? addedOf(p) : 0n;
           if (!p || p.owner === ZERO) return;
-          /* v5: the stamp as the chain holds it; a read that failed keeps the last one, else what a trade opened
-             now would carry */
           var was = isV5() ? posById(ids[i]) : null;
           var feeX10 = !isV5() ? 0 : row[3] != null ? Number(row[3]) : was && was.feeX10 != null ? was.feeX10 : feeShareFor(Number(p.instrumentId), Number(p.leverage));
           positions.push({
             feeX10: feeX10, openFee: feeOnStake(usd6ToNum(p.marginUsdc), feeX10),
             id: ids[i], instrumentId: Number(p.instrumentId), isLong: !!p.isLong,
             margin: usd6ToNum(p.marginUsdc), leverage: Number(p.leverage),
-            /* v5: the margin and the margin added after the open, exactly; the chain's liquidation price when margin was added */
             margin6: BigInt(p.marginUsdc), added6: added6, added: usd6ToNum(added6), bust18: row[4] != null ? BigInt(row[4]) : null,
             entry: px18ToNum(p.entryPx18), entryPx18: BigInt(p.entryPx18), openedAt: Number(p.openedAt),
-            /* settlement terms stamped at open; the close settles on these */
             deadbandBps: Number(p.deadbandBps), payoutCapX: Number(p.payoutCapX), maxProfit: usd6ToNum(p.maxProfitUsdc),
             winFeeBps: Number(p.winFeeBps), lossFeeBps: Number(p.lossFeeBps), entryDeadbandBps: Number(p.entryDeadbandBps),
             borrowRateX10: Number(p.borrowRateX10), borrowFreeHours: Number(p.borrowFreeHours),
             preview: pv ? { pnl: usd6ToNum(pv.pnlUsdc), fee: usd6ToNum(pv.feeUsdc), payout: usd6ToNum(pv.payoutUsdc) } : null,
-            /* the same position in the contract's own units: the cards settle it with settle.js, exactly */
             raw: window.ConfettiSettle ? window.ConfettiSettle.position(p, feeX10) : null
           });
           var known = acct.closeReqs[String(ids[i])];
           if (cr && Number(cr.requestedAt) > 0) {
-            /* what the page is doing about it carries over: the wallet prompt asked once, the late text shown */
             closeReqs[String(ids[i])] = {
               requestedAt: Number(cr.requestedAt), px0: px18ToNum(cr.px0), block: known ? known.block : null, busy: !!(known && known.busy),
               prompted: !!(known && known.prompted), lateSeen: known ? known.lateSeen || 0 : 0, lateToast: !!(known && known.lateToast),
               localAt: known ? known.localAt : 0,
-              /* v5: the share it closes (10000: all of it) */
               bps: cr.length > 2 ? Number(cr[2]) : 10000
             };
           } else if (known && known.localAt && Date.now() - known.localAt < 15000) {
-            /* a close this page filed a moment ago that this read (sent earlier) cannot see yet */
             closeReqs[String(ids[i])] = known;
           }
         });
         positions.sort(function (x, y) { return x.id < y.id ? -1 : x.id > y.id ? 1 : 0; });
-        /* the settlement price of every market with a position, for the PnL estimate */
         var instIds = [];
         positions.forEach(function (p) { if (instIds.indexOf(p.instrumentId) < 0) instIds.push(p.instrumentId); });
         var asked = Date.now();
@@ -6337,9 +5396,6 @@
           var before = acct.loaded && acct.owner === a ? acct.positions : null;
           var have = {};
           positions.forEach(function (p) { have[String(p.id)] = true; });
-          /* A close request this page was following whose position is gone from this read: the
-             keeper filled it (or it was liquidated) between two reads, before the poll saw the
-             request go. Look the end up from the request's block, so the result card still comes. */
           if (before) {
             Object.keys(acct.closeReqs).forEach(function (pid) {
               if (have[pid] || closeReqs[pid] || ui.checking[pid] || ui.reported[pid]) return;
@@ -6350,9 +5406,6 @@
               resolveCloseOutcome(pid, old, 0);
             });
           }
-          /* v5: a share close this page was following whose request is gone while the position
-             stays (filled between two reads, before the poll saw the request go): its result card
-             still comes, from the logs */
           if (before) {
             Object.keys(acct.closeReqs).forEach(function (pid) {
               var old = acct.closeReqs[pid];
@@ -6364,22 +5417,19 @@
           acct.available = usd6ToNum(r[0]);
           acct.marginInUse = usd6ToNum(r[1]);
           acct.pending = usd6ToNum(r[3]);
-          /* an order still going in is not on chain yet: this read's balance would offer its money a second time */
           acct.available -= quickHeld(); acct.pending += quickHeld();
           acct.positions = positions;
           acct.closeReqs = closeReqs;
           acct.loaded = true;
           acct.owner = a;
           Object.keys(ui.settling).forEach(function (k) { if (!have[k]) delete ui.settling[k]; });
-          /* the block of the read before this one: a trade gone since then ended after it (lookupVanished) */
           var readBefore = acct.readBlock || 0;
           if (house.block) acct.readBlock = house.block;
           if (before) noticeVanished(before, positions, a, readBefore);
-          /* the last block seen moves on only once "while you were away" has read up to now */
           if (house.block && ui.awayDone[a] === 'done') lsSet(LS.seen + a.toLowerCase(), String(house.block));
           renderAccount(); renderPositions(); renderAction(); renderStatus();
           refreshOwed();
-          try { trigAccount(); } catch (e) { /* the levels' read never blocks the account */ }
+          try { trigAccount(); } catch (e) { }
           return discoverPendingOpens();
         });
       });
@@ -6388,8 +5438,6 @@
     });
   }
 
-  /* The wallet's own USDC and allowance (the Add USDC dialog) and its HYPE (gas: under 0.005 the
-     ticket and the dialog say so before a transaction fails). */
   function refreshWalletUsdc() {
     if (DEMO) { renderDepositModal(); return Promise.resolve(); }
     var E = window.ethers;
@@ -6411,11 +5459,6 @@
     }).catch(function () {});
   }
 
-  /* Wins owed to this account: the payout queue read the way the House page reads it (live entries
-     from queueHead, at most OWED_SCAN), summed for this account, with its first entry's place in
-     line. Only while the queue has live entries, at most once every OWED_EVERY_MS, and only when
-     the account or the queue (head, length, total) changed since the last read: the public RPC
-     takes one request per entry and rate-limits, and the trade flow's own reads come first. */
   var OWED_SCAN = 20, OWED_EVERY_MS = 60000;
   function refreshOwed() {
     var a = wallet.account;
@@ -6437,13 +5480,9 @@
       rows.forEach(function (r) { if (r.to === a.toLowerCase() && r.owed > 0) { sum += r.owed; if (!first) first = r.i - house.queueHead + 1; } });
       acct.owed = sum; acct.owedAt = first;
       renderAccount();
-    }).catch(function () { ui.owedSig = ''; /* the next read after OWED_EVERY_MS tries again */ });
+    }).catch(function () { ui.owedSig = ''; });
   }
 
-  /* Positions that were there last read and are gone now, whose end this page has not reported
-     and is not already looking up: liquidated, closed from somewhere else, or closed from here by
-     a path that missed it. Each is looked up in the logs (which say which) and gets its result
-     card, instead of a card that silently disappears. */
   function noticeVanished(before, now, account, since) {
     var have = {};
     now.forEach(function (p) { have[String(p.id)] = true; });
@@ -6455,7 +5494,6 @@
     });
   }
 
-  /* The log node can lag the read node: a few tries, then a plain card ("no longer open"). */
   function lookupVanished(p, account, attempt, since) {
     var prov = read.logProvider;
     if (!prov || !exIface) return;
@@ -6463,9 +5501,6 @@
     var pid = String(p.id);
     var t = function (n) { return exIface.getEvent(n).topicHash; };
     var from = Math.max(Number(cfg.deployBlock) || 0, (house.block || 0) - 5000);
-    /* v6: a take profit or stop loss can close a trade while this tab sleeps (a phone left for hours). since: the block
-       of the last account read that still had the trade. When that is further back than the 5,000 blocks above, the
-       first looks also walk from there, in the log node's chunks, at most AWAY_MAX_BLOCKS back (trigLogsFar) */
     var far = isV6() && attempt < 2 && since > 0 && since - 50 < from ? Math.max(Number(cfg.deployBlock) || 0, since - 50, (house.block || 0) - AWAY_MAX_BLOCKS) : null;
     var exTopics = [[t('PositionLiquidated'), t('PositionClosed')].concat(isV5() ? [t('TradeFeeCharged'), t('MarginReturned')] : []), topicId(pid)];
     function giveUp() {
@@ -6477,7 +5512,6 @@
       var logs = both[2] ? both[2].ex.concat(both[0]) : both[0];
       if (wallet.account !== account) return;
       trigNoteLogs(both[2] ? both[2].book.concat(both[1]) : both[1]);
-      /* v5: the fee of the close comes with it; alone (the open's) it is no outcome */
       var hits = parsedLogs(logs).filter(function (h) { return h.name !== 'TradeFeeCharged' && h.name !== 'MarginReturned' && String(h.args.positionId) === pid; });
       if (!hits.length) throw new Error('not yet');
       if (ui.reported[pid] === 'looking') delete ui.reported[pid];
@@ -6489,12 +5523,8 @@
     });
   }
 
-  /* While you were away: liquidations and owed wins paid since the last block this browser saw for
-     the account (LS.seen), once per account per visit, one card. The log node refuses ranges over
-     100,000 blocks, so the walk goes in cfg.logChunkBlocks chunks (halved when a chunk is refused),
-     at most AWAY_MAX_BLOCKS back. LS.seen moves on (refreshAccount) only after the walk is done. */
   var AWAY_MAX_BLOCKS = 200000;
-  function scanAway(account, force) {      /* force: a test runs it in the demo, on a provider of its own */
+  function scanAway(account, force) {
     if ((DEMO && !force) || !account || ui.awayDone[account] || !read.logProvider || !exIface || !hasExchange()) return;
     var last = Number(lsGet(LS.seen + account.toLowerCase()));
     if (!(last > 0)) { ui.awayDone[account] = 'done'; return; }
@@ -6502,9 +5532,6 @@
     var E = window.ethers;
     var prov = read.logProvider;
     var t = function (n) { return exIface.getEvent(n).topicHash; };
-    /* v6: the trades that were open when this browser last looked (trigSnapLoad) and ended since are reported one by
-       one (trigAwayReport): their closes and size fees are read too, and the book's fires. The book is read at its
-       pinned address (config.json cannot change a pin); nothing is sent to it from here. */
     var snap = isV6() ? trigSnapLoad(account) : null;
     if (isV6()) trig.awaySnap = snap ? { account: account, snap: snap, told: {} } : null;
     var bookAt = snap && bookIface && isAddr(cfg.contracts.triggerBook) && !house.unpinned.triggerBook ? cfg.contracts.triggerBook : null, foundBook = [];
@@ -6532,7 +5559,6 @@
       if (wallet.account !== account) { ui.awayDone[account] = 'failed'; return; }
       ui.awayDone[account] = 'done';
       if (!scanned) { trigAwayGone(); return; }
-      /* v6: the snapshot's trades that ended are told one by one; the card below keeps the rest */
       var told = snap ? trigAwayReport(account, found, foundBook, snap, bookAt) : {};
       trigAwayGone();
       var lines = [], lost = false, all = parsedLogs(found);
@@ -6554,40 +5580,26 @@
       });
       if (lines.length) addRecent({ key: 'away', cls: lost ? 'is-loss' : 'is-win', title: 'While you were away', lines: lines.slice(0, 6) });
     }).catch(function () {
-      /* best effort; History has the full list. LS.seen stays put, so the next visit tries again */
       ui.awayDone[account] = 'failed';
     });
   }
-
-  /* ---- account and positions rendering ---------------------------------------- */
 
   function positionMarket(pos) {
     var inst = state.byInstId[pos.instrumentId];
     return inst && inst.market ? inst.market : null;
   }
 
-  /* (CF_PNL) What the position is worth right now, exactly as the exchange would settle it: settle.js on the
-     position's own stamped terms and the market's live curve, at the latest settlement print, the borrow at the latest
-     block's time; at or past the liquidation price, the whole margin, as liquidate() takes it. While the contract
-     disagreed with that at the last block (heads.audit), the contract's own previewClose figures instead. Without a
-     fresh price, no number (an old one is how a lost position read +$554). The float estimate (estimateClose) is left
-     for a position read before settle.js loaded. { pnl, fee, payout, borrow, flat, liquidated, exact, px } in USD. */
   function positionEstimate(pos) {
     var inst = state.byInstId[pos.instrumentId];
     var queueEmpty = house.queueLen == null ? true : house.queueHead === house.queueLen;
     var S = window.ConfettiSettle;
     var retired = !!(inst && inst.retired);
     if (!retired && !settlePrice(positionMarket(pos)).fresh) return { pnl: NaN, fee: NaN, payout: NaN, flat: false, delayed: true };
-    /* a live fast market: at its estimated print (fastPx18), on the scale its close settles on */
     var fpx = retired ? null : fastPx18(pos.instrumentId);
     var px18 = retired ? inst.lastPx18 : fpx != null ? fpx : house.oraclePx18ById[pos.instrumentId];
     if (S && pos.raw && inst && inst.raw && px18 != null && px18 > 0n) {
-      /* pnl is the result against everything that went in: on v5 the exchange's own figure (gross) less the close
-         fee the payout carries and the open fee already paid. The payout is what closing now puts back. */
       var c = pos.chainPv;
       if (c) {
-        /* the contract's own figures: its payout is already after the close fee, which is the stamped one unless
-           less than that was left */
         var cg = S.usd(c.pnl), ctf = Math.min(feeOnStake(pos.margin, posFeeX10(pos)), Math.max(0, posColl(pos) + cg));
         return { pnl: cg - ctf - posOpenFee(pos), gross: cg, tradeFee: ctf, fee: S.usd(c.fee), payout: S.usd(c.payout), borrow: 0, flat: c.pnl === 0n, liquidated: false, exact: true, chain: true, px: S.px(c.px18) };
       }
@@ -6612,14 +5624,11 @@
     return any ? sum : (acct.positions.length ? NaN : 0);
   }
 
-  /* The account line at the top of the ticket: Balance · In trades · P&L, with + Deposit and
-     Withdraw. Hidden until a wallet is connected. */
   function renderAccount() {
     var strip = $('acctStrip');
     if (strip) strip.hidden = !wallet.account;
     var mini = $('acctMini');
     if (mini) mini.hidden = !wallet.account;
-    /* desktop: the same three numbers in the top strip (#dkAcct) and the owed sentence under it (#dkOwed) */
     var dk = $('dkAcct');
     if (dk) dk.hidden = !wallet.account;
     if (!wallet.account || !hasExchange() || !acct.loaded) {
@@ -6670,8 +5679,6 @@
     renderPosChip();
   }
 
-  /* Desktop: "Owed to you: $X · #N in line · paid automatically" as a row under the strip. body.dk-owing lets the
-     desktop layout (paper.css, desk piece A) give the row its 40 px in the ticket's and the chart's sums. */
   function renderDkOwed(owedText) {
     var row = $('dkOwed');
     if (!row) return;
@@ -6680,8 +5687,6 @@
     document.body.classList.toggle('dk-owing', !!owedText);
   }
 
-  /* Phones: "Balance $X · [+ Deposit] [Withdraw]" at the top of Your positions (the ticket's strip
-     sits in the sheet, which opens only from BUY / LONG or SELL / SHORT). Filled through classes. */
   function renderMiniAccount(bal, owedText) {
     var mini = $('acctMini');
     if (!mini) return;
@@ -6691,7 +5696,6 @@
     if (o) { o.hidden = !owedText; if (owedText && o.textContent !== owedText) o.textContent = owedText; }
   }
 
-  /* Phones: "Your positions (2) · +$0.36" over the bar; a tap scrolls to the cards. */
   function renderPosChip() {
     renderPhPnl();
     var chip = $('posChip');
@@ -6705,7 +5709,6 @@
 
   function sideLev(isLong, lev) { return (isLong ? 'Long' : 'Short') + ' ' + lev + 'x'; }
 
-  /* "DOGE Long 20x" */
   function posLabel(p) {
     var m = positionMarket(p);
     return (m ? m.symbol : 'Market ' + p.instrumentId) + ' ' + sideLev(p.isLong, levShown(p));
@@ -6729,15 +5732,12 @@
     for (var i = 0; i < lines.length; i++) host.removeChild(lines[i]);
   }
 
-  /* Set the text of the [data-role] element under host (only when it changed); returns it. */
   function setRole(host, role, text) {
     var n = host.querySelector('[data-role="' + role + '"]');
     if (n && n.textContent !== text) n.textContent = text;
     return n;
   }
 
-  /* A position's liquidation price, how far the price now is from it, and its colour: amber
-     under half of the full liquidation move, red under a fifth. */
   function liqRoom(p, px) {
     var liq = px18ToNum(posBust18(p));
     var out = { liq: liq, away: NaN, cls: '' };
@@ -6748,8 +5748,6 @@
     return out;
   }
 
-  /* (CF_PNL) A P&L that just moved with the settlement price shows which way for 700 ms: a soft green or red wash
-     behind the number (no layout change; none under reduced motion). The figure itself is already the new one. */
   var TICK_MS = 700;
   function tickPnl(node, p, est) {
     if (!node || !est || !isFinite(est.pnl)) return;
@@ -6757,31 +5755,25 @@
     node._pnl = est.pnl;
     if (before == null || !isFinite(before) || before === est.pnl || reducedMotion()) return;
     node.removeAttribute('data-tick');
-    void node.offsetWidth;   /* restart the wash on a second move inside 700 ms */
+    void node.offsetWidth;
     node.setAttribute('data-tick', est.pnl > before ? 'up' : 'down');
     clearTimeout(node._tick);
     node._tick = setTimeout(function () { node.removeAttribute('data-tick'); }, TICK_MS);
   }
 
-  /* The live parts of a position card: P&L in $ and %, the price now (the oracle, what a close
-     settles on), the liquidation line and what a close gives back. */
   function fillPositionPnl(card, p) {
     var m = positionMarket(p);
     var sz = m ? m.szDecimals : null;
     var est = positionEstimate(p);
-    var live = liveEstimate(p, est);   /* (est1) null: show the exact figure */
+    var live = liveEstimate(p, est);
     var px = est.px > 0 ? est.px : closePriceFor(p);
     var delayed = !!est.delayed;
     var known = !delayed && isFinite(px);
-    /* desktop (>= 901): the table row splits the P&L into $ and % and the liquidation into price,
-       bar and distance, each in its own cell; the card keeps the one string */
     var dk = card.classList.contains('dk-row');
     var shown = live && known ? live : est;
     var sign = shown.pnl > 0 ? ' pos' : shown.pnl < 0 ? ' neg' : '';
     var pnl = card.querySelector('[data-role="pnl"]');
     if (pnl) {
-      /* v5 fast market: fills, closes and liquidations settle on a Pyth print the page does not hold, so every
-         figure here (at Hyperliquid's price) is an estimate and says so */
       var fpc = fastOf(p.instrumentId);
       var lead = shown === live || fpc ? '≈ ' : '';
       var t = delayed ? 'price delayed' : !known ? '—' : dk ? lead + fmtUsd(shown.pnl, true) : lead + fmtUsd(shown.pnl, true) + ' (' + fmtPct1(shown.pnl / p.margin) + ')';
@@ -6823,51 +5815,15 @@
     if (dk && estEl && pnl && estEl.title !== pnl.title) estEl.title = pnl.title;
   }
 
-  /* The three request windows, measured on the chain clock from the request timestamp:
-       wait     before minDelay, and the keeper-only grace window after it: nobody but a keeper
-                can fill; the page counts down to the expected fill (minDelay + 1 s) and then
-                says "any second now" until the keeper window ends
-       fallback from minDelay + grace + CANCEL_PAD_S until expiry - FILL_END_S: anyone may fill, at the worse
-                of the request-time and fill-time oracle prints, and the trader cannot cancel.
-                That is an option held by the public against the trader (whoever fills picks the
-                print), so the page shows "Taking longer than usual" with Finish now and, with the
-                trader's standing consent, asks the wallet to fill (autoFill) once that text is
-                on screen. A fill past expiry reverts RequestExpired, so the page stops offering it
-                FILL_END_S before, for inclusion, and shows the gap as waiting ('expiring').
-                Tight settings never lose the window: start = min(that, expiry - 1),
-                end = min(expiry, max(start + 1, expiry - FILL_END_S))
-       expired  after expiry + CANCEL_PAD_S: only a cancel (refund) is possible; the page offers it
-                as "Get $X back" (an open) or "Try again" (a close: cancel, then a new request) */
-  /* v5, a fast market (fastOf): T = request + delay. From T to T + fastWindow (5 s by default) the fill is the
-     Pyth form, always at the one print for T: the fill keepers alone for the first `grace` seconds, then anyone who
-     holds the signed print (V5P_SPEC 12.1). The page does not hold it (Pyth gives it out with a key only), so it
-     never sends that form; and the one-argument executeOpen / executeClose revert KeeperWindow for everyone until
-     the window is over. So 'wait' lasts until delay + fastWindow + CANCEL_PAD_S (7 s + 1 by default); past the
-     expected fill (FAST_SLOW_S after it) the card says a fresh price is awaited ('slow': no button, no wallet
-     prompt). In 'fallback' a close is Finish now: it fills at the HyperCore oracle price of the block it lands in,
-     with no worse-of (12.3); an open has no fill left: executeOpen refunds it (FastPriceMissed), which the page
-     offers as "Get $X back" (the stake and the open fee reserved with it). 'expired' is unchanged. */
   var FILL_END_S = 2, CANCEL_PAD_S = 1, FAST_SLOW_S = 3;
-  /* v5 after the second review (V5P_SPEC 16.2), a fast market's close past its window W = request + delay +
-     fastWindow: in the blocks stamped W + 1 .. W + FALLBACK_SECS anyone may send executeClose, at the oracle price
-     of its block; from then until expiry only the position's owner may (the wallet itself: a session key is
-     another account and is refused with FastWindowOver), at the worse for the trader of that oracle price and the
-     price when the close was asked. FALLBACK_SECS is a constant of the contract, not a setting. The page's one-tap
-     key sends only while its transaction can still land in those blocks (SESS_LAND_S for the block it lands in);
-     past that the close is the wallet's ('own'). */
   var FALLBACK_SECS = 3, SESS_LAND_S = 1;
   function closeOwnFrom(instId) { var f = fastOf(instId); return f ? f.delay + house.fastWindow + FALLBACK_SECS : Infinity; }
-  /* a close request only the owner's wallet can still finish: the chain said so (FastWindowOver to the key), or its
-     three public seconds are as good as over */
   function closeOwnOnly(pid) {
     var cr = acct.closeReqs[String(pid)], p = posById(pid);
     if (!cr || !p || cr.requestedAt == null) return false;
     return !!cr.own || chainNow() - cr.requestedAt > closeOwnFrom(p.instrumentId) - SESS_LAND_S;
   }
-  /* the price the exchange uses for a close that is the owner's alone: the worse for the trader of the price when
-     the close was asked (closeRequest.px0) and the oracle price now; null while either is unknown */
   function ownClosePx(p) {
-    /* the HyperCore price (settlePrice), not a fast market's estimated print: past its window a close is on that rule */
     var cr = p ? acct.closeReqs[String(p.id)] : null, now = p ? settlePrice(positionMarket(p)).px : NaN;
     if (!cr || !(cr.px0 > 0) || !(now > 0)) return null;
     return p.isLong ? Math.min(cr.px0, now) : Math.max(cr.px0, now);
@@ -6875,17 +5831,10 @@
   function fillFrom(instId) {
     var f = fastOf(instId);
     var keeper = f ? f.delay + house.fastWindow : house.minDelay + house.grace;
-    /* v5, a market whose rule the page has not read yet (the first seconds of a visit, or a read that failed): the
-       later of the two keeper windows, so the page never sends a fallback call (or asks the wallet for one) that the
-       contract would refuse with KeeperWindow. 10 is the largest fast delay the contract allows, and 60 the longest
-       window, taken until fastWindows() has answered once. */
     if (isV5() && !fastKnown(instId)) keeper = Math.max(keeper, 10 + (house.fastAt ? house.fastWindow : 60));
     return Math.min(keeper + CANCEL_PAD_S, house.expiry - 1);
   }
   function fillEnd(instId) { return Math.min(house.expiry, Math.max(fillFrom(instId) + 1, house.expiry - FILL_END_S)); }
-  /* soon: the last LATE_SHOW_MS of the keeper window (never before the expected fill). The card
-     already says "Taking longer than usual" then, so when the window opens the wallet prompt
-     (autoFill) goes out at once and still has a reason on screen. */
   function requestPhase(requestedAt, instId) {
     var e = chainNow() - requestedAt, from = fillFrom(instId), end = fillEnd(instId), to = house.expiry + CANCEL_PAD_S;
     var fast = !!fastOf(instId), secs = fillSecs(instId);
@@ -6895,11 +5844,8 @@
     return { phase: 'expired', left: 0, fast: fast };
   }
 
-  /* What a progress card says for a request (open or close) by its phase. money: the amount the
-     card speaks of. req.busy: a fill or cancel transaction for it is out. */
   function progressView(kind, req, money, instId) {
     var close = kind === 'close';
-    /* v5: a share close names its share ("Closing 50%…", "Closed 50%") */
     var part = close && req.bps > 0 && req.bps < 10000 ? ' ' + fmtBps(req.bps) : '';
     var verb = close ? 'Closing' + part : 'Opening';
     var end = close ? 'Closed' + part : 'Open';
@@ -6911,9 +5857,6 @@
       var left = fillEta(req.requestedAt, instId) - chainNow();
       return { steps: [sent, [verb + ' · ' + (left > 0.05 ? left.toFixed(1) + ' s' : 'any moment'), 'is-on'], [end, '']], note: close ? (part ? 'You can close the rest when it fills.' : '') : 'Your price is set when it fills.' };
     }
-    /* v5 fast market, the keeper's window past the expected fill: it is waiting for a price that passes the checks.
-       Nothing for the trader to do, so no button and no prompt; a close about to reach its fallback takes the
-       late card below (its wallet prompt is about to go out). */
     if (ph.fast && ph.phase === 'wait' && !ph.expiring && !(close && ph.soon)) {
       var wl = Math.max(1, Math.ceil(ph.left));
       return {
@@ -6922,7 +5865,6 @@
           : 'If none comes in ' + wl + ' s, your ' + fmtUsdShort(money) + ' comes back.')
       };
     }
-    /* v5 fast market, an open past the keeper's window: there is no fill left, only the refund */
     if (ph.fast && !close && ph.phase === 'fallback') {
       return {
         cls: 'is-bad', steps: [sent, ['No fresh price in time. Your ' + fmtUsdShort(money) + ' is safe.', 'is-on is-bad'], [end, 'is-skip']],
@@ -6931,14 +5873,10 @@
     }
     if (ph.phase === 'fallback' || ph.phase === 'wait') {
       var note;
-      /* a fast market's close past its window (16.2): the one-tap key finishes it in the three public seconds, at the
-         oracle price; after them, or without a key, it is the wallet's, at the worse of the two prices */
       var own = !!(ph.fast && close && ph.phase === 'fallback' && (ph.own || req.own));
       var viaKey = !!(ph.fast && close && !own && (DEMO ? sess.demoOn : sessionLive()));
       if (req.busy) note = viaKey ? 'Finishing it at the Hyperliquid oracle price…' : 'Asking your wallet to finish it…';
       else if (ph.expiring) note = close ? "Almost out of time. If it doesn't close, it stays open and you can try again." : "Almost out of time. If it doesn't fill, your money comes back.";
-      /* a fast market's close past its window fills at the oracle price of its block (V5P_SPEC 12.3); the HyperCore
-         rule keeps the worse of the two prices */
       else if (own) note = (autoFillEnabled() && !req.prompted ? 'Your wallet will ask you to close it. ' : '') + 'Only your own wallet can finish it now. It fills at the Hyperliquid oracle price of that moment or the price when you asked to close, whichever is worse for you. Or let it run out and close again.';
       else if (viaKey) note = 'No fresh price came in time. It is finished at the Hyperliquid oracle price of this moment.';
       else if (ph.fast && close) note = (autoFillEnabled() && !req.prompted ? 'Your wallet will ask you to finish it' + (ph.soon ? ' in a moment. ' : '. ') : '') + 'If it lands within ' + FALLBACK_SECS + ' s it fills at the Hyperliquid oracle price of that moment; later, at that price or the price when you asked to close, whichever is worse for you.';
@@ -6961,53 +5899,43 @@
     };
   }
 
-  /* The trader's standing consent to the automatic fallback fill (on unless switched off). */
   function autoFillEnabled() {
     var v = lsGet(LS.autoFill);
     return v == null ? true : v === '1';
   }
 
-  /* A custom error from any contract the page talks to (exchange, referrals, router, proxy), or null. */
   function parseAnyError(data) {
     var ifaces = [exIface, refIface, routerIface, proxyIface, vaultIface, bookIface];
     for (var i = 0; i < ifaces.length; i++) {
       if (!ifaces[i]) continue;
-      try { var p = ifaces[i].parseError(data); if (p) return p; } catch (e) { /* not this one */ }
+      try { var p = ifaces[i].parseError(data); if (p) return p; } catch (e) { }
     }
     return null;
   }
 
-  /* The contract error name behind a failed transaction, or null. */
   function revertName(err) {
     var data = revertData(err);
     var p = data ? parseAnyError(data) : null;
     if (p) return p.name;
-    try { if (err && err.revert && err.revert.name) return err.revert.name; } catch (e) { /* ignore */ }
+    try { if (err && err.revert && err.revert.name) return err.revert.name; } catch (e) { }
     return null;
   }
 
-  /* A request is about to go late (requestPhase soon) or is late: its card says so; when no card
-     for it is on screen, a toast says it too, so the wallet never pops up without a reason in
-     view. autoFill asks only after this has run. cards: the elements that show this request. */
   function noteLate(req, what, cards, refund) {
     if (req.lateToast) return;
     req.lateToast = true;
     req.lateSeen = Date.now();
     if ((cards || []).some(inView)) return;
-    /* refund: a fast market's open that got no price in time (v5): what is left is the money back */
     if (refund) toast(what + ' got no fresh price in time. ' + (autoFillEnabled() ? 'Your wallet will ask you to get the ' + refund + ' back.' : 'Tap Get ' + refund + ' back.'), 'warn');
     else toast(what + ' is taking longer than usual. ' + (autoFillEnabled() ? 'Your wallet will ask you to finish it.' : 'Tap Finish now to finish it.'), 'warn');
   }
 
-  /* An element the user can see right now: laid out, on screen, not in the folded-away sheet. */
   function inView(n) {
     if (!n || !n.getBoundingClientRect) return false;
     var r = n.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight && getComputedStyle(n).visibility !== 'hidden';
   }
 
-  /* The elements that show an open request: the ticket's progress card when it follows it, and
-     its card under Your positions. */
   function openReqEls(r) {
     var out = [];
     if (tk.phase && tk.reqId === r.id) out.push($('ticketProgress'));
@@ -7021,23 +5949,13 @@
     return host ? host.querySelector('.pos-card[data-id="' + String(pid) + '"]') : null;
   }
 
-  /* A trade's result toast is left out when a card on screen already says it, or while the ticket
-     sheet is up (the cards show it when it closes). */
   function resultToast(cards, text, kind, link, ttl) {
     if (ui.sheet || (cards || []).some(inView)) return null;
     return toast(text, kind, link, ttl);
   }
 
-  /* The moment a request enters the fallback window, ask the wallet to fill it: from then on
-     anyone may fill it at the trader-worse of p0 and the print of their choosing until expiry
-     (52 s by default), and the trader cannot cancel; the trader's own worst-of fill ends that
-     option. One prompt per request (a rejected prompt leaves the Finish now button); only once
-     noteLate has put "Taking longer than usual" on screen, which it does LATE_SHOW_MS before the
-     window opens (requestPhase soon), so the prompt is not held back. The window itself starts a
-     second after the keeper window (CANCEL_PAD_S), so the transaction cannot land inside it. One
-     wallet transaction at a time. Runs on the countdown tick while anything is pending. */
   function autoFill() {
-    if (DEMO && demoOpt('auto') !== '1') return;   /* the demo sends by itself only when asked to (&auto=1) */
+    if (DEMO && demoOpt('auto') !== '1') return;
     if (state.busy || !autoFillEnabled() || !wallet.account) return;
     if (!DEMO && !sessionLive() && (!wallet.signer || wallet.chainId !== CHAIN_ID)) return;
     var now = chainNow();
@@ -7057,7 +5975,6 @@
       var p = posById(pids[j]);
       if (!p) continue;
       if (e2 < fillFrom(p.instrumentId) || e2 > fillEnd(p.instrumentId)) continue;
-      /* a close that is the wallet's alone (16.2) is not sent by itself while the wallet is elsewhere: its card has the key */
       if (!DEMO && closeOwnOnly(pids[j]) && (!wallet.signer || wallet.chainId !== CHAIN_ID)) continue;
       cr.prompted = true;
       executeCloseNow(p);
@@ -7065,10 +5982,6 @@
     }
   }
 
-  /* ---- progress cards: the ticket's, a request still opening, a position closing ---- */
-
-  /* A card with a title, three steps, a note, up to two buttons and, on a late request, the "ask
-     my wallet" setting. The buttons call onBtn / onBtn2, which read the state at click time. */
   function makeProg(title, onBtn, onBtn2) {
     var box = el('div', 'prog');
     var t = el('div', 'prog-title', title);
@@ -7103,7 +6016,6 @@
     return box;
   }
 
-  /* v: { title, cls, steps: [[text, cls] x3], note, btn, btnCls, btnFree, btn2, late } */
   function setProg(box, v) {
     box.className = 'prog' + (v.cls ? ' ' + v.cls : '');
     if (v.title != null) setRole(box, 'title', v.title);
@@ -7127,21 +6039,10 @@
     if (auto) auto.hidden = !v.late;
   }
 
-  /* ---- (CF_PNL) an order on its way in, drawn as the position it becomes ----
-     The owner: "we were going to make it so that visually to the trader it looked instant on the card". From the tap
-     the card is the position: side, coin, leverage, what was put in and the size; the entry it will fill at (the
-     latest settlement print with the market's entry spread: the keeper fills at the print of the block it lands in,
-     Exchange.executeOpen); the liquidation that entry gives; the P&L of that position at the print now (before the fill
-     that is the spread, all it can have made or lost); and, where CLOSE POSITION will be, the fill counting down:
-     Sending, then Filling · 2.4 s from the request's block to the block the keeper's fill lands in (minDelay + 1 s,
-     p50 3 s over 839 keeper trades). When the fill lands the card keeps its place and its figures become the real ones;
-     a refund or a revert takes its place at once and says so. Late and expired requests keep their words and buttons
-     (progressView). kind: 'quick' (sent, no request on chain yet) or 'open' (a request, pend.opens). */
   function openingFigures(r) {
     var S = window.ConfettiSettle, inst = state.byInstId[r.instrumentId], m = inst && inst.market;
     var out = { px: NaN, entry: NaN, liq: NaN, pnl: NaN, payout: NaN, away: NaN, cls: '', sz: m ? m.szDecimals : null, fresh: false };
     if (!S || !inst || !m) return out;
-    /* a fast market fills at its print: the estimated one (fastPx18), as the card will once it has filled */
     var fpx = fastPx18(r.instrumentId);
     var px18 = fpx != null ? fpx : house.oraclePx18ById[r.instrumentId];
     out.fresh = settlePrice(m).fresh && px18 != null;
@@ -7158,13 +6059,11 @@
     var v = inst.raw ? S.value(pos, inst.raw, px18, BigInt(Math.floor(house.chainTs || 0)), qEmpty) : null;
     out.px = S.px(px18); out.entry = S.px(entry18);
     out.liq = S.px(S.positionBust(pos));
-    /* against what the request holds: the stake and the open fee reserved with it (v5) */
     if (v) { out.pnl = S.usd(v.pnl - (v.tradeFee || 0n)) - reqFee(r); out.payout = S.usd(v.payout); }
     out.away = out.liq > 0 ? Math.max(0, r.isLong ? (out.px - out.liq) / out.px : (out.liq - out.px) / out.px) : NaN;
     return out;
   }
 
-  /* The status where CLOSE POSITION will be: { say, share (0..1 of the countdown), tone, btn, note }. */
   function openingStatus(r, kind) {
     var at = 'fills at the ' + pxWord(r.instrumentId);
     if (kind === 'quick') return { say: r.walletPath ? 'Sent from your wallet…' : 'Sending…', share: 0, tone: '', note: at, sending: true };
@@ -7268,16 +6167,9 @@
     setRole(card, 'est', st.note);
   }
 
-  /* An order from the tap until its request is on chain, and a request until it fills: both drawn as the position
-     they become (openingCard). */
   function quickOpenCard(r) { return openingCard(r, 'quick'); }
   function pendingOpenCard(r) { return openingCard(r, 'open'); }
   function updateOpenProg(card, r) { fillOpening(card, r, 'open'); }
-
-  /* ---- desktop (>= 901 px): positions as a table (piece C) ----
-     Each position is a 40 px row of nine cells on the --dk-pos-cols grid; a request, a close being
-     checked and a result are one wide row. The roles (pnl, now, liq, act, est) are the card's, so
-     fillPositionPnl and fillCardAction serve both. (isDesk / onDeskChange are piece A's, beside isPhone.) */
 
   function dkCell(cls, text, role) {
     var c = el('div', 'dk-cell' + (cls ? ' ' + cls : ''), text);
@@ -7285,7 +6177,6 @@
     return c;
   }
 
-  /* The first cell: the side tag, the coin, the leverage (and a word before, a note after). */
   function dkWho(isLong, sym, lev, pre, post) {
     var who = dkCell('dk-who');
     if (pre) who.appendChild(el('span', 'dk-pre', pre));
@@ -7295,8 +6186,6 @@
     return who;
   }
 
-  /* The Close cell while something is happening: the sentence (the card's step that is on),
-     the note under it, and the one button (Finish now, Try again, Get $X back). */
   function dkStatusEl(onBtn) {
     var box = el('div', 'dk-status');
     var txt = el('div', 'dk-say-wrap');
@@ -7311,7 +6200,6 @@
     return box;
   }
 
-  /* v: progressView's shape (steps, cls, note, btn, btnCls, btnFree), as setProg reads it */
   function dkSetStatus(box, v) {
     var steps = v.steps || [], on = null;
     for (var i = 0; i < steps.length; i++) if (/\bis-on\b/.test(steps[i][1] || '')) { on = steps[i]; break; }
@@ -7331,16 +6219,12 @@
     }
   }
 
-  /* One open position as a table row: POSITION · SIZE · PUT IN · ENTRY · NOW · LIQUIDATION · P&L ·
-     % · CLOSE. pos-card, is-long / is-short, data-id and .close-btn stay for the tour and the
-     close path. */
   function dkPositionRow(p) {
     var m = positionMarket(p);
     var sz = m ? m.szDecimals : null;
     var row = el('div', 'pos-card dk-row ' + (p.isLong ? 'is-long' : 'is-short'));
     row.setAttribute('data-id', String(p.id));
     if (fx.fresh[String(p.id)]) { delete fx.fresh[String(p.id)]; if (!isPhone() && !reducedMotion()) row.classList.add('is-fresh'); }
-    /* the size and the amount put in ride in the title too: a narrow window drops their columns */
     row.title = 'Position #' + p.id + ' · size ' + fmtUsd(p.margin * p.leverage) + ' · put in ' + fmtUsd(posColl(p)) + levNote(p);
     if (chart.pick === String(p.id)) row.classList.add('is-picked');
     row.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('button, input, a, label')) return; pickPosition(p.id); });
@@ -7367,8 +6251,6 @@
     return row;
   }
 
-  /* The head's "Open 2 · In trades $20.00 · P&L -$4.62" and the column head, from the same locals
-     as the account strip (acct.marginInUse + acct.pending, openPnl()). */
   function renderDkPosHead() {
     var dk = posTable();
     var ready = !!(wallet.account && hasExchange() && acct.loaded);
@@ -7398,7 +6280,6 @@
     if (ch) ch.hidden = !(dk && ready && acct.positions.length > 0);
   }
 
-  /* Finish now (late) or Get $X back (expired) on an open request, by its phase at click time. */
   function openReqAction(r) {
     if (!pend.opens[r.id] || r.busy || r.requestedAt == null) return;
     var ph = requestPhase(r.requestedAt, r.instrumentId);
@@ -7406,9 +6287,6 @@
     else if (ph.phase === 'expired') cancelOpenNow(r);
   }
 
-  /* One card per open position: side, coin, leverage, P&L in $ and %, entry, now, liquidation
-     (amber, then red, as it nears), amount put in and size; CLOSE POSITION across the bottom with
-     about what it gives back. With a close on its way the button becomes the progress card. */
   function positionCard(p) {
     if (posTable()) return dkPositionRow(p);
     var m = positionMarket(p);
@@ -7453,23 +6331,14 @@
     return c;
   }
 
-  /* The bottom of a position card: CLOSE POSITION and its estimate; "Confirm in your wallet…"
-     while the wallet is up; the close's progress once it is filed. Rebuilt only when that mode
-     changes, so a button is never swapped out under a finger. */
   function fillCardAction(card, p) {
     var act = card.querySelector('[data-role="act"]');
     if (!act) return;
     var pid = String(p.id);
     var cr = acct.closeReqs[pid];
-    /* retrying: Try again is clearing the expired request, then files a new one (closing takes
-       over the moment the wallet is asked); checking: the request is gone from chain and the
-       result is being read from the logs; settling: the logs say it closed */
     var mode = ui.retrying[pid] && !ui.closing[pid] ? 'retrying' : cr ? 'req' : ui.closing[pid] ? 'wallet'
       : ui.checking[pid] ? 'checking' : ui.settling[pid] ? 'settling' : 'idle';
     var dk = card.classList.contains('dk-row');
-    /* (CF_PNL) cards: a close in flight keeps CLOSE POSITION's 52 px (the countdown where the button was, what comes
-       back under it, live), so the card does not jump at the tap; only a late or expired close, which needs its
-       words and buttons, takes the progress card */
     if (!dk && mode === 'req' && cr.requestedAt != null) {
       var cph = requestPhase(cr.requestedAt, p.instrumentId);
       if (!(cph.phase === 'wait' && !cph.expiring && !cph.soon && !cph.slow)) mode = 'late';
@@ -7491,7 +6360,6 @@
       act.setAttribute('data-mode', mode);
       act.textContent = '';
       if (dk) {
-        /* desktop: "Close · about $4.44" (the est role is the button's label), or the sentence */
         if (mode === 'idle') {
           var db = el('button', 'btn btn-sm close-btn', 'Close');
           db.type = 'button';
@@ -7508,7 +6376,6 @@
         est.setAttribute('data-role', 'est');
         act.appendChild(est);
       } else {
-        /* v5: a share close says which share (cr.bps once filed; ui.closing holds it while the wallet asks) */
         var share = cr ? cr.bps : ui.closing[pid];
         act.appendChild(makeProg('Closing ' + (share > 0 && share < 10000 ? fmtBps(share) + ' of ' : '') + posLabel(p), function () { closeReqAction(posById(pid) || p); }));
       }
@@ -7528,12 +6395,8 @@
     else put(box, progressView('close', cr, p.margin, p.instrumentId));
   }
 
-  /* What a send in flight says: the wallet's confirm, the one-time one-tap turn-on, or Sending (one-tap, and the demo
-     once its pretend one-tap is on, which asks no wallet) */
   function sendWord() { return state.turningOn ? 'Turn on one-tap in your wallet (once)…' : state.viaSession || (DEMO && sess.demoOn) ? 'Sending…' : 'Confirm in your wallet…'; }
 
-  /* (CF_PNL) The countdown block (an order filling, a close settling): one sentence, the 3 px line that fills over
-     the wait, and a button when one is needed. */
   function makeFillBlock(onBtn) {
     var fill = el('div', 'pc-fill'); fill.setAttribute('data-role', 'fill');
     var say = el('span', 'pc-fill-say'); say.setAttribute('data-role', 'say');
@@ -7556,8 +6419,6 @@
     if (bar) bar.style.width = Math.round(clamp(st.share, 0, 1) * 100) + '%';
   }
 
-  /* What a close in flight says, by its mode: sending, the countdown from the request's block to the block the
-     keeper's fill lands in, the result being read, done. */
   function closingStatus(mode, cr, instId) {
     if (mode === 'wallet') return { say: sendWord(), share: 0, tone: '', sending: true };
     if (mode === 'checking') return { say: 'Checking the result…', share: 1, tone: '' };
@@ -7567,10 +6428,8 @@
     return { say: left > 0.05 ? 'Closing · ' + left.toFixed(1) + ' s' : 'Closing · any moment', share: clamp(1 - left / fillSecs(instId), 0, 1), tone: '' };
   }
 
-  /* A close whose request is gone from chain, while the logs are read for how it ended. */
   var CHECKING_VIEW = { steps: [['Sent', 'is-done'], ['Checking the result…', 'is-on'], ['Closed', '']] };
 
-  /* Finish now (late) or Try again (expired) on a close, by its phase at click time. */
   function closeReqAction(p) {
     var cr = acct.closeReqs[String(p.id)];
     if (!cr || cr.busy) return;
@@ -7578,9 +6437,6 @@
     if (ph.phase === 'fallback') executeCloseNow(p);
     else if (ph.phase === 'expired') retryClose(p);
   }
-
-  /* ---- results that stay where the position was: closed (about a minute), liquidated and
-     "while you were away" (until OK) ---- */
 
   function addRecent(r) {
     r.key = r.key || String(Date.now());
@@ -7602,8 +6458,6 @@
     card.setAttribute('data-recent', r.key);
     if (posTable()) return dkRecentRow(card, r);
     var title = el('div', 'rc-title', r.title);
-    /* phones (ph-only, so the desktop card is as before): the money on the title line, and one
-       short line under it in place of the first line */
     if (r.money) title.appendChild(el('span', 'rc-money ph-only' + (r.moneyCls ? ' ' + r.moneyCls : ''), r.money));
     card.appendChild(title);
     if (r.ph) { card.classList.add('has-ph'); card.appendChild(el('div', 'rc-line rc-ph ph-only', r.ph)); }
@@ -7624,8 +6478,6 @@
     return card;
   }
 
-  /* desktop: the result as one row: the title, its lines joined with " · " (the whole text in the
-     title), then the buttons and OK */
   function dkRecentRow(card, r) {
     card.classList.add('dk-row', 'dk-wide');
     card.appendChild(el('div', 'rc-title', r.title));
@@ -7656,10 +6508,6 @@
     return Object.keys(pend.opens).map(function (k) { return pend.opens[k]; }).sort(function (a, b) { return Number(a.id) - Number(b.id); });
   }
 
-  /* What Your positions shows, top to bottom: result cards that belong to no position ("while you
-     were away"), requests still opening, then the positions newest first. A position's result card
-     (closed, liquidated) takes that position's place, before and after the position leaves the
-     list, and a close whose result is being read keeps a card there once the position is gone. */
   function posItems() {
     var items = [], slots = [], seen = {};
     ui.recent.forEach(function (r) { if (r.pid == null) items.push({ kind: 'recent', r: r, key: 'r' + r.key }); });
@@ -7674,7 +6522,6 @@
       var pid = String(p.id);
       if (seen[pid]) return;
       seen[pid] = true;
-      /* margin and added margin in the key: a share close or added margin redraws the card's fixed figures */
       slots.push({ id: BigInt(p.id), item: { kind: 'pos', p: p, key: 'p' + pid + ':' + String(p.entryPx18) + ':' + p.margin + ':' + (p.added || 0) } });
     });
     Object.keys(ui.checking).forEach(function (pid) {
@@ -7687,15 +6534,12 @@
     return items;
   }
 
-  /* The shape of the positions list (which cards, in which order); the cards are rebuilt only
-     when it changes and updated in place otherwise. */
   function posSigOf() {
     var parts = [wallet.account || '-', acct.loaded ? 'L' : '-', hasExchange() ? 'X' : '-'];
     posItems().forEach(function (it) { parts.push(it.key); });
     return parts.join('|');
   }
 
-  /* The card of a close being checked once its position has left the list. */
   function checkingCard(pid, p) {
     var card = el('div', 'pos-card is-pending' + (p && p !== true ? (p.isLong ? ' is-long' : ' is-short') : ''));
     card.setAttribute('data-check', pid);
@@ -7720,8 +6564,6 @@
     Array.prototype.slice.call(host.children).forEach(function (c) { if (c.id !== 'posEmpty') host.removeChild(c); });
   }
 
-  /* Your positions: result cards, requests still opening, then one card per position. On a phone
-     the panel moves above the chart while there is anything in it (.has-pos). */
   function renderPositions() {
     syncPositionLines();
     var host = $('posLines');
@@ -7744,7 +6586,6 @@
     renderDkPosHead();
     if (!wallet.account) {
       empty.textContent = 'Connect a wallet to see your positions. ';
-      /* the demo link a phone visitor sees without a tap (the ticket's own link sits inside the BUY sheet) */
       if (!DEMO && window.ethers) { var td = el('a', 'empty-demo', 'No wallet yet? Try the demo.'); td.id = 'posTryDemo'; td.href = 'trade.html?demo=1'; empty.appendChild(td); }
       empty.hidden = false; return;
     }
@@ -7759,14 +6600,13 @@
       else if (it.kind === 'quick') frag.appendChild(quickOpenCard(it.r));
       else if (it.kind === 'open') frag.appendChild(pendingOpenCard(it.r));
       else if (it.kind === 'checking') frag.appendChild(checkingCard(it.pid, it.p));
-      else { frag.appendChild(positionCard(it.p)); try { frag.appendChild(tpslSub(it.p)); } catch (e) { /* the rule line never blocks the card */ } }
+      else { frag.appendChild(positionCard(it.p)); try { frag.appendChild(tpslSub(it.p)); } catch (e) { } }
     });
     host.appendChild(frag);
     renderPhRows();
     watchPending();
   }
 
-  /* The cheap pass: prices, countdowns and buttons of the cards already there, in place. */
   function updateCards() {
     var host = $('posLines');
     if (!host) return;
@@ -7788,9 +6628,6 @@
 
   function updatePositionPrices() { updateCards(); }
 
-  /* Countdown tick, four times a second while anything is pending: a request that just went late
-     gets its toast, the cards and the ticket's progress card move on, then the wallet is asked to
-     finish a late request when the trader agreed to that. */
   function updatePendingLines() {
     pendingOpenList().forEach(function (r) {
       if (r.requestedAt == null) return;
@@ -7810,8 +6647,6 @@
     autoFill();
   }
 
-  /* ---- the ticket's progress card (tk) ---- */
-
   function tkSet(phase, fields) {
     tk.phase = phase;
     if (fields) Object.keys(fields).forEach(function (k) { tk[k] = fields[k]; });
@@ -7829,7 +6664,6 @@
     renderAction();
   }
 
-  /* Ten seconds of "Open at": then the form again; on a phone the sheet closes onto the new card. */
   function tkDoneOpened() {
     if (tk.phase !== 'opened') return;
     var id = tk.posId;
@@ -7854,7 +6688,6 @@
       return v;
     }
     if (tk.phase === 'opened') {
-      /* the owner, 2026-10-25: a first-timer did not know where the position went or how to close it */
       var where = isPhone() ? 'It is the top row of the page. Tap the row to close it.'
         : isSheetMode() ? 'It is the first card at the top of the page. CLOSE POSITION is on the card.'
         : posTable() ? 'It is the top row of Your positions, under the chart. Close is on the row.'
@@ -7870,13 +6703,10 @@
     return { cls: 'is-bad', title: title, steps: [[tk.msg || 'That did not go through.', 'is-on is-bad'], ['Opening', 'is-skip'], ['Open', 'is-skip']], btn: 'OK', btnFree: true };
   }
 
-  /* The progress card where OPEN POSITION was. rebuild: a new phase (fresh buttons). */
   function renderTicketProgress(rebuild) {
     var host = $('ticketProgress');
     var btn = $('actionBtn');
     if (!host) return;
-    /* phones: while a request is out the form folds away (trade.html), so the card sits right
-       under the direction buttons and its late / expired buttons stay on screen */
     var tc = document.querySelector('.ticket');
     if (tc) tc.classList.toggle('is-going', !!tk.phase);
     if (!tk.phase) {
@@ -7897,7 +6727,6 @@
     var was = box.className;
     setProg(box, v);
     renderBarStatus(v);
-    /* a new phase or a new state (late, expired) in the sheet: keep the card in sight */
     if ((rebuild || box.className !== was) && ui.sheet && host.scrollIntoView) host.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
@@ -7907,7 +6736,6 @@
     tkReset();
   }
 
-  /* Phones: the ticket's progress in one line over the bar while the sheet is closed. */
   function renderBarStatus(v) {
     var s = $('barStatus');
     if (!s) return;
@@ -7935,21 +6763,18 @@
     if (!wallet.account || acct.positions.length === 0) renderAction();
   }
 
-  /* ---- wallet ------------------------------------------------------------------ */
-
   var announced = [];
 
   function listenForProviders() {
     window.addEventListener('eip6963:announceProvider', function (ev) {
       if (ev && ev.detail && ev.detail.provider) announced.push(ev.detail);
     });
-    try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { /* ignore */ }
+    try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { }
   }
 
-  /* Wallets announce themselves (EIP-6963). With more than one, Connect asks which and remembers it for the silent reconnect. */
   var WALLET_KEY = 'confetti.wallet';
   function walletPref() { try { return localStorage.getItem(WALLET_KEY) || ''; } catch (e) { return ''; } }
-  function setWalletPref(v) { try { localStorage.setItem(WALLET_KEY, v); } catch (e) { /* storage blocked */ } }
+  function setWalletPref(v) { try { localStorage.setItem(WALLET_KEY, v); } catch (e) { } }
   function walletList() {
     var seen = {};
     return announced.filter(function (d) {
@@ -8011,11 +6836,6 @@
     });
   }
 
-  /* (2026-11-05, the owner: "phantom still isnt working for desktop confetti") What a refused connect means, in the
-     wallet's own terms, shown as a message and inside First steps' card, with the wallet's own words at the end so the
-     next report carries them. Phantom answers -32603 without opening anything when its page script fails (before
-     2026-11-05 03:21 UTC: the page's script policy blocked its eval; a tab opened before then still has the old policy
-     until it reloads) or when its record for this site is stuck. */
   function connectWalletName(eth) {
     var hit = walletList().filter(function (d) { return d.provider === eth; })[0];
     var n = hit && hit.info && hit.info.name ? String(hit.info.name) : (eth && eth.isPhantom ? 'Phantom' : eth && eth.isMetaMask ? 'MetaMask' : 'Your wallet');
@@ -8037,7 +6857,6 @@
     if (code === -32603) return name + ' did not open its connect window. Reload this page, make sure ' + name + ' is unlocked, then try again.' + tail;
     return name + ' did not connect: ' + describeError(e);
   }
-  /* Phantom's first answer after its background has been asleep can be this same -32603: ask once more before saying anything */
   function requestAccountsOnce(eth) {
     return eth.request({ method: 'eth_requestAccounts', params: [] }).catch(function (e) {
       if (connectErrCode(e) !== -32603) throw e;
@@ -8045,12 +6864,6 @@
     });
   }
 
-  /* (2026-11-06, the owner: "when i go to connect my metamask wallet, it will only connect to account 1 and not my
-     acccount 3") eth_requestAccounts answers with the accounts MetaMask already allowed for this site and asks nothing,
-     so once account 1 was allowed, Connect never showed MetaMask's account list again. A Connect or Switch wallet tap on
-     MetaMask asks for that list (wallet_requestPermissions), then reads what was ticked: the first is the account open
-     in MetaMask, and switching accounts in MetaMask moves the page (accountsChanged). Other wallets keep the plain
-     request, so Phantom's connect path stays as it is. */
   function isMetaMaskWallet(eth) {
     var hit = walletList().filter(function (d) { return d.provider === eth; })[0];
     var rdns = hit && hit.info && hit.info.rdns ? String(hit.info.rdns) : '';
@@ -8064,7 +6877,7 @@
       return eth.request({ method: 'eth_accounts', params: [] });
     }, function (e) {
       if (isUserRejection(e) || connectErrCode(e) === -32002) throw e;
-      return requestAccountsOnce(eth);   /* a MetaMask without the account list */
+      return requestAccountsOnce(eth);
     });
   }
 
@@ -8094,25 +6907,20 @@
       return onChainChanged();
     }).then(function () {
       if (wallet.chainId === CHAIN_ID) return;
-      /* While First steps runs for this wallet it picks the moment to switch: a wallet with nothing on HyperEVM brings
-         its ETH over first from the chain it is on, so Connect must not pull it to HyperEVM (the 2026-11-05 walk: it
-         did, and Bring ETH then had to switch it back); a wallet that does need the switch gets the same prompt the
-         moment the guide says so (setupShow) */
-      var st = null; try { st = setupStepNow(); } catch (e) { /* no guide */ }
+      var st = null; try { st = setupStepNow(); } catch (e) { }
       if (st) { setup.autoSwitch = wallet.account; setupRender(); return; }
       return switchChain().then(function () { return onChainChanged(); }).catch(switchFailed);
     }).catch(function (e) {
       if (!connected) {
         var msg = connectFailText(e, eth); setup.connectNote = msg;
-        if (!(setup.on && setup.step === 'connect')) toast(msg, 'err', null, 15000);   /* First steps' card says it: a message would cover its button */
+        if (!(setup.on && setup.step === 'connect')) toast(msg, 'err', null, 15000);
       }
       else toast(describeError(e), 'err');
       renderWallet(); renderAction();
-      try { setupRender(); } catch (x) { /* First steps never block the ticket */ }
+      try { setupRender(); } catch (x) { }
     });
   }
 
-  /* Reconnect silently when the wallet already authorised this site. */
   function tryAutoConnect() {
     var E = window.ethers;
     var eth = getInjected();
@@ -8126,13 +6934,9 @@
         subscribeWallet(eth);
         return onChainChanged();
       });
-    }).catch(function () { /* stay disconnected */ }).then(function () { tour.autoTried = true; setupRender(); });
+    }).catch(function () { }).then(function () { tour.autoTried = true; setupRender(); });
   }
 
-  /* (2026-11-04, the owner: MetaMask connected but First steps stayed on "Connect your wallet") A wallet approved from
-     its own window, not this page's button, tells the page nothing until a reload. While no wallet is connected, ask
-     every 3 s whether this site is now authorised and pick the account up as the silent reconnect does. Not after the
-     page's own Disconnect: that stays until the next Connect. */
   var EXT_POLL_MS = 3000, extPoll = null, extBusy = false;
   function watchExternalConnect() {
     if (extPoll) return;
@@ -8150,16 +6954,15 @@
           subscribeWallet(eth);
           return onChainChanged();
         });
-      }).catch(function () { /* still disconnected */ }).then(function () { extBusy = false; });
+      }).catch(function () { }).then(function () { extBusy = false; });
     }, EXT_POLL_MS);
   }
 
-  /* One wallet's events at a time: after Switch wallet the new one's, and anything the old one still says is ignored. */
   function subscribeWallet(eth) {
     if (wallet.subscribed === eth || typeof eth.on !== 'function') return;
     var prev = wallet.subscribed, h0 = wallet.handlers;
     if (prev && h0 && typeof prev.removeListener === 'function') {
-      try { prev.removeListener('accountsChanged', h0.acc); prev.removeListener('chainChanged', h0.chain); prev.removeListener('disconnect', h0.gone); } catch (e) { /* the guard below covers it */ }
+      try { prev.removeListener('accountsChanged', h0.acc); prev.removeListener('chainChanged', h0.chain); prev.removeListener('disconnect', h0.gone); } catch (e) { }
     }
     wallet.subscribed = eth;
     var h = wallet.handlers = {
@@ -8185,7 +6988,6 @@
     eth.on('disconnect', h.gone);
   }
 
-  /* The wallet's own name: its EIP-6963 announcement, else the flag it sets. */
   function walletName(eth) {
     eth = eth || wallet.eth; if (!eth) return 'Wallet';
     var hit = walletList().filter(function (d) { return d.provider === eth; })[0];
@@ -8193,10 +6995,6 @@
     return eth.isPhantom ? 'Phantom' : eth.isRabby ? 'Rabby' : eth.isCoinbaseWallet ? 'Coinbase Wallet' : (eth.isOkxWallet || eth.isOKExWallet) ? 'OKX Wallet' : eth.isMetaMask ? 'MetaMask' : 'Wallet';
   }
 
-  /* (2026-11-05, the owner: "it neeeds to say what wallet you are connected to and an option to close window "just
-     looking." or switch wallet because im stuck on this screen now") Switch wallet: with two or more wallets in this
-     browser the picker comes back (the pick is remembered); with one, its own account list where it has one
-     (wallet_requestPermissions), else where to change the account. */
   function switchWallet() {
     var list = walletList(), old = wallet.eth;
     setup.connectNote = null;
@@ -8228,19 +7026,15 @@
 
   function onChainChanged() {
     var E = window.ethers;
-    if (typeof brRefreshBal === 'function') try { brRefreshBal(); } catch (e) { /* the bridge card never blocks */ }
+    if (typeof brRefreshBal === 'function') try { brRefreshBal(); } catch (e) { }
     if (wallet.eth && wallet.account) {
       wallet.provider = new E.BrowserProvider(wallet.eth);
-      /* (2026-11-06, the owner's MetaMask popup: "Account 1" asking to send while the page sat on another account; "cant
-         even confirmn") getSigner() with no address signs as the wallet's first account, whichever that is at the time.
-         The signer is the account the page shows, so every send names it as "from" and the wallet asks for that one. */
       return Promise.resolve(new E.JsonRpcSigner(wallet.provider, wallet.account)).then(function (s) {
         wallet.signer = s;
       }).catch(function () { wallet.signer = null; }).then(function () {
         renderWallet(); renderAction(); renderStatus(); renderPositions(); renderRefer();
-        if (wallet.chainId !== CHAIN_ID && !(br.busy || br.inflight) && lsGet(setupKey()) === '1') toast('Your wallet is on ' + chainName(wallet.chainId) + '. Confetti runs on HyperEVM: tap Switch to HyperEVM.', 'err');   /* not mid-bridge: the wallet is there on purpose */
+        if (wallet.chainId !== CHAIN_ID && !(br.busy || br.inflight) && lsGet(setupKey()) === '1') toast('Your wallet is on ' + chainName(wallet.chainId) + '. Confetti runs on HyperEVM: tap Switch to HyperEVM.', 'err');
         restorePendingOpens();
-        /* read the last block seen before refreshAccount moves it on */
         scanAway(wallet.account);
         maybeStartTour();
         return Promise.all([refreshAccount(), refreshWalletUsdc(), loadHistory(true), loadReferral(), refreshSession()]);
@@ -8250,11 +7044,6 @@
     return Promise.resolve();
   }
 
-  /* (2026-11-05, the owner's screen recording: Connect ticked, then every "Switch to HyperEVM" tap answered 4100 "The
-     requested method and/or account has not been authorized by the user") The wallet no longer counts this site as
-     approved for the account it is on (Phantom checks its connected-apps record on every switch; an account change in
-     the wallet or a removed connection leaves the page holding an address the wallet will not act for). Ask the wallet
-     to approve the site again, then switch once more. */
   function switchChain() {
     var eth = wallet.eth || getInjected();
     if (!eth) return Promise.reject(new Error('No wallet.'));
@@ -8282,8 +7071,6 @@
         params: [{
           chainId: CHAIN_HEX,
           chainName: cfg.chainName || 'HyperEVM',
-          /* the official RPC in the wallet's add-network prompt (a third-party host there reads as a scam signal);
-             cfg.rpcUrl stays the page's own read endpoint */
           rpcUrls: [DEFAULT_RPC],
           nativeCurrency: cfg.nativeCurrency || { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
           blockExplorerUrls: cfg.explorerUrl ? [cfg.explorerUrl] : []
@@ -8297,7 +7084,6 @@
     });
   }
 
-  /* A switch the wallet refused or could not make: say so, with the network to add by hand. */
   function switchFailed(e) {
     var c4100 = false; walkError(e, function (x) { if (x && x.code === 4100) { c4100 = true; return true; } return false; });
     if (c4100) { toast('Your wallet says this site is not approved for the account it is on. Open your wallet, connect confetti.trade to this account (or switch back to the account you connected), then tap Switch to HyperEVM again.', 'err', null, 20000); return; }
@@ -8322,16 +7108,12 @@
 
   function disconnect() {
     wallet.account = null; wallet.signer = null; wallet.provider = null; wallet.chainId = null;
-    wallet.leftByUser = true;   /* the external-connect watch leaves the page disconnected until the next Connect */
+    wallet.leftByUser = true;
     resetAccount();
     renderWallet(); renderAction(); renderStatus();
     toast('Disconnected from this page. Your wallet may still list the site as connected.');
   }
 
-  /* The header: Connect, or the address (a tap opens Copy / explorer / Disconnect); Deposit and
-     Withdraw only once a wallet is connected. */
-  /* (2026-11-01, the owner: a "switch wallet to HyperEVM" button on the trade panel) the banner above the layout while a
-     connected wallet sits on another chain; its button runs the same switch as the ticket button. */
   function renderChainBanner() {
     var b = $('chainBanner'); if (!b) return;
     var on = !!(wallet.account && wallet.chainId != null && wallet.chainId !== CHAIN_ID);
@@ -8342,8 +7124,8 @@
   function renderWallet() {
     if (typeof swOnWallet === 'function') swOnWallet();
     renderChainBanner();
-    if (typeof limLoad === 'function') try { limLoad(); } catch (e) { /* ignore */ }
-    if (typeof tpslLoad === 'function') try { tpslLoad(); } catch (e) { /* ignore */ }
+    if (typeof limLoad === 'function') try { limLoad(); } catch (e) { }
+    if (typeof tpslLoad === 'function') try { tpslLoad(); } catch (e) { }
     var btn = $('connectBtn');
     if (!btn) return;
     if (wallet.account) {
@@ -8355,7 +7137,6 @@
       btn.title = '';
       btn.classList.add('btn-accent');
     }
-    /* .btn uppercases; an address stays as written (0xde00…, not 0XDE00…) */
     btn.style.textTransform = wallet.account ? 'none' : '';
     ['depositBtn', 'withdrawBtn'].forEach(function (id) { var b = $(id); if (b) b.hidden = !wallet.account; });
     var strip = $('acctStrip');
@@ -8365,7 +7146,6 @@
     renderPhAcct();
   }
 
-  /* Your address: copy it, see it on the explorer, or disconnect (no longer one tap away). */
   function openAccountMenu() {
     if (!wallet.account) return;
     setText('acctTitle', shortAddr(wallet.account));
@@ -8373,8 +7153,6 @@
     if (ex) ex.href = explorer('address', wallet.account);
     openDialog('acctModal');
   }
-
-  /* ---- error decoding ------------------------------------------------------------ */
 
   function walkError(err, fn) {
     var e = err, n = 0;
@@ -8402,9 +7180,6 @@
     return data;
   }
 
-  /* What a revert means, in the words a trader would use. Admin-only errors keep their short
-     technical text (nobody trading meets them). KeeperWindow and TooEarly never reach the
-     trader: the fill paths retry on them. */
   var FRIENDLY = {
     Unauthorized: function () { return 'Not allowed from this wallet.'; },
     ZeroAddress: function () { return 'Zero address.'; },
@@ -8460,30 +7235,25 @@
     MarginAboveSessionCap: function (a) { return 'Amount ' + fmtUsd(usd6ToNum(a[0])) + ' is above the one-click cap ' + fmtUsd(usd6ToNum(a[1])) + '.'; },
     NotYours: function () { return 'Not your request.'; },
     NotTrader: function () { return 'Only the trader may do that.'; },
-    /* v5 */
     CloseBpsOutOfRange: function () { return 'Pick a share from 0.01% to 100%.'; },
     PositionBusted: function () { return 'This position is past its liquidation price.'; },
-    /* v5 fast pricing */
     PriceDeviates: function () { return 'The price feed is unsettled for a moment. Try again shortly.'; },
     PriceUncertain: function () { return 'The price feed is unsettled for a moment. Try again shortly.'; },
     FastMarket: function () { return 'This market settles on its fast price only.'; },
     NotFastMarket: function () { return 'This market is not on the fast price.'; },
     FastWindowOver: function () { return 'Too late for that. An open is refunded; a close can now be finished only from your own wallet, or asked again once it has run out.'; },
-    /* v6: the stop loss in force owns this exit (a liquidation past an inside stop today; review finding S1 asks the
-       contracts for the same on a close filled at or past the stop by anyone but the trade's own wallet) */
     TriggerFirst: function () { return 'Your stop loss comes first here: this trade closes through its stop.'; }
   };
 
   function friendly(name, args) {
     var f = (errWords && errWords[name]) || FRIENDLY[name];
-    try { if (f) return f(args || []); } catch (e) { /* fall through */ }
+    try { if (f) return f(args || []); } catch (e) { }
     var list = [];
-    try { list = Array.from(args || []).map(function (x) { return String(x); }); } catch (e) { /* ignore */ }
+    try { list = Array.from(args || []).map(function (x) { return String(x); }); } catch (e) { }
     console.warn('revert ' + name + '(' + list.join(', ') + ')');
     return 'That didn\'t go through. Your balance is unchanged.';
   }
 
-  /* Short text for the `reason` selector of a refund or cancel event ("Didn't open: ..."). */
   var REASONS = {
     RequestExpired: 'it ran out of time', PriceJumped: 'the price moved too fast', EntryBusted: 'the price passed your liquidation price',
     MarketRetired: 'the market closed', OpensPausedGlobally: 'trading paused', OpensPausedForMarket: 'trading paused',
@@ -8493,7 +7263,7 @@
 
   function reasonText(selector) {
     var name = null;
-    try { var f = exIface && exIface.getError(selector); if (f) name = f.name; } catch (e) { /* unknown selector */ }
+    try { var f = exIface && exIface.getError(selector); if (f) name = f.name; } catch (e) { }
     if (!name) return 'for a reason the page could not read';
     return REASONS[name] || name;
   }
@@ -8506,14 +7276,11 @@
       if (data.slice(0, 10) === '0x08c379a0') {
         return 'That didn\'t go through: ' + E.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + data.slice(10))[0];
       }
-    } catch (e) { /* ignore */ }
+    } catch (e) { }
     console.warn('revert data ' + data);
     return 'That didn\'t go through. Your balance is unchanged.';
   }
 
-  /* v5: the errors whose words depend on what was asked. MarginBelowMinimum and LeverageOutOfRange
-     are the open's rules too (FRIENDLY says them for an open); on a share close and on add margin
-     they mean what these say. describeErrorAs says err with words in force for that one call. */
   var errWords = null;
   var CLOSE_SHARE_WORDS = {
     MarginBelowMinimum: function () { return 'What stays open would be under the ' + fmtUsdShort(minMargin()) + ' minimum. Close less, or close all of it.'; }
@@ -8550,8 +7317,6 @@
     return text.length > 220 ? text.slice(0, 220) + '…' : text;
   }
 
-  /* ---- transactions -------------------------------------------------------------- */
-
   function requireSigner() {
     if (!window.ethers) throw new Error('ethers.js not loaded.');
     if (!wallet.account || !wallet.signer) throw new Error('Connect a wallet first.');
@@ -8561,11 +7326,9 @@
     if (house.usdcBad) throw new Error('This exchange does not settle in native USDC.');
   }
 
-  /* kind: the trading call it is for; the share close (CLOSE_BPS) has its own ABI (EXCHANGE_V5_BPS_ABI) */
   function exchangeWrite(kind) { return new window.ethers.Contract(cfg.contracts.exchange, kind === CLOSE_BPS ? EXCHANGE_V5_BPS_ABI : exchangeAbi(), wallet.signer); }
   function usdcWrite() { return new window.ethers.Contract(USDC, ERC20_ABI, wallet.signer); }
 
-  /* One wallet transaction at a time: while one is out the other buttons that send wait. */
   function setBusy(on) {
     state.busy = !!on;
     if (!on) state.viaSession = false;
@@ -8579,11 +7342,6 @@
 
   function txLink(hash) { return DEMO ? null : { href: explorer('tx', hash), label: 'view' }; }
 
-  /* Dry-run with eth_call for a decoded revert reason, send, then wait for one confirmation.
-     quiet: no "waiting for confirmation" toast (trades: their progress card says it).
-     hooks (CF_PNL): sent(hash) the moment the transaction is out (the order's card follows it from there), and
-     overrides merged into the send (a session key's nonce and fees, so the send skips those reads). The receipt is
-     whichever comes first: ethers' own wait, or the block feed finding it at a head. */
   function sendTx(desc, method, args, quiet, from, hooks) {
     if (DEMO) return Promise.reject(new Error('Demo: nothing is sent.'));
     return simulate(method, args, from).then(function (gas) {
@@ -8591,7 +7349,7 @@
       if (hooks && hooks.overrides) a = withOverrides(a, hooks.overrides);
       return method.apply(null, a);
     }).then(function (tx) {
-      if (hooks && hooks.sent) { try { hooks.sent(tx.hash, tx); } catch (e) { /* never blocks the send */ } }
+      if (hooks && hooks.sent) { try { hooks.sent(tx.hash, tx); } catch (e) { } }
       var pending = quiet ? null : toast(desc + ': sent, waiting for the chain…', 'pending', txLink(tx.hash), 0);
       var wait = tx.wait();
       var both = headsFresh() ? Promise.race([wait, headReceipt(tx.hash)]) : wait;
@@ -8604,7 +7362,6 @@
     });
   }
 
-  /* args with overrides merged into the trailing overrides object (or one added). */
   function withOverrides(args, o) {
     var last = args[args.length - 1];
     var has = last && typeof last === 'object' && !Array.isArray(last) && typeof last !== 'bigint' && !(last instanceof Uint8Array);
@@ -8613,9 +7370,6 @@
     return (has ? args.slice(0, -1) : args.slice()).concat([merged]);
   }
 
-  /* The check before a send, as `from` on the page's own RPC (the wallet's RPC is a shared free one that turns away
-     a fast trader and answers with no reason, which read as "missing revert data"); resolves to a gas limit with
-     30 % headroom, or null when it could not estimate. Without `from` (or a read RPC) the method's own staticCall. */
   function simulate(method, args, from) {
     if (!from || !read.provider || typeof method.populateTransaction !== 'function') {
       return method.staticCall.apply(method, args).then(function () { return null; });
@@ -8623,14 +7377,12 @@
     return method.populateTransaction.apply(method, args).then(function (tx) {
       var q = { to: tx.to, data: tx.data, from: from };
       if (tx.value) q.value = tx.value;
-      /* (CF_PNL) side by side: a revert still comes back from the call with its reason */
       var sp = read.sendProvider || read.provider;
       var gas = sp.estimateGas(q).then(function (g) { return BigInt(g) * 13n / 10n; }, function () { return null; });
       return Promise.all([sp.call(q), gas]).then(function (r) { return r[1]; });
     });
   }
 
-  /* args with a gasLimit added (merged into a trailing overrides object, if the call has one). */
   function withGas(args, gas) {
     var last = args[args.length - 1];
     if (last && typeof last === 'object' && !Array.isArray(last) && typeof last !== 'bigint' && !(last instanceof Uint8Array)) {
@@ -8647,7 +7399,7 @@
       try {
         var p = exIface.parseLog({ topics: Array.from(log.topics), data: log.data });
         if (p && p.name === name) out.push(p);
-      } catch (e) { /* other contract's log */ }
+      } catch (e) { }
     });
     return out;
   }
@@ -8659,8 +7411,6 @@
     });
   }
 
-  /* The referrer to pass with requestOpen: the stored ?ref code's address until the account's
-     referrer is locked on chain (its first executed open); zero otherwise. Never self. */
   function referrerArg() {
     if (ref.locked || !isAddr(ref.addr)) return ZERO;
     if (wallet.account && ref.addr.toLowerCase() === wallet.account.toLowerCase()) return ZERO;
@@ -8668,15 +7418,8 @@
     return ref.addr;
   }
 
-  /* ---- one-click (SessionRouter session key) ------------------------------------------
-     The key is a plain private key in localStorage under the account; the router binds it to
-     the account with authorize (wallet, once, with SESSION_GAS_HYPE for the key's gas). The key
-     can only file and cancel the account's requests and fill them after the keeper window; it
-     can never deposit, withdraw, transfer or register a code (SessionRouter). */
-
   function sessionStoreKey() { return wallet.account ? LS.session + wallet.account.toLowerCase() : null; }
 
-  /* The account's key from localStorage as an ethers.Wallet on the read provider (cached by key). */
   function loadSessionKey() {
     var k = sessionStoreKey();
     var pk = k ? lsGet(k) : null;
@@ -8687,14 +7430,12 @@
 
   function dropSessionKey() {
     var k = sessionStoreKey();
-    if (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+    if (k) { try { localStorage.removeItem(k); } catch (e) { } }
     sess.key = null; sess.gasWei = null;
   }
 
   function fmtHype(wei) { return wei == null ? '—' : (Number(wei) / 1e18).toFixed(4); }
 
-  /* Live: the router's session for this account is this browser's key, it has more than a minute
-     left on the chain clock, and the key holds gas. */
   function sessionLive() {
     if (DEMO) return sess.demoOn;
     var s = sess.onchain;
@@ -8702,13 +7443,11 @@
       s.expiry > chainNow() + 60 && sess.gasWei != null && sess.gasWei >= sessionGasNeed());
   }
 
-  /* The gas the key must hold to send one more request at the fee now (at least SESSION_MIN_GAS). */
   function sessionGasNeed() {
     var need = sess.feeWei ? SESSION_TX_GAS * sess.feeWei : 0n;
     return need > SESSION_MIN_GAS ? need : SESSION_MIN_GAS;
   }
 
-  /* Why the session cannot carry a trade of `margin6` right now, in the words the ticket uses; '' when it can. */
   function oneTapWhy(margin6) {
     if (DEMO) return sess.demoOn ? '' : 'first';
     var s = sess.onchain;
@@ -8752,7 +7491,7 @@
       sess.gasWei = r[1] == null ? null : BigInt(r[1]);
       sess.loaded = true;
       renderSession(); renderAction();
-    }).catch(function () { /* transient RPC trouble: keep the last values */ });
+    }).catch(function () { });
   }
 
   function renderSession() {
@@ -8793,12 +7532,6 @@
     openDialog('sessionModal');
   }
 
-  /* authorize(key, expiry, cap, referrer, keySig) from the wallet with SESSION_GAS_HYPE. This
-     browser's key is reused (its leftover gas comes along) unless the router binds it to another
-     account; a new key is written to localStorage before the transaction, so the gas it receives
-     is never lost with the page. The referrer is the one a wallet open would pass (referrerArg);
-     the key signs the router's authorizationDigest (EIP-191 over the 32 bytes) to prove the
-     wallet holds it. */
   function submitAuthorize(capUsd, days) {
     if (DEMO) { toast('Demo: nothing is sent.'); return Promise.resolve(); }
     try { requireSigner(); } catch (e) { toast(e.message, 'err'); return Promise.resolve(); }
@@ -8813,9 +7546,6 @@
     }).then(function () { setBusy(false); });
   }
 
-  /* Forced one-tap: turn on, renew, top up or raise the cap in one wallet confirmation, so the trade that asked
-     (margin6, if an open) goes through the session key. Cap: the account's money now, at least
-     ONE_TAP_MIN_CAP_USD and never under this trade; 30 days. Rejected or failed: the error goes to the trade. */
   function ensureOneTap(margin6) {
     if (DEMO) {
       state.turningOn = true; renderAction(); updateCards();
@@ -8828,11 +7558,9 @@
     var have = (Number(acct.available) || 0) + (Number(acct.marginInUse) || 0);
     var capUsd = Math.max(ONE_TAP_MIN_CAP_USD, Math.ceil(have), margin6 != null ? Math.ceil(usd6ToNum(margin6)) : 0);
     var s = sess.onchain;
-    if (s && oneTapWhy(margin6) !== 'cap' && usd6ToNum(s.cap6) > capUsd) capUsd = Math.ceil(usd6ToNum(s.cap6));   // never lowers a cap
+    if (s && oneTapWhy(margin6) !== 'cap' && usd6ToNum(s.cap6) > capUsd) capUsd = Math.ceil(usd6ToNum(s.cap6));
     state.turningOn = true; renderAction(); updateCards();
     return authorizeSession(capUsd, ONE_TAP_DAYS).then(function () {
-      /* a load-balanced RPC can answer from a node behind the receipt: read until it shows the new session, so the
-         trade that asked goes through the key and not to the wallet a second time */
       var tries = 0;
       return (function read() {
         return refreshSession().then(function () {
@@ -8845,7 +7573,6 @@
       function (e) { state.turningOn = false; renderAction(); updateCards(); throw e; });
   }
 
-  /* authorize(key, expiry, cap, referrer, keySig) with SESSION_GAS_HYPE for the key's gas; resolves to the receipt. */
   function authorizeSession(capUsd, days) {
     var E = window.ethers;
     var a = wallet.account;
@@ -8853,7 +7580,7 @@
     loadSessionKey();
     var reuse = sess.key ? read.router.traderOf(sess.key.address).then(function (t) { return t === ZERO || t.toLowerCase() === a.toLowerCase(); }) : Promise.resolve(false);
     var expiry, cap6, referrer;
-    return Promise.all([reuse, loadReferral().catch(function () { /* keep the last referral state */ })]).then(function (r) {
+    return Promise.all([reuse, loadReferral().catch(function () { })]).then(function (r) {
       var ok = r[0];
       if (!ok) {
         var fresh = E.Wallet.createRandom();
@@ -8868,8 +7595,6 @@
     }).then(function (digest) {
       return sess.key.signMessage(E.getBytes(digest));
     }).then(function (keySig) {
-      /* the key's gas: SESSION_GAS_HYPE or what the wallet can spare, keeping SESSION_WALLET_KEEP_HYPE for this
-         transaction (a wallet with little HYPE still turns on; the keeper's gas station tops the key up) */
       return read.provider.getBalance(a).then(function (bal) {
         var want = E.parseEther(SESSION_GAS_HYPE), keep = E.parseEther(SESSION_WALLET_KEEP_HYPE);
         bal = BigInt(bal);
@@ -8879,8 +7604,6 @@
     });
   }
 
-  /* revoke() from the wallet when the router holds a session, then the key's leftover HYPE back
-     to the wallet (signed by the key), then the key leaves localStorage. */
   function submitRevoke() {
     if (DEMO) { toast('Demo: nothing is sent.'); return Promise.resolve(); }
     if (!wallet.account || !read.router) return Promise.resolve();
@@ -8902,7 +7625,6 @@
     }).then(function () { setBusy(false); });
   }
 
-  /* What is left of the key's HYPE, less a 21,000-gas transfer at twice the fee, back to `to`. */
   function returnSessionGas(to) {
     loadSessionKey();
     var key = sess.key;
@@ -8921,26 +7643,13 @@
     });
   }
 
-  /* The session key carries a trading call when the session is live and the call is one it may
-     make: requestOpen within the per-trade cap whose referrer the session already holds (the
-     router passes the session's stored referrer, and the first fill locks it for good; once the
-     account's referrer is locked any stored one is ignored), requestClose and the two cancels
-     through the router, and the two fallback fills straight on the exchange (anyone may fill
-     after the keeper window). An open whose non-zero referrer differs from the session's (not
-     yet locked) goes to the wallet. */
   function sessionCarries(kind, args) {
     if (!sessionLive() || house.usdcBad || house.gate) return false;
     if (kind === 'requestOpen') return sessionRefOk(args[4]) && BigInt(args[2]) <= sess.onchain.cap6;
-    /* v5 (16.2): past its three public seconds a fast market's late close is the owner's alone; the key would be
-       refused (FastWindowOver), so the wallet sends it */
     if (kind === 'executeClose' && closeOwnOnly(args[0])) return false;
     return true;
   }
 
-  /* The session may file an open with `referrer` (the one the page would pass): fine unless the
-     page has a non-zero referrer that differs from the session's stored one and the account's
-     referrer is not locked yet. A zero `referrer` defers to the stored one: the wallet signed it
-     into the session, and it outranks "no ref in this page load". */
   function sessionRefOk(referrer) {
     var s = sess.onchain;
     if (!s) return false;
@@ -8955,8 +7664,6 @@
   function walletTrade(desc, kind, args, hooks) {
     return Promise.resolve().then(function () {
       requireSigner();
-      /* v6: an open with its levels goes to the router (openWithTriggers: the request and the levels parked on it, for
-         this wallet only, one confirm) */
       if (kind === 'requestOpen' && hooks && hooks.trig) {
         if (!read.router) throw new Error('One-click is not ready on this page: open without take profit and stop loss, then set them on the card.');
         var router = new window.ethers.Contract(read.router.target, routerAbi(), wallet.signer);
@@ -8966,11 +7673,6 @@
     });
   }
 
-  /* Send a trading call (an Exchange function name and its wallet arguments): through the
-     session key when it carries the call, else from the wallet. A session the router refuses
-     before anything is sent (no session, expired, over the cap) or a key out of gas falls back to
-     the wallet once; an on-chain revert never does (the call already ran). Trades send quietly:
-     the progress card where the user clicked says what is happening, not a toast. */
   function sendTrade(desc, kind, args, again, hooks) {
     var opening = kind === 'requestOpen', asks = opening || kind === 'requestClose' || kind === CLOSE_BPS;
     if (DEMO) {
@@ -8978,12 +7680,8 @@
       return demoTx(kind, args, hooks);
     }
     if (!sessionCarries(kind, args)) {
-      /* forced one-tap: the trader's own requests turn it on (or renew / top up / raise it) first, once */
-      /* (no referrer test here: sessionRefOk says no when there is no session yet, the very case this is for, and
-         turning on signs this same referrer into the session) */
       if (ONE_TAP_FORCED && asks && !again && read.router && !house.usdcBad && !house.gate) {
         return ensureOneTap(opening ? args[2] : null).then(function () { return sendTrade(desc, kind, args, true, hooks); }, function (e) {
-          /* forcing one-tap never stops a trade: the trader said no, or it cannot turn on, and only then the wallet */
           if (isUserRejection(e)) throw e;
           return walletTrade(desc, kind, args, hooks);
         });
@@ -8995,8 +7693,6 @@
       ? new E.Contract(cfg.contracts.exchange, exchangeAbi(), sess.key)
       : new E.Contract(read.router.target, kind === CLOSE_BPS ? ROUTER_V5_ABI : routerAbi(), sess.key);
     var sargs = kind === 'requestOpen' ? args.slice(0, 4) : args;
-    /* v6: an open with its levels is the router's requestOpenWithTriggers (the cap and the session's referrer as
-       requestOpen; the levels parked on the request in the same transaction) */
     var skind = kind;
     if (kind === 'requestOpen' && hooks && hooks.trig) { skind = 'requestOpenWithTriggers'; sargs = sargs.concat([hooks.trig.tp18, hooks.trig.sl18]); }
     state.viaSession = true; renderAction(); updateCards();
@@ -9004,30 +7700,21 @@
     return inSessionTurn(function () {
       var sh = { sent: function (hash, tx) { sessNonceSent(keyAddr, tx); if (hooks && hooks.sent) hooks.sent(hash, tx); }, overrides: sessionOverrides(keyAddr) };
       return sendTx(desc, target[skind], sargs, true, keyAddr, sh).then(function (rc) { sess.nonceOk = true; return rc; }, function (e) {
-        /* mined and reverted: the nonce is spent and the next one is right; anything else: read it again next time */
         if (/reverted on chain/.test(String(e && e.message)) || (e && e.code === 'CALL_EXCEPTION' && e.receipt)) sess.nonceOk = true; else sess.nonce = null;
         throw e;
       });
     }).catch(function (e) {
       if (isNonceTrouble(e) && !(hooks && hooks.nonceRetry)) {
-        /* (CF_PNL) another tab sent with this key, or a node counted a nonce differently: read it again, once */
         return sendTrade(desc, kind, args, again, Object.assign({}, hooks || {}, { nonceRetry: true }));
       }
       if (!SESSION_ERRORS[revertName(e)] && !isGasShortfall(e)) throw e;
       state.viaSession = false; renderAction(); updateCards();
-      /* the key ran dry or the session ended between the check and the send: refresh, then the forced path
-         (one confirmation that fixes it) or, after that once, the wallet */
       return refreshSession().then(function () { return again ? walletTrade(desc, kind, args, hooks) : sendTrade(desc, kind, args, false, hooks); });
     });
   }
 
-  /* (CF_PNL) The session key's next nonce and its fees, known before the tap so the send goes out after the dry run
-     with no more reads: the nonce from the last send (or the last 10 s session read, whichever is higher), the fees as
-     ethers works them (twice the latest block's base fee plus the priority fee) from the block feed's base fee. Either
-     unknown: ethers reads it, as before. */
   function sessionOverrides(addr) {
     var o = {};
-    /* the cached nonce only after the send before it was mined (the session key sends one at a time) */
     if (sess.nonceFor === addr && sess.nonce != null && sess.nonceOk) o.nonce = sess.nonce;
     if (heads.baseFee != null && sess.priorityWei != null && headsFresh()) {
       o.maxPriorityFeePerGas = sess.priorityWei;
@@ -9037,7 +7724,6 @@
     return o;
   }
   function sessNonceSent(addr, tx) { if (tx && tx.nonce != null) { sess.nonceFor = addr; sess.nonce = Number(tx.nonce) + 1; sess.nonceOk = false; } }
-  /* a send the node refused for its nonce (nothing went out, so sending again is safe); never "already known" */
   function isNonceTrouble(e) {
     return walkError(e, function (x) {
       if (!x) return false;
@@ -9046,8 +7732,6 @@
     });
   }
 
-  /* The session key sends one transaction at a time: the ticket stays open while an order goes in, and two sends
-     together could read the same nonce. */
   function inSessionTurn(send) {
     var run = quick.queue.then(send, send);
     var settled = run.then(function () {}, function () {});
@@ -9055,17 +7739,12 @@
     return run;
   }
 
-  /* A trading action may start: a live session, or a wallet that can sign. */
   function tradeReady() {
     if (DEMO) return true;
     if (sessionLive() && !house.usdcBad && !house.gate && hasExchange()) return true;
     try { requireSigner(); return true; } catch (e) { toast(e.message, 'err'); return false; }
   }
 
-  /* Step one of an open: file the request. OPEN POSITION turns into the progress card at once
-     (Confirm in your wallet, then Sent and the countdown to the fill), never back to the button
-     in between; the request also shows under Your positions as a card. A keeper fills it a few
-     seconds later. busy is released as soon as the request is mined, not after the reads. */
   function submitOpen(onFiled) {
     var m = state.market;
     if (!tradeReady()) return;
@@ -9076,10 +7755,8 @@
     var lev = form.lev;
     var desc = sideWord(isLong) + ' ' + m.symbol + ' ' + lev + 'x';
     var maxed = form.maxed;
-    /* the ticket's take profit / stop loss, checked before anything is sent; parked under the request id once it is */
     var want = tpslTicketWant(m, isLong, lev);
     if (want.why) { toast(want.why, 'err'); tpslTicketCheck(); return; }
-    /* v6: on a fast market the levels go on chain with the request, in the same transaction */
     var tw = trigWant(m, want);
     var openArgs = [m.instrumentId, isLong, margin6, lev, referrerArg()];
     if (!tour.on && (DEMO ? (!ONE_TAP_FORCED || sess.demoOn) : sessionCarries('requestOpen', openArgs))) {
@@ -9088,14 +7765,10 @@
     }
     var released = false;
     function release() { if (!released) { released = true; setBusy(false); } }
-    /* a limit order asks whether its request reached the chain (true once the receipt is read; a sent request
-       whose event the page could not read counts as filed, since the position will show) */
     var told = false;
-    function tell(ok) { if (onFiled && !told) { told = true; try { onFiled(ok); } catch (e) { /* never blocks the ticket */ } } }
+    function tell(ok) { if (onFiled && !told) { told = true; try { onFiled(ok); } catch (e) { } } }
     setBusy(true);
     tkSet('wallet', { reqId: null, isLong: isLong, sym: m.symbol, lev: lev, margin: margin, txHash: null });
-    /* (CF_PNL) once the wallet has sent it, the order has its card under Your positions too (the ticket's progress
-       card stays where the button was); the block feed or the receipt turns it into the request */
     var wq = null;
     var sentHook = function (hash) {
       tk.txHash = hash;
@@ -9119,9 +7792,7 @@
         });
         if (tk.phase === 'wallet' || (tk.phase === 'req' && tk.reqId === id)) tkSet('req', { reqId: id });
         if (tw) trigParked(id, tw.tp18, tw.sl18, rc);
-        else if (want.tp != null || want.sl != null) { try { tpslPark(id, want, m, isLong, lev, Number(rc.blockNumber)); } catch (e) { /* ignore */ } }
-        /* the next visit starts from this amount; a Max amount (the whole balance) is not kept,
-           so a later all-in trade still goes through Max and its check */
+        else if (want.tp != null || want.sl != null) { try { tpslPark(id, want, m, isLong, lev, Number(rc.blockNumber)); } catch (e) { } }
         if (!maxed) lsSet(LS.amount, String(margin));
         noteRecent(m.symbol);
         tourEvent('submit');
@@ -9141,16 +7812,12 @@
     }).then(release);
   }
 
-  /* An open no wallet has to confirm: the card and the chart line show at the tap, the balance drops at once, and the
-     ticket stays free for the next trade. The request's own card takes over when it is on chain (submitOpen's path after
-     that is the one a limit order or a reload already takes: watchPending and its toast). */
   function quickOpen(m, isLong, margin, lev, args, desc, want, maxed, onFiled) {
     if (Date.now() - quick.last < QUICK_GAP_MS) return;
     quick.last = Date.now();
     var mid = state.mids[m.coin];
     var r = { key: 'q' + quick.next++, instrumentId: m.instrumentId, isLong: isLong, margin: margin, leverage: lev, px0: isFinite(mid) ? Number(mid) : 0, tapAt: Date.now() };
     quick.list.push(r);
-    /* what the request takes: the stake and, on v5, its open fee */
     var held = reqIn(r);
     acct.available -= held; acct.pending += held;
     if (!maxed) lsSet(LS.amount, String(margin));
@@ -9162,11 +7829,10 @@
       if (giveBack) { acct.available += held; acct.pending = Math.max(0, acct.pending - held); }
       state.viaSession = false;
     }
-    function tell(ok) { if (onFiled) { try { onFiled(ok); } catch (e) { /* never blocks the ticket */ } } }
+    function tell(ok) { if (onFiled) { try { onFiled(ok); } catch (e) { } } }
     var tw = trigWant(m, want);
     sendTrade(desc, 'requestOpen', args, false, { sent: function (hash) { r.txHash = hash; renderPositions(); }, trig: tw }).then(function (rc) {
       var ev = receiptEvents(rc, 'OpenRequested')[0];
-      /* on chain the money has moved: the account read coming next says so. The demo's own books already did. */
       drop(!!DEMO);
       if (ev) {
         var a = ev.args;
@@ -9177,7 +7843,7 @@
           requestedAt: heads.tsByBlock[Number(rc.blockNumber)] != null ? heads.tsByBlock[Number(rc.blockNumber)] : null, block: Number(rc.blockNumber), localAt: Date.now()
         });
         if (tw) trigParked(id, tw.tp18, tw.sl18, rc);
-        else if (want.tp != null || want.sl != null) { try { tpslPark(id, want, m, isLong, lev, Number(rc.blockNumber)); } catch (e) { /* ignore */ } }
+        else if (want.tp != null || want.sl != null) { try { tpslPark(id, want, m, isLong, lev, Number(rc.blockNumber)); } catch (e) { } }
       } else {
         toast('Sent, but the page could not read the request. Your positions show the result.', 'err');
       }
@@ -9186,18 +7852,15 @@
       return afterTx();
     }).catch(function (e) {
       drop(true);
-      /* (CF_PNL) said where the order was, at once: the card (the row on a phone) turns into the reason */
       var line = 'Your ' + m.symbol + ' ' + sideWord(isLong).toLowerCase() + ' did not go through: ' + trigOpenErr(e, tw) + ' Nothing was taken.';
       showOpenEnd('v' + r.key, r, "Didn't go through", line);
       resultToast([recentEl('v' + r.key), phEndRow('v' + r.key)], line, 'err');
       tell(false);
       renderAccount(); renderPositions(); renderAction();
       return refreshAccount();
-    }).catch(function () { /* the next regular read repairs the balance */ });
+    }).catch(function () { });
   }
 
-  /* (CF_PNL) The end of an order that never became a position (a refund, a revert), where its card was: a result card
-     (a row on a phone) for OPEN_END_MS, then gone. */
   var OPEN_END_MS = 15000;
   function showOpenEnd(key, r, title, line) {
     addRecent({ key: key, cls: 'is-loss is-open-end', title: title + ' · ' + sideWord(r.isLong) + ' ' + reqSym(r) + ' ' + r.leverage + 'x', lines: [line], ttl: OPEN_END_MS });
@@ -9208,13 +7871,11 @@
   }
   function phEndRow(key) { return document.querySelector('#phRows .ph-row[data-open="e' + key + '"]'); }
 
-  /* The fallback fill (after the keeper window, before expiry): the session key, else the wallet. */
   function executeOpenNow(r) {
     if (!tradeReady()) return;
-    /* v5 fast market: past the keeper's window executeOpen only refunds the request (FastPriceMissed) */
     var desc = fastOf(r.instrumentId) ? 'Get ' + fmtUsdShort(reqIn(r)) + ' back' : 'Finish ' + reqSym(r) + ' ' + sideWord(r.isLong).toLowerCase();
     setBusy(true);
-    r.busy = true; /* the poll leaves it alone while the transaction is out */
+    r.busy = true;
     updatePendingLines();
     sendTrade(desc, 'executeOpen', [BigInt(r.id)]).then(function (rc) {
       reportOpenOutcome(r, rc.logs || [], rc.hash);
@@ -9223,16 +7884,12 @@
     }).catch(function (e) {
       r.busy = false;
       var name = revertName(e);
-      /* the page clock ran a hair ahead of the chain: the next tick asks again (v5: or the market's pricing rule
-         changed under the page: read it again, so the window is the chain's) */
       if (name === 'KeeperWindow' || name === 'TooEarly') { r.prompted = false; loadFast(); return; }
-      /* someone else filled or refunded it first: the poll reports what happened */
       if (name === 'UnknownRequest') return;
       toast('Could not finish your ' + reqSym(r) + ' order: ' + describeError(e), 'err');
     }).then(function () { setBusy(false); });
   }
 
-  /* Refund of an expired open request: "Get $X back". */
   function cancelOpenNow(r) {
     if (!tradeReady()) return;
     var desc = 'Get ' + fmtUsdShort(reqIn(r)) + ' back';
@@ -9251,10 +7908,6 @@
     }).then(function () { setBusy(false); });
   }
 
-  /* Step one of a close: file the request. The card's CLOSE POSITION turns into its progress
-     (Confirm in your wallet, Closing at the oracle price, Closed); the result card follows.
-     bps (v5, optional): the share to close, 1..9999; none or 10000 is the whole position on
-     requestClose(uint256), exactly as before; a share files requestClose(uint256,uint16). */
   function submitClose(pos, bps) {
     if (state.busy) return Promise.resolve(false);
     if (!tradeReady()) return Promise.resolve(false);
@@ -9270,7 +7923,6 @@
     return sendTrade(desc, part ? CLOSE_BPS : 'requestClose', part ? [pos.id, bps] : [pos.id]).then(function (rc) {
       var ev = receiptEvents(rc, 'CloseRequested')[0];
       var bn = Number(rc.blockNumber), seen = acct.closeReqs[pid];
-      /* the block feed may have seen the request first (with its block's own time), or the close itself */
       if (seen && seen.block != null) { if (part) seen.bps = bps; }
       else if (posById(pid) && !ui.reported[pid]) acct.closeReqs[pid] = {
         requestedAt: heads.tsByBlock[bn] != null ? heads.tsByBlock[bn] : chainNow(), px0: ev ? px18ToNum(ev.args.px0) : NaN, block: bn, localAt: Date.now(), bps: part ? bps : 10000
@@ -9278,14 +7930,12 @@
       release();
       return afterTx().then(function () { return true; });
     }).catch(function (e) {
-      /* v5: one close at a time per position; a second ask is told to wait for the first */
       var waits = isV5() && revertName(e) === 'CloseAlreadyPending';
       toast(waits ? closePendingSay(pid) : 'Your ' + posLabel(pos) + ' is still open: ' + (part ? describeErrorAs(e, CLOSE_SHARE_WORDS) : describeError(e)), waits ? 'warn' : 'err');
       return false;
     }).then(function (ok) { release(); return ok; });
   }
 
-  /* The fallback close fill: the session key, else the wallet. */
   function executeCloseNow(pos) {
     if (!tradeReady()) return;
     var cr = acct.closeReqs[String(pos.id)];
@@ -9302,17 +7952,12 @@
       if (cr) cr.busy = false;
       var name = revertName(e);
       if (name === 'KeeperWindow' || name === 'TooEarly') { if (cr) cr.prompted = false; loadFast(); return; }
-      /* v5 (16.2): the key's send landed after the three public seconds. From here it is the owner's wallet: the card
-         says so with Close now, and the wallet is asked once (autoFill) */
       if (name === 'FastWindowOver') { if (cr) { cr.own = true; cr.prompted = false; } loadFast(); updatePendingLines(); renderPositions(); return; }
-      if (name === 'UnknownRequest') return; /* closed, liquidated or cancelled first: the poll reports it */
+      if (name === 'UnknownRequest') return;
       toast('Could not finish closing your ' + posLabel(pos) + ': ' + describeError(e), 'err');
     }).then(function () { setBusy(false); });
   }
 
-  /* Drop an expired close request; the position stays open. Resolves true when it was dropped.
-     light: only the account is read again before resolving (Try again closes straight after and
-     its close runs the full read). */
   function cancelCloseNow(pos, light) {
     if (!tradeReady()) return Promise.resolve(false);
     var desc = 'Clear the close of ' + posLabel(pos);
@@ -9330,13 +7975,9 @@
     }).then(function (ok) { setBusy(false); return ok; });
   }
 
-  /* "Close didn't go through. [Try again]": clear the expired request, then close again. The card
-     says so the whole time ("Clearing the old request, then closing again…"), then follows the new
-     close; nothing flashes back to an idle button in between. */
   function retryClose(pos) {
     var pid = String(pos.id);
     if (ui.retrying[pid] || state.busy) return;
-    /* v5: Try again closes the same share the expired request was for */
     var was = acct.closeReqs[pid], bps = was ? was.bps : 10000;
     ui.retrying[pid] = true;
     renderPositions();
@@ -9349,15 +7990,12 @@
     });
   }
 
-  /* Close all, after one check: "Close 3 positions? You get back about $38.40." Then one close
-     at a time, in order; the first that does not go through stops the rest. */
   function closeAll() {
     if (state.busy) return;
     var list = acct.positions.filter(function (p) { var k = String(p.id); return !acct.closeReqs[k] && !ui.closing[k] && !ui.settling[k]; });
     if (!list.length) return;
     var back = 0;
     list.forEach(function (p) { var e = positionEstimate(p); if (e && isFinite(e.payout)) back += e.payout; });
-    /* on a phone the Position sheet is the check, with the count and the total (piece 11) */
     (isPhone() && $('phPosSheet') ? askPhCloseAll(list) : askConfirm({
       title: 'Close ' + list.length + ' position' + (list.length === 1 ? '' : 's') + '?',
       lines: [
@@ -9366,7 +8004,6 @@
       ],
       ok: 'Close all', okClass: 'go-close', back: 'Keep open'
     })).then(function (yes) {
-      /* a fill or a refund may have taken the wallet while the check was up */
       if (!yes || state.busy) return;
       (function next(i) {
         if (i >= list.length) return;
@@ -9376,8 +8013,6 @@
       })(0);
     });
   }
-
-  /* ---- pending requests: tracking, watching, outcomes --------------------------- */
 
   function pendingKey() { return wallet.account && !DEMO ? LS.pending + wallet.account.toLowerCase() : null; }
 
@@ -9395,7 +8030,6 @@
     if (r.requestedAt == null && r.block != null && heads.tsByBlock[r.block] != null) r.requestedAt = heads.tsByBlock[r.block];
     if (r.requestedAt == null && DEMO) r.requestedAt = chainNow();
     if (r.requestedAt == null) {
-      /* the request's own timestamp from chain, so the countdown runs on the chain clock */
       read.exchange.openRequest(BigInt(r.id)).then(function (q) {
         if (q && q.trader !== ZERO) r.requestedAt = Number(q.requestedAt);
         else r.requestedAt = chainNow();
@@ -9411,7 +8045,6 @@
     renderPositions();
   }
 
-  /* After a reload: the request ids this account was watching, verified on chain. */
   function restorePendingOpens() {
     if (DEMO) return;
     var k = pendingKey();
@@ -9422,7 +8055,6 @@
     ids.forEach(function (id) { if (!pend.opens[id]) loadOpenRequest(String(id)); });
   }
 
-  /* Read one open request from chain into the watch list (nothing when it is gone). */
   function loadOpenRequest(id, block) {
     return read.exchange.openRequest(BigInt(id)).then(function (q) {
       if (!q || q.trader === ZERO || !wallet.account || q.trader.toLowerCase() !== wallet.account.toLowerCase()) return false;
@@ -9436,21 +8068,12 @@
     }).catch(function () { return false; });
   }
 
-  /* Margin the page already attributes to open requests it is watching. */
   function trackedPending() {
     var known = 0;
     pendingOpenList().forEach(function (r) { known += reqIn(r); });
     return known;
   }
 
-  /* pendingOf says margin sits in requests the page does not know (another tab, a reload with
-     cleared storage): find them in the OpenRequested logs (topic-filtered by trader, so one
-     small answer). The recent window first; when that still leaves pendingOf uncovered, the
-     whole range from deployBlock in one call, or walking back in chunks (halved when a chunk
-     is refused too) when the node rejects the range, until the pending margin is accounted
-     for. Without this an expired request older than the window had no Cancel button and its
-     margin sat under "Margin in Use" with no way back but a manual cancelOpen. One walk at a
-     time; the deepest block reached is remembered per account so the poll does not re-walk. */
   function discoverPendingOpens() {
     if (DEMO) return Promise.resolve();
     if (!wallet.account || !read.exchange || !read.logProvider || !exIface || pend.scanning) return Promise.resolve();
@@ -9496,12 +8119,11 @@
           return step();
         });
       });
-    }).catch(function () { /* the scan is best effort */ }).then(function () { pend.scanning = false; });
+    }).catch(function () { }).then(function () { pend.scanning = false; });
   }
 
   function hasPending() { return pendingOpenList().length > 0 || Object.keys(acct.closeReqs).length > 0; }
 
-  /* Poll the pending requests every second until each resolves, and tick the countdowns. */
   function watchPending() {
     if (!hasPending()) {
       if (pend.timer) { clearInterval(pend.timer); pend.timer = null; }
@@ -9512,10 +8134,6 @@
     if (!pend.tick) pend.tick = setInterval(updatePendingLines, COUNTDOWN_MS);
   }
 
-  /* A request that reads as empty is taken for gone only once the read node has passed the block
-     it was mined in, and not in the first seconds after this page filed it: the receipt comes from
-     the wallet's RPC, and the read node can be a block or two behind it, when an empty read means
-     "not there yet", not "filled". */
   var GONE_AFTER_MS = 4000;
   var HEADS_RESOLVE_MS = 3000;
   function readPast(q, latest) {
@@ -9527,12 +8145,11 @@
   function tickPending() {
     if (DEMO) { demoTickPending(); return; }
     if (pend.inFlight || !read.exchange || !wallet.account) return;
-    if (headsFresh() && Date.now() - pend.lastPoll < 2000) return;   /* the block feed reads them at every block */
+    if (headsFresh() && Date.now() - pend.lastPoll < 2000) return;
     pend.lastPoll = Date.now();
     var ex = read.exchange;
     var account = wallet.account;
     pend.inFlight = true;
-    /* the latest block first, then the requests: an empty read counts only past their block */
     read.provider.getBlock('latest').then(function (b) { noteBlock(b); return b ? Number(b.number) : null; }, function () { return null; }).then(function (latest) {
       if (latest == null) latest = house.block;
       var reads = [];
@@ -9542,10 +8159,7 @@
           if (wallet.account !== account || !pend.opens[r.id] || r.busy) return;
           if (q && q.trader !== ZERO) { r.requestedAt = Number(q.requestedAt); return; }
           if (!readPast(r, latest)) return;
-          /* (CF_PNL) the block feed reads the fill or the refund from its block's logs and puts the position on the card
-             in the same render; this poll takes over only if that has not happened within HEADS_RESOLVE_MS */
           if (headsFresh()) { if (!r.emptyAt) r.emptyAt = Date.now(); if (Date.now() - r.emptyAt < HEADS_RESOLVE_MS) return; }
-          /* gone: filled or refunded by the keeper (or anyone). Say which. */
           delete pend.opens[r.id];
           savePendingIds();
           return resolveOpenOutcome(r, 0);
@@ -9559,8 +8173,6 @@
           if (q && Number(q.requestedAt) > 0) { cr.requestedAt = Number(q.requestedAt); return; }
           if (!readPast(cr, latest)) return;
           if (headsFresh()) { if (!cr.emptyAt) cr.emptyAt = Date.now(); if (Date.now() - cr.emptyAt < HEADS_RESOLVE_MS) return; }
-          /* gone from chain: the card says "Checking the result…" until the logs say how it ended
-             (settling, "Adding it to your balance…", only once they say it closed) */
           ui.checking[pid] = posById(pid) || true;
           delete acct.closeReqs[pid];
           return resolveCloseOutcome(pid, cr, 0);
@@ -9575,10 +8187,6 @@
 
   function topicId(x) { return window.ethers.toBeHex(BigInt(x), 32); }
 
-  /* v5 fast markets: the Pyth print a fill used (FillPriced: kind 0 an open, keyed by its request id; 1 a close and
-     2 a liquidation, keyed by the position id; always the last log of its transaction). Kept by transaction, so a
-     position's share closes each keep their own. The result card and History say it as "price at 12:03:05, Pyth":
-     the moment the price is from, which the contract fixed at the request (request time + delay), not the keeper. */
   var prints = {};
   function printKey(tx, kind, key) { return String(tx).toLowerCase() + ':' + kind + ':' + String(key); }
   function printOf(tx, kind, key) { return tx ? prints[printKey(tx, kind, key)] || null : null; }
@@ -9590,7 +8198,6 @@
     if (!isV5() || !exIface) return;
     parsedLogs(logs).forEach(function (p) {
       if (p.name !== 'FillPriced' || !p.tx) return;
-      /* (SITE4) every print, any trader's: its market's anchor for the cards (fastPx18) */
       noteAnchor(Number(p.args.instrumentId), Number(p.args.publishTime), BigInt(p.args.px18));
       var kind = Number(p.args.kind), key = String(p.args.key), k = printKey(p.tx, kind, key);
       if (prints[k]) return;
@@ -9598,8 +8205,6 @@
       printLanded(p.tx, kind, key, prints[k]);
     });
   }
-  /* A print seen after its fill was already reported (the block feed pushes a transaction's logs one by one and
-     FillPriced is the last): the card that reported the fill gets its line now. */
   function printLanded(tx, kind, key, pr) {
     var same = function (x) { return !!x && String(x).toLowerCase() === String(tx).toLowerCase(); };
     if (kind === 0) {
@@ -9623,14 +8228,11 @@
       try {
         var p = exIface.parseLog({ topics: Array.from(log.topics), data: log.data });
         if (p) out.push({ name: p.name, args: p.args, tx: log.transactionHash, block: log.blockNumber != null ? Number(log.blockNumber) : null });
-      } catch (e) { /* another contract's log */ }
+      } catch (e) { }
     });
     return out;
   }
 
-  /* What happened to an open request that disappeared: PositionOpened with its id, or
-     OpenRequestCancelled. Looked up in the logs from the request's block; retried a few
-     times because the log node can lag the read node by a block or two. */
   function resolveOpenOutcome(r, attempt) {
     var E = window.ethers;
     var prov = read.logProvider;
@@ -9638,8 +8240,6 @@
     var account = wallet.account;
     return Promise.all([
       prov.getLogs({ address: cfg.contracts.exchange, fromBlock: from, toBlock: 'latest', topics: [exIface.getEvent('PositionOpened').topicHash, null, E.zeroPadValue(account, 32)] }),
-      /* v5: FillPriced of an open carries the request id in the same place (kind 0; a close's or a liquidation's
-         print of a position with the same number comes back too and is left out below and in notePrints) */
       prov.getLogs({ address: cfg.contracts.exchange, fromBlock: from, toBlock: 'latest', topics: [isV5() ? [exIface.getEvent('OpenRequestCancelled').topicHash, exIface.getEvent('FillPriced').topicHash] : exIface.getEvent('OpenRequestCancelled').topicHash, topicId(r.id)] })
     ]).then(function (res) {
       var hits = parsedLogs(res[0]).filter(function (p) { return String(p.args.requestId) === r.id; }).concat(parsedLogs(res[1]).filter(function (p) { return p.name === 'OpenRequestCancelled'; }));
@@ -9648,14 +8248,11 @@
       reportOpenOutcome(r, raw, hits[0].tx);
     }).catch(function () {
       if (attempt + 1 < OUTCOME_TRIES) return new Promise(function (ok) { setTimeout(ok, PENDING_POLL_MS); }).then(function () { return resolveOpenOutcome(r, attempt + 1); });
-      /* the logs never answered: the card says so where the button was (not a silent reset) */
       if (tk.phase && tk.reqId === r.id) tkSet('unknown', { msg: 'No longer pending. Your positions and History show how it went.' });
       else toast('Your ' + reqSym(r) + ' order is no longer pending. Your positions and History show how it went.', null);
     }).then(function () { return afterTx(); });
   }
 
-  /* An open request's end: a fill (the ticket's card says "Open at", the position's card
-     appears) or a refund (the card says why and that the money is back). */
   function reportOpenOutcome(r, logs, txHash) {
     var sym = reqSym(r);
     var sz = szOf(sym);
@@ -9671,17 +8268,16 @@
       var opr = printOf(opened.tx || txHash, 0, r.id);
       if (mine) tkSet('opened', { entry: entry, posId: String(opened.args.positionId), print: opr });
       freshPosition(String(opened.args.positionId));
-      try { tpslNoteFill(r.id, String(opened.args.positionId), opened.args, heads.tsByBlock[opened.block] != null ? heads.tsByBlock[opened.block] : 0); } catch (e) { /* ignore */ }
-      try { tpslAdopt(r.id, String(opened.args.positionId), opened.args); } catch (e) { /* the rule never blocks the result */ }
-      try { trigAdopt(r.id, String(opened.args.positionId), heads.tsByBlock[opened.block] != null ? heads.tsByBlock[opened.block] : 0, r.instrumentId); } catch (e) { /* the read after it is the chain's word */ }
+      try { tpslNoteFill(r.id, String(opened.args.positionId), opened.args, heads.tsByBlock[opened.block] != null ? heads.tsByBlock[opened.block] : 0); } catch (e) { }
+      try { tpslAdopt(r.id, String(opened.args.positionId), opened.args); } catch (e) { }
+      try { trigAdopt(r.id, String(opened.args.positionId), heads.tsByBlock[opened.block] != null ? heads.tsByBlock[opened.block] : 0, r.instrumentId); } catch (e) { }
       resultToast(shows, 'Opened ' + sideWord(r.isLong) + ' ' + sym + ' ' + r.leverage + 'x at ' + fmtPrice(entry, sz) + (opr ? ' (' + printText(opr) + ')' : '') + '.', 'ok', link);
       tourEvent('opened');
     } else if (refunded) {
       var why = refundWhy(refunded.args.reason, sym, r.isLong);
-      try { tpslDropPending(r.id); } catch (e) { /* ignore */ }
-      delete trig.parked[String(r.id)];      /* v6: levels parked on a refunded request are never used */
+      try { tpslDropPending(r.id); } catch (e) { }
+      delete trig.parked[String(r.id)];
       if (mine) tkSet('refunded', { msg: "Didn't open: " + why + '. Your ' + fmtUsdShort(reqIn(r)) + ' is back in your balance.' });
-      /* (CF_PNL) where the order's card was, at once */
       if (r.instrumentId != null) showOpenEnd('f' + r.id, r, "Didn't open", "Didn't open: " + why + '. ' + fmtUsd(reqIn(r)) + ' is back in your balance.');
       resultToast(shows.concat([recentEl('f' + r.id), phEndRow('f' + r.id)]), "Didn't open: " + why + '. ' + fmtUsd(reqIn(r)) + ' is back in your balance.', 'err', link);
     } else {
@@ -9690,16 +8286,13 @@
     }
   }
 
-  /* Why a request was refunded, said about this coin and side. */
   function refundWhy(selector, sym, isLong) {
     var name = null;
-    try { var f = exIface && exIface.getError(selector); if (f) name = f.name; } catch (e) { /* unknown selector */ }
+    try { var f = exIface && exIface.getError(selector); if (f) name = f.name; } catch (e) { }
     if (name === 'OiCapExceeded') return sym + ' ' + (isLong ? 'longs' : 'shorts') + ' are full right now';
     return reasonText(selector);
   }
 
-  /* What happened to a close request that disappeared: the position closed, was liquidated,
-     or the request was cancelled after expiry (the position stays). */
   function resolveCloseOutcome(pid, cr, attempt) {
     var prov = read.logProvider;
     var from = cr && cr.block != null ? cr.block : Math.max(0, (house.block || 0) - PENDING_SCAN_BLOCKS);
@@ -9711,15 +8304,11 @@
     }), trigFireLogs(prov, from, pid)]).then(function (both) {
       var logs = both[0];
       trigNoteLogs(both[1]);
-      /* FillPriced is only read for its print (notePrints) and TradeFeeCharged for the fee of the fill: neither alone
-         is an outcome (an open's print whose request id equals this position id matches the same filter, and so does
-         the open fee of this position) */
       var hits = parsedLogs(logs).filter(function (p) { return p.name !== 'FillPriced' && p.name !== 'TradeFeeCharged' && p.name !== 'MarginReturned'; });
       if (!hits.length) throw new Error('not yet');
       reportCloseOutcome(pid, logs, hits[hits.length - 1].tx, pos);
     }).catch(function () {
       if (attempt + 1 < OUTCOME_TRIES) return new Promise(function (ok) { setTimeout(ok, PENDING_POLL_MS); }).then(function () { return resolveCloseOutcome(pid, cr, attempt + 1); });
-      /* the logs never answered: the next account read shows where the position stands */
       delete ui.checking[String(pid)];
       delete ui.settling[String(pid)];
       renderPositions();
@@ -9727,8 +8316,6 @@
     }).then(function () { return afterTx(); });
   }
 
-  /* v5: what a fill charged as its size fee (TradeFeeCharged of this position and kind, 0 an open and 1 a close,
-     in one transaction's logs), in dollars; 0 when it charged none. */
   function chargedIn(logs, pid, kind, tx) {
     var sum = 0;
     if (!isV5()) return 0;
@@ -9739,10 +8326,6 @@
     });
     return sum;
   }
-  /* v5: a close's result against what went in: the exchange's pnlUsdc less the close fee this fill charged and the
-     open fee the closed stake paid when it opened. closed6 / rest6: a part close's closed and remaining stake.
-     Without the position (a reload in between) the open fee is taken as equal to the close fee, which it is
-     whenever the payout covered it. On v4 it is pnlUsdc as before. */
   function closeNet(pid, a, logs, tx, pos, closed6, rest6) {
     var pnl = usd6ToNum(a.pnlUsdc);
     if (!isV5()) return pnl;
@@ -9753,17 +8336,11 @@
     return pnl - charged - paidIn;
   }
 
-  /* A close's end, as a card where the position was (and a toast): closed (P&L, what came back,
-     anything owed, the borrow, Withdraw and Share), liquidated (stays until OK), or a close that did
-     not go through (the position stays open). pos: the position as last read, when known. */
-  /* v5 (16.1): what a liquidation gave back of margin added too late for its price (the MarginReturned of that
-     position among these parsed logs), in USD; 0 when none */
   function returnedIn(parsed, pid) {
     var s = 0;
     (parsed || []).forEach(function (p) { if (p.name === 'MarginReturned' && String(p.args.positionId) === String(pid)) s += usd6ToNum(p.args.amountUsdc); });
     return s;
   }
-  /* the sentence of a liquidation: what is gone, and what came back when margin was added too late to count */
   function lostWords(lost, back) {
     return back > 0 ? 'You lost the ' + fmtUsdShort(lost) + ' that was in it. The ' + fmtUsdShort(back) + ' you added came too late for that price and is back in your balance. Nothing more is owed.'
       : 'You lost the ' + fmtUsdShort(lost) + ' you put in. Nothing more is owed.';
@@ -9776,7 +8353,6 @@
     var closed = hits.filter(function (p) { return p.name === 'PositionClosed'; })[0];
     var liq = hits.filter(function (p) { return p.name === 'PositionLiquidated'; })[0];
     var cancelled = hits.filter(function (p) { return p.name === 'CloseRequestCancelled'; })[0];
-    /* v5: the latest share close in these logs, unless a cancel came after it */
     var part = hits.filter(function (p) { return p.name === 'PositionPartiallyClosed'; }).pop() || null;
     var lastCancel = hits.filter(function (p) { return p.name === 'CloseRequestCancelled'; }).pop();
     if (part && lastCancel && hits.indexOf(lastCancel) > hits.indexOf(part)) part = null;
@@ -9784,8 +8360,6 @@
     var label = pos ? posLabel(pos) : 'position';
     var m = pos ? positionMarket(pos) : null;
     var sz = m ? m.szDecimals : null;
-    /* reported once: the poll, the account read, the vanished lookup and a fill's own receipt
-       can each get here; the second report stays quiet */
     var again = ui.reported[pid] === true && (closed || liq);
     delete ui.checking[pid];
     if (again) { renderPositions(); return; }
@@ -9796,33 +8370,28 @@
       var pnl = closeNet(pid, a, logs, closed.tx || txHash, pos);
       var paid = usd6ToNum(a.payoutUsdc);
       var exit = fmtPrice(px18ToNum(a.exitPx18), sz);
-      /* v6: closed by its take profit or stop loss on chain (TriggerFired in the same transaction): it says which and at
-         what price, and the receipt says when the level was crossed and when the trade closed */
       var tf = trigFiredIn(logs, pid, sz), tfs = tf ? trigFiredLine(tf).replace(/\.$/, '') : '';
       var lines = [(tf ? tfs : 'Closed at ' + exit) + ' · ' + fmtUsd(pnl, true) + ' · ' + fmtUsd(paid) + ' is back in your balance'];
       if (a.queuedUsdc > 0n) lines.push(fmtUsd(usd6ToNum(a.queuedUsdc)) + ' more is owed to you, paid automatically.');
       if (a.borrowUsdc > 0n) lines.push('Borrow: ' + fmtUsd(usd6ToNum(a.borrowUsdc)) + '.');
-      /* v5 fast market: which price it closed at */
       var ctx = closed.tx || txHash, cpr = printOf(ctx, 1, pid);
       var tfr = tf ? trigReceiptLine(tf, closed.block != null && heads.tsByBlock[closed.block] != null ? heads.tsByBlock[closed.block] : 0) : '';
       if (tfr) lines.push(tfr); else if (cpr) lines.push(printLine(cpr));
       var tsn = isV6() ? trigSeenLine(pid, tf, sz) : '';
       if (tsn) lines.push(tsn);
       var win = pnl > 0 && !!window.ConfettiShare;
-      if (win) shareLevel();      /* read by the time Share is pressed */
+      if (win) shareLevel();
       var openShare = function () { window.ConfettiShare.open(shareTrade(pid, a, closed.block, pos, pnl), { account: wallet.account }); };
       var buttons = [{ label: 'Withdraw', act: 'withdraw', fn: function () { tourEvent('withdraw'); openWithdraw(); } }];
       if (win) buttons.push({ label: 'Share', fn: openShare });
       ui.phClosed = { text: 'Closed ' + (m ? m.symbol : label) + ' · ' + fmtUsd(pnl, true) + ' · ' + fmtUsd(paid) + ' back', until: Date.now() + 6000 };
       setTimeout(renderPhPnl, 6100);
-      /* the row and the Position sheet show the real figures (piece 11) */
       ui.phResult[pid] = { pnl: pnl, paid: paid, exit: exit, liq: false, borrow: usd6ToNum(a.borrowUsdc), tx: ctx, at: printText(cpr), trig: tf, receipt: tfr, seen: tsn, closedAt: closed.block != null && heads.tsByBlock[closed.block] != null ? heads.tsByBlock[closed.block] : 0 };
       addRecent({
         tx: ctx, printed: !!cpr || !!tfr,
         key: 'c' + pid, pid: pid, cls: pnl >= 0 ? 'is-win' : 'is-loss', title: (tf ? (tf.kind === 0 ? 'Take profit · ' : 'Stop loss · ') : 'Closed ') + label, lines: lines, buttons: buttons, ttl: 60000,
         money: fmtUsd(pnl, true), moneyCls: pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : '', ph: (tf ? tfs : 'Closed at ' + exit) + ' · ' + fmtUsd(paid) + ' is back in your balance'
       });
-      /* the result card says all of it (with Share); a toast only when that card is out of sight */
       var tst = resultToast([recentEl('c' + pid), phSheetFor(pid)], (tf ? tfs + ', your ' + label : 'Closed ' + label) + ': ' + fmtUsd(pnl, true) + '. ' + fmtUsd(paid) + ' is back in your balance.', pnl >= 0 ? 'ok' : 'err', link, win ? 30000 : null);
       if (win && tst) {
         var share = el('button', 'btn btn-sm', 'Share your win');
@@ -9835,18 +8404,13 @@
         tst.appendChild(document.createTextNode(' '));
         tst.appendChild(share);
       }
-      /* the win's burst: in the sheet when it is open on this position (it sits above everything else) */
       if (pnl > 0) setTimeout(function () { var sh = phSheetFor(pid); fxBurst(sh ? sh.querySelector('.js-ps-line') : recentEl('c' + pid), sh); }, 0);
       tourEvent('closed');
     } else if (liq) {
-      /* what was put in and is gone: the collateral and, on v5, the open fee paid at the fill */
       var lost = usd6ToNum(liq.args.marginUsdc) + posOpenFee(pos);
       var lpx = fmtPrice(px18ToNum(liq.args.exitPx18), sz);
       var ltx = liq.tx || txHash, lpr = printOf(ltx, 2, pid);
-      /* v5 (16.1): margin added too late for the price that liquidated it was never at stake: it is back in the
-         balance (MarginReturned), and the loss is what the position held before that add */
       var back = returnedIn(hits, pid);
-      /* v6: a print past the liquidation price with a stop inside it: the stop's fire, settled as a liquidation */
       var ltf = trigFiredIn(logs, pid, sz);
       if (ltf && ltf.kind !== 2) ltf = null;
       var lsn = isV6() ? trigSeenLine(pid, ltf, sz) : '';
@@ -9867,10 +8431,6 @@
     renderPositions();
   }
 
-  /* v5: a share close settled (PositionPartiallyClosed). The position stays open under its id with
-     the rest, so the result is a card of its own at the top of Your positions (about a minute), the
-     phone's bar and its Position sheet say it, and the position's card redraws with the rest.
-     Reported once per transaction. */
   function reportShareClose(pid, part, pos, label, sym, sz, link, logs) {
     delete ui.settling[pid];
     var key = part.tx + ':' + pid;
@@ -9896,7 +8456,6 @@
     addRecent({
       tx: part.tx, printPid: pid, printed: !!spr,
       key: rkey, cls: pnl >= 0 ? 'is-win' : 'is-loss', title: 'Closed ' + share + ' of ' + label, lines: lines, ttl: 60000,
-      /* Close the rest: the whole position on the Close button's path, at once */
       buttons: [{ label: 'Close the rest', cls: 'go-close', fn: function () {
         var now = posById(pid);
         if (!now) return;
@@ -9909,25 +8468,19 @@
     resultToast([recentEl(rkey), phSheetFor(pid)], 'Closed ' + share + ' of your ' + label + ': ' + fmtUsd(pnl, true) + '. ' + fmtUsd(paid) + ' is back in your balance; the rest stays open.', pnl >= 0 ? 'ok' : 'err', link);
   }
 
-  /* v5: a position takes one close request at a time (CloseAlreadyPending): what a trader asking for more while a
-     share is on its way is told. */
   function closePendingSay(pid) {
     var cr = acct.closeReqs[String(pid)], b = cr ? cr.bps : ui.closing[String(pid)];
     return 'Closing' + (b > 0 && b < 10000 ? ' ' + fmtBps(b) : '') + '… you can close the rest when it fills.';
   }
 
-  /* ---- phones: the feedback layer (all of it behind phoneFx) ---- */
   var fx = { fresh: {} };
 
-  /* A pending open became a position: buzz, and its card flashes once (600 ms) when it shows. */
   function freshPosition(pid) {
-    buzz([20, 40, 20]);                                            // phone-gated in buzz itself
+    buzz([20, 40, 20]);
     var t = isPhone() ? phRowFor(pid) : posCardEl(pid);
-    if (t) flashFresh(t); else fx.fresh[pid] = true;              // not drawn yet: the next render rings it
+    if (t) flashFresh(t); else fx.fresh[pid] = true;
   }
 
-  /* A small confetti burst (900 ms) from a card, for a closed win. host: where the burst lives
-     (the body; an open sheet, which sits above the page). */
   function fxBurst(anchor, host) {
     if (!phoneFx() || !document.body) return;
     var r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
@@ -9953,22 +8506,16 @@
     setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 950);
   }
 
-  /* An 8 ms tick when a chip (amount, leverage) is tapped. */
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('.pick') : null;
     if (t && !t.disabled) buzz(8);
   }, true);
 
-  /* A result card on the page, by its key. */
   function recentEl(key) {
     var host = $('posLines');
     return host ? host.querySelector('[data-recent="' + key + '"]') : null;
   }
 
-  /* ---- share a close (share.js: the trade card and its sheet) ------------------------------------- */
-
-  /* the wallet's FETTI level for its card (fetti.js, when money back is on): 0 until it is read. Simple sets fetti.js up
-     when it is on screen; where it has not (the Pro page alone), once from here. Read-only. */
   var shareFx = false;
   function shareLevel() {
     var F = window.ConfettiFetti, w = wallet.account;
@@ -9979,7 +8526,6 @@
     var s = F.standing(w);
     return s.known ? s.level : 0;
   }
-  /* the level, read: at once when it is known (or there is none to know), else after one read, a second and a half at most */
   function shareLevelRead() {
     var F = window.ConfettiFetti, w = wallet.account;
     shareLevel();
@@ -9987,7 +8533,6 @@
     return Promise.race([F.loadMe(w, 60000), new Promise(function (ok) { setTimeout(ok, 1500); })]).catch(function () {});
   }
 
-  /* PositionOpened of pid: from the loaded history, else the logs up to the close (one query, then chunks back) */
   function openedLog(pid, toBlock) {
     var row = hist.rows.filter(function (r) { return r.name === 'PositionOpened' && String(r.args.positionId) === pid; })[0];
     if (row) return Promise.resolve({ args: row.args, block: row.block });
@@ -10014,11 +8559,6 @@
     });
   }
 
-  /* What the trade card needs for one close: a = PositionClosed args, closeBlock its block, pos the position as last
-     read (or null: the open comes from its PositionOpened log). The card says the result against what went in, in this
-     page's own figures: what went in is the stake, the margin added and what opening took (posIn; from the log: the
-     stake and History's open figure), the boost is the one the trade ran at (levShown). A plain object when the
-     position is at hand, else a Promise of it (one log read at most). */
   function shareTrade(pid, a, closeBlock, pos, net) {
     pid = String(pid);
     var hrow = isV5() ? hist.rows.filter(function (x) { return x.name === 'PositionClosed' && String(x.args.positionId) === pid; })[0] : null;
@@ -10037,8 +8577,6 @@
     });
   }
 
-  /* Add USDC from this wallet: approve the exact amount when the allowance is short (step 1 of
-     2), then deposit (step 2 of 2). The dialog's button names the step it is on. */
   var dep = { step: null, two: false, amount: 0 };
 
   function submitDeposit(amount) {
@@ -10082,11 +8620,6 @@
     }).then(function () { setBusy(false); });
   }
 
-  /* ---- deposit from Hyperliquid (DepositProxyFactory) -------------------------------------
-     The trader's proxy address is factory.proxyOf(trader), fixed before the proxy exists. USDC
-     sent to it on Hyperliquid is bridged and deposited by sweep (anyone; the keeper sweeps too):
-     spot -> HyperEVM in one sweep, the deposit in the next, perp first moves to spot. */
-
   function sweepStoreKey() { return wallet.account ? LS.sweep + wallet.account.toLowerCase() : null; }
 
   function lastSweep() {
@@ -10094,8 +8627,6 @@
     try { return k ? JSON.parse(lsGet(k) || 'null') : null; } catch (e) { return null; }
   }
 
-  /* What one sweep did, from its return values or its Swept event: USDC deposited (6 dec), Core
-     spot USDC sent to HyperEVM and Core perp USDC moved to spot (both 8 dec). */
   function sweepText(s) {
     var parts = [];
     if (s.dep > 0) parts.push(fmtUsd(s.dep / 1e6) + ' added to your balance');
@@ -10104,8 +8635,6 @@
     return parts.length ? parts.join(' · ') : 'nothing to move yet';
   }
 
-  /* The proxy and what waits on it: Core spot (precompile 0x801, total - hold), Core perp
-     withdrawable (0x803) and HyperEVM USDC on the proxy. A read that fails leaves its field null. */
   function refreshProxy() {
     if (DEMO) { renderDepositModal(); return Promise.resolve(); }
     var a = wallet.account;
@@ -10130,10 +8659,9 @@
         hl.perp6 = perp ? BigInt(perp[0]) : null;
         hl.evm6 = r[2] == null ? null : BigInt(r[2]);
       });
-    }).catch(function () { /* unreadable: the dialog shows the last sweep */ }).then(renderDepositModal);
+    }).catch(function () { }).then(renderDepositModal);
   }
 
-  /* factory.sweep(trader) from the wallet, after an eth_call that says it would move something. */
   function submitSweep() {
     if (DEMO) { toast('Demo: nothing is sent.'); return Promise.resolve(); }
     var a = wallet.account;
@@ -10151,7 +8679,7 @@
         try {
           var p = proxyIface.parseLog({ topics: Array.from(log.topics), data: log.data });
           if (p && p.name === 'Swept') { s.dep = Number(p.args.depositedUsdc); s.bridged = Number(p.args.bridgedWei); s.perp = Number(p.args.perpToSpotWei); }
-        } catch (e) { /* another contract's log */ }
+        } catch (e) { }
       });
       if (wallet.account === a) lsSet(sweepStoreKey(), JSON.stringify(s));
       var moving = (s.bridged || 0) / 1e8 + (s.perp || 0) / 1e8;
@@ -10190,8 +8718,6 @@
     var pe = $('hlPending'); if (pe) pe.title = title;
   }
 
-  /* ---- dialogs ------------------------------------------------------------------- */
-
   function openDialog(id) {
     var d = $(id);
     if (!d) return;
@@ -10206,8 +8732,6 @@
     sheetOut(d, function () { if (typeof d.close === 'function' && d.open) d.close(); else d.removeAttribute('open'); });
   }
 
-  /* Add USDC: where is it (this wallet, or Hyperliquid), then the steps for that place. The HYPE
-     line comes first when the wallet has too little for gas. */
   function openDeposit() {
     if (!wallet.account) { connect(); return; }
     if (wallet.chainId !== CHAIN_ID) { toast('Switch your wallet to HyperEVM first.', 'err'); return; }
@@ -10215,7 +8739,7 @@
     var hint = $('depositHint');
     if (hint) hint.classList.remove('is-err');
     var empty = acct.walletUsdc < 1 && !depSwapShow() && !depSwapSmall() && (ui.hypeWei == null || ui.hypeWei < DEP_SWAP_RESERVE_WEI);
-    setDepWhere(empty && onrampOn() ? 'card' : acct.walletUsdc >= 1 || !read.factory || depSwapShow() ? 'wallet' : 'hl');   // nothing in the wallet: Apple Pay; HYPE: the one-tap swap; else HyperCore
+    setDepWhere(empty && onrampOn() ? 'card' : acct.walletUsdc >= 1 || !read.factory || depSwapShow() ? 'wallet' : 'hl');
     renderOnramp();
     renderDepositModal();
     openDialog('depositModal');
@@ -10235,15 +8759,8 @@
     if (where === 'card') renderOnramp();
   }
 
-  /* ---- Pay with Apple Pay (the owner, 2026-10-25: "can we start accepting apple pay"; "moonpay and stripe") ----
-     The site never takes the money: MoonPay's hosted widget does, in a new tab (Apple Pay refuses an iframe), and
-     sends the coin to the trader's own wallet on HyperEVM. It buys HYPE, not USDC: a wallet with USDC and no HYPE
-     cannot pay the gas to deposit, while HYPE becomes USDC with the one-tap swap in this sheet, which keeps 0.03
-     for gas. One purchase, no bridge. Shown only when config.json carries the MoonPay publishable key; a live key
-     needs the signed URL (ops/onramp/sign.py on the droplet, cfg.onramp.signUrl), a test key does not. Stripe's
-     on-ramp does not deliver to HyperEVM (checked 2026-10-25), so it is not here. */
   function onrampCfg() { return (cfg && cfg.onramp) || {}; }
-  function onrampOn() { var o = onrampCfg(); return !!(!DEMO && o.moonpayKey && /^pk_(live|test)_/.test(o.moonpayKey)); }   // never in the demo (a pretend wallet)
+  function onrampOn() { var o = onrampCfg(); return !!(!DEMO && o.moonpayKey && /^pk_(live|test)_/.test(o.moonpayKey)); }
   var onramp = { amount: 50, busy: false };
   function onrampUrl(amount) {
     var o = onrampCfg();
@@ -10262,14 +8779,13 @@
   function onrampGo() {
     if (!onrampOn() || !wallet.account || onramp.busy) return;
     var o = onrampCfg(), url = onrampUrl(onramp.amount);
-    /* the tab opens on the tap (a popup blocker needs the gesture); the signed URL lands in it a moment later */
     var win = window.open('about:blank', '_blank');
     onramp.busy = true; renderOnramp();
     var p = /^pk_live_/.test(o.moonpayKey) && o.signUrl
       ? fetch(o.signUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: url }) }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.signature) throw new Error('no signature'); return url + '&signature=' + encodeURIComponent(j.signature); })
       : Promise.resolve(url);
     p.then(function (u) {
-      if (win) win.opener = null; sm.orOpened = true;   /* [simple] hook: the checkout's tab cannot reach this page, and Simple learns that it opened */
+      if (win) win.opener = null; sm.orOpened = true;
       if (win) win.location.href = u; else location.href = u;
       setText('orHint', 'MoonPay opened in a new tab. When it says the HYPE is sent, come back here: this sheet turns it into USDC in one tap.');
     }).catch(function () {
@@ -10302,27 +8818,16 @@
     if (hype) hype.hidden = !(wallet.account && ui.hypeWei != null && ui.hypeWei < HYPE_LOW_WEI);
     renderDepositSubmit();
     renderHyperliquid();
-    try { renderDepSwap(); } catch (e) { /* the swap block never blocks the deposit */ }
+    try { renderDepSwap(); } catch (e) { }
   }
 
-  /* ---- One tap from HYPE to USDC inside Add USDC (the owner, 2026-10-25: 'a one-tap HYPE to USDC swap on
-     the deposit path', so a visitor who arrives with HYPE and no USDC is not sent away to find a DEX). A
-     wallet with under the minimum trade in USDC and some HYPE sees what the whole stack buys, less 0.03 HYPE
-     kept for gas (the approve, the deposit, a trade or two), and one button that swaps it on the V3 pool: the
-     Swap card's own quote, tolerance and send (swV3Quote / swMinOut / swSend). After the swap the sheet
-     fills the amount with the new USDC, so the next tap is the deposit. (2026-11-05, the owner: "you only allow the
-     user to use the max amount they can from their wallet. it needs to be a fill in amount", then "it just has to be
-     that max can be a choice but people fill in the amount") The amount is a box the trader fills in; Max fills the
-     most this wallet can swap (0.03 HYPE stays for gas). */
   var DEP_SWAP_RESERVE_WEI = 30000000000000000n;
   var depSwap = { quote: null, busy: false, seq: 0, hypeWei: null, amtKey: null, timer: null };
-  /* a wei amount as a number for an input box, cut (never rounded up) to 6 decimals */
   function weiDown(wei) {
     var s = window.ethers.formatUnits(wei, 18), i = s.indexOf('.');
     return i < 0 ? s : s.slice(0, i + 7).replace(/\.?0+$/, '');
   }
   function depSwapMaxWei() { return ui.hypeWei != null && ui.hypeWei > DEP_SWAP_RESERVE_WEI ? ui.hypeWei - DEP_SWAP_RESERVE_WEI : 0n; }
-  /* what the box asks for: the amount filled in, or why there is no swap yet */
   function depSwapWanted() {
     var inp = $('depSwapAmt'), max = depSwapMaxWei();
     var raw = inp ? String(inp.value || '').trim() : '';
@@ -10343,15 +8848,12 @@
   function depSwapShow() {
     if (!(wallet.account && (!DEMO || demoOpt('swap') === '1') && window.ethers && swReady() && swRoute('HYPE', 'USDC') && ui.hypeWei != null && acct.walletUsdc < minMargin())) return false;
     var worth = swHypeWorth(ui.hypeWei);
-    if (isFinite(worth)) return worth + acct.walletUsdc >= minMargin();          // what the HYPE buys covers a first trade
-    return ui.hypeWei > DEP_SWAP_RESERVE_WEI * 2n;                               // the price is not known yet (asked on connect)
+    if (isFinite(worth)) return worth + acct.walletUsdc >= minMargin();
+    return ui.hypeWei > DEP_SWAP_RESERVE_WEI * 2n;
   }
-  /* The ticket's 'Swap HYPE for USDC' and the phone banner are for an account that was never funded: a trader
-     whose money sits in open trades gets the usual words. */
   function depSwapFirst() {
     return depSwapShow() && !acct.positions.length && !(acct.marginInUse > 0) && !(acct.pending > 0);
   }
-  /* A HYPE stack too small for the minimum trade, said in words instead of a dead-end button. */
   function depSwapSmall() {
     var worth = swHypeWorth(ui.hypeWei);
     return !!(wallet.account && !DEMO && isFinite(worth) && worth > 0.5 && worth + acct.walletUsdc < minMargin());
@@ -10362,7 +8864,7 @@
     box.hidden = !show;
     if (!show) { depSwap.quote = null; depSwap.hypeWei = null; depSwap.amtKey = null; return; }
     var want = depSwapWanted(), amountIn = want.wei, key = String(amountIn);
-    if (depSwap.busy || (depSwap.hypeWei === ui.hypeWei && depSwap.amtKey === key && (want.why || (depSwap.quote && Date.now() - (depSwap.quote.at || 0) < SW_QUOTE_FRESH_MS)))) { depSwapRenderGo(); return; }   // same stack and amount, a quote still fresh
+    if (depSwap.busy || (depSwap.hypeWei === ui.hypeWei && depSwap.amtKey === key && (want.why || (depSwap.quote && Date.now() - (depSwap.quote.at || 0) < SW_QUOTE_FRESH_MS)))) { depSwapRenderGo(); return; }
     var T = swTokens(), route = swRoute('HYPE', 'USDC');
     depSwap.hypeWei = ui.hypeWei; depSwap.amtKey = key; depSwap.quote = null; depSwapRenderGo();
     setText('depSwapText', 'Trades are in USDC, not HYPE. This wallet has ' + (Number(ui.hypeWei) / 1e18).toFixed(2) + ' HYPE and '
@@ -10398,7 +8900,6 @@
       return swFresh(q0, T.HYPE, T.USDC);
     }).then(function (fq) {
       if (fq.fresh) {
-        /* the fresh quote goes on the button first; a worse one waits for a second tap on the new number */
         depSwap.quote = fq; swNoteHypeUsd(fq.amountIn, fq.out);
         setText('depSwapHint', depSwapSay(fq.amountIn, fq.out));
         if (fq.worse) { depSwap.busy = false; depSwapRenderGo(); setText('depSwapHint', 'The price moved: the button shows the new amount. Tap it again to swap at that.'); throw SW_STOP; }
@@ -10421,12 +8922,10 @@
     }).catch(function (e) {
       if (e === SW_STOP) return;
       setText('depSwapHint', 'The swap did not go through: ' + swError(e));
-      if (depSwap.quote === q0) depSwap.quote.at = 0;   // the next tap asks the pool again
+      if (depSwap.quote === q0) depSwap.quote.at = 0;
     }).then(function () { depSwap.busy = false; renderDepSwap(); });
   }
 
-  /* The deposit button names its step: Approve USDC (1 of 2) when the allowance is short, then
-     Deposit $50 (2 of 2); Deposit $50 when one step is enough. */
   function renderDepositSubmit() {
     var b = $('depositSubmit');
     if (!b) return;
@@ -10474,7 +8973,6 @@
       for (var i = 0; i < closers.length; i++) closers[i].addEventListener('click', function () { closeDialog(id); });
       d.addEventListener('click', function (ev) { if (ev.target === d) closeDialog(id); });
     });
-    /* the check: OK resolves true; any other way out (Back, the cross, Esc, outside) false */
     var cf = $('confirmForm'), cm = $('confirmModal');
     if (cf) cf.addEventListener('submit', function (ev) { ev.preventDefault(); if (confirmDone) confirmDone(true); });
     if (cm) cm.addEventListener('close', function () { if (confirmDone) confirmDone(false); });
@@ -10568,9 +9066,6 @@
     if (sRevoke) sRevoke.addEventListener('click', function () { if (!state.busy) submitRevoke(); });
   }
 
-  /* ---- confetti's own 24h volume: the notional of every position opened on the
-     exchange in the last 24 hours (margin x leverage, every market, the house bots included), from the PositionOpened
-     logs. The 24 h boundary block is found from block timestamps; later refreshes only read the new blocks. ---- */
   var CONF_VOL_EVERY_MS = 60000;
   var cvol = { entries: [], scannedTo: null, busy: false };
 
@@ -10581,8 +9076,8 @@
       function refine(b, k) {
         b = Math.max(floor, b);
         return prov.getBlock(b).then(function (blk) {
-          var late = Number(blk.timestamp) - target;                     /* seconds this block is after the boundary */
-          var rate = (topTs - Number(blk.timestamp)) / Math.max(1, latest - b) || 1; /* seconds per block */
+          var late = Number(blk.timestamp) - target;
+          var rate = (topTs - Number(blk.timestamp)) / Math.max(1, latest - b) || 1;
           var nb = Math.max(floor, Math.round(b - late / rate));
           if (k <= 0 || Math.abs(nb - b) < 30) return nb;
           return refine(nb, k - 1);
@@ -10621,14 +9116,10 @@
           setText('chipConfVol', fmtUsdCompact(sum));
         });
       });
-    }).catch(function () { /* keep the last number; the next minute tries again */ }).then(function () { cvol.busy = false; });
+    }).catch(function () { }).then(function () { cvol.busy = false; });
   }
 
-  /* ---- history (Exchange events via eth_getLogs) ------------------------------------ */
-
   function freshHistory() {
-    /* v5: openedMargin (position id -> the stake it opened with, USD) and fees (position id -> { open, close:
-       { tx hash -> fee } }, what TradeFeeCharged says each fill took) */
     return { rows: [], seen: {}, openedMarket: {}, openedSide: {}, openedLong: {}, openedEntry: {}, openedMargin: {}, fees: {}, back: {}, scannedFrom: null, scannedTo: null, loading: false, done: false, chunked: false, blockTs: {} };
   }
 
@@ -10640,14 +9131,10 @@
     var t = function (n) { return exIface.getEvent(n).topicHash; };
     var addr = cfg.contracts.exchange;
     var q1 = { address: addr, fromBlock: from, toBlock: to, topics: [[t('Deposited'), t('Withdrawn')], user] };
-    /* the account is the second indexed field of each of these (owner / recipient / trader) */
     var q2 = { address: addr, fromBlock: from, toBlock: to, topics: [[t('PositionOpened'), t('PositionClosed'), t('PositionLiquidated'), t('QueueAppended'), t('QueuePaid'), t('OpenRequestCancelled')].concat(isV5() ? [t('PositionPartiallyClosed'), t('MarginAdded'), t('MarginReturned'), t('TradeFeeCharged')] : []), null, user] };
     return Promise.all([prov.getLogs(q1), prov.getLogs(q2)]).then(function (r) {
       var logs = r[0].concat(r[1]);
       if (!isV5()) return logs;
-      /* v5: the Pyth print each of these fills used. FillPriced is indexed by request id (an open) or position id (a
-         close, a liquidation), not by account, so it is asked for by those ids, 50 at a time; a read that fails
-         only leaves the rows without their "price at" words. */
       var keys = {};
       parsedLogs(r[1]).forEach(function (p) {
         if (p.name === 'PositionOpened') keys[topicId(p.args.requestId)] = true;
@@ -10659,7 +9146,6 @@
     });
   }
 
-  /* v5: "price at 12:03:05, Pyth" for a history row whose fill used a Pyth print, else '' */
   function histPrint(r) {
     if (!isV5() || !r || !r.tx) return '';
     var a = r.args;
@@ -10676,14 +9162,12 @@
       try { p = exIface.parseLog({ topics: Array.from(log.topics), data: log.data }); } catch (e) { p = null; }
       if (!p) return;
       hist.seen[key] = true;
-      /* v5: what a fill took as its size fee is kept against its position, not shown as a row of its own */
       if (p.name === 'TradeFeeCharged') {
         var fk = String(p.args.positionId), hf = hist.fees[fk] || (hist.fees[fk] = { open: 0, close: {} });
         if (Number(p.args.kind) === 0) hf.open = usd6ToNum(p.args.feeUsdc);
         else hf.close[String(log.transactionHash).toLowerCase()] = usd6ToNum(p.args.feeUsdc);
         return;
       }
-      /* v5 (16.1): what a liquidation gave back, kept against its transaction for the liquidation's own row too */
       if (p.name === 'MarginReturned') hist.back[String(p.args.positionId) + ':' + String(log.transactionHash).toLowerCase()] = usd6ToNum(p.args.amountUsdc);
       if (p.name === 'PositionOpened') {
         hist.openedMargin[String(p.args.positionId)] = usd6ToNum(p.args.marginUsdc);
@@ -10708,7 +9192,6 @@
     var account = wallet.account;
     var p;
     if (hist.scannedTo == null) {
-      /* head of the log node itself, so a lagging node never sees a future toBlock */
       p = prov.getBlockNumber().then(function (latest) {
         latest = Number(latest);
         hist.scannedTo = latest;
@@ -10751,11 +9234,6 @@
     return step();
   }
 
-  /* v5: the size fees of one History row. A close: what that fill charged (close) and the share of the open fee
-     that the closed stake paid (open: all of it for a whole close, less what earlier part closes took along; by
-     stake for a part). A liquidation: the open fee still on the position. Zeros on v4 and where none was charged.
-     When the open is not loaded yet, a close takes its open share as equal to its close fee, which it is whenever
-     the payout covered it. */
   function histFees(r) {
     var out = { open: 0, close: 0 };
     if (!isV5() || !r || !r.args || r.args.positionId == null) return out;
@@ -10773,13 +9251,9 @@
     out.open = Math.max(0, hf.open * (1 - gone / m0));
     return out;
   }
-  /* a close's result against what went in (v5: the exchange's pnlUsdc less both size fees); on v4 pnlUsdc itself */
   function histNet(r) { var hf = histFees(r); return usd6ToNum(r.args.pnlUsdc) - hf.close - hf.open; }
-  /* " · fee $0.80": the size fees of a row, said plainly on the Pro History ('' when none) */
   function histFeeWord(r) { var hf = histFees(r), s = hf.open + hf.close; return s > 0 ? ' · fee ' + fmtUsd(s) : ''; }
 
-  /* Structured fields for one history line, in plain words, details inline. amount is already
-     signed; signed=false shows it plain. A close names its entry and exit when the open is loaded. */
   function describeRow(r) {
     var a = r.args;
     var d = { label: r.name, market: null, id: null, side: null, amount: null, signed: true, details: '' };
@@ -10795,14 +9269,13 @@
       case 'Withdrawn':
         d.label = 'Withdrawal';
         d.amount = -usd6ToNum(a.amountUsdc);
-        d.flow = true;   /* money moved to the wallet, not a loss: no pink (cf_FIX) */
+        d.flow = true;
         break;
       case 'PositionOpened':
         d.label = 'Opened';
         d.id = String(a.positionId);
         d.market = sym(Number(a.instrumentId));
         d.side = sideLev(a.isLong, a.leverage);
-        /* what went in: the stake and, on v5, the open fee taken with it */
         d.amount = usd6ToNum(a.marginUsdc) + histFees(r).open; d.signed = false;
         d.details = 'put in · at ' + fmtPrice(px18ToNum(a.entryPx18), szFor()) + (histFees(r).open > 0 ? ' · fee ' + fmtUsd(histFees(r).open) + ' of it' : '');
         break;
@@ -10820,7 +9293,6 @@
       case 'PositionLiquidated':
         d.label = 'Liquidated';
         pid();
-        /* what was put in and is gone: the collateral and, on v5, the open fee paid at the fill */
         d.amount = -(usd6ToNum(a.marginUsdc) + histFees(r).open);
         d.details = 'at ' + fmtPrice(px18ToNum(a.exitPx18), szFor());
         d.back = hist.back[String(a.positionId) + ':' + String(r.tx).toLowerCase()] || 0;
@@ -10841,7 +9313,6 @@
         d.id = 'r' + String(a.requestId);
         d.details = "didn't open: " + reasonText(a.reason);
         break;
-      /* v5: a share close (the position stays open) and margin added to a position */
       case 'PositionPartiallyClosed':
         d.label = 'Closed ' + fmtBps(a.bps);
         pid();
@@ -10860,7 +9331,6 @@
         d.amount = usd6ToNum(a.amountUsdc); d.signed = false;
         d.details = 'liquidation now ' + fmtPrice(px18ToNum(a.bustPx18), szFor());
         break;
-      /* v5 (16.1): margin added too late for the price that liquidated the position, back in the balance */
       case 'MarginReturned':
         d.label = 'Margin returned';
         pid();
@@ -10878,11 +9348,6 @@
     return (ts ? fmtTime(ts) + ' · ' : '') + 'block ' + fmtInt(block);
   }
 
-  /* Phones: the outcome first (piece 12). Line 1 is what happened and to which position, with the
-     money on the right (coloured for P&L); line 2 the price, what came back and when; a liquidation
-     adds its one plain sentence. The whole row is the transaction's explorer link; a win keeps
-     Share. Portfolio's rows are the same component in the same words (tabs.js phHistoryLine).
-     Every field today's line shows is here or in the row's title. */
   function phHistoryLine(r) {
     var a = r.args, d = describeRow(r);
     var mi = d.id ? hist.openedMarket[d.id] : (r.name === 'PositionOpened' ? Number(a.instrumentId) : null);
@@ -10946,9 +9411,6 @@
     return line;
   }
 
-  /* One line per event, wrapping on a phone: time, what, coin, side and leverage, amount,
-     details, view (the transaction). Ids stay in the hover text. */
-  /* Verify (verify.js): a fill's record, signed by Blockfront and compared with a second node, checked in the browser */
   var VERIFY_FILLS = { PositionOpened: 1, PositionClosed: 1, PositionPartiallyClosed: 1, PositionLiquidated: 1 };
   function verifyKey(r, d, cls) {
     if (!r.tx || DEMO || !VERIFY_FILLS[r.name] || !window.ConfettiVerify) return null;
@@ -10996,9 +9458,6 @@
     return line;
   }
 
-  /* Desktop (>= 901): seven cells in a fixed order, empty when there is nothing, so a Deposit
-     row lines up under an Opened row: time (the day when not today), what, position, amount,
-     details, share, view. The same fields as historyLine, from describeRow. */
   function dkHistoryLine(r) {
     var d = describeRow(r);
     var line = el('div', 'pos-line hist-line dk-row');
@@ -11095,8 +9554,6 @@
     })();
   }
 
-  /* ---- status tab ------------------------------------------------------------------ */
-
   function addrCell(id, addr) {
     var cell = $(id);
     if (!cell) return;
@@ -11141,7 +9598,6 @@
     addrCell('stReferrals', house.addrs.referrals || (cfg.contracts && cfg.contracts.referrals));
     addrCell('stOwner', house.addrs.owner);
     addrCell('stFeeRecipient', house.addrs.feeRecipient);
-    /* v3 only: a dash on an exchange without them */
     [['stRouter', house.addrs.sessionRouter], ['stRules', house.addrs.marketRules], ['stFactory', read.factory && read.factory.target]].forEach(function (c) {
       if (read.exchange && isAddr(c[1])) addrCell(c[0], c[1]); else setText(c[0], '—');
     });
@@ -11164,9 +9620,6 @@
     }
   }
 
-  /* ---- referrals ------------------------------------------------------------------------ */
-
-  /* ?ref=CODE on any page is kept in localStorage until the account's referrer is locked. */
   function captureRef() {
     var code = null;
     try { code = new URLSearchParams(location.search).get('ref'); } catch (e) { code = null; }
@@ -11177,8 +9630,6 @@
 
   function referralsRead() { return read.referrals; }
 
-  /* The account's referral state: own code and earnings, locked referrer, and the stored
-     code's address for the next requestOpen. */
   function loadReferral() {
     if (DEMO) { renderRefer(); return Promise.resolve(); }
     var rc = referralsRead();
@@ -11204,8 +9655,6 @@
     });
   }
 
-  /* The wallet's extra codes (CodeVaultFactory): each vault's code, what it has earned in all
-     and what a claim would send now (shares still in the payout queue arrive later). */
   function loadVaults(a) {
     var f = read.vaultFactory;
     if (!f || DEMO) { ref.vaults = []; ref.vaultsLoaded = false; renderVaults(); return Promise.resolve(); }
@@ -11225,7 +9674,6 @@
       ref.vaultsErr = false;
       renderVaults();
     }).catch(function () {
-      /* keep the last list; a wallet with none loaded yet says so */
       if (wallet.account === a) { ref.vaultsErr = true; renderVaults(); }
     });
   }
@@ -11431,8 +9879,6 @@
   var vaultChecking = false;
   var VAULT_HINT = 'Each extra code is a small contract of its own that pays only you. Its earnings wait there until you claim them to this wallet.';
 
-  /* ---- tabs, toasts, theme ------------------------------------------------------------ */
-
   function initTabs() {
     var tabs = document.querySelectorAll('.trade-bottom .tab[data-tab]');
     function show(name) {
@@ -11448,16 +9894,13 @@
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].addEventListener('click', function (ev) { show(ev.currentTarget.getAttribute('data-tab')); });
     }
-    /* Your positions is its own panel now (always in view); the tabs are History, Orders and Refer */
     var saved = lsGet(LS.tab);
     show(saved === 'refer' || saved === 'orders' ? saved : 'history');
     var more = $('histMoreBtn');
     if (more) more.addEventListener('click', function () { loadHistory(false); });
     var closeAllBtn = $('closeAllBtn');
     if (closeAllBtn) closeAllBtn.addEventListener('click', closeAll);
-    /* crossing 901 px: the positions and History redraw as tables (desktop) or cards and lines */
     onDeskChange(function () { ui.posSig = null; renderPositions(); renderHistory(); });
-    /* the old Status tab: Contracts & status, a closed box under the page, opened from the footer */
     var link = $('statusLink'), box = $('statusBox');
     if (link && box) link.addEventListener('click', function (ev) {
       ev.preventDefault();
@@ -11487,8 +9930,6 @@
 
   function dismissToast(t) { if (t && t.parentNode) t.parentNode.removeChild(t); }
 
-  /* The Send control in the points bar (points.js) goes through this page's own wallet: the same connect, chain
-     switch and provider as the header Connect button. Other pages have no trade.js and use the injected wallet. */
   window.ConfettiWallet = {
     account: function () { return wallet.account; },
     connect: function () { return connect(); },
@@ -11523,8 +9964,6 @@
     });
     $('depositBtn').addEventListener('click', openDeposit);
     var tkDep = $('tkDeposit'); if (tkDep) tkDep.addEventListener('click', openDeposit);
-    /* phones: the Points panel (the rules, the leaderboard) opens on a tap of its head; a first-timer scrolling past
-       the chart met a wall of rules */
     document.addEventListener('click', function (ev) {
       var pp = $('pointsPanel'); if (!pp || !isPhone() || !pp.firstElementChild) return;
       if (ev.target === pp.firstElementChild || pp.firstElementChild.contains(ev.target)) { if (ev.target.closest && ev.target.closest('a, button')) return; pp.classList.toggle('is-open'); }
@@ -11548,7 +9987,6 @@
       if (md) md.addEventListener('click', openDeposit);
       if (mw) mw.addEventListener('click', function () { tourEvent('withdraw'); openWithdraw(); });
     }
-    /* phones: the nav folds into Menu */
     var nt = $('navToggle'), hd = $('siteHeader');
     if (nt && hd) nt.addEventListener('click', function () {
       if (isPhone() && $('phMenuSheet')) { openPhSheet('phMenuSheet', nt); return; }
@@ -11557,22 +9995,12 @@
       nt.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
     var tb = $('tourBtn');
-    if (tb) tb.addEventListener('click', function () { location.href = PRACTICE_URL; });   /* (2026-11-02) the practice run on the demo, in place of the coach-mark tour */
-    /* the strip carries Balance · In trades · P&L and the owed row: the ticket's own strip may hide on desktop */
+    if (tb) tb.addEventListener('click', function () { location.href = PRACTICE_URL; });
     if ($('dkAcct') && $('dkOwed')) document.body.classList.add('dk-ready');
     initPhoneHeader();
     initPhonePositions();
   }
 
-  /* ---- the first-trade tour -----------------------------------------------------------------
-     Coach marks on the real buttons, shown once per wallet (LS.tour) and replayable from "? How to
-     trade". A visitor gets steps 1-6 and the tour waits at OPEN POSITION for a wallet; it picks up
-     there when one connects. Each step rings one element and moves on when the user uses
-     it (or presses Next). Esc skips, Enter is Next. The card sits above or below the ring, never on
-     it; on a phone the ticket's steps open the ticket sheet first. A step whose element is not
-     there yet (nothing opened) explains itself in a card in the middle of the screen. */
-
-  /* The position the tour talks about: the one just opened when there is one, else the first. */
   function firstCard() {
     var host = $('posLines');
     if (!host) return null;
@@ -11580,7 +10008,6 @@
     return fresh || host.querySelector('.pos-card:not(.is-pending)');
   }
 
-  /* "Tap" on a touch layout, "Click" with a mouse. */
   function tapWord() { return isSheetMode() ? 'Tap' : 'Click'; }
 
   var TOUR = [
@@ -11604,8 +10031,6 @@
     { id: 'preview', sheet: true, title: 'Your trade in dollars',
       target: function () { return isDesk() ? $('dkReceipt') : $('previewBox'); },
       text: function () { return (isDesk() ? 'What you risk, how big the position is, the liquidation price, ' : 'How big the position is, ') + 'what a 1% move pays you, and the price it opens near. Each direction button shows its liquidation price.'; } },
-    /* desktop (cf_FIX): the button says the trade ("OPEN LONG · $5 × 20x"), positions are table rows with a Close
-       button that says the money, and Withdraw sits in the header: the steps say so */
     { id: 'open', on: 'submit', sheet: true, title: function () { return isDesk() ? 'OPEN' : 'OPEN POSITION'; },
       target: function () { return tk.phase ? $('ticketProgress') : $('actionBtn'); },
       text: function () {
@@ -11616,7 +10041,7 @@
         return ready ? tapWord() + ' OPEN POSITION. Your wallet shows the trade and asks you to confirm.'
           : 'Until you are set up, this button walks you through it: Connect wallet, Switch to HyperEVM, Add USDC. Trades are in USDC on HyperEVM; if you hold HYPE, the same button swaps it in one tap. Then it says OPEN POSITION.';
       } },
-    { id: 'fill', on: 'opened', sheet: true, title: function () { return 'About ' + fillSecs() + ' seconds'; },      /* this coin's own time, as the text under it */
+    { id: 'fill', on: 'opened', sheet: true, title: function () { return 'About ' + fillSecs() + ' seconds'; },
       target: function () { return tk.phase ? $('ticketProgress') : null; },
       text: function () {
         return tk.phase ? 'Your order is sent. It fills at the market price in about ' + fillSecs() + ' seconds. Watch it here: Sent, Opening, Open.'
@@ -11629,12 +10054,9 @@
         if (isDesk()) return 'Every open position is a row in the table under the chart: its size, what you put in, the price you got in at, the price now, the liquidation price and how far away it is, and profit or loss in $ and %. The liquidation turns amber, then red, as the price gets close.';
         return 'Every open position gets a card' + (isSheetMode() ? ' at the top of the page' : ' under the chart') + ': profit or loss in $ and %, the price you got in at, the price now, and the liquidation price. It turns amber, then red, as the price gets close.';
       } },
-    /* moves on when the close's result is in (reportCloseOutcome), not on the tap, so the card's
-       Closing steps and its "Closed … back in your balance" stay in view */
     { id: 'close', on: 'closed', sheet: false, title: function () { return isDesk() ? 'Close' : 'CLOSE POSITION'; },
       target: function () {
         var c = firstCard();
-        /* phones: the row; its sheet holds Close (the sheet sits above the tour while it is open) */
         if (isPhone()) { var pid = c ? c.getAttribute('data-id') : null; return (pid && phRowFor(pid)) || document.querySelector('#phRows .ph-row[data-pid]') || c; }
         return c ? c.querySelector('.close-btn') || c.querySelector('[data-role="act"]') : null;
       },
@@ -11643,37 +10065,26 @@
         if (isDesk()) return tapWord() + ' Close any time to take your money out. The button says about what you get back. It closes at the market price in about ' + fillSecs() + ' s, right here in the row.';
         return tapWord() + ' CLOSE POSITION any time to take your money out. Under it: about what you get back. It closes at the market price in about ' + fillSecs() + ' s, right here on the card.';
       } },
-    /* the result card's own Withdraw when there is one; else the account line's (on a phone the
-       copy at the top of Your positions): the sheet stays shut */
     { id: 'withdraw', on: 'withdraw', sheet: false, title: 'Withdraw',
       target: function () {
         if (!wallet.account) return null;
         var r = document.querySelector('#posLines .result-card [data-act="withdraw"]');
         if (r) return r;
         if (isPhone() && $('phAcct')) return $('phAcct');
-        if (isDesk() && $('withdrawBtn') && !$('withdrawBtn').hidden) return $('withdrawBtn');   /* the ticket's strip is hidden on desktop */
+        if (isDesk() && $('withdrawBtn') && !$('withdrawBtn').hidden) return $('withdrawBtn');
         return isSheetMode() ? document.querySelector('#acctMini .js-wd') : $('acctWithdraw');
       },
       text: function () { return 'Withdraw sends your Confetti balance back to your wallet. That is every button. Replay this from "' + (isSheetMode() ? '? Help' : '? How to trade') + '".'; } }
   ];
 
-  /* auto: the keys (a wallet's, or 'visitor') the tour already started for on its own this visit;
-     autoTried: the silent reconnect has had its answer (a visitor's tour waits for it, so a
-     returning wallet is not taken for a visitor); waited: how often the visitor's start waited */
   var tour = { on: false, i: 0, auto: {}, autoTried: false, waited: 0, ring: null, dim: null, card: null, timer: null, scrolled: -1 };
 
-  /* Stored per wallet ('1' once it ended) and for 'visitor': 'part' once a visitor reached OPEN
-     POSITION (their tour picks up there when a wallet connects), 'skip' when they skipped it. */
   function tourKey() { return LS.tour + (wallet.account ? wallet.account.toLowerCase() : 'visitor'); }
-  /* the OPEN POSITION step, where a visitor's tour waits for a wallet */
   var TOUR_OPEN = (function () { for (var i = 0; i < TOUR.length; i++) if (TOUR[i].id === 'open') return i; return 5; })();
 
-  /* Seen by this wallet (a visitor's tour never counts for a wallet's first trade). */
   function tourSeen() { return lsGet(tourKey()) === '1'; }
 
   function maybeStartTour() {
-    /* (2026-11-02) the tour no longer starts by itself: First steps takes a new wallet through what it needs;
-       "? How to trade" replays the tour */
     if (!tour.replayAuto) return;
     if (DEMO || tour.on) return;
     var v = lsGet(LS.tour + 'visitor');
@@ -11688,7 +10099,7 @@
 
   function startTour(at) {
     if (tour.on) return;
-    if (setup.on) setupEnd(false);   /* the tour has the page; First steps come back when it ends */
+    if (setup.on) setupEnd(false);
     tour.on = true; tour.i = at > 0 ? at : 0;
     buildTour();
     showTourStep();
@@ -11698,8 +10109,6 @@
     document.addEventListener('keydown', tourKeys, true);
   }
 
-  /* Skip or Done. A wallet's tour is remembered for that wallet; a visitor's Skip for this browser
-     (a visitor never gets past OPEN POSITION: that step waits for a wallet). */
   function endTour() {
     if (!tour.on) return;
     tour.on = false;
@@ -11711,7 +10120,7 @@
     document.removeEventListener('keydown', tourKeys, true);
     [tour.ring, tour.dim, tour.card].forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
     tour.ring = null; tour.dim = null; tour.card = null;
-    try { setupRender(); } catch (e) { /* ignore */ }
+    try { setupRender(); } catch (e) { }
   }
 
   function buildTour() {
@@ -11751,7 +10160,6 @@
     document.body.appendChild(c);
   }
 
-  /* A visitor's tour waits at OPEN POSITION for a wallet. */
   function tourWaits() { return tour.i === TOUR_OPEN && !wallet.account; }
 
   function tourGo(i) {
@@ -11775,18 +10183,14 @@
     placeTour();
     if (tour.i === TOUR_OPEN && !wallet.account) lsSet(LS.tour + 'visitor', lsGet(LS.tour + 'visitor') === 'skip' ? 'skip' : 'part');
     var next = tour.card.querySelector('[data-role="next"]');
-    try { next.focus({ preventScroll: true }); } catch (e) { /* focus is a convenience */ }
+    try { next.focus({ preventScroll: true }); } catch (e) { }
   }
 
-  /* Ring the step's element and put the card above or below it (whichever side fits), clamped to
-     the screen. Re-run four times a second and on scroll / resize, so a sheet sliding in, a card
-     appearing or a scroll keeps the ring on its element. */
   function placeTour() {
     if (!tour.on || !tour.card) return;
     var s = TOUR[tour.i];
     if (!s) return;
     setRole(tour.card, 'text', s.text());
-    /* a visitor at OPEN POSITION: no Next until a wallet is connected */
     var nx = tour.card.querySelector('[data-role="next"]');
     if (nx) nx.hidden = tourWaits();
     if (document.querySelector('dialog[open]')) { tour.card.hidden = true; tour.ring.hidden = true; tour.dim.hidden = true; return; }
@@ -11821,7 +10225,6 @@
     tour.ring.style.top = Math.round(box.top - pad) + 'px';
     tour.ring.style.width = Math.round(box.right - box.left + 2 * pad) + 'px';
     tour.ring.style.height = Math.round(box.bottom - box.top + 2 * pad) + 'px';
-    /* the coin list is open: the user is choosing; the card waits */
     if (menuOpen) { tour.card.hidden = true; return; }
     var below = vh - (box.bottom + pad + gap), above = box.top - pad - gap;
     var top;
@@ -11835,23 +10238,20 @@
 
   function tourKeys(ev) {
     if (!tour.on) return;
-    /* Esc meant for a dialog (Add USDC, the checks) or the coin list closes that, not the tour */
     if (document.querySelector('dialog[open]')) return;
     var mm = $('marketMenu');
     if (ev.key === 'Escape' && mm && !mm.hidden) return;
     if (ev.key === 'Escape') { endTour(); ev.stopPropagation(); return; }
     if (ev.key !== 'Enter') return;
     var a = document.activeElement;
-    if (a && tour.card && tour.card.contains(a)) return; /* the focused coach button takes it */
+    if (a && tour.card && tour.card.contains(a)) return;
     if (a && /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(a.tagName)) return;
     ev.preventDefault();
     tourGo(tour.i + 1);
   }
 
-  /* The page tells the tour what the user just did; the step waiting for it moves on. A fill
-     lands on the position card step, wherever the tour is between OPEN POSITION and the fill. */
   function tourEvent(name) {
-    try { practiceEvent(name); } catch (e) { /* the practice run never blocks a trade */ }
+    try { practiceEvent(name); } catch (e) { }
     if (!tour.on) return;
     var s = TOUR[tour.i];
     if (!s) return;
@@ -11866,37 +10266,21 @@
     setTimeout(function () { if (tour.on && tour.i === at) tourGo(at + 1); }, 450);
   }
 
-  /* ---- FIRST STEPS (the owner, 2026-11-02: "instead of a tutorial, people were forced to go to the site and the
-     site at first analyzed what the user had that was necessary to use on the site, which is USDC on Hyperliquid
-     ... takes them down to possibly switching to the Hyper EVM RPC if they're not. Or next you should swap ETH
-     for Hyperliquid if necessary. Then you should swap for USDC on Hyperliquid. Then you should deposit USDC onto
-     exchange. Then you should open up first trade ... only that section of the site is visible and the rest of
-     the site is blurry"; then "if using Phantom, ignore these warnings. And shows the warnings that might come up
-     with Phantom. And how to get past them").
-     The page works out the next thing this wallet needs (a wallet, HyperEVM, HYPE for gas, USDC, a deposit, the
-     first trade), lights the one part of the page that does it and blurs the rest, which cannot be tapped. A step
-     clears itself when the wallet shows it: there is no Next. Shown until the wallet's first trade, then never
-     again for that wallet (LS.setup); a wallet with any trade in its history never sees it. The "? How to trade"
-     tour no longer starts by itself; it replays from its button. */
   var setup = { connectNote: null, on: false, step: null, dims: null, ring: null, card: null, ph: null, timer: null, scrolled: null, opened: null, away: false, waitSince: 0, phSet: false, swapHome: null, ethFirst: null, autoSwitch: null, aside: false };
   var SETUP_ORDER = ['connect', 'chain', 'hype', 'swap', 'deposit', 'trade'];
-  /* a wallet with nothing on HyperEVM brings its ETH over first, from the chain it is already on, and switches to
-     HyperEVM once, after the HYPE lands (the owner, 2026-11-04: "shouldnt it be bridge eth then connect to hyperevm?";
-     it was three switches: to HyperEVM, back to the ETH chain for the bridge, then to HyperEVM again) */
   var SETUP_ORDER_ETH = ['connect', 'hype', 'chain', 'swap', 'deposit', 'trade'];
-  function setupOrder() { return setup.ethFirst && setup.ethFirst === wallet.account ? SETUP_ORDER_ETH : SETUP_ORDER; }   /* per wallet */
+  function setupOrder() { return setup.ethFirst && setup.ethFirst === wallet.account ? SETUP_ORDER_ETH : SETUP_ORDER; }
   var SETUP_TITLES = { connect: 'Connect your wallet', chain: 'Switch to HyperEVM', hype: 'Get HYPE on HyperEVM', swap: 'Swap HYPE for USDC', deposit: 'Deposit USDC', trade: 'Open your first trade', bridge: 'Your ETH is on its way' };
-  var SETUP_WAIT_MS = 8000;   /* a slow history scan does not hold a new wallet back for ever */
+  var SETUP_WAIT_MS = 8000;
 
   function setupKey() { return LS.setup + (wallet.account ? wallet.account.toLowerCase() : 'visitor'); }
-  /* which wallet the guide is reading: name and address, with Switch wallet */
   function setupWho() {
     var w = setup.card && setup.card.querySelector('[data-role="who"]'); if (!w) return;
     w.hidden = !wallet.account;
     if (!wallet.account) return;
     var name = walletName(), addr = shortAddr(wallet.account), t = name + ' · ' + addr;
     var s = w.querySelector('.setup-who-txt');
-    if (s && s.getAttribute('data-t') !== t) {   /* the address never breaks: a narrow card wraps after the name */
+    if (s && s.getAttribute('data-t') !== t) {
       s.setAttribute('data-t', t); s.title = wallet.account; s.textContent = name + ' · ';
       s.appendChild(el('span', 'setup-who-addr', addr));
     }
@@ -11904,10 +10288,7 @@
   function setupTraded() {
     return !!(acct.positions.length || acct.marginInUse > 0 || acct.pending > 0 || hist.rows.length || pendingOpenList().length);
   }
-  /* a first trade tapped and on its way: not done yet (the 2026-11-05 walk: a first open the chain refused had
-     already marked the guide finished, so it never came back) */
   function setupInFlight() { return !!(typeof quick === 'object' && quick && quick.list && quick.list.length); }
-  /* Phantom: the connected provider says so, the remembered pick does, or (a visitor) Phantom is the wallet in this browser. */
   function setupIsPhantom() {
     try {
       var eth = wallet.eth || getInjected();
@@ -11916,9 +10297,6 @@
       return !wallet.eth && !!(window.phantom && window.phantom.ethereum);
     } catch (e) { return false; }
   }
-  /* Get HYPE through the site's own Swap card (the owner, 2026-11-02: "use our sites swap"): a wallet with USDC on
-     HyperEVM but no gas swaps a little of it for HYPE right there, pay USDC / get HYPE filled in. The card is desktop-only
-     and sits below the fold of the sticky column, so the step borrows it into a host above the layout and hands it back after. */
   function setupSwapCase() { return !!(wallet.account && acct.walletUsdc >= 0.5 && $('swapCard')); }
   function setupLendFor() { return setupSwapCase() ? 'swapCard' : brOn() ? 'bridgeCard' : ''; }
   function setupSwapShow() {
@@ -11927,14 +10305,14 @@
     if (setup.swapHome && setup.swapHome.id !== id) setupSwapHide();
     if (setup.swapHome) return;
     setup.swapHome = { id: id, parent: card.parentNode, next: card.nextSibling };
-    var host = $('setupSwapHost'); if (host) { host.hidden = false; host.appendChild(card); }   /* every width: the desktop column keeps it below the fold */
+    var host = $('setupSwapHost'); if (host) { host.hidden = false; host.appendChild(card); }
     card.classList.add('is-setup');
     if (id !== 'swapCard') return;
     try {
       var payT = $('swPayToken'), getT = $('swGetToken'), pay = $('swPay');
       if (payT && getT && (payT.value !== 'USDC' || getT.value !== 'HYPE')) { payT.value = 'USDC'; getT.value = 'HYPE'; payT.dispatchEvent(new Event('change')); }
       if (pay && !(Number(pay.value) > 0)) { pay.value = String(Math.min(1, Math.max(0.5, Math.floor(acct.walletUsdc * 10) / 10))); pay.dispatchEvent(new Event('input')); }
-    } catch (e) { /* the card still works by hand */ }
+    } catch (e) { }
   }
   function setupSwapHide() {
     var home = setup.swapHome, card = home ? $(home.id) : null; if (!card || !home) return;
@@ -11944,14 +10322,13 @@
     setup.swapHome = null;
   }
 
-  /* What this wallet needs next; null when the page is for trading; 'wait' while the wallet is being read. */
   function setupStepNow() {
-    if (setupIsClosed()) return null;   /* its X: closed for this wallet (the ? How to trade tour stays on the page) */
+    if (setupIsClosed()) return null;
     if (DEMO && demoOpt('setup')) return demoOpt('setup');
     if (DEMO || tour.on || !window.ethers || !hasExchange()) return null;
-    if (!wallet.account) return setup.away || !tour.autoTried ? null : 'connect';   /* the silent reconnect answers first */
+    if (!wallet.account) return setup.away || !tour.autoTried ? null : 'connect';
     if (lsGet(setupKey()) === '1') return null;
-    if (br.inflight || br.busy) return 'bridge';   /* the wallet is on the ETH side on purpose: hold here until the HYPE lands */
+    if (br.inflight || br.busy) return 'bridge';
     if (wallet.chainId !== CHAIN_ID) return setupOffChain();
     if (!acct.loaded) return 'wait';
     if (setupTraded()) { lsSet(setupKey(), '1'); return null; }
@@ -11968,7 +10345,6 @@
     return 'hype';
   }
 
-  /* The wallet is not on HyperEVM: nothing there to trade with and the bridge is on the page -> bring ETH first; else switch. */
   function setupOffChain() {
     if (!brOn()) return 'chain';
     if (!acct.loaded || ui.hypeWei == null || (hist.loading && !hist.done)) {
@@ -11976,7 +10352,7 @@
       return Date.now() - setup.waitSince < SETUP_WAIT_MS ? 'wait' : 'chain';
     }
     var min = minMargin();
-    var empty = !setupTraded() && ui.hypeWei < HYPE_LOW_WEI && acct.available < min && acct.walletUsdc < min && !setupSwapCase();   /* HYPE here (just bridged, say): switch */
+    var empty = !setupTraded() && ui.hypeWei < HYPE_LOW_WEI && acct.available < min && acct.walletUsdc < min && !setupSwapCase();
     if (empty) setup.ethFirst = wallet.account;
     return empty ? 'hype' : 'chain';
   }
@@ -11984,7 +10360,6 @@
   function setupRender() {
     var step;
     try { step = setupStepNow(); } catch (e) { step = null; }
-    /* the first trade is on its way: the guide steps out of the way, and comes back at step 6 if it does not go in */
     if (step === 'aside') { if (setup.on) { setup.aside = true; setupEnd(false); } return; }
     if (!step) {
       if (setup.on) setupEnd(setup.step === 'trade' && !!wallet.account && lsGet(setupKey()) === '1');
@@ -12004,8 +10379,6 @@
     setup.ring = el('div', 'setup-ring'); setup.ring.hidden = true; document.body.appendChild(setup.ring);
     var c = el('div', 'setup-card');
     c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'First steps'); c.setAttribute('aria-live', 'polite');
-    /* (the owner, 2026-11-05: "put the x to close the tutorial window heavily visible in the blurred area of the site")
-       the X is a big solid button of its own in a blurred corner (setupPlaceX), no longer a faint mark in the card */
     var x = el('button', 'setup-x');
     x.type = 'button'; x.title = 'Close (Esc)'; x.setAttribute('aria-label', 'Close First steps');
     x.innerHTML = '<span class="setup-x-mark" aria-hidden="true"></span><span class="setup-x-label">Close</span>';
@@ -12034,12 +10407,11 @@
     document.addEventListener('keydown', setupEsc);
   }
 
-  /* The X (and Esc while no sheet is open): the guide steps away for this wallet and stays away on reload. */
   function setupClosedKey() { return LS.setupClosed + (wallet.account ? wallet.account.toLowerCase() : 'visitor'); }
   function setupIsClosed() { return setup.closed || lsGet(setupClosedKey()) === '1'; }
   function setupClose() {
     if (!setup.on) return;
-    setup.closed = true;   /* this visit, whatever wallet comes next */
+    setup.closed = true;
     lsSet(setupClosedKey(), '1');
     setupEnd(false);
     toast('First steps closed. The ? How to trade button walks you through the page any time.', null, null, 7000);
@@ -12048,7 +10420,6 @@
     if (ev.key === 'Escape' && setup.on && setup.card && !setup.card.hidden && !document.querySelector('dialog[open]')) setupClose();
   }
 
-  /* finished: the first trade is in (the whole page comes back for good) */
   function setupEnd(finished) {
     if (!setup.on) return;
     setup.on = false; setup.step = null; setup.opened = null; setup.waitSince = 0;
@@ -12064,7 +10435,6 @@
     if (finished) toast('First trade in. The whole page is yours now.', null, null, 6000);
   }
 
-  /* The X sits in a blurred corner: the first corner clear of the lit box (with its step label) and the card. */
   function setupPlaceX(box) {
     var x = setup.x; if (!x) return;
     x.hidden = false;
@@ -12091,7 +10461,7 @@
   function setupShow(step) {
     setup.step = step; setup.scrolled = null;
     if (step !== 'wait') setup.waitSince = 0;
-    if (setup.autoSwitch && step !== 'wait') {   /* just connected off HyperEVM: the switch prompt Connect used to send */
+    if (setup.autoSwitch && step !== 'wait') {
       var autoGo = step === 'chain' && setup.autoSwitch === wallet.account;
       setup.autoSwitch = null;
       if (autoGo) switchChain().then(function () { return onChainChanged(); }).catch(switchFailed);
@@ -12116,17 +10486,14 @@
     setupPlace();
   }
 
-  /* The swap and the deposit live in Add USDC: open it once per step, once the wallet is on HyperEVM (a closed
-     sheet leaves a button on the card that opens it again). */
   function setupAutoOpen() {
     var step = setup.step;
     if (!(step === 'swap' || step === 'deposit') || setup.opened === step) return;
     if (!wallet.account || wallet.chainId !== CHAIN_ID || document.querySelector('dialog[open]')) return;
     setup.opened = step;
-    try { openDeposit(); if (step === 'swap') { var inp = $('depositAmount'); if (inp) inp.blur(); } } catch (e) { /* the card still says what to do */ }
+    try { openDeposit(); if (step === 'swap') { var inp = $('depositAmount'); if (inp) inp.blur(); } } catch (e) { }
   }
 
-  /* the connect note can end with a wallet's own error text (connectFailText): it goes into the card as text, never as markup */
   function setupEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function setupText() {
     var s = setup.step, hype = ui.hypeWei == null ? null : Number(ui.hypeWei) / 1e18, usdc = acct.walletUsdc;
@@ -12155,7 +10522,6 @@
     }
     return '';
   }
-  /* the line inside Add USDC while a step runs there */
   function setupStripText() {
     var s = setup.step;
     if (s === 'swap') return 'Swap HYPE for USDC on HyperSwap: type how much, or tap Max for the most (0.03 HYPE stays for gas). One confirm in your wallet, then the sheet fills the amount for the deposit.';
@@ -12179,15 +10545,15 @@
     } else if (step === 'hype') {
       var ramp = onrampOn();
       if (ramp) add('Pay with Apple Pay', 'btn-primary', function () { setup.opened = 'hype'; openDeposit(); setDepWhere('card'); });
-      add('I have USDC on Hyperliquid', ramp || setupSwapCase() || brOn() ? '' : 'btn-primary', function () {   /* the lit Bring ETH card is the main way */ setup.opened = 'hype'; openDeposit(); setDepWhere('hl'); });
+      add('I have USDC on Hyperliquid', ramp || setupSwapCase() || brOn() ? '' : 'btn-primary', function () {   setup.opened = 'hype'; openDeposit(); setDepWhere('hl'); });
     } else if (step === 'swap') {
       add('Swap HYPE for USDC', 'btn-primary', function () { setup.opened = step; openDeposit(); });
     } else if (step === 'deposit') {
       add('Deposit USDC', 'btn-primary', function () { setup.opened = step; openDeposit(); });
     } else if (step === 'trade') {
-      add('Practice first', 'btn-sm', function () { location.href = PRACTICE_URL; });   /* a demo trade, open to close, pretend money */
+      add('Practice first', 'btn-sm', function () { location.href = PRACTICE_URL; });
     }
-    if (step !== 'connect') { row.appendChild(el('span', 'grow')); add('Just looking', 'btn-ghost btn-sm', setupClose); }   /* the X's way out, in words, on every step */
+    if (step !== 'connect') { row.appendChild(el('span', 'grow')); add('Just looking', 'btn-ghost btn-sm', setupClose); }
     row.hidden = !row.childNodes.length;
   }
 
@@ -12196,12 +10562,11 @@
     function vis(id) { var n = $(id); return n && !n.hidden && n.getClientRects().length ? n : null; }
     if (s === 'connect') return vis('phAcct') || vis('connectBtn');
     if (s === 'chain') return vis('chainBanner') || vis('phAcct') || vis('connectBtn');
-    if (s === 'hype') return setup.swapHome ? vis(setup.swapHome.id) : null;   /* the site's own Swap card, or the Bring ETH box */
-    if (s === 'trade') return isSheetMode() && !ui.sheet ? (vis('mbarPair') || vis('mobileBar') || vis('ticket')) : vis('ticket');   /* phones: the BUY / SELL bar opens the sheet */
+    if (s === 'hype') return setup.swapHome ? vis(setup.swapHome.id) : null;
+    if (s === 'trade') return isSheetMode() && !ui.sheet ? (vis('mbarPair') || vis('mobileBar') || vis('ticket')) : vis('ticket');
     return null;
   }
 
-  /* The four blurred panels around the lit box (none: one panel over everything). */
   function setupDims(box) {
     var d = setup.dims; if (!d) return;
     var vw = window.innerWidth, vh = window.innerHeight;
@@ -12217,12 +10582,12 @@
   function setupPlace() {
     if (!setup.on || !setup.card) return;
     setupAutoOpen();
-    if (setup.step === 'hype') setupSwapShow();   /* the wallet's USDC may land after the step shows: the lent card follows */
+    if (setup.step === 'hype') setupSwapShow();
     setupWho();
     var dlg = document.querySelector('dialog[open]');
     var inDep = !!(dlg && dlg.id === 'depositModal' && (setup.step === 'swap' || setup.step === 'deposit' || setup.step === 'hype'));
     renderDepSetup(inDep);
-    if (dlg) { setup.card.hidden = true; setup.ring.hidden = true; if (setup.x) setup.x.hidden = true; setupDims(null); return; }   /* a sheet or picker is up: it carries the step */
+    if (dlg) { setup.card.hidden = true; setup.ring.hidden = true; if (setup.x) setup.x.hidden = true; setupDims(null); return; }
     setRole(setup.card, 'text', '');
     setup.card.querySelector('[data-role="text"]').innerHTML = setupText();
     var vw = window.innerWidth, vh = window.innerHeight;
@@ -12254,16 +10619,14 @@
     setup.ring.style.top = Math.round(box.top) + 'px';
     setup.ring.style.width = Math.round(box.right - box.left) + 'px';
     setup.ring.style.height = Math.round(box.bottom - box.top) + 'px';
-    var low = box.top < 26, lab = low ? 22 : 0;   /* the step label hangs below a ring at the top edge */
+    var low = box.top < 26, lab = low ? 22 : 0;
     var below = vh - (box.bottom + gap + lab), above = box.top - gap;
-    /* a lit box too tall to leave room for the card (Bring ETH on a phone): the card sheds the step list, then its
-       words, then the Phantom note, until it fits beside the box, so the box's own button is never under it */
     var fits = function () { return below >= ch + 8 || above >= ch + 8 || box.left - gap >= cw + 12 || vw - box.right - gap >= cw + 12; };
     for (var lv = 1; lv <= 3 && !fits(); lv++) { setupFit(lv); ch = setup.card.offsetHeight; }
     var top, left = null;
     if (below >= ch + 8) top = box.bottom + gap + lab;
     else if (above >= ch + 8) top = box.top - gap - ch;
-    else if (box.left - gap >= cw + 12) { left = box.left - gap - cw; top = clamp(box.top, 8, Math.max(8, vh - ch - 8)); }      /* beside a tall target (the ticket column) */
+    else if (box.left - gap >= cw + 12) { left = box.left - gap - cw; top = clamp(box.top, 8, Math.max(8, vh - ch - 8)); }
     else if (vw - box.right - gap >= cw + 12) { left = box.right + gap; top = clamp(box.top, 8, Math.max(8, vh - ch - 8)); }
     else top = below >= above ? Math.min(vh - ch - 8, box.bottom + gap) : Math.max(8, box.top - gap - ch);
     if (left == null) left = clamp(Math.round((box.left + box.right) / 2 - cw / 2), 12, Math.max(12, vw - cw - 12));
@@ -12277,7 +10640,6 @@
     [c.querySelector('.setup-list'), c.querySelector('[data-role="text"]'), setup.ph].forEach(function (n, i) { if (n) n.style.display = lv > i ? 'none' : ''; });
   }
 
-  /* The strip at the top of Add USDC while a step runs there; the parts of the sheet not in play go faint. */
   function renderDepSetup(on) {
     var strip = $('depSetup'), dlg = $('depositModal');
     if (!strip || !dlg) return;
@@ -12298,15 +10660,6 @@
     if (fromWallet) Array.prototype.forEach.call(fromWallet.children, function (c) { c.classList.toggle('dep-dim', now === 'swap' && c.id !== 'depSwap'); });
   }
 
-  /* ---- PRACTICE RUN (the owner, 2026-11-02: "do that same flow through for setting up trades and show them all the
-     parts of a trade with a demo trade from open to close. limit orders too"). On the demo (trade.html?demo=1&practice=1:
-     pretend money, a fresh account, nothing sent) the same lit-section flow as First steps takes a new trader through
-     every part of a trade: the coin, up or down, the amount, leverage, the receipt, take profit / stop loss, OPEN and
-     the fill, the position card, CLOSE and the result; then, on a desktop, a limit order placed, waiting in Orders and
-     cancelled. Each part clears itself when they do it (the page's own events, or the state); a part that only shows
-     something has a Got it. Reached from "Try the demo", from Practice first on the first-trade step, and from the
-     "?" button. Ends on Trade for real. The limit parts run on phones too since the picker reached the phone ticket
-     (the owner, 2026-11-02: "build limit orders into phone after"); take profit / stop loss before OPEN stays desktop. */
   var PRACTICE = !!(DEMO && demoOpt('practice') === '1');
   var PRACTICE_URL = 'trade.html?demo=1&practice=1';
   var prac = { on: false, i: -1, dims: null, ring: null, card: null, timer: null, scrolled: null, placed: 0, steps: [] };
@@ -12324,8 +10677,6 @@
     return !(isFinite(now) && now > 0 && limitCrossed({ isLong: form.side === 'long', limitPx: lim.px }, now));
   }
 
-  /* id, title, text(), target(), and one of: on (the page's event that clears it), done() (state that clears it),
-     btn (a Got it when it only shows something). sheet: phones open / close the ticket sheet first. desk: desktop only. */
   var PRAC_ALL = [
     { id: 'coin', title: 'Pick a coin', on: 'market', sheet: false,
       target: function () { return $('marketBtn'); },
@@ -12402,7 +10753,7 @@
   function practiceStart() {
     if (!PRACTICE || prac.on) return;
     prac.on = true; prac.i = -1; prac.steps = pracSteps();
-    try { if (lim.orders.length) { lim.orders = []; limSave(); } } catch (e) { /* a fresh run: the demo's own list only */ }
+    try { if (lim.orders.length) { lim.orders = []; limSave(); } } catch (e) { }
     prac.dims = [0, 1, 2, 3].map(function () { var d = el('div', 'setup-dim'); document.body.appendChild(d); return d; });
     prac.ring = el('div', 'setup-ring'); prac.ring.hidden = true; document.body.appendChild(prac.ring);
     var c = el('div', 'setup-card');
@@ -12414,7 +10765,7 @@
     prac.timer = setInterval(practicePlace, 300);
     window.addEventListener('resize', practicePlace);
     window.addEventListener('scroll', practicePlace, true);
-    var at = demoOpt('part'), k = 0;                                    /* &part=limit starts the run there (previews) */
+    var at = demoOpt('part'), k = 0;
     prac.steps.forEach(function (x, j) { if (x.id === at) k = j; });
     practiceGo(k);
   }
@@ -12453,8 +10804,6 @@
     practicePlace();
   }
 
-  /* The page's events (the same ones the tour used) clear the part waiting for them. 'opened' lands the fill
-     wherever the run is between OPEN and the fill. */
   function practiceEvent(name) {
     if (!prac.on) return;
     var s = prac.steps[prac.i]; if (!s) return;
@@ -12473,7 +10822,7 @@
     var s = prac.steps[prac.i]; if (!s) return;
     if (s.done && s.done()) { practiceGo(prac.i + 1); return; }
     var dlg = document.querySelector('dialog[open]');
-    if (dlg) { prac.card.hidden = true; prac.ring.hidden = true; pracDims(null); return; }   /* the position sheet or a picker carries the part */
+    if (dlg) { prac.card.hidden = true; prac.ring.hidden = true; pracDims(null); return; }
     prac.card.querySelector('[data-role="text"]').textContent = s.text();
     var vw = window.innerWidth, vh = window.innerHeight;
     var t = s.target();
@@ -12515,8 +10864,6 @@
     prac.card.style.top = Math.round(top) + 'px';
   }
 
-  /* Bring a lit element into view. An element in the sticky ticket column stays put under scrollIntoView, so one near
-     the top edge is cleared by scrolling the page up instead (to 0 at most); the rest centre as before. */
   function litScrollTo(t, r) {
     if (r.top < 48 && window.scrollY > 0) { window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 80), behavior: 'smooth' }); return; }
     t.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -12534,20 +10881,11 @@
     put(d[3], r, t, vw - r, b - t);
   }
 
-  /* ---- Bring ETH (the owner, 2026-11-02: "3% fees on eth to hype transfers", "dont make it look bad that im charging
-     fees"): ETH on Arbitrum, Ethereum or Base in, native HYPE on HyperEVM out, through deBridge's DLN. The 3% is
-     deBridge's affiliate fee to the fee wallet, paid in ETH on the chain the ETH leaves, inside the same order: one
-     confirm there, the HYPE lands in a minute or two, and the page follows the order until it does. The fee is one
-     quiet line in the quote, like every fee on the site. Nothing here is sent without the wallet's confirm. */
   var BR_API = 'https://dln.debridge.finance/v1.0';
   var BR_CHAINS = { 42161: { name: 'Arbitrum', hex: '0xa4b1' }, 1: { name: 'Ethereum', hex: '0x1' }, 8453: { name: 'Base', hex: '0x2105' } };
-  var BR_DST = 100000022;          // HyperEVM inside deBridge
+  var BR_DST = 100000022;
   var BR_QUOTE_FRESH_MS = 20000;
   var br = { chain: 42161, quote: null, busy: false, seq: 0, timer: null, inflight: null, poll: null, status: '', balWei: null };
-  /* (2026-11-05, the owner: "it needs to be a fill in amount", "max can be a choice but people fill in the amount")
-     the box takes any amount the trader types; when the wallet sits on the
-     chain it sends from, the card shows its ETH there and a Max that leaves the network fee: 0.003 ETH on Ethereum,
-     0.0003 on Arbitrum and Base */
   function brGasKeep(chain) { return chain === 1 ? 3000000000000000n : 300000000000000n; }
   function brRefreshBal() {
     var eth = wallet.eth, a = wallet.account, c = br.chain;
@@ -12555,7 +10893,7 @@
     eth.request({ method: 'eth_getBalance', params: [a, 'latest'] }).then(function (hex) {
       if (wallet.account !== a || br.chain !== c || wallet.chainId !== c) return;
       br.balWei = BigInt(hex); brRenderBal(); brRenderGo();
-    }).catch(function () { /* the wallet would not say: no Max, the box still works */ });
+    }).catch(function () { });
   }
   function brRenderBal() {
     var t = $('brBal'), m = $('brMax'); if (!t || !m) return;
@@ -12563,9 +10901,6 @@
     t.textContent = on ? 'In your wallet on ' + BR_CHAINS[br.chain].name + ': ' + brFmtEth(br.balWei) + ' ETH' : '';
     m.hidden = !on || br.balWei <= brGasKeep(br.chain);
   }
-  /* Max: the most this wallet can send with deBridge's fee and the network fee covered: a first guess, one quote, then
-     the guess moved by what that quote's total missed the room by (deBridge's fee here is a fixed amount on top, so
-     one correction lands; a fiftieth of the miss and a hair stay back for a fee that moves) */
   function brMax() {
     if (br.balWei == null || br.busy || br.inflight) return;
     var room = br.balWei - brGasKeep(br.chain), inp = $('brPay');
@@ -12587,7 +10922,7 @@
     return { wallet: isAddr(f.wallet) ? f.wallet : '', swapBips: Math.min(100, Math.max(0, Math.round(Number(f.swapBips) || 0))), bridgePercent: Math.max(0, Number(f.bridgePercent) || 0) };
   }
   function brFeePct() { var f = feeCfg(); return f.wallet ? f.bridgePercent : 0; }
-  function brOn() { return !!$('bridgeCard'); }   /* the demo quotes too; brGo needs a real wallet */
+  function brOn() { return !!$('bridgeCard'); }
   function brFmtEth(wei) { var n = Number(window.ethers.formatUnits(wei, 18)); return String(Number(n.toPrecision(n >= 1 ? 6 : 4))); }
   function brFmtHype(wei) { var n = Number(window.ethers.formatUnits(wei, 18)); return n >= 100 ? n.toFixed(2) : String(Number(n.toPrecision(5))); }
 
@@ -12603,7 +10938,6 @@
       return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.errorMessage) || ('deBridge answered ' + r.status)); return j; });
     });
   }
-  /* The quote: what leaves the wallet (the amount plus deBridge's fixed fee), what lands, the fee line. */
   function brQuote(amountWei, who) {
     return brFetch(brUrl(amountWei, who)).then(function (j) {
       var est = j.estimation || {}, tx = j.tx || {};
@@ -12642,7 +10976,7 @@
   }
   function brRenderGo() {
     var b = $('brGo'); if (!b) return;
-    var short = !!(br.quote && br.balWei != null && br.quote.value > br.balWei);   /* more than the wallet holds, with the fee */
+    var short = !!(br.quote && br.balWei != null && br.quote.value > br.balWei);
     var label = !wallet.account ? 'Connect wallet'
       : br.busy ? (br.status || 'Check your wallet…')
       : br.inflight ? 'On its way…'
@@ -12693,10 +11027,6 @@
       if (br.quote === q0) br.quote.at = 0;
     });
   }
-  /* (2026-11-06, the owner's MetaMask popup: "Account 1", 0.0993 ETH to deBridge, a red network fee and "Review alert";
-     "cant even confirmn") Before the wallet opens: the account the page shows must be one the wallet lets this site
-     use, and it must hold the ETH plus the network fee the wallet holds back (about one and a half times today's fee). Either one
-     missing is said here in plain words, with the account and the numbers, instead of a popup that cannot confirm. */
   function brCheckFrom(fq) {
     var eth = wallet.eth, a = wallet.account, name = BR_CHAINS[br.chain].name, wn = walletName(eth);
     return eth.request({ method: 'eth_accounts', params: [] }).then(function (list) {
@@ -12717,7 +11047,6 @@
       return a;
     });
   }
-  /* Follow the order: the tx gives the order id, the order gives its state; done when the HYPE is out. */
   function brTrack() {
     if (br.poll) clearInterval(br.poll);
     br.poll = setInterval(function () {
@@ -12732,7 +11061,7 @@
           if (/^(Fulfilled|SentUnlock|ClaimedUnlock)$/.test(st)) {
             br.inflight = null; clearInterval(br.poll); br.poll = null;
             toast('Landed: about ' + brFmtHype(f.out) + ' HYPE is in this wallet on HyperEVM.', 'ok');
-            refreshWalletUsdc();   /* the guide reads this wallet's HYPE (the walk: it showed 0 HYPE, "bring ETH", after landing) */
+            refreshWalletUsdc();
             setText('brHint', 'Landed. Switch back to HyperEVM to go on.');
             brRenderGo(); renderAction();
           } else if (/Cancel/.test(st)) {
@@ -12741,10 +11070,9 @@
             brRenderGo(); renderAction();
           } else { f.state = st || f.state; renderAction(); }
         });
-      }).catch(function () { /* next tick */ });
+      }).catch(function () { });
     }, 5000);
   }
-  /* the wallet already sits on Arbitrum, Ethereum or Base: send from there (no switch before the bridge) */
   function brFollowWallet() {
     if (br.busy || br.inflight || !BR_CHAINS[wallet.chainId] || br.chain === wallet.chainId) return;
     br.chain = wallet.chainId;
@@ -12762,13 +11090,6 @@
     brRenderTerms(null); brRenderGo();
   }
 
-  /* ---- local demo (DEMO: localhost or 127.0.0.1 with ?demo=...) ------------------------------
-     A pretend funded account with no wallet and no chain: balance $50, DOGE long 20x and WIF
-     short 50x priced off the live Hyperliquid feed, the WIF close pending (held, so it runs
-     Closing, then Taking longer than usual, then Didn't go through). Every transaction is
-     simulated here (demoTx) and answers with the exchange's own event logs, so the page's real
-     code reads them. None of this runs unless DEMO is set. */
-
   var demo = { nextReq: 900, nextPos: 70, block: 1000, hold: {}, closed: {}, n: 0 };
   var DEMO_FALLBACK_PX = { DOGE: 0.2, WIF: 1.0 };
 
@@ -12782,8 +11103,6 @@
     return { topics: enc.topics, data: enc.data, transactionHash: hash, blockNumber: demo.block, index: 0 };
   }
 
-  /* v5: what a demo fill charged as its size fee, as the exchange logs it right after the fill (its own log index in
-     the same transaction); nothing when the fee is 0 */
   function demoFeeLog(pid, kind, notional, fee, hash) {
     if (!(fee > 0)) return [];
     var l = demoLog('TradeFeeCharged', [pid, wallet.account, kind, numToUsd6(notional), numToUsd6(fee)], hash);
@@ -12791,16 +11110,12 @@
     return [l];
   }
 
-  /* A demo event into History, stamped now. */
   function demoRecord(log) {
     hist.blockTs[log.blockNumber] = Math.floor(Date.now() / 1000);
     addLogs([log]);
     renderHistory();
   }
 
-  /* Every config market marked launch is "on chain" with the launch terms (5% win fee, 5% loss
-     fee from the house's side, the published impact curve); the rest are Coming soon. */
-  /* A demo knob from the URL (127.0.0.1 only, DEMO set): ?demo=idle&launch=ANIME&bal=20&hype=low&queued=1&paused=WIF */
   function demoOpt(name) {
     if (!DEMO) return '';
     try { return new URLSearchParams(location.search).get(name) || ''; } catch (e) { return ''; }
@@ -12808,7 +11123,6 @@
 
   function demoInsts() {
     var tiers = (cfg && cfg.tiers) || {};
-    /* &launch=ANIME,PURR: coming-soon coins put on chain in the demo (a 50x cap on the ticket) */
     var extra = demoOpt('launch').split(',');
     state.byInstId = {};
     state.markets.forEach(function (m, i) {
@@ -12824,14 +11138,9 @@
         raw: window.ConfettiSettle ? window.ConfettiSettle.curve({ baseRateBps: 1000, rateMultiplier: 15000, referenceNotionalUsd: 20000000000n, positionMultiplierE6: 130000000000000n }) : null, lastPx18: null
       };
       m.inst = inst; m.instrumentId = i; state.byInstId[i] = inst;
-      /* a v5 config: the demo's markets fill as v5's do (every coin with a Pyth feed on the fast price, at the delay
-         config.json restates for it, 2 s where it restates none; PEOPLE, which has none, on the HyperCore rule) */
       if (isV5()) house.fast[i] = { on: m.symbol !== 'PEOPLE', delay: m.fastDelay || 2, maxDevBps: 300, maxConfBps: 100 };
-      /* and carry the size charge at its launch setting (ops/one/launch.json tradeFees): 4.5 bps of the size a side,
-         at most 10% of the stake; the win cap is the launch markets' 50x (the contract takes 10x to 50x) */
       if (isV5()) house.tradeFee[i] = { rateX10: 45, capBps: 1000 };
       house.oi[m.symbol] = { long: 1950, short: 640 };
-      /* v5: room for the $5 quick amount at 1000x (a $4,545 position) */
       house.maxPos[i] = isV5() ? { long: 5000, short: 5000 } : { long: 2500, short: 2500 };
     });
     if (isV5()) { house.minDelay = 5; house.delaysAt = Date.now(); }
@@ -12839,12 +11148,6 @@
     hbots.loaded = true;
   }
 
-  /* (amt2) The demo teaches what a real trade does: each coin's live terms (entry spread, exit deadband, borrow, win cap)
-     and the house's cuts are read once from the exchange, read-only, as any visit reads them; a trade opened in the demo
-     is stamped with them (demoPos) as a real one is. The launch terms above (1 bp, 5%) stood in for good before, so
-     after a change on the exchange the demo showed a 1000x trade giving up a tenth of what went in at the open while a
-     real one gave up a fifth. They still stand in until the answer lands, and for good when the chain does not answer.
-     The pretend account, its money and everything it sends stay pretend. */
   function demoTerms() {
     var ex = read.exchange;
     if (!DEMO || !ex) return;
@@ -12862,8 +11165,6 @@
         inst.borrowRateX10 = Number(r.borrowRateX10); inst.payoutCapX = Number(r.payoutCapX);
       });
       redraw();
-      /* the launch exchange: each coin's charge on size and its fill delay, as the chain holds them (tradeFee(id),
-         fastPricing(id)), matched by the same asset index; a read that fails keeps the launch stand-in */
       if (!isV5() || !ex.tradeFee || !ex.fastPricing) return null;
       return Promise.all(rows.map(function (r, i) {
         if (!r || r.retired) return null;
@@ -12877,19 +11178,16 @@
     }).catch(none);
     Promise.all([ex.winFeeBps(), ex.lossFeeBps(), ex.borrowFreeHours(), ex.maxWinBps(), ex.houseFreeUsdc()]).then(function (r) {
       house.winFeeBps = Number(r[0]); house.lossFeeBps = Number(r[1]); house.borrowFreeHours = Number(r[2]); house.maxWinBps = Number(r[3]);
-      house.free = usd6ToNum(r[4]);   /* what sizes the most one trade can win (maxProfitFor), as on the live page */
+      house.free = usd6ToNum(r[4]);
       redraw();
     }).catch(none);
   }
 
-  /* (CF_PNL) The demo settles where the exchange settles: Hyperliquid's oracle print, from its activeAssetCtx stream
-     (the fast feed, which runs in the demo too), else the 30 s stats feed's oraclePx; the mid only until either has
-     answered. Before, the demo priced on the mid: 4-5 bps off the settlement price, measured. */
   function demoOracle() {
     var S = window.ConfettiSettle;
     state.markets.forEach(function (m) {
       if (m.instrumentId == null) return;
-      if (fast.at[m.coin] && Date.now() - fast.at[m.coin] < PX_FRESH_MS) return;   /* the stream holds it */
+      if (fast.at[m.coin] && Date.now() - fast.at[m.coin] < PX_FRESH_MS) return;
       var c = state.ctx[m.coin];
       var raw = c && c.oraclePxStr && S ? S.parseOracle(c.oraclePxStr, m.szDecimals) : null;
       if (raw != null && c.at && Date.now() - c.at < 45000) { setOraclePx(m.instrumentId, S.oracle18(raw, m.szDecimals), 'ctx', c.at); return; }
@@ -12909,18 +11207,15 @@
     wallet.chainId = CHAIN_ID;
     acct.walletUsdc = 120; acct.allowance = 0;
     ui.hypeWei = 50000000000000000n;
-    /* demo knobs: &hype=low (the gas note), &queued=1 (the paying-earlier-winners line), &paused=WIF (a paused coin) */
     if (demoOpt('hype') === 'low') ui.hypeWei = 1000000000000000n;
-    else if (demoOpt('hype') !== '' && isFinite(Number(demoOpt('hype')))) ui.hypeWei = BigInt(Math.round(Number(demoOpt('hype')) * 1e6)) * 1000000000000n;   /* &hype=2: two HYPE (First steps previews) */
-    /* First steps previews: &usdc=<n> USDC in the wallet, &chain=<id> the wallet's chain, &setup=<step> the step, &swap=1 the swap block */
+    else if (demoOpt('hype') !== '' && isFinite(Number(demoOpt('hype')))) ui.hypeWei = BigInt(Math.round(Number(demoOpt('hype')) * 1e6)) * 1000000000000n;
     if (demoOpt('usdc') !== '' && isFinite(Number(demoOpt('usdc')))) acct.walletUsdc = Number(demoOpt('usdc'));
     if (demoOpt('chain') !== '' && isFinite(Number(demoOpt('chain')))) wallet.chainId = Number(demoOpt('chain'));
     if (Number(demoOpt('queued')) > 0) house.queued = Number(demoOpt('queued'));
     demoOpt('paused').split(',').forEach(function (s) { var pm = state.bySym[s]; if (pm && pm.inst) pm.inst.opensPaused = true; });
     ref.loaded = true; ref.locked = true;
-    /* F32: the desktop strip's house line and 24h chip, as the chain path fills them (phones keep their skeleton) */
     house.lp = 412300; setText('chipHouseLp', fmtUsdShort(house.lp)); setText('chipHouseLpPh', fmtUsdK(house.lp));
-    var hl = $('chipHouse'); if (hl) hl.classList.add('is-loaded');   // the phone chip shows its value once loaded
+    var hl = $('chipHouse'); if (hl) hl.classList.add('is-loaded');
     if (isDesk()) refreshConfVol();
     if (state.market) selectMarket(state.market.symbol);
     renderWallet(); renderAccount(); renderPositions(); renderAction(); renderStatus(); renderRefer(); renderSession(); buildMarketMenu();
@@ -12945,9 +11240,6 @@
 
   function demoPos(m, isLong, margin, lev, entry, openedAt, feeX10) {
     var px18 = typeof entry === 'bigint' ? entry : toPx18(entry);
-    /* (amt2) stamped as executeOpen stamps a real one: the market's terms and the house's cuts right now (the launch
-       exchange's cuts of a result are 0; the demo reads the chain's own, demoTerms), and the most it can win the smaller
-       of amount x win cap and the house's share (maxProfitFor). The position carries its size-fee stamp. */
     var cut = isV5() ? 0 : 500;
     var win = house.winFeeBps >= 0 ? house.winFeeBps : cut, loss = house.lossFeeBps >= 0 ? house.lossFeeBps : cut, free = house.borrowFreeHours >= 0 ? house.borrowFreeHours : 1;
     var cap = maxProfitFor(margin, m.inst);
@@ -12955,13 +11247,11 @@
     var p = {
       feeX10: feeX10, openFee: feeOnStake(margin, feeX10),
       id: BigInt(demo.nextPos++), instrumentId: m.instrumentId, isLong: isLong, margin: margin, leverage: lev,
-      /* v5: the stake and the money added after the open in the contract's units, as an account read carries them */
       margin6: numToUsd6(margin), added6: 0n, added: 0, bust18: null,
       entry: px18ToNum(px18), entryPx18: px18, openedAt: openedAt != null ? openedAt : Math.floor(Date.now() / 1000) - 900,
       deadbandBps: m.inst.deadbandBps, payoutCapX: m.inst.payoutCapX, maxProfit: isFinite(cap) ? cap : margin * m.inst.payoutCapX, winFeeBps: win, lossFeeBps: loss,
       entryDeadbandBps: m.inst.entryDeadbandBps, borrowRateX10: m.inst.borrowRateX10, borrowFreeHours: free, preview: null
     };
-    /* (CF_PNL) the same position in the contract's units, so the demo's cards settle it exactly as the live page does */
     if (window.ConfettiSettle) p.raw = window.ConfettiSettle.position({
       isLong: isLong, marginUsdc: numToUsd6(margin), leverage: lev, maxProfitUsdc: numToUsd6(p.maxProfit), entryPx18: px18, openedAt: p.openedAt,
       deadbandBps: p.deadbandBps, winFeeBps: win, lossFeeBps: loss, entryDeadbandBps: p.entryDeadbandBps, borrowRateX10: p.borrowRateX10, borrowFreeHours: free
@@ -12973,26 +11263,22 @@
     var doge = state.bySym.DOGE, wif = state.bySym.WIF, eth = state.bySym.ETH;
     if (!doge || !wif || doge.instrumentId == null || wif.instrumentId == null) return;
     var pd = state.mids[doge.coin], pw = state.mids[wif.coin], pe = eth ? state.mids[eth.coin] : 0;
-    var p1 = demoPos(doge, true, 10, 20, pd * 0.994);   /* in profit */
-    var p2 = demoPos(wif, false, 10, 50, pw * 0.989);   /* a loss, its liquidation getting close (amber) */
-    var p3 = eth && eth.instrumentId != null && pe > 0 ? demoPos(eth, false, 15, 5, pe * 1.01) : null;   /* 3rd position on ETH, short */
+    var p1 = demoPos(doge, true, 10, 20, pd * 0.994);
+    var p2 = demoPos(wif, false, 10, 50, pw * 0.989);
+    var p3 = eth && eth.instrumentId != null && pe > 0 ? demoPos(eth, false, 15, 5, pe * 1.01) : null;
     acct.positions = p3 ? [p1, p2, p3] : [p1, p2];
     acct.available = 50; acct.marginInUse = p3 ? 35 : 20; acct.pending = 0; acct.loaded = true; acct.owner = wallet.account;
-    if (PRACTICE) { acct.positions = []; acct.marginInUse = 0; }   /* the practice run starts with nothing open */
-    /* &bal=20: the balance (a low-balance ticket) */
+    if (PRACTICE) { acct.positions = []; acct.marginInUse = 0; }
     if (demoOpt('bal') !== '' && isFinite(Number(demoOpt('bal')))) acct.available = Number(demoOpt('bal'));
     var wpid = String(p2.id);
-    /* ?demo=idle: both positions open and nothing in flight (the Position sheet, Close all) */
     if (DEMO !== 'idle' && !PRACTICE) {
       acct.closeReqs[wpid] = { requestedAt: chainNow() - 1, px0: pw, block: demo.block, busy: false };
-      if (demoOpt('hold') === '1') demo.hold['c' + wpid] = true;    // held for the 'Finish now' screenshots only; the public demo's close lands
+      if (demoOpt('hold') === '1') demo.hold['c' + wpid] = true;
     }
     hist = freshHistory();
     var now = Math.floor(Date.now() / 1000);
     var me = wallet.account;
     var usd = function (v) { return v < 0 ? -numToUsd6(-v) : numToUsd6(v); };
-    /* three past outcomes (a win, a loss, a liquidation; ids under the live ones, prices relative
-       to the demo prices) so History shows every row it can take */
     var e61 = toPx18(pd * 0.96), x61 = toPx18(pd * 0.9995), w61 = 500 * (0.9995 / 0.96 - 1);
     var e62 = toPx18(pw * 0.998), x62 = toPx18(pw * 1.002), l62 = 500 * (0.998 - 1.002) / 0.998;
     var e63 = toPx18(pd * 1.03), x63 = toPx18(pd * 1.03 * 0.981);
@@ -13004,7 +11290,6 @@
      [demoLog('PositionOpened', [63n, me, doge.instrumentId, true, numToUsd6(10), 50, e63, 33n, true], demoHash()), 5400],
      [demoLog('PositionLiquidated', [63n, me, me, x63, numToUsd6(10), numToUsd6(0.05), 0n], demoHash()), 4800],
     ];
-    /* the open positions: each open with, on v5, the log of what opening it took (none when that is 0) */
     var seedOpen = function (p, isLong, usdIn, lev, req, ago) {
       var hsh = demoHash();
       logs.push([demoLog('PositionOpened', [p.id, me, p.instrumentId, isLong, numToUsd6(usdIn), lev, p.entryPx18, req, true], hsh), ago]);
@@ -13013,10 +11298,9 @@
     seedOpen(p1, true, 10, 20, 41n, 900);
     seedOpen(p2, false, 10, 50, 42n, 600);
     if (p3) seedOpen(p3, false, 15, 5, 43n, 300);
-    logs.filter(function (x) { return !PRACTICE || x[1] > 1000; }).forEach(function (x) { hist.blockTs[x[0].blockNumber] = now - x[1]; addLogs([x[0]]); });   /* the practice run keeps the three past outcomes only */
+    logs.filter(function (x) { return !PRACTICE || x[1] > 1000; }).forEach(function (x) { hist.blockTs[x[0].blockNumber] = now - x[1]; addLogs([x[0]]); });
     hist.done = true;
     if (DEMO === 'pending') {
-      /* an open request the ticket follows, held: Opening, then late, then expired */
       var id = String(demo.nextReq++);
       pend.opens[id] = { id: id, instrumentId: doge.instrumentId, isLong: true, margin: 10, leverage: 20, px0: pd, requestedAt: chainNow() - 1, block: demo.block };
       demo.hold['o' + id] = true;
@@ -13029,29 +11313,24 @@
     if (DEMO === 'tour') setTimeout(startTour, 600);
   }
 
-  /* A simulated transaction: about a second "in the wallet", then the state change and the
-     event logs the exchange would emit. */
   function demoTx(kind, args, hooks) {
     var hash = demoHash();
     return new Promise(function (ok) { setTimeout(ok, 300); }).then(function () {
-      if (hooks && hooks.sent) { try { hooks.sent(hash, { nonce: null }); } catch (e) { /* never blocks */ } }
+      if (hooks && hooks.sent) { try { hooks.sent(hash, { nonce: null }); } catch (e) { } }
       return new Promise(function (ok) { setTimeout(ok, 700); });
     }).then(function () {
       var logs = [];
       if (kind === 'requestOpen') {
         var inst = state.byInstId[Number(args[0])];
         var margin = usd6ToNum(args[2]);
-        /* the request takes the stake and, on v5, its open fee on top */
         var hold = margin + feeOnStake(margin, feeShareFor(Number(args[0]), Number(args[3])));
         if (!inst || hold > acct.available + quickHeld() + 1e-9) throw new Error('Not enough balance in the demo.');
         acct.available -= hold; acct.pending += hold;
         var rid = BigInt(demo.nextReq++);
         logs.push(demoLog('OpenRequested', [rid, wallet.account, Number(args[0]), !!args[1], args[2], Number(args[3]), toPx18(oraclePriceFor(inst.market)), ZERO], hash));
-        /* v6: the router's open with levels parks them on the request in the same transaction */
         if (hooks && hooks.trig) logs.push(demoBookLog('OpenTriggersSet', [rid, wallet.account, hooks.trig.tp18, hooks.trig.sl18], hash));
       } else if (kind === 'executeOpen') {
         var r = pend.opens[String(args[0])];
-        /* a fast market past the keeper's window: the exchange refunds the request (FastPriceMissed) */
         if (r && fastOf(r.instrumentId)) {
           acct.available += reqIn(r); acct.pending = Math.max(0, acct.pending - reqIn(r));
           logs = [demoLog('OpenRequestCancelled', [BigInt(r.id), wallet.account, exIface.getError('FastPriceMissed').selector], hash)];
@@ -13060,12 +11339,9 @@
         var r2 = pend.opens[String(args[0])];
         if (r2) { acct.available += reqIn(r2); acct.pending = Math.max(0, acct.pending - reqIn(r2)); }
       } else if (kind === 'requestClose' || kind === CLOSE_BPS) {
-        /* a share close (CLOSE_BPS) is requested the same way; its share rides on the request (submitClose notes it) */
         var p = posById(args[0]);
-        /* px0 is the HyperCore price, as the exchange records it (not a fast market's estimated print) */
         logs.push(demoLog('CloseRequested', [BigInt(args[0]), wallet.account, toPx18(p ? oraclePriceFor(positionMarket(p)) : 1)], hash));
       } else if (kind === 'executeClose') {
-        /* past its three public seconds a fast market's held close is the owner's, at the worse of the two prices */
         var dcr0 = acct.closeReqs[String(args[0])], dp0 = posById(args[0]);
         var late = !!(dcr0 && dp0 && fastOf(dp0.instrumentId) && chainNow() - dcr0.requestedAt > closeOwnFrom(dp0.instrumentId));
         logs = demoFillClose(String(args[0]), hash, late ? ownClosePx(dp0) : null);
@@ -13078,7 +11354,6 @@
     });
   }
 
-  /* a fast market's fill also logs the print it used (FillPriced): the one for request time + delay */
   function demoPrint(instId, kind, key, px18, requestedAt, hash) {
     var f = fastOf(instId);
     if (!f) return [];
@@ -13088,18 +11363,14 @@
 
   function demoFillOpen(r, hash) {
     var inst = state.byInstId[r.instrumentId];
-    /* filled as the exchange fills: the oracle print now, the entry spread against the trader (executeOpen) */
     var px18 = house.oraclePx18ById[r.instrumentId] != null ? house.oraclePx18ById[r.instrumentId] : toPx18(oraclePriceFor(inst.market));
     var entry18 = window.ConfettiSettle ? window.ConfettiSettle.openEntry(px18, r.isLong, inst.entryDeadbandBps || 0) : px18;
     var p = demoPos(inst.market, r.isLong, r.margin, r.leverage, entry18, Math.floor(chainNow()), reqShare(r));
-    /* the whole reservation leaves pending: the stake into the position, the open fee to the pool */
     acct.pending = Math.max(0, acct.pending - reqIn(r));
     acct.marginInUse += r.margin;
     acct.positions.push(p);
     var log = demoLog('PositionOpened', [p.id, wallet.account, r.instrumentId, r.isLong, numToUsd6(r.margin), r.leverage, p.entryPx18, BigInt(r.id), true], hash);
-    /* v5: the open fee, logged right after the open as the exchange logs it (none when it is 0) */
     var ofl = demoFeeLog(p.id, 0, r.margin * r.leverage, p.openFee, hash);
-    /* the print first, so History's row for this fill already has it */
     var opl = demoPrint(r.instrumentId, 0, r.id, px18, r.requestedAt, hash);
     notePrints(opl);
     ofl.forEach(demoRecord);
@@ -13110,38 +11381,24 @@
   function demoFillClose(pid, hash, atPx) {
     var p = posById(pid);
     if (!p || demo.closed[pid]) return [];
-    /* v5: a request for a share fills that share and leaves the rest open */
     var dsh = acct.closeReqs[pid];
     if (dsh && dsh.bps > 0 && dsh.bps < 10000 && isV5()) return demoFillShare(pid, dsh.bps, hash);
     var est = positionEstimate(p);
     var px = closePriceFor(p);
-    /* atPx: the price the exchange would use instead of the one now (the owner's late close, 16.2) */
     if (atPx > 0 && atPx !== px) { var instA = state.byInstId[p.instrumentId], eA = estimateClose(p, instA, atPx, true); eA.gross = eA.pnl; eA.tradeFee = eA.tradeFee || 0; est = eA; px = atPx; }
     demo.closed[pid] = true;
     acct.marginInUse = Math.max(0, acct.marginInUse - p.margin);
     acct.available += est.payout;
-    /* pnlUsdc is the exchange's own figure (est.gross); the payout is after the close fee, logged right after (v5) */
     var log = demoLog('PositionClosed', [BigInt(pid), wallet.account, toPx18(px), BigInt(Math.round((est.gross != null ? est.gross : est.pnl) * 1e6)), BigInt(Math.round(est.fee * 1e6)), BigInt(Math.round(est.payout * 1e6)), 0n, BigInt(Math.round(est.borrow * 1e6)), true], hash);
     var cfl = demoFeeLog(BigInt(pid), 1, p.margin * p.leverage, est.tradeFee, hash);
     cfl.forEach(demoRecord);
     var dcr = acct.closeReqs[pid];
-    /* a held close finished by the page (executeClose after the window) is a HyperCore-rule fill: no print */
     var cpl = demo.hold['c' + pid] ? [] : demoPrint(p.instrumentId, 1, pid, toPx18(px), dcr ? dcr.requestedAt : null, hash);
     notePrints(cpl);
     demoRecord(log);
     return [log].concat(cfl, cpl);
   }
 
-  /* ---- v5 demo: a share close and money added to a position (the dialog further down, pmOpen) ----
-     The demo has no contract to ask, so it works both with the page's own maths, the way the contract does:
-     - what stays open after a share closes is the contract's _restTerms (pmRest: the stake cut by the share rounded
-       down, the added money and the maximum profit cut in the same proportion);
-     - a share settles as the whole position less what stays open, at one price (the contract's _closeShare), so the
-       parts of a position add up to one close;
-     - added money moves the liquidation price by the contract's own formula (bustPriceOf18).
-     settle.js's form of a position carries the added money (the launch contracts' collateral: ExchangeBase._collateral,
-     _bustPrice, _restTerms, _closeShare, held to forge's own answers), so the demo and the real page price such a
-     position exactly, with the contract's own figures (chainPv) on top wherever the real page has them. */
   function demoRaw(p) {
     if (!window.ConfettiSettle) return null;
     return window.ConfettiSettle.position({
@@ -13150,7 +11407,6 @@
       deadbandBps: p.deadbandBps, winFeeBps: p.winFeeBps, lossFeeBps: p.lossFeeBps, entryDeadbandBps: p.entryDeadbandBps, borrowRateX10: p.borrowRateX10, borrowFreeHours: p.borrowFreeHours
     }, p.feeX10);
   }
-  /* the position that stays open when bps of p closes (a copy; p is left as it is) */
   function demoRest(p, bps) {
     var r = pmRest(p, bps), q = {};
     Object.keys(p).forEach(function (k) { q[k] = p[k]; });
@@ -13162,11 +11418,7 @@
     q.raw = demoRaw(q);
     return q;
   }
-  /* what closing bps of p pays at the price now: { gross, fee, payout, borrow, tradeFee } in USD (gross: the
-     exchange's own pnl figure of the share; payout: what lands in the balance), or null without a fresh price */
   function demoShare(p, bps) {
-    /* the contract's own share close (settle.js previewClose with bps: ExchangeExt._previewCloseAt), at the price the
-       card is priced at; the difference of two whole closes below only where that cannot be worked */
     var S = window.ConfettiSettle, inst0 = state.byInstId[p.instrumentId];
     if (S && p.raw && inst0 && inst0.raw && !inst0.retired && !priceDelayed(p)) {
       var f18 = fastPx18(p.instrumentId), px18 = f18 != null ? f18 : house.oraclePx18ById[p.instrumentId];
@@ -13182,9 +11434,6 @@
     var n = function (e, k) { return e && isFinite(e[k]) ? e[k] : 0; };
     return { gross: g(all) - g(rest), fee: n(all, 'fee') - n(rest, 'fee'), payout: Math.max(0, all.payout - n(rest, 'payout')), borrow: n(all, 'borrow') - n(rest, 'borrow'), tradeFee: n(all, 'tradeFee') - n(rest, 'tradeFee') };
   }
-  /* A share close fills: its payout lands in the balance and the position stays open under its id with the rest.
-     Logged as the exchange logs it (PositionPartiallyClosed, the close fee of the part, the print it used), so the
-     page's real code reports it (reportShareClose). */
   function demoFillShare(pid, bps, hash) {
     var p = posById(pid);
     if (!p || demo.closed[pid]) return [];
@@ -13203,13 +11452,10 @@
     demoRecord(log);
     return [log].concat(cfl, cpl);
   }
-  /* Money added to a position: about a second "in the wallet", then it is in. From the balance into the position,
-     the liquidation price on the larger collateral, MarginAdded in History. Resolves true; a refusal says why
-     (pm.addSay), as submitAddMargin's does. */
   function demoAddMargin(pos, amt6) {
     setBusy(true);
     return new Promise(function (ok) { setTimeout(ok, 700); }).then(function () {
-      pm.addSent = true; pmRender();      /* the pretend wallet said yes */
+      pm.addSent = true; pmRender();
       return new Promise(function (ok) { setTimeout(ok, 900); });
     }).then(function () {
       var p = posById(pos.id), amt = usd6ToNum(amt6), pid = String(pos.id);
@@ -13230,9 +11476,6 @@
     }).then(function (ok) { setBusy(false); return ok; });
   }
 
-  /* &liqback=N (v5 demo): N seconds in, the first position has $4 added and is liquidated on a price from before
-     that add. The exchange judges it without the add and gives the $4 back (V5P_SPEC 16.1): MarginAdded, then
-     PositionLiquidated on the stake alone with MarginReturned right after it. The balance ends where it was. */
   function demoLiqBack() {
     var p = acct.positions[0];
     if (!p || !isV5() || demo.closed[String(p.id)] || acct.closeReqs[String(p.id)]) return;
@@ -13241,13 +11484,12 @@
     demo.closed[pid] = true;
     acct.marginInUse = Math.max(0, acct.marginInUse - p.margin);
     var logs = [demoLog('PositionLiquidated', [p.id, me, me, bust18, numToUsd6(p.margin), numToUsd6(p.margin * 0.005), 0n], hash), demoLog('MarginReturned', [p.id, me, numToUsd6(add)], hash)];
-    logs[1].index = 1;   /* its own log index in the same transaction, right after the liquidation */
+    logs[1].index = 1;
     logs.forEach(demoRecord);
     reportCloseOutcome(pid, logs, hash, p);
     setTimeout(demoRefresh, 1200);
   }
 
-  /* The demo's "account read": closed positions leave, everything redraws. */
   function demoRefresh() {
     if (!DEMO) return;
     acct.positions = acct.positions.filter(function (p) { return !demo.closed[String(p.id)]; });
@@ -13255,7 +11497,6 @@
     renderAccount(); renderPositions(); renderAction(); renderForm();
   }
 
-  /* The demo keeper: fills whatever is not held once its ~6 s are up. */
   function demoTickPending() {
     var now = chainNow();
     pendingOpenList().forEach(function (r) {
@@ -13303,8 +11544,6 @@
     }).then(function () { setBusy(false); });
   }
 
-  /* ---- polling and init --------------------------------------------------------------- */
-
   function tickChain() {
     if (DEMO) { demoRefresh(); return; }
     if (document.hidden) return;
@@ -13314,11 +11553,9 @@
     refreshSession();
     var dm = $('depositModal');
     if (dm && dm.open) refreshProxy();
-    /* the wallet's own HYPE and USDC, while the page is offering to swap them or the sheet is open (HYPE that arrives
-       or leaves between connects used to go unnoticed: the banner stayed, Max filled the old number) */
     if ((dm && dm.open) || depSwapShow() || depSwapSmall() || (setup.on && (setup.step === 'hype' || setup.step === 'bridge'))) { refreshWalletUsdc(); if (typeof swRefreshBalances === 'function') swRefreshBalances(); }
     if (keeper && Date.now() - keeperAt >= KEEPER_EVERY_MS) { keeperAt = Date.now(); keeper.refresh().then(renderStatus); }
-    if (brOn() && wallet.account && !br.busy) brRefreshBal();   /* the Bring ETH card's balance line and Max */
+    if (brOn() && wallet.account && !br.busy) brRefreshBal();
   }
 
   function onVisibility() {
@@ -13333,8 +11570,6 @@
   }
 
   function start() {
-    /* Portfolio's #pos=<id> is read before anything reads the hash as a coin (initialMarketSymbol
-       below; selectMarket then replaces the hash with the symbol) */
     readDeepLink();
     captureRef();
     buildMarkets();
@@ -13348,7 +11583,6 @@
     initPhoneSheets();
     initPhTicket();
     initPhTicket13();
-    /* crossing 640 px (a rotate, a resize) redraws History in the other layout (piece 12) */
     onPhoneChange(renderHistory);
     initRefer();
     initChart();
@@ -13372,9 +11606,6 @@
 
     tickMids(true);
     tickCtx(true);
-    /* a hidden tab skips the price poll, except while a limit order waits: it still has to fire (the browser
-       slows a hidden tab's timer to about once a minute after five minutes, so a fire there is late by up to
-       a minute, never missed) */
     setInterval(function () { tickMids(lim.orders.length > 0); }, MIDS_EVERY_MS);
     setInterval(function () { tickCtx(false); }, CTX_EVERY_MS);
     setInterval(function () { if (!document.hidden) loadCandles(); }, CANDLES_EVERY_MS);
@@ -13399,7 +11630,6 @@
         setInterval(tickChain, CHAIN_EVERY_MS);
         setInterval(tickOracle, ORACLE_EVERY_MS);
         setInterval(syncFastFeed, 1000);
-        /* (CF_PNL) the block feed: the P&L cards and the fill watch, block by block */
         syncHeads();
         setInterval(syncHeads, 1000);
         setInterval(function () { if (!document.hidden) loadInstruments(); }, INSTRUMENTS_EVERY_MS);
@@ -13408,15 +11638,9 @@
         setTimeout(watchExternalConnect, EXT_POLL_MS);
       });
     }
-    /* the first-trade tour: once the silent reconnect has had its chance, for a visitor or a
-       wallet that has not seen it (a wallet connecting later starts it from onChainChanged) */
-    /* First steps: re-read what the wallet has once a second (renderAction calls it too) */
-    setInterval(function () { try { setupRender(); } catch (e) { /* ignore */ } }, 1000);
+    setInterval(function () { try { setupRender(); } catch (e) { } }, 1000);
   }
 
-  /* The v4 gate: a placeholder build (config "v4Placeholder": true) or a build without the
-     exchange extension pinned sends nothing; loadHouseAddresses also closes it when
-     exchange.extension() is not the pin. */
   function initGate() {
     if (DEMO) return;
     if (cfg.v4Placeholder === true) setGate('Not live yet.');
@@ -13428,23 +11652,12 @@
     house.gate = msg;
     console.error('transactions are off: ' + msg);
     toast(msg + ' Nothing can be sent from this page.', 'err', null, 0);
-    try { renderAction(); } catch (e) { /* before start(): start renders it */ }
+    try { renderAction(); } catch (e) { }
   }
 
 
-  /* ---- Swap --------------------------------------------------------------------------------------
-     The owner, 2026-10-25: "i want to offer a swapping service on the site too", "right on the side".
-     HYPE <-> USDC on HyperSwap V3 (the 0.3 % pool: 7,718 HYPE + $370K on 2026-10-25; the V2 pool holds
-     $1), HYPE <-> FETTI on HyperSwap V2 (FETTI's only pool). USDC <-> FETTI is two swaps through HYPE,
-     said so on the card. Quotes: V3 from the pool's own state (slot0 + liquidity, exact inside the
-     current tick, the router refuses anything worse than min received); V2 from the router. Sent from
-     the connected wallet (approve first for a token). The designers own the shell (LEAD_NOTE: SWAP
-     design); this binds to the sw* ids and fills every value. */
-
   var SWAP_V2_ABI = [
     'function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)',
-    /* HyperSwap's router takes a referrer address before the deadline (its bytecode holds only these selectors,
-       b4822be3 / 52aa4c22, checked 2026-10-25); the plain Uniswap signatures reverted before the wallet opened */
     'function swapExactETHForTokensSupportingFeeOnTransferTokens(uint256 amountOutMin, address[] path, address to, address referrer, uint256 deadline) payable',
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, address referrer, uint256 deadline)',
   ];
@@ -13462,14 +11675,12 @@
     'function token0() view returns (address)',
   ];
   var Q96 = 79228162514264337593543950336n;
-  var SWAP_V3_USDC_FEE = 3000;   // the pool's fee tier, in hundredths of a bip
+  var SWAP_V3_USDC_FEE = 3000;
   var sw = { pay: 'HYPE', get: 'USDC', slip: 1, quote: null, busy: false, step: null, timer: null, seq: 0, bal: {} };
-  var SW_GAS_KEEP = 10000000000000000n;    // 0.01 HYPE stays in the wallet for network fees
-  var SW_QUOTE_FRESH_MS = 15000;           // an older quote is asked again right before the wallet opens
-  var SW_STOP = { stop: true };            // a step that already said why it stopped
+  var SW_GAS_KEEP = 10000000000000000n;
+  var SW_QUOTE_FRESH_MS = 15000;
+  var SW_STOP = { stop: true };
 
-  /* The typed amount in base units, or null. Cut to the token's decimals (a seventh USDC decimal, or 1e-7 from
-     Number(), threw inside the quote timer and froze the card on its last quote). */
   function swParse(text, dec) {
     var s = String(text == null ? '' : text).trim().replace(/,/g, '');
     if (!/^\d*\.?\d*$/.test(s) || s === '' || s === '.') return null;
@@ -13477,9 +11688,6 @@
     try { var v = window.ethers.parseUnits((parts[0] || '0') + (frac ? '.' + frac : ''), dec); return v > 0n ? v : null; } catch (e) { return null; }
   }
 
-  /* The wallet steps before a swap, as the trade button takes them: connected, on HyperEVM (switched for the
-     trader: the card used to toast "switch first" and stop), able to sign (an auto-connect that made no signer
-     was a silent no-op). Resolves true when ready, false once it has said why. */
   function swWalletReady(hintId) {
     if (!wallet.account) { connect(); return Promise.resolve(false); }
     var p = Promise.resolve();
@@ -13497,25 +11705,20 @@
     });
   }
 
-  /* The HYPE price in USDC, learned from every HYPE -> USDC quote (and asked once on connect): it decides whether
-     a wallet's HYPE is worth offering the one-tap swap for. */
   function swNoteHypeUsd(amountIn, out) {
     var E = window.ethers, h = Number(E.formatEther(amountIn)), u = Number(E.formatUnits(out, 6));
     if (h > 0 && u > 0) sw.hypeUsd = u / h;
   }
   function swLearnHypeUsd() {
     var route = swRoute('HYPE', 'USDC'); if (!route || !swReady() || sw.hypeUsd) return;
-    swV3Quote(route, swTokens().HYPE.addr, 1000000000000000000n).then(function (r) { swNoteHypeUsd(1000000000000000000n, r.out); renderAction(); try { renderDepSwap(); } catch (e) { /* the sheet may be closed */ } }).catch(function () { /* next quote */ });
+    swV3Quote(route, swTokens().HYPE.addr, 1000000000000000000n).then(function (r) { swNoteHypeUsd(1000000000000000000n, r.out); renderAction(); try { renderDepSwap(); } catch (e) { } }).catch(function () { });
   }
-  /* What the wallet's HYPE buys, less the gas it keeps, in USDC; NaN until the price is known. */
   function swHypeWorth(wei) {
     if (wei == null || !sw.hypeUsd) return NaN;
     var spend = wei > DEP_SWAP_RESERVE_WEI ? wei - DEP_SWAP_RESERVE_WEI : 0n;
     return Number(window.ethers.formatEther(spend)) * sw.hypeUsd;
   }
 
-  /* After a swap lands the public RPC can serve the old balance for a few seconds: read again until the HYPE
-     stack moved (or six tries), so the banner, the ticket and the sheet do not keep offering HYPE that is gone. */
   function swAfterLanded(prevHype) {
     var tries = 0;
     function again() {
@@ -13528,7 +11731,6 @@
     return again();
   }
 
-  /* The card's boxes from a quote (the first quote, or a re-quote right before the wallet opens). */
   function swShowQuote(q) {
     var T = swTokens(), E = window.ethers, amt = Number(E.formatUnits(q.amountIn, T[sw.pay].dec));
     var v3 = q.route.kind === 'v3';
@@ -13538,12 +11740,8 @@
     setText('swTerms', 'min received ' + swFmt(v3 ? swNet(q.minOut) : q.minOut, T[sw.get].dec) + ' ' + sw.get);
   }
 
-  /* A quote older than SW_QUOTE_FRESH_MS is asked again right before the wallet opens, so min received comes from
-     the pool as it is now (a quote typed, then a connect and a network switch, reverted on "Too little received"). */
   function swFresh(q, payT, getT) {
     if (Date.now() - (q.at || 0) < SW_QUOTE_FRESH_MS) return Promise.resolve(q);
-    /* the fresh quote is shown before anything is sent; a worse one stops here (fq.worse) so the trader taps
-       again on the number they can see, never signs for less than the screen said */
     var pr = q.route.kind === 'v3' ? swV3Quote(q.route, payT.addr, q.amountIn) : swV2Quote(payT.addr, getT.addr, q.amountIn);
     return pr.then(function (r) {
       var minOut = r.out > 0n ? swMinOut(r.out, q.slip != null ? q.slip : sw.slip, r.impact) : null;
@@ -13554,7 +11752,6 @@
     });
   }
 
-  /* A swap's failure in a trader's words (the router's own reasons are terse). */
   function swError(e) {
     var raw = String((e && (e.shortMessage || e.reason || e.message)) || '');
     if (/too little received|INSUFFICIENT_OUTPUT_AMOUNT/i.test(raw)) return 'the price moved before you confirmed. Tap Swap again for a fresh quote.';
@@ -13565,9 +11762,6 @@
   }
 
   function swapCfg() { return (cfg && cfg.swap) || {}; }
-  /* The Confetti fee on a V3 swap (the owner, 2026-11-02: "1% on hype to usdc"): taken by HyperSwap's own router inside
-     the swap call (sweepTokenWithFee / unwrapWETH9WithFee, capped at 100 bips by the router) to the fee wallet in
-     config.fees; nothing extra to sign. Shown net: the amount and min received are what the wallet gets. */
   function swFeeBips() { var f = feeCfg(); return f.wallet ? f.swapBips : 0; }
   function swNet(x) { var b = swFeeBips(); return b ? x - (x * BigInt(b)) / 10000n : x; }
   function swFeeNote() { var b = swFeeBips(); return b ? ' · Confetti fee ' + (b / 100) + '%' : ''; }
@@ -13579,10 +11773,8 @@
     };
   }
   function swReady() { return !!(window.ethers && read.provider && isAddr(swapCfg().router) && isAddr(swapCfg().whype)); }
-  /* The venue for a pair: V3 for HYPE/USDC, V2 for HYPE/FETTI, none for USDC/FETTI (two steps). */
   function swRoute(a, b) {
     var set = [a, b].sort().join('/');
-    // the 0.3 % WHYPE/USDC pool on HyperSwap V3 (the SwapRouter is verified on hyperevmscan; factory 0xB1c0...02E3)
     if (set === 'HYPE/USDC' && isAddr(swapCfg().v3Router) && isAddr(swapCfg().v3UsdcPool)) return { kind: 'v3', pool: swapCfg().v3UsdcPool, fee: SWAP_V3_USDC_FEE };
     if (set === 'FETTI/HYPE') return { kind: 'v2' };
     return null;
@@ -13592,21 +11784,12 @@
     return n >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(Number(n.toPrecision(6)));
   }
 
-  /* The least the trader accepts, in the token they get (base units, BigInt). slipPct is the slippage they
-     picked (0.5 / 1 / 3); impactPct is how far this size moves the pool (0.4 = 0.4 %). Returns a BigInt, or
-     null to refuse the swap (the card then says it is too big for the pool). The rule: a trade that moves
-     the pool lands a little worse than the single-tick quote, so the tolerance is the pick plus a tenth of
-     the impact; over 8 % impact the card refuses (the owner's own FETTI pool is thin; a size like that is
-     the market maker's business, not a tap on a card). */
   function swMinOut(out, slipPct, impactPct) {
     if (impactPct > 8) return null;
     var pct = slipPct + impactPct / 10;
     return out - (out * BigInt(Math.round(pct * 100))) / 10000n;
   }
 
-  /* A V3 quote from the pool's state: exact while the trade stays inside the current tick's liquidity
-     (the whole $370K pool sits in wide ranges; a trade that crosses a tick gets a little less, and the
-     router refuses anything under min received). Returns { out, impact } in base units / percent. */
   function swV3Quote(route, tokenIn, amountIn) {
     var E = window.ethers;
     var pool = new E.Contract(route.pool, SWAP_V3_POOL_ABI, read.provider);
@@ -13616,12 +11799,10 @@
       var inFee = amountIn - (amountIn * BigInt(route.fee)) / 1000000n;
       var out, spotOutPerIn;
       if (zeroForOne) {
-        // token0 in: the price falls. sqrtP' = L*sqrtP / (L + in*sqrtP/Q96); out1 = L*(sqrtP - sqrtP')/Q96
         var sqrtNext = (L * sqrtP * Q96) / (L * Q96 + inFee * sqrtP);
         out = (L * (sqrtP - sqrtNext)) / Q96;
         spotOutPerIn = Number(sqrtP) / Number(Q96); spotOutPerIn = spotOutPerIn * spotOutPerIn;
       } else {
-        // token1 in: the price rises. sqrtP' = sqrtP + in*Q96/L; out0 = L*(sqrtP' - sqrtP)*Q96/(sqrtP*sqrtP')
         var sqrtUp = sqrtP + (inFee * Q96) / L;
         out = (L * (sqrtUp - sqrtP) * Q96) / (sqrtP * sqrtUp);
         var p = Number(sqrtP) / Number(Q96); spotOutPerIn = 1 / (p * p);
@@ -13651,9 +11832,8 @@
     var T = swTokens(), E = window.ethers;
     var amountIn = swParse(inp.value, T[sw.pay].dec);
     if (amountIn == null) { outEl.value = ''; setText('swQuote', 'Type an amount for a quote.'); setText('swTerms', 'min received —'); swRenderGo(); return; }
-    /* the whole HYPE balance typed by hand left nothing for gas, and the wallet's error read like no HYPE at all */
     var bal = sw.bal[sw.pay];
-    if (bal != null && !DEMO) {   /* the demo's pretend address holds nothing on chain: it still shows quotes */
+    if (bal != null && !DEMO) {
       var room = T[sw.pay].native ? (bal > SW_GAS_KEEP ? bal - SW_GAS_KEEP : 0n) : bal;
       if (amountIn > room) {
         outEl.value = '';
@@ -13690,7 +11870,7 @@
     ['HYPE', 'USDC', 'FETTI'].forEach(function (k) {
       var t = T[k];
       var p = t.native ? read.provider.getBalance(wallet.account) : new E.Contract(t.addr, ERC20_ABI, read.provider).balanceOf(wallet.account);
-      p.then(function (b) { sw.bal[k] = b; swRenderBalances(); }).catch(function () { /* unreadable: keeps the dash */ });
+      p.then(function (b) { sw.bal[k] = b; swRenderBalances(); }).catch(function () { });
     });
   }
   function swRenderBalances() {
@@ -13709,7 +11889,6 @@
   }
 
   function swSend(q, pay, get, desc) {
-    /* 20 minutes: min received protects the price; a 2-minute deadline failed a wallet confirm that took longer */
     var E = window.ethers, deadline = Math.floor(Date.now() / 1000) + 1200;
     if (q.route.kind === 'v2') {
       var v2 = new E.Contract(swapCfg().router, SWAP_V2_ABI, wallet.signer);
@@ -13721,7 +11900,6 @@
     var bips = swFeeBips(), feeTo = feeCfg().wallet;
     var params = {
       tokenIn: pay.addr, tokenOut: get.addr, fee: q.route.fee,
-      // HYPE out, or a fee: the router keeps the output and pays it out (less the fee) in the same call
       recipient: get.native || bips ? swapCfg().v3Router : wallet.account,
       deadline: deadline, amountIn: q.amountIn, amountOutMinimum: q.minOut, sqrtPriceLimitX96: 0n,
     };
@@ -13756,7 +11934,7 @@
         if (allowance >= q.amountIn) return null;
         sw.step = 'approve'; swRenderGo();
         return sendTx('Approve ' + pay.sym, tok.approve, [spender, q.amountIn]).then(function () {
-          return swFresh(q, pay, get).then(take);      // the approval took its time: the quote is checked again
+          return swFresh(q, pay, get).then(take);
         });
       });
     }).then(function () {
@@ -13770,13 +11948,12 @@
     }).catch(function (e) {
       if (e === SW_STOP) return;
       setText('swHint', 'The swap did not go through: ' + swError(e));
-      if (sw.quote === q0) sw.quote.at = 0;       // the next tap asks the pool again
+      if (sw.quote === q0) sw.quote.at = 0;
     }).then(function () { sw.busy = false; sw.step = null; swRenderGo(); });
   }
 
   function initSwap() {
     var card = $('swapCard'); if (!card) return;
-    // the config and the read provider arrive after init: readiness is checked per quote, not here
     var payT = $('swPayToken'), getT = $('swGetToken');
     function onTokens() {
       sw.pay = payT.value; sw.get = getT.value;
@@ -13793,7 +11970,6 @@
     });
     $('swMax').addEventListener('click', function () {
       var T = swTokens(), b = sw.bal[sw.pay]; if (b == null) return;
-      // HYPE: keep 0.01 for gas
       if (T[sw.pay].native) b = b > 10000000000000000n ? b - 10000000000000000n : 0n;
       $('swPay').value = window.ethers.formatUnits(b, T[sw.pay].dec); swQuoteNow();
     });
@@ -13807,45 +11983,26 @@
     $('swGo').addEventListener('click', swGo);
     swRenderGo();
   }
-  function swOnWallet() { try { swRefreshBalances(); swRenderGo(); } catch (e) { /* never blocks the page */ } try { brRenderTerms(br.quote); brRenderGo(); } catch (e) { /* the box renders when it exists */ } }   /* the fee lines read config, which lands after init */
+  function swOnWallet() { try { swRefreshBalances(); swRenderGo(); } catch (e) { } try { brRenderTerms(br.quote); brRenderGo(); } catch (e) { } }
 
 
-  /* ---- Limit orders (the owner, 2026-10-25: "add limit orders to confetti") --------------------------------
-     The Exchange has no order type but market (its session router is immutable, so a contract-side order book
-     would need a redeploy); this is the client-side kind: the order lives in this browser (per wallet), the page
-     watches the prices it already streams, and when the price reaches the limit it files the same open request
-     the BUY / SELL buttons file (the one-click session key, else the wallet), which the keeper fills a few seconds
-     later at the oracle. So an order fires only while this page is open: the hint under the price says so, and
-     the Orders tab lists what is waiting. Desktop only for now (the controls show from 901 px).
-
-     Reviewed 2026-10-25 (four lenses, three refuters a claim). Since then: the ticket's own checks run on the
-     order's numbers before anything is sent; the order is stamped claimed and leaves the list only once the chain
-     has the request, a refusal holds it five minutes and its row says why; storage is the one list across tabs
-     (another tab's write reloads it here, a claim stamp keeps two tabs from sending the same order); the
-     placement guard uses the trigger's own band; a duplicate is refused; the price clears on a market switch;
-     the rows tick with the price; a browser that keeps no storage says so; below 901 px the ticket stays on
-     Market. */
   var lim = { type: 'market', px: NaN, orders: [], firing: null, unsaved: false, forKey: null };
   var LIM_EXPIRY_MS = 24 * 3600 * 1000;
-  var LIM_CLAIM_MS = 60000;        // a claimed order is on its way from some tab for this long
-  var LIM_HOLD_MS = 5 * 60000;     // a refused order waits this long before it tries again
+  var LIM_CLAIM_MS = 60000;
+  var LIM_HOLD_MS = 5 * 60000;
   function limKey() { return wallet.account && !DEMO ? 'confetti.trade.limits.' + wallet.account.toLowerCase() : 'confetti.trade.limits.demo'; }
   function limLoad() {
     var k = limKey(), raw = lsGet(k);
-    if (raw == null && lim.unsaved && lim.forKey === k) { renderLimits(); return; }   // storage blocked: this tab's list stays
+    if (raw == null && lim.unsaved && lim.forKey === k) { renderLimits(); return; }
     lim.forKey = k;
     try { lim.orders = JSON.parse(raw || '[]') || []; } catch (e) { lim.orders = []; }
     renderLimits();
   }
   function limSave() {
     var s = JSON.stringify(lim.orders); lsSet(limKey(), s);
-    /* a browser that keeps no site data said "placed" and lost the order on the next wallet event */
     if (lim.orders.length && lsGet(limKey()) !== s && !lim.unsaved) { lim.unsaved = true; lim.forKey = limKey(); toast('This browser is not saving orders: the limit lives only until this tab closes.', 'err'); }
     renderLimits();
   }
-  /* The trigger rule (the owner's pick, 2026-10-25: early): a buy limit fires when the price is within LIM_TOL
-     above it, a sell limit within LIM_TOL below, so the fill, which lands at the oracle 2-3 s later, settles near
-     the limit instead of a hair past it. 0.001 = 0.1 %. */
   var LIM_TOL = 0.001;
   function limitCrossed(o, px) {
     return o.isLong ? px <= o.limitPx * (1 + LIM_TOL) : px >= o.limitPx * (1 - LIM_TOL);
@@ -13871,13 +12028,10 @@
     var m = state.market; if (!m) return;
     var px = Number(lim.px), now = marketPrice(m), isLong = form.side === 'long';
     if (!(px > 0)) { toast('Type a limit price.', 'err'); return; }
-    /* the trigger fires inside LIM_TOL of the price, so a limit inside that band is a market order with a
-       two-toast delay: refuse it with the same words */
     if (isFinite(now) && now > 0 && limitCrossed({ isLong: isLong, limitPx: px }, now)) {
       toast((isLong ? 'A buy limit at or above the price' : 'A sell limit at or below the price') + ' would fill right now: use Market, or set the price ' + (isLong ? 'lower' : 'higher') + '.', 'err');
       return;
     }
-    /* a double-click, or Enter twice in the price box, placed the same limit twice */
     var dup = lim.orders.some(function (x) { return x.sym === m.symbol && x.isLong === isLong && x.limitPx === px && x.margin === form.margin && x.lev === form.lev; });
     if (dup) { toast('That limit is already placed: see Orders.', 'err'); return; }
     var o = { id: 'L' + Date.now().toString(36), sym: m.symbol, coin: m.coin, isLong: isLong, margin: form.margin, lev: form.lev, maxed: !!form.maxed, limitPx: px, szDec: m.szDecimals, at: Date.now(), expires: Date.now() + LIM_EXPIRY_MS };
@@ -13885,10 +12039,8 @@
     toast('Limit placed: ' + sideWord(isLong) + ' ' + m.symbol + ' ' + form.lev + 'x · ' + fmtUsd(form.margin) + ' at ' + fmtPrice(px, m.szDecimals) + '. It fires from this page while it is open.', 'ok');
     var b = $('actionBtn'); if (b) { b.disabled = true; setTimeout(renderAction, 600); }
     var tab = $('tabOrders'); if (tab) tab.click();
-    if (isSheetMode()) closeSheet();   /* phones: the sheet gives way to Orders, where the row now sits */
+    if (isSheetMode()) closeSheet();
   }
-  /* The price digits of an order's market (the ticket's rule); 0 is a value: DOGE, WIF, PEPE, PUMP and most
-     of the book have 0 size decimals. Orders saved before szDec existed fall back to the market's. */
   function limDec(o) {
     if (o.szDec != null) return o.szDec;
     var m = state.bySym[o.sym]; return m && m.szDecimals != null ? m.szDecimals : 4;
@@ -13896,12 +12048,7 @@
   function cancelLimit(id) {
     lim.orders = lim.orders.filter(function (o) { return o.id !== id; }); limSave();
   }
-  /* The ticket's own checks (balance, min margin, the leverage cap, a paused market, room on the book), asked
-     with the order's numbers instead of the form's. */
-  /* v5: the stake a limit order opens with. One placed in Simple carries the amount it may take (o.amount): its
-     stake is the most that fits in it with the open fee on top. One placed on the Pro ticket carries the stake. */
   function limStake(o, m) { return o.amount > 0 ? stakeOfAmount(o.amount, m && m.instrumentId != null ? feeShareFor(m.instrumentId, o.lev) : 0) : o.margin; }
-  /* what the order takes from the balance when it fires */
   function limIn(o) { var m = state.bySym[o.sym]; return o.amount > 0 ? o.amount : amountOfStake(o.margin, m && m.instrumentId != null ? feeShareFor(m.instrumentId, o.lev) : 0); }
   function limitProblem(o, m) {
     var keep = { market: state.market, side: form.side, margin: form.margin, lev: form.lev };
@@ -13910,13 +12057,11 @@
     try { why = orderProblem() || ''; } finally { state.market = keep.market; form.side = keep.side; form.margin = keep.margin; form.lev = keep.lev; }
     return why;
   }
-  /* A refused order stays placed, waits LIM_HOLD_MS, and its row says why (once, in a toast). */
   function limHold(o, why) {
     var cur = lim.orders.filter(function (x) { return x.id === o.id; })[0] || o;
     cur.hold = why; cur.until = Date.now() + LIM_HOLD_MS; delete cur.claimed; limSave();
     toast('Limit for ' + o.sym + ' is held: ' + why + ' It stays placed; Cancel it in Orders if you did not want it.');
   }
-  /* Why a row is not firing, in a few words (blank while it simply waits for its price). */
   function limStatus(o) {
     if (!wallet.account) return 'waiting for a wallet';
     if (!sessionLive() && wallet.chainId !== CHAIN_ID) return 'waiting: wallet on another network';
@@ -13928,31 +12073,25 @@
   function checkLimits() {
     if (!lim.orders.length) return;
     var now = Date.now();
-    var gone = lim.orders.filter(function (o) { return o.expires < now; });    // the sweep runs whatever the ticket shows
+    var gone = lim.orders.filter(function (o) { return o.expires < now; });
     if (gone.length) { lim.orders = lim.orders.filter(function (o) { return o.expires >= now; }); limSave(); gone.forEach(function (o) { toast('Limit expired: ' + sideWord(o.isLong) + ' ' + o.sym + ' at ' + fmtPrice(o.limitPx, limDec(o)) + '.'); }); }
-    /* a refunded (or opened / error) card used to block every limit until OK was pressed; only a request on its
-       way to the chain does now */
     if (lim.firing || state.busy || tk.phase === 'wallet' || tk.phase === 'req') return;
     for (var i = 0; i < lim.orders.length; i++) {
       var o = lim.orders[i], px = state.mids[o.coin];
       if (o.claimed) {
-        if (now - o.claimed < LIM_CLAIM_MS) continue;                                  // some tab is sending it
-        /* a claim this old means the tab that sent it went away mid-request: the outcome is unknown, so the
-           order waits for the user rather than opening a second position */
+        if (now - o.claimed < LIM_CLAIM_MS) continue;
         delete o.claimed; o.hold = 'another tab was sending it. Check Your positions, then Cancel it or place it again.'; o.until = o.expires; limSave();
         continue;
       }
-      if (o.until > now) continue;                                                     // held after a refusal
+      if (o.until > now) continue;
       if (o.hold) { delete o.hold; delete o.until; limSave(); }
-      if (px > 0 && limitCrossed(o, px) && fireLimit(o, px)) return;                   // a refused order lets the next one try
+      if (px > 0 && limitCrossed(o, px) && fireLimit(o, px)) return;
     }
   }
-  /* A crossed order: the ticket's checks, a fresh read of storage (another tab may have fired or cancelled it),
-     the claim stamp, then the same open request the button files. Returns true once a request is on its way. */
   function fireLimit(o, px) {
-    if (!wallet.account || !hasExchange() || !acct.loaded) return false;      // waits, connected or not
-    if (!sessionLive() && wallet.chainId !== CHAIN_ID) return false;          // waits too; the row says so
-    if (Date.now() - (o.tried || 0) < 15000) return false;                    // one attempt per 15 s per order
+    if (!wallet.account || !hasExchange() || !acct.loaded) return false;
+    if (!sessionLive() && wallet.chainId !== CHAIN_ID) return false;
+    if (Date.now() - (o.tried || 0) < 15000) return false;
     o.tried = Date.now();
     if (!tradeReady()) return false;
     var m = state.bySym[o.sym]; if (!m || m.instrumentId == null) return false;
@@ -13960,21 +12099,21 @@
     if (why) { limHold(o, why); return false; }
     var fresh = []; try { fresh = JSON.parse(lsGet(limKey()) || '[]') || []; } catch (e) { fresh = []; }
     var mine = fresh.filter(function (x) { return x.id === o.id; })[0];
-    if (lsGet(limKey()) != null && (!mine || (mine.claimed && Date.now() - mine.claimed < LIM_CLAIM_MS))) { limLoad(); return false; }   // gone, or another tab has it
+    if (lsGet(limKey()) != null && (!mine || (mine.claimed && Date.now() - mine.claimed < LIM_CLAIM_MS))) { limLoad(); return false; }
     lim.firing = o.id;
     if (state.market !== m) selectMarket(o.sym);
     setSide(o.isLong ? 'long' : 'short');
-    form.lev = o.lev; form.margin = limStake(o, m); form.maxed = !!o.maxed;   // form.lev direct: no clamp, no LS.lev write
-    var mi = $('marginInput'); if (mi) mi.value = String(form.margin);       // the box says what the button says
+    form.lev = o.lev; form.margin = limStake(o, m); form.maxed = !!o.maxed;
+    var mi = $('marginInput'); if (mi) mi.value = String(form.margin);
     renderAmountChips(); renderLeverage(); renderForm(); renderAction();
-    o.claimed = Date.now(); limSave();                                        // claimed, not gone: other tabs skip it
+    o.claimed = Date.now(); limSave();
     toast('Limit hit: ' + sideWord(o.isLong) + ' ' + o.sym + ' at ' + fmtPrice(px, m.szDecimals) + ' — opening.', 'ok');
     submitOpen(function (filed) {
       if (filed) { lim.orders = lim.orders.filter(function (x) { return x.id !== o.id; }); limSave(); }
       else limHold(o, 'the request was not sent.');
     });
-    if (!state.busy) limHold(o, 'the wallet cannot trade right now.');       // submitOpen returned before sending
-    setOrderType('market');     // the ticket is back on Market: the next click is not a second limit at a stale price
+    if (!state.busy) limHold(o, 'the wallet cannot trade right now.');
+    setOrderType('market');
     lim.px = NaN; var lp = $('dkLimitPx'); if (lp) lp.value = '';
     setTimeout(function () { lim.firing = null; }, 3000);
     return true;
@@ -14000,8 +12139,6 @@
       host.insertBefore(line, empty.nextSibling);
     });
   }
-  /* The rows' live bits (the now price, why a row waits) on every price tick: text only, so a Cancel under the
-     cursor survives. */
   function limTick() {
     lim.orders.forEach(function (o) {
       var line = document.querySelector('#limLines .lim-line[data-id="' + o.id + '"]'); if (!line) return;
@@ -14017,33 +12154,23 @@
     var inp = $('dkLimitPx');
     if (inp) {
       inp.addEventListener('input', function () { lim.px = Number(inp.value); renderForm(); renderAction(); });
-      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); } });   // a trade needs the button, as in the amount box
+      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); } });
     }
     var _renderAction = renderAction;
     renderAction = function () { _renderAction(); limitLabel(); };
-    /* a second tab of the same wallet kept its own copy of the list and fired (or brought back) orders the first
-       tab had fired or cancelled; storage is the one list, so another tab's write reloads it here */
     window.addEventListener('storage', function (ev) { if (ev.key === limKey()) limLoad(); });
-    onDeskChange(function () { renderLimits(); });   // (2026-11-02) the picker is on every width now
+    onDeskChange(function () { renderLimits(); });
     limLoad();
   }
 
-  /* ---- Take profit / Stop loss (the owner, 2026-10-26: "set it up the best way") -------------------------------
-     v4's Exchange takes a close only from the trader's wallet or the SessionRouter fixed at deploy, so a TP/SL is
-     not an on-chain order. It is a rule this browser keeps per position (storage, as the limit orders) and fires
-     as the same close request the Close button sends, through the session key when one-click is on. It works
-     while this page is open; the ticket, the rows and the phone sheet say so. A rule typed before the open is
-     parked under the request id and adopted when PositionOpened names the position. */
   var tpsl = { rules: {}, pending: {}, missed: {}, firing: null, forKey: null, unsaved: false, editing: {}, confirm: {} };
-  var TPSL_CLAIM_MS = 60000;       // a claimed rule is closing from some tab for this long
-  var TPSL_HOLD_MS = 5 * 60000;    // a refused close waits this long before it tries again
-  var TPSL_NEW_MS = 60000;         // a fill this fresh may not be among the read positions yet
-  /* the launch exchange keeps its rules under a key of its own: its position ids start again at 1, and the v4 rules stay
-     where the v4 run-off page (v4.html) reads them, for the v4 positions they were set on (V5P_SPEC 18.12) */
+  var TPSL_CLAIM_MS = 60000;
+  var TPSL_HOLD_MS = 5 * 60000;
+  var TPSL_NEW_MS = 60000;
   function tpslKey() { var g = isV6() ? 'tpsl6.' : 'tpsl.'; return 'confetti.trade.' + g + (wallet.account && !DEMO ? wallet.account.toLowerCase() : 'demo'); }
   function tpslLoad() {
     var k = tpslKey(), raw = lsGet(k);
-    if (raw == null && tpsl.unsaved && tpsl.forKey === k) { tpslRedraw(); return; }   // storage blocked: this tab's rules stay
+    if (raw == null && tpsl.unsaved && tpsl.forKey === k) { tpslRedraw(); return; }
     tpsl.forKey = k;
     var d = null; try { d = JSON.parse(raw || 'null'); } catch (e) { d = null; }
     tpsl.rules = (d && d.rules) || {}; tpsl.pending = (d && d.pending) || {}; tpsl.missed = (d && d.missed) || {};
@@ -14058,34 +12185,21 @@
     tpslRedraw();
   }
   function tpslNum(v) { v = String(v == null ? '' : v).trim(); if (v === '') return null; var n = Number(v); return isFinite(n) ? n : NaN; }
-  /* a position's levels (or, for the ticket's pseudo-position, the next open's) go on chain (v6): no 0.1% rule for them */
   function tpslChain(p) { return !!p && (p.entryPx18 == null && !p.openedAt ? trigMarket(p.instrumentId) : trigWhere(p) === 'chain'); }
   function tpslDec(pos) { var m = positionMarket(pos); return m && m.szDecimals != null ? m.szDecimals : 4; }
-  /* The checks: a take profit on the winning side of the price, a stop on the losing side and short of the
-     liquidation price (a stop past it could never fire: the position is liquidated first). entry is the
-     position's price (the price itself for the ticket). Returns the sentence that refuses, or ''.
-     chain (a level on chain): no 0.1% rule. The browser rule fires a stop 0.1% early (so it closes before its
-     level); an on-chain stop fires at the first print past it, so a stop next to the price is the trader's to set.
-     (amt4) bust, when given, is the chain's own closing price (tpslBust: bustPrice(id) of an open trade, the bust of the
-     price it would fill at for one not opened yet), and the stop is held to that: the exchange liquidates AT that price
-     too (ImpactLib.isBusted; the TriggerBook's band reads a print at the bust as a liquidation before it reads the
-     stop), so a stop on it is refused; the last 1e-12 covers the float of an 18-digit price. */
   function tpslProblem(isLong, lev, entry, px, tp, sl, sz, chain, bust) {
     var side = sideWord(isLong).toLowerCase(); if (!(bust > 0)) bust = bustPriceNum(entry, isLong, lev);
     var edge = bust > 0 ? bust * 1e-12 : 0;
     if (tp != null && !(tp > 0)) return 'Type a take profit price, or leave it empty.';
     if (sl != null && !(sl > 0)) return 'Type a stop loss price, or leave it empty.';
     if (tp == null && sl == null) return 'Type a take profit or a stop loss price.';
-    if (!(px > 0)) return TPSL_WAIT;   /* (amt5) no price read from the chain: nothing is accepted, the box waits */
+    if (!(px > 0)) return TPSL_WAIT;
     if (tp != null && px > 0 && (isLong ? tp <= px : tp >= px)) return 'A take profit for a ' + side + ' goes ' + (isLong ? 'above' : 'below') + ' the price, now ' + fmtPrice(px, sz) + '.';
     if (sl != null && px > 0 && (isLong ? sl >= px : sl <= px)) return 'A stop loss for a ' + side + ' goes ' + (isLong ? 'below' : 'above') + ' the price, now ' + fmtPrice(px, sz) + '.';
     if (!chain && sl != null && px > 0 && (isLong ? sl * (1 + LIM_TOL) >= px : sl * (1 - LIM_TOL) <= px)) return 'That stop is within 0.1% of the price: it would close right now. Use Close, or set it further away.';
     if (sl != null && bust > 0 && (isLong ? sl <= bust + edge : sl >= bust - edge)) return 'That stop is past the liquidation price, ' + fmtPrice(bust, sz) + ': the position would be liquidated first. Set it ' + (isLong ? 'higher' : 'lower') + '.';
     return '';
   }
-  /* The price a few typed digits mean on this market: the number moved by a power of ten until it sits within
-     half of the current price, so "772" on a 0.0772 market reads 0.0772 and "7.7" reads 0.077. null when the
-     number already reads as typed (or is not a number yet). */
   function tpslComplete(raw, now, sz) {
     var n = tpslNum(raw); if (n == null || !(n > 0) || !(now > 0)) return null;
     var best = null;
@@ -14096,52 +12210,24 @@
     if (!best || best.k === 0) return null;
     var px = Number(fmtPrice(best.px, sz)); return px > 0 ? px : null;
   }
-  /* The position's close maths (fees, impact curve, borrow) at that price: how far the price is from now (away, a share
-     of now), the dollar result there (pnl) and that against what went in (pct of margin). tpslLine words it for Pro;
-     Simple's boxes word the same numbers their own way (smApi.autoRead), so the two can never disagree. */
   function tpslNums(p, px, now) {
     var inst = state.byInstId[p.instrumentId], queueEmpty = house.queueLen == null ? true : house.queueHead === house.queueLen;
     var est = estimateClose(p, inst, px, queueEmpty);
-    /* against what went in (both size charges counted, and the borrow so far: netPnl's rule). (amt3) At or past the
-       price it closes itself at, the exchange liquidates it first: nothing comes back */
     var inAmt = posColl(p), bust = tpslBust(p);
     if (bust > 0 && px > 0 && (p.isLong ? px <= bust : px >= bust)) est = { net: -inAmt, payout: 0 };
-    return { away: now > 0 ? px / now - 1 : NaN, pnl: est.net, pct: inAmt > 0 ? est.net / inAmt : 0, margin: inAmt, back: est.payout };   /* back: what a close there gives back */
+    return { away: now > 0 ? px / now - 1 : NaN, pnl: est.net, pct: inAmt > 0 ? est.net / inAmt : 0, margin: inAmt, back: est.payout };
   }
-  /* "Stop loss 0.077000 · 0.29% below now · about -$0.60 (-6.00% of your $10.00)" */
   function tpslLine(p, kind, px, now) {
     var r = tpslNums(p, px, now), sz = tpslDec(p), away = r.away;
     return (kind === 'tp' ? 'Take profit ' : 'Stop loss ') + fmtPrice(px, sz)
       + (isFinite(away) ? ' · ' + Math.abs(away * 100).toFixed(2) + '% ' + (away >= 0 ? 'above' : 'below') + ' now' : '')
       + ' · about ' + fmtUsd(r.pnl, true) + ' (' + fmtPct(r.pct, true) + ' of your ' + fmtUsd(r.margin) + ')';
   }
-  /* The ticket's would-be position at the current price, for the readout before an open. (amt2) It opens where a real
-     one does: the price moved by the market's entry spread against the trader (spreadEntry, as executeOpen books it and
-     as pretendPos does for the ticket's money lines), so a level's readout is what that level really brings. It read
-     from the price itself before: too good by spread x leverage of the amount put in (2 bps at 1000x: a fifth of it).
-     print keeps the price it was read at: the checks (tpslProblem) are measured from that, as the exchange works the
-     liquidation price from the print and never from the spread entry, so which prices are taken is unchanged. */
-  /* (amt3) and it opens at the oracle print (openPriceFor, as the ticket's money lines and the cards price), not at the
-     book mid: the mid sits up to 15 bps off the print (measured), at 1000x more than the whole amount.
-     (amt4, the lead's call after three reviews) The CHECKS are measured from that print too, and so is "now": the
-     exchange fills, liquidates and lets a stop fire at its own oracle print, never at the book mid. Held to the mid, the
-     sheet took stops that could never fire (21 of 49 with the mid 9.5 bps under the print) and refused ones that could,
-     naming a closing price the chain does not have. printFor: the print as the chain last gave it, NaN while it is
-     still being read (the first second or two of a sheet on a coin no card shows): then nothing is checked or shown
-     against the mid, the boxes wait (TPSL_WAIT). tpslBust: the price a trade closes itself at, the chain's own. */
   var TPSL_WAIT = 'One moment: reading the price.';
   function printFor(m) {
     var id = m ? m.instrumentId : null, opx = id != null ? house.oraclePxById[id] : NaN, at = id != null ? house.oraclePxAt[id] : 0;
     return opx > 0 && at && Date.now() - at < PX_FRESH_MS ? opx : NaN;
   }
-  /* (amt5) "now" for an open trade's boxes: the chain's print as well, or NaN and the box waits. It was the cards' display
-     price, which falls back to the chart mid when chain reads fail for 15 s: with the mid 20 bps over the last print the
-     sheet took an Up x100 stop above that print. The chart never decides what is accepted. */
-  /* THE LAUNCH EXCHANGE (ported from the v4 rule above, not copied). A fast market's fills, levels and liquidations are
-     judged on Pyth's print in USDT terms, which the page cannot read; its own best figure for the next print is fastPx18
-     (the HyperCore price the chain gives, carried by the last print the exchange logged). levelNow: that figure, and only
-     while the chain's own read under it is fresh (printFor): the chart alone never decides what is accepted, on any
-     market. A market off Pyth (PEOPLE): the chain's oracle print itself, as on v4. */
   function levelNow(x) {
     var at = printFor(x); if (!(at > 0)) return NaN;
     var id = x.instrumentId, f = id != null && fastOf(id) ? fastPx18(id) : null;
@@ -14151,13 +12237,10 @@
   function tpslBust(p) { return p.bust > 0 ? p.bust : p.entryPx18 != null ? px18ToNum(posBust18(p)) : bustPriceNum(p.entry, p.isLong, p.leverage); }
   function tpslPseudo(m, isLong, lev, at) {
     var o18 = house.oraclePx18ById[m.instrumentId], bust = o18 != null && at === house.oraclePxById[m.instrumentId] ? px18ToNum(bustPrice18(o18, isLong, lev)) : bustPriceNum(at, isLong, lev);
-    /* with the size charge a trade opened now would carry (the stamp, and the open side on top of this stake) */
     var share = feeShareFor(m.instrumentId, lev);
     return { instrumentId: m.instrumentId, entry: spreadEntry(at, isLong, m.inst), print: at, bust: bust, entryPx18: null, isLong: isLong, margin: form.margin, leverage: lev, openedAt: 0, winFeeBps: -1, lossFeeBps: -1, deadbandBps: 0, maxProfit: -1,
       feeX10: share, openFee: feeOnStake(form.margin, share) };
   }
-  /* Under a price box, as it is typed: the completion to take ("→ 0.077200?", Enter takes it), else the refusal
-     in red, else the readout. Returns 'fin' while a completion is offered, the refusal, or ''. */
   function tpslFieldRead(readEl, input, kind, p, now, onChange) {
     readEl.textContent = ''; input.classList.remove('is-bad');
     var raw = input.value, n = tpslNum(raw);
@@ -14174,8 +12257,6 @@
     readEl.textContent = tpslLine(p, kind, n, now);
     return '';
   }
-  /* The same reading for Simple's boxes, as data: { n } nothing typed (n null), { n, fin } the price a few typed digits
-     mean (finish it first), { n, why } the refusal, else { n, away, pnl, pct, margin } (tpslNums). The very checks above. */
   function tpslRead(p, kind, raw, now) {
     var n = tpslNum(raw); if (n == null) return { n: null };
     var sz = tpslDec(p), done = tpslComplete(raw, now, sz);
@@ -14184,20 +12265,17 @@
     if (why) return { n: n, why: why };
     var r = tpslNums(p, n, now); r.n = n; return r;
   }
-  /* The ticket's two boxes (desktop): what they ask for the next open, and why it is refused. */
   function tpslTicketWant(m, isLong, lev) {
     var ti = $('dkTpPx'), si = $('dkSlPx');
     if (!ti || !si || !isDesk() || !m) return { tp: null, sl: null, why: '' };
     var tp = tpslNum(ti.value), sl = tpslNum(si.value);
     if (tp == null && sl == null) return { tp: null, sl: null, why: '' };
     var px = levelNow(m); if (!(px > 0)) return { tp: tp, sl: sl, why: TPSL_WAIT };
-    /* a number the completion would move is not finished: say what it probably means */
     var ft = tpslComplete(ti.value, px, m.szDecimals), fs = tpslComplete(si.value, px, m.szDecimals);
     if (ft != null) return { tp: tp, sl: sl, why: 'Finish the take profit price: did you mean ' + fmtPrice(ft, m.szDecimals) + '?' };
     if (fs != null) return { tp: tp, sl: sl, why: 'Finish the stop loss price: did you mean ' + fmtPrice(fs, m.szDecimals) + '?' };
     return { tp: tp, sl: sl, why: tpslProblem(isLong, lev, px, px, tp, sl, m.szDecimals, trigMarket(m.instrumentId), tpslPseudo(m, isLong, lev, px).bust) };
   }
-  /* The ticket's hint, as the boxes are typed: a completion to take, a refusal, or the readout for each level. */
   function tpslTicketCheck() {
     var m = state.market, ti = $('dkTpPx'), si = $('dkSlPx'), h = $('dkTpSlHint'); if (!m || !ti || !si || !h) return;
     var isLong = form.side === 'long', now = levelNow(m);
@@ -14218,18 +12296,6 @@
     else if (fin) h.appendChild(el('div', '', 'Finish the price first: Enter takes the one offered.'));
     else if (!bad) h.appendChild(el('div', '', onChain ? 'Set with the open, on chain. ' + TRIG_SAY_ALWAYS + (tpslNum(si.value) != null ? ' ' + trigStopSay(form.lev) : '') : 'Set for the next open. Closes from this page while it is open.'));
   }
-  /* A LEVEL TYPED WITH AN OPEN IS NEVER LOST IN SILENCE (two rare gaps found on the live page, 2026-11-20; closed here for
-     the launch, where a fast market fills 2 to 4 s after the request).
-     1. The fill seen before the request's receipt. The levels are parked when the receipt names the request; the block
-        feed can show the fill first (a slow receipt, a 2 s market). The fill then found nothing parked, and the levels
-        parked a moment later waited for a fill that had already been. Every fill this page sees is noted (tpslNoteFill);
-        levels parked for a request that has already filled go on its position at once (tpslPark; trigParked for the
-        levels parked on chain).
-     2. The fill that lands while the page reloads. The parked levels are in storage, but no page saw the fill, so nobody
-        adopted them. tpslSweep (every check, once the account is read): a parked request this page does not track any more
-        is looked up in the exchange's own logs from its block: filled, the levels go on its position, checked against
-        the fill like any other (tpslFillCheck, on the event's figures and once more on the position); refunded or
-        cancelled, they go; still waiting on chain, the page's own scan takes it. Nothing is guessed from the positions. */
   var TPSL_SWEEP_MS = 12000, TPSL_SWEEP_EVERY_MS = 20000, TPSL_PARK_MAX_MS = 24 * 3600000, tpslFills = {}, tpslSweeping = {};
   function tpslNoteFill(reqId, pid, a, at) {
     var now = Date.now();
@@ -14239,9 +12305,8 @@
   function tpslPark(reqId, want, m, isLong, lev, block) {
     tpsl.pending[reqId] = { tp: want.tp, sl: want.sl, sym: m.symbol, isLong: isLong, lev: lev, at: Date.now(), block: block > 0 ? block : null }; tpslSave();
     var ti = $('dkTpPx'), si = $('dkSlPx'); if (ti) ti.value = ''; if (si) si.value = ''; tpslTicketCheck();
-    /* (gap 1) its fill was seen before this receipt: on the position now */
     var f = tpslFills[String(reqId)];
-    if (f) { try { tpslAdopt(String(reqId), f.pid, f.a); } catch (e) { /* the sweep is the second chance */ } }
+    if (f) { try { tpslAdopt(String(reqId), f.pid, f.a); } catch (e) { } }
   }
   function tpslSweep() {
     if (DEMO || !wallet.account || !acct.loaded || !read.exchange || !read.logProvider || !exIface || !isAddr(cfg.contracts && cfg.contracts.exchange)) return;
@@ -14255,7 +12320,7 @@
       var from = w.block > 0 ? w.block : Math.max(0, head - age * 2 - 600);
       read.exchange.openRequest(BigInt(reqId)).then(function (r) {
         if (wallet.account !== account || !tpsl.pending[reqId]) return null;
-        if (r && r.trader && !/^0x0{40}$/i.test(String(r.trader))) return null;      /* still waiting on chain: the page's own scan tracks it */
+        if (r && r.trader && !/^0x0{40}$/i.test(String(r.trader))) return null;
         return Promise.all([
           read.logProvider.getLogs({ address: cfg.contracts.exchange, fromBlock: from, toBlock: 'latest', topics: [exIface.getEvent('PositionOpened').topicHash, null, E.zeroPadValue(account, 32)] }),
           read.logProvider.getLogs({ address: cfg.contracts.exchange, fromBlock: from, toBlock: 'latest', topics: [exIface.getEvent('OpenRequestCancelled').topicHash, topicId(reqId)] })
@@ -14263,24 +12328,11 @@
           if (wallet.account !== account || !tpsl.pending[reqId]) return;
           var hit = parsedLogs(res[0]).filter(function (p) { return p.name === 'PositionOpened' && String(p.args.requestId) === String(reqId); })[0];
           if (hit) { tpslNoteFill(reqId, String(hit.args.positionId), hit.args, 0); tpslAdopt(reqId, String(hit.args.positionId), hit.args); return; }
-          /* refunded or cancelled (its own log), or older than a day with no fill in reach: never a level on some other trade */
           if (parsedLogs(res[1]).length || now - (w.at || 0) > TPSL_PARK_MAX_MS) tpslDropPending(reqId);
         });
-      }).catch(function () { /* the next sweep asks again */ });
+      }).catch(function () { });
     });
   }
-  /* (amt5) THE CHECK AT THE FILL. The sheet took the levels against the print it had; the trade fills a few seconds later
-     at a newer print, and its closing price is worked from that one (bustPrice(id)). So each parked level is held once
-     more to the opened position, by the open trade's own rule: "now" is the print it filled at (its entry before the
-     spread, ImpactLib.rawEntry) and the closing price is the position's. A level that would fire at once (the trigger
-     itself is asked, tpslCrossed at the fill print: the wrong side of the fill, or a stop within the 0.1% it fires early
-     by) or can no longer fire (a stop at or past the closing price: the exchange liquidates there, ImpactLib.isBusted;
-     compared in the chain's 18 digits, the typed number read digit for digit) is NOT put on the trade: tpslFillCheck
-     gives it back under miss, the trade opens without it and its card says so once (tpsl.missed; Simple:
-     positions().missed, until the card's key is pressed or a level is set). A level that is still fine goes on
-     unchanged. The fill print is read digit for digit too (formatUnits), so a level typed exactly on it is seen as on
-     it (Number(x) / 1e18 is a float step under 62,071.3). Measured before: WIF Up x500, stop 0.133879 taken at 0.13404,
-     filled 5 bps higher: it closes itself at 0.1339058, the stop could never fire; 5 bps lower it fired at the open. */
   function tpslFillCheck(p, w) {
     var U = window.ethers, bust18 = posBust18(p), bust = px18ToNum(bust18), out = { tp: null, sl: null, miss: null };
     var at = Number(U.formatUnits(rawEntry18(p.entryPx18, p.isLong, p.entryDeadbandBps), 18));
@@ -14301,7 +12353,6 @@
     tpsl.missed[pid] = { tp: miss.tp != null ? miss.tp : m.tp != null ? m.tp : null, sl: miss.sl != null ? miss.sl : m.sl != null ? m.sl : null, at: Date.now() };
   }
   function tpslSeen(pid) { if (tpsl.missed[pid]) { delete tpsl.missed[pid]; tpslSave(); } }
-  /* a: the PositionOpened event's own figures, for a fill whose position this page has not read yet */
   function tpslAdopt(reqId, pid, a) {
     var w = tpsl.pending[reqId]; if (!w) return;
     delete tpsl.pending[reqId];
@@ -14313,7 +12364,6 @@
     var c = p && p.entryPx18 != null ? tpslFillCheck(p, w) : { tp: w.tp, sl: w.sl, miss: null };
     if (c.tp != null || c.sl != null) {
       tpsl.rules[pid] = { tp: c.tp, sl: c.sl, at: Date.now() };
-      /* read from the event (the stamps are the market's as this page last read them): once more on positions(id) */
       if (!p || p.provisional || p.entryPx18 == null) tpsl.rules[pid].fill = 1;
     }
     if (c.miss) tpslMiss(pid, c.miss);
@@ -14327,22 +12377,18 @@
   function tpslDropPending(reqId) { if (tpsl.pending[reqId]) { delete tpsl.pending[reqId]; tpslSave(); } }
   function tpslSet(pid, tp, sl) {
     var p = posById(pid); if (!p) return 'That position is gone.';
-    if (trigWhere(p) === 'chain') return trigSet(pid, tp, sl);     /* the book holds them, set from here on chain */
+    if (trigWhere(p) === 'chain') return trigSet(pid, tp, sl);
     if (trigWhere(p) === 'paused') return TRIG_PAUSED_SAY;
-    var px = tpslNow(p);   /* (amt5) the chain's print or nothing: never the chart */
+    var px = tpslNow(p);
     var why = tpslProblem(p.isLong, posLev(p), p.entry, px, tp, sl, tpslDec(p), false, tpslBust(p)); if (why) return why;
     tpsl.rules[pid] = { tp: tp, sl: sl, at: Date.now() }; delete tpsl.missed[pid]; tpslSave();
     return '';
   }
   function tpslClear(pid) {
     var p = posById(pid);
-    /* v6: levels on chain are removed on chain ((0, 0)); a browser rule of the same trade goes with them */
     if (p && trigWhere(p) === 'chain' && (trigHas(pid) || trig.save[String(pid)])) trigSet(pid, null, null);
     if (tpsl.rules[pid]) { delete tpsl.rules[pid]; tpslSave(); }
   }
-  /* The trigger rule: 'tp' when the take profit fires, 'sl' for the stop loss, '' to wait. The close lands at the
-     oracle 2-3 s after it fires, so the stop fires LIM_TOL (0.1 %) before its level, as the limit orders do (the
-     owner's pick, 2026-10-25: early), so the loss stays inside the stop; the take profit waits for the touch. */
   function tpslCrossed(rule, pos, px) {
     if (rule.tp != null && rule.tp > 0 && (pos.isLong ? px >= rule.tp : px <= rule.tp)) return 'tp';
     if (rule.sl != null && rule.sl > 0 && (pos.isLong ? px <= rule.sl * (1 + LIM_TOL) : px >= rule.sl * (1 - LIM_TOL))) return 'sl';
@@ -14357,16 +12403,13 @@
     return '';
   }
   function checkTpSl() {
-    if (Object.keys(tpsl.pending).length) { try { tpslSweep(); } catch (e) { /* never stops the rules */ } }
+    if (Object.keys(tpsl.pending).length) { try { tpslSweep(); } catch (e) { } }
     var pids = Object.keys(tpsl.rules), said = Object.keys(tpsl.missed); if (!pids.length && !said.length) return;
     var now = Date.now();
-    /* rules of positions that are gone (closed by hand, liquidated, another tab) leave quietly; (amt5) so does the card's
-       note of a level not set at the fill. One just filled may not be among the read positions yet (TPSL_NEW_MS) */
     if (wallet.account && acct.loaded) {
       var changed = false;
       pids.forEach(function (pid) { if (!posById(pid) && !acct.closeReqs[pid] && !ui.closing[pid] && !ui.checking[pid] && !ui.settling[pid] && !(tpsl.rules[pid].fill && now - tpsl.rules[pid].at < TPSL_NEW_MS)) { delete tpsl.rules[pid]; changed = true; } });
       said.forEach(function (pid) { if (!posById(pid) && !(now - tpsl.missed[pid].at < TPSL_NEW_MS)) { delete tpsl.missed[pid]; changed = true; } });
-      /* (amt5) a rule taken on the event's figures: held once more to the position as the chain gives it */
       pids.forEach(function (pid) {
         var r = tpsl.rules[pid], p = r && r.fill ? posById(pid) : null; if (!p || p.provisional || p.entryPx18 == null) return;
         var c = tpslFillCheck(p, r); delete r.fill; r.tp = c.tp; r.sl = c.sl;
@@ -14380,40 +12423,32 @@
     for (var i = 0; i < pids.length; i++) {
       var pid = pids[i], r = tpsl.rules[pid], p = posById(pid); if (!p) continue;
       if (acct.closeReqs[pid] || ui.closing[pid] || ui.checking[pid] || ui.settling[pid]) continue;
-      /* v6: levels on chain fire on chain; this page's own close for them is the backup's rule only (trigBackup) */
       if (r.from !== 'backup' && trigWhere(p) === 'chain' && trigHas(pid)) continue;
-      /* a rule this page made from the chain's levels acts only while what made it holds, never from storage alone (a
-         reload, another day): the backup's while this page has seen its level crossed long enough (trigBackup), a
-         paused market's while that market is paused */
-      /* the backup is a take profit's alone: a stop the page saw reached is never closed by this page (finding S1) */
       if (r.from === 'backup' && !(trigWhere(p) === 'chain' && trig.cross[pid] && trig.cross[pid].ripe && trig.cross[pid].which === 'tp' && r.sl == null)) continue;
       if (r.from === 'chain' && trigWhere(p) !== 'paused') continue;
       if (r.claimed) {
-        if (now - r.claimed < TPSL_CLAIM_MS) continue;                                  // some tab is closing it
-        /* a claim this old means the tab that sent it went away mid-request: the outcome is unknown */
+        if (now - r.claimed < TPSL_CLAIM_MS) continue;
         delete r.claimed; delete r.fired; r.hold = 'another tab was closing it. Check the position, then set it again.'; r.until = now + TPSL_HOLD_MS; tpslSave();
         continue;
       }
-      if (r.until > now) continue;                                                      // held after a refusal
+      if (r.until > now) continue;
       if (r.hold) { delete r.hold; delete r.until; tpslSave(); }
       var px = closePriceFor(p); if (!(px > 0)) px = marketPrice(positionMarket(p));
       var which = px > 0 ? tpslCrossed(r, p, px) : '';
-      if (which && fireTpSl(pid, p, r, which, px)) return;                              // one close at a time
+      if (which && fireTpSl(pid, p, r, which, px)) return;
     }
   }
-  /* A crossed rule: a fresh read of storage (another tab may have fired or removed it), the claim stamp, then the
-     same close the button sends. Returns true once a request is on its way. */
   function fireTpSl(pid, p, r, which, px) {
     if (!wallet.account || !hasExchange() || !acct.loaded) return false;
     if (!sessionLive() && wallet.chainId !== CHAIN_ID) return false;
-    if (Date.now() - (r.tried || 0) < 15000) return false;                     // one attempt per 15 s per position
+    if (Date.now() - (r.tried || 0) < 15000) return false;
     r.tried = Date.now();
     if (!tradeReady()) return false;
     var fresh = null; try { fresh = JSON.parse(lsGet(tpslKey()) || 'null'); } catch (e) { fresh = null; }
     var mine = fresh && fresh.rules ? fresh.rules[pid] : null;
     if (lsGet(tpslKey()) != null && (!mine || (mine.claimed && Date.now() - mine.claimed < TPSL_CLAIM_MS))) { tpslLoad(); return false; }
-    tpsl.firing = pid; r.claimed = Date.now(); r.fired = which; tpslSave();      /* fired: which level it was, for the card that says so */
-    if (r.from === 'backup') trig.backupBy[pid] = { which: which, at: Date.now() };      /* v6: this page's own close for a level nobody fired in time: the result says so */
+    tpsl.firing = pid; r.claimed = Date.now(); r.fired = which; tpslSave();
+    if (r.from === 'backup') trig.backupBy[pid] = { which: which, at: Date.now() };
     toast((which === 'tp' ? 'Take profit hit: ' : 'Stop loss hit: ') + 'closing your ' + posLabel(p) + ' at ' + fmtPrice(px, tpslDec(p)) + '.', 'ok');
     submitClose(p).then(function (ok) {
       var cur = tpsl.rules[pid];
@@ -14424,8 +12459,6 @@
     setTimeout(function () { tpsl.firing = null; }, 3000);
     return true;
   }
-  /* The line under a position card or row: the levels and a status, Edit / Remove, or the one button to set them;
-     the inline editor while editing. */
   function tpslSub(p) { var sub = el('div', 'tpsl-sub'); sub.setAttribute('data-for', String(p.id)); tpslFill(sub, p); return sub; }
   function tpslSubFor(pid) { return document.querySelector('#posLines .tpsl-sub[data-for="' + pid + '"]'); }
   function tpslWhy(pid) {
@@ -14433,7 +12466,6 @@
     if (ca) return '· ' + (ca.status || trigWords(ca));
     return tpslStatus(pid) ? '· ' + tpslStatus(pid) : '· closes from this page while it is open';
   }
-  /* v6, Pro's words for a record on chain (trigAuto) */
   function trigWords(a) {
     if (a.err) return a.err;
     if (a.local) return 'closes from this page while it is open: save it again to put it on chain';
@@ -14468,9 +12500,6 @@
     }
     pmButtons(sub, p);
   }
-  /* The editor: two price boxes with a readout under each (the completion while the number is unfinished, the
-     refusal in red, else the consequence), Save and Cancel level with the boxes. Save asks "Are you sure?" with the
-     lines recomputed from the live price; Yes checks once more at the click, then stores. */
   function tpslEditor(pid, p) {
     var ca = trigAuto(p), r = ca ? { tp: ca.tp, sl: ca.sl } : tpsl.rules[pid] || {}, box = el('div', 'tpsl-edit'), c = tpsl.confirm[pid];
     var onChain = tpslChain(p);
@@ -14490,7 +12519,7 @@
       var no = el('button', 'btn btn-sm', why0 ? 'Cancel' : 'Back'); no.type = 'button';
       yes.addEventListener('click', function () {
         if (why0) { delete tpsl.confirm[pid]; tpslRefresh(pid); return; }
-        var w = tpslSet(pid, c.tp, c.sl);                                   // the check once more, at the click
+        var w = tpslSet(pid, c.tp, c.sl);
         delete tpsl.confirm[pid];
         if (w) { tpslRefresh(pid); toast(w, 'err'); return; }
         delete tpsl.editing[pid]; tpslRefresh(pid);
@@ -14526,7 +12555,7 @@
     var why = el('span', 'tpsl-why', onChain ? TRIG_SAY_ALWAYS : 'Closes from this page while it is open.');
     box.appendChild(why);
     save.addEventListener('click', function () {
-      var fin = box.querySelector('.tpsl-fin'); if (fin) { fin.click(); return; }   // an unfinished number is taken first
+      var fin = box.querySelector('.tpsl-fin'); if (fin) { fin.click(); return; }
       var tp = tpslNum(ft.input.value), sl = tpslNum(fs.input.value);
       var w = tpslProblem(p.isLong, posLev(p), p.entry, now, tp, sl, tpslDec(p), tpslChain(p), tpslBust(p));
       ft.input.classList.toggle('is-bad', !!w && /take profit/i.test(w)); fs.input.classList.toggle('is-bad', !!w && /stop/i.test(w));
@@ -14543,16 +12572,14 @@
     Array.prototype.forEach.call(document.querySelectorAll('#posLines .tpsl-sub'), function (sub) {
       var pid = sub.getAttribute('data-for'), p = posById(pid); if (p && !tpsl.editing[pid]) tpslFill(sub, p);
     });
-    try { renderPhSheet(); } catch (e) { /* ignore */ }
+    try { renderPhSheet(); } catch (e) { }
   }
-  /* The status words on every price tick: text only, so an Edit under the cursor survives. */
   function tpslTick() {
     Array.prototype.forEach.call(document.querySelectorAll('#posLines .tpsl-sub'), function (sub) {
       var pid = sub.getAttribute('data-for'); if (!tpsl.rules[pid] || tpsl.editing[pid]) return;
       var w = sub.querySelector('.tpsl-why'); if (w) w.textContent = tpslWhy(pid);
     });
   }
-  /* The phone's Position sheet: the two boxes and Save, under the figures. */
   function tpslPhSheet(d, pid, p) {
     var ca = trigAuto(p), r = ca ? { tp: ca.tp, sl: ca.sl } : tpsl.rules[pid] || {}, ti = phq(d, '.js-ps-tp'), si = phq(d, '.js-ps-sl'), note = phq(d, '.js-ps-tpnote');
     if (d._tpslPid !== pid) {
@@ -14570,10 +12597,9 @@
   function tpslPhSay(d, t, ms) {
     var note = phq(d, '.js-ps-tpnote'); if (!note) return;
     note._said = true; note.textContent = t;
-    setTimeout(function () { note._said = false; try { renderPhSheet(); } catch (e) { /* ignore */ } }, ms);
+    setTimeout(function () { note._said = false; try { renderPhSheet(); } catch (e) { } }, ms);
   }
   function tpslPhNow(p) { return tpslNow(p); }
-  /* The readouts under the phone's two boxes, as they are typed. */
   function tpslPhRead(d) {
     var s = ui.phSheet, p = s && s.mode !== 'all' ? posById(s.pid) : null; if (!p) return;
     var now = tpslPhNow(p);
@@ -14583,7 +12609,6 @@
       tpslFieldRead(rd, i, x[2], p, now, function () { tpslPhRead(d); });
     });
   }
-  /* Save on the phone: an unfinished number is taken first, then the checks, then "Are you sure?" with the lines. */
   function onPhTpSave() {
     var d = $('phPosSheet'), s = ui.phSheet; if (!d || !s || s.mode === 'all') return;
     var pid = s.pid, p = posById(pid); if (!p) return;
@@ -14609,7 +12634,7 @@
     var d = $('phPosSheet'), s = ui.phSheet; if (!d || !s || s.mode === 'all') return;
     var want = d._tpslWant || {}; d._tpslWant = null;
     var p0 = posById(s.pid), chain0 = !!(p0 && tpslChain(p0));
-    var w = tpslSet(s.pid, want.tp, want.sl);                                    // the check once more, at the tap
+    var w = tpslSet(s.pid, want.tp, want.sl);
     phShow(d, '.js-ps-tpsure', false); phShow(d, '.js-ps-tpsave', true);
     tpslPhSay(d, w || (chain0 ? 'Saving on chain…' : 'Saved. Closes while this page is open on your phone.'), w ? 5000 : 1500);
   }
@@ -14624,7 +12649,7 @@
       i.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Enter') return; ev.preventDefault();
         var fin = $('dkTpSlHint') && $('dkTpSlHint').querySelector('.tpsl-fin');
-        if (fin) fin.click(); else i.blur();                                   // Enter takes the completion; a trade needs the button
+        if (fin) fin.click(); else i.blur();
       });
     });
     var d = $('phPosSheet');
@@ -14634,62 +12659,20 @@
       ['.js-ps-tp', '.js-ps-sl'].forEach(function (c) { var n = d.querySelector(c); if (n) n.addEventListener('input', function () { tpslPhRead(d); }); });
     }
     var _renderAction = renderAction;
-    renderAction = function () { _renderAction(); try { tpslTicketCheck(); } catch (e) { /* ignore */ } };
+    renderAction = function () { _renderAction(); try { tpslTicketCheck(); } catch (e) { } };
     window.addEventListener('storage', function (ev) { if (ev.key === tpslKey()) tpslLoad(); });
     tpslLoad();
   }
 
-  /* ---- v6: take profit and stop loss on chain (config.json "version" >= 6; V5P_SPEC section 18) -------------------
-     The owner, 2026-11-19: "we need to bring back stop loss and take profit", then "then yes develop a real"; 11-16 "i
-     want to be a legitimate exchange". On v6 a fast market's levels live in the TriggerBook, on chain: set with the open
-     in one transaction (the router's requestOpenWithTriggers through one-tap, its openWithTriggers from the wallet: one
-     confirm) or on an open trade (the router's setTriggers through one-tap, the book's own from the wallet; (0, 0)
-     removes them), and fired by anyone who brings Pyth's signed prints (the house keeper's two boxes, any bot), whether
-     this page is open or not. A level fires at the first Pyth print past it (one print a second counts) and closes the
-     whole trade at that print; a stop loss fired more than 5 seconds after that second closes at its own level; a print
-     past the liquidation price with a stop inside it liquidates. A change counts the market's fast delay after it lands (2 to
-     4 seconds at launch, by market: the card's "starts in N s" counts the record's own armedAt down, never a fixed 2)
-     and the levels it replaces count until then; for 5 seconds after a change counts the book refuses the
-     next one (TriggerSettling) unless no level was set before that change, so the page holds such a change and sends it
-     once it can land ("Saving…").
-     Where a position's levels live (trigWhere): 'chain' on a fast market of a v6 exchange whose book this page checked,
-     once config.json "triggersLive" is true (the v6 keepers' trigger loop passed its smoke check, MIGRATION_V6) or when
-     the book already holds levels for it; 'paused' when the book holds levels and the market is off Pyth now (records
-     pause: nothing fires on chain, so the browser rule acts on them while the page is open); '' the browser rule above
-     (PEOPLE, a market off Pyth, every position of a v4 / v5 exchange, v6 before the flag).
-     The page reads every record of the account's positions (triggers(id)) with the account read, follows the book's
-     events at each block while something is moving, and shows what the chain holds. While it is open it is also a
-     backup for a take profit only (trigBackup): one its own price has been past by TRIG_BACKUP_BPS for
-     TRIG_BACKUP_TP_S with no fire is closed with the close request the Close button sends (a later fire voids it:
-     V5P_SPEC 18.4 step 12). For a stop loss it never sends a close of its own (review finding S1): a stop fired late
-     closes at the stop's own level, and a close request priced after the missed exit would hand the keeper the pick
-     between that level and the market price of the request; the card says the stop was reached, when, and the price a
-     late stop closes at, and Close stays the trader's own key. It never sends executeTriggersPyth: that takes Pyth's
-     signed prints, which Pyth gives out with a key only (the kit has no relay for them yet). And a trade that ended
-     while the page was closed is told when the trader comes back (trigAwayReport). */
-  var TRIG_WINDOW_S = 5;           /* the book's TRIGGER_WINDOW: a fire after its exit second + 5 is late */
-  var TRIG_LAND_S = 2;             /* how long after a session key's send the page counts on it landing (a block or two) */
-  /* a crossed take profit unfired this long is closed by this page's own request (trigBackup): the window, the fast
-     delay and a few blocks. A stop loss has no such number: this page never closes a trade for a stop it saw reached
-     (finding S1: the chain owes a late stop its own level, which this page's request would give away) */
+  var TRIG_WINDOW_S = 5;
+  var TRIG_LAND_S = 2;
   var TRIG_BACKUP_TP_S = 12;
-  var TRIG_BACKUP_BPS = 5;         /* how far past a level the page's own price must be (its estimate, not Pyth's print) */
-  var TRIG_ERR_MS = 20000;         /* a failed save is said on the card this long */
-  /* rec: position id -> { o, n } the book's older and newer record ({ tp18, sl18, armedAt }, BigInt levels);
-     since: market -> fastSince; parked: request id -> { tp18, sl18 } levels parked on an open request; save: position
-     id -> { tp18, sl18, tp, sl, phase 'wait' | 'send', until, tries } a change on its way; err: position id -> { text,
-     at }; fired: position id -> { kind, at, level18, exit18, late, tx } (TriggerFired); cross: position id ->
-     { which, level, since, at, px, ripe } a level the page's own price is past (trigBackup); seen: position id -> { tp,
-     sl } each { at, px }, the first time the page saw that level reached; backupBy: position id -> which level this
-     page's own close was sent for; awayWas: position id -> what Simple needs of a trade that ended while the page was
-     closed; pv: 'id:px18' -> the chain's previewCloseAt */
+  var TRIG_BACKUP_BPS = 5;
+  var TRIG_ERR_MS = 20000;
   var trig = { bookAsked: false, rec: {}, since: {}, parked: {}, save: {}, err: {}, fired: {}, cross: {}, seen: {}, missed: {}, backupBy: {}, awayWas: {}, picks: {}, snapSig: null, pv: {}, pvAsk: {}, reading: false, demoBook: {} };
   var TRIG_NONE = { tp18: 0n, sl18: 0n, armedAt: 0 };
-  /* the demo's pretend book: its logs carry this address, as a real receipt's carry the book's */
   var TRIG_DEMO_BOOK = '0xde0000000000000000000000000000000000b00c';
-  setInterval(function () { if (isV6() && wallet.account) { try { trigPump(); if (DEMO) demoTrigKeeper(); trigTick(); } catch (e) { /* never stops the page */ } } }, 500);
-  /* Pro's lines follow the levels' own clock (starts in N s, the old levels counting, a clear in force, a level
-     reached): redrawn when what a line would say or offer has changed. A line being edited is left alone (tpslRedraw). */
+  setInterval(function () { if (isV6() && wallet.account) { try { trigPump(); if (DEMO) demoTrigKeeper(); trigTick(); } catch (e) { } } }, 500);
   function trigTick() {
     if (!trigOn() || !acct.loaded) return;
     var sig = acct.positions.map(function (p) {
@@ -14701,14 +12684,10 @@
     tpslRedraw();
   }
 
-  /* The book is usable on this page (v6, pinned, checked; the demo has a pretend one). */
   function trigOn() { return isV6() && (DEMO ? true : !!read.book); }
-  /* The trigger screens are on: the site config says the v6 keepers' trigger loop passed its smoke check. */
   function trigLive() { return trigOn() && cfg.triggersLive === true; }
-  /* A new open on this market takes its levels on chain (an open with levels goes through the router). */
   function trigMarket(instId) { return trigLive() && !!fastOf(instId) && !!(DEMO || read.router); }
   function trigLv(t) { return !!t && (t.tp18 > 0n || t.sl18 > 0n); }
-  /* The book holds a level for this position (the newer record, or the older one while a change arms). */
   function trigHas(pid) {
     var r = trig.rec[String(pid)];
     if (!r) return false;
@@ -14721,16 +12700,13 @@
     return has ? 'paused' : '';
   }
 
-  /* A typed price (the scale every fast-market price on this page is in: USDT terms, FillPriced.px18's) as the book's
-     uint96 at 1e18: 0n for none, null for one that cannot be a level. Exact for what a person types: the number's
-     shortest decimal, not its binary tail. */
   function trigPx18(n) {
     if (n == null) return 0n;
     if (!(n > 0) || !isFinite(n)) return null;
     var s = Number(n).toPrecision(15), m = /^(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
     if (m) {
       var digits = m[1] + (m[2] || ''), exp = Number(m[3]);
-      if (exp >= 0) return null;     /* above 1e15: no price */
+      if (exp >= 0) return null;
       s = '0.' + new Array(-exp).join('0') + digits;
     }
     s = s.indexOf('.') >= 0 ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
@@ -14747,10 +12723,6 @@
     return { tp18: BigInt(t.tpPx18 != null ? t.tpPx18 : t[0]), sl18: BigInt(t.slPx18 != null ? t.slPx18 : t[1]), armedAt: Number(t.armedAt != null ? t.armedAt : t[2]) };
   }
 
-  /* A record's state at chain second `now` (V5P_SPEC 18.2, 18.3): the levels the trade shows are the newest written
-     (what was asked last); they count from armedAt (and, after the market was switched back on Pyth, from fastSince +
-     delay); until then the levels they replace count (old). wait: the second a change sent now must wait for (the book
-     refuses one landing in [newer.armedAt, newer.armedAt + 5) while the older record has a level). */
   function trigState(pid, now) {
     var r = trig.rec[String(pid)];
     if (!r || !r.n.armedAt) return null;
@@ -14767,7 +12739,6 @@
     };
   }
 
-  /* The levels in force at chain second `now` (the record that judges that second's print), or null. */
   function trigForce(pid, now) {
     var r = trig.rec[String(pid)];
     if (!r) return null;
@@ -14775,7 +12746,6 @@
     return trigLv(t) ? t : null;
   }
 
-  /* The book's records of these positions (one triggers(id) each); a read that fails keeps the last. */
   function trigRead(ids) {
     if (DEMO || !read.book || !ids || !ids.length) return Promise.resolve();
     var a = wallet.account;
@@ -14787,8 +12757,7 @@
         var pid = String(ids[i]), was = trig.rec[pid], now = { o: trigNorm(r[0]), n: trigNorm(r[1]) };
         if (!was || was.o.armedAt !== now.o.armedAt || was.n.armedAt !== now.n.armedAt || was.n.tp18 !== now.n.tp18 || was.n.sl18 !== now.n.sl18) {
           changed = true;
-          if (was && was.n.armedAt !== now.n.armedAt) delete trig.seen[pid];      /* a new record: what the page saw was of the old one */
-          /* a missed stop is forgotten once the book no longer holds its record (trigMissed shows it only while that record is the one in force) */
+          if (was && was.n.armedAt !== now.n.armedAt) delete trig.seen[pid];
           if (was && was.n.armedAt !== now.n.armedAt && trig.missed[pid] && trig.missed[pid].armedAt !== now.n.armedAt && trig.missed[pid].armedAt !== now.o.armedAt) delete trig.missed[pid];
         }
         trig.rec[pid] = now;
@@ -14796,7 +12765,6 @@
       if (changed) trigChanged();
     });
   }
-  /* the account read is in: the records of its positions, and the records of positions that are gone leave */
   function trigAccount() {
     if (!isV6()) return;
     if (!DEMO && !read.book && read.exchange && !trig.bookAsked) loadTriggerBook();
@@ -14809,16 +12777,8 @@
     trigAwayGone();
   }
 
-  /* ---- while you were away (v6). A take profit or stop loss closes a trade with this page closed, so the page must
-     say so when the trader is back. Each account read leaves what is open in this browser (trigSnapSave: the few
-     figures a result needs), once the away scan of this visit is done (as LS.seen moves). On the next visit scanAway
-     reads the account's closes, liquidations, size fees and the book's fires since the last block seen, and each trade
-     of that snapshot that ended is reported as a close this page watched (trigAwayReport: reportCloseOutcome with the
-     snapshot's position), so Pro's result card and Simple's result say what they say live: closed by your stop loss,
-     at what price, when it was crossed. A trade of the snapshot that is gone with no log in the range read (more than
-     AWAY_MAX_BLOCKS back) is said too, without figures (trigAwayGone). ---- */
   function trigSnapKey(account) { return 'confetti.trade.open6.' + String(account).toLowerCase(); }
-  function trigSnapSave(force) {      /* force: a test writes it in the demo */
+  function trigSnapSave(force) {
     var a = wallet.account;
     if (!isV6() || (DEMO && !force) || !a || !acct.loaded || ui.awayDone[a] !== 'done') return;
     var pos = {};
@@ -14836,17 +12796,14 @@
     try { d = JSON.parse(lsGet(trigSnapKey(account)) || 'null'); } catch (e) { d = null; }
     return d && d.pos && Object.keys(d.pos).length ? d : null;
   }
-  /* what Simple's result needs of a trade it never showed in this visit */
   function trigWas(p) {
     var m = positionMarket(p);
     return { sym: m ? m.symbol : '', isLong: !!p.isLong, lev: p.leverage, margin: p.margin + posOpenFee(p) };
   }
-  /* The ends of the snapshot's trades among the away scan's logs (the Exchange's by owner, the book's fires by owner),
-     each reported as its own result. Returns the ids it reports, so the away card does not say them twice. */
   function trigAwayReport(account, exLogs, bookLogs, snap, bookAt) {
     var told = {};
     if (!isV6() || !snap || !snap.pos) return told;
-    try { trigNoteLogs(bookLogs, bookAt); } catch (e) { /* the result then reads as a plain close */ }
+    try { trigNoteLogs(bookLogs, bookAt); } catch (e) { }
     var ends = {};
     parsedLogs(exLogs).forEach(function (h) {
       if (h.name !== 'PositionClosed' && h.name !== 'PositionLiquidated') return;
@@ -14865,20 +12822,18 @@
     var prov = read.logProvider || read.provider;
     Promise.all(Object.keys(need).map(function (b) {
       if (!prov || !prov.getBlock) return null;
-      return prov.getBlock(Number(b)).then(function (x) { if (x && x.timestamp != null) heads.tsByBlock[Number(b)] = Number(x.timestamp); }, function () { /* the result then says no closing time */ });
+      return prov.getBlock(Number(b)).then(function (x) { if (x && x.timestamp != null) heads.tsByBlock[Number(b)] = Number(x.timestamp); }, function () { });
     })).then(function () {
       if (wallet.account !== account) return;
       pids.forEach(function (pid) {
         var e = ends[pid];
         var own = function (l) { try { return l.transactionHash === e.tx && l.topics && l.topics.length > 1 && BigInt(l.topics[1]) === BigInt(pid); } catch (x) { return false; } };
-        try { reportCloseOutcome(pid, (exLogs || []).filter(own).concat((bookLogs || []).filter(own)), e.tx, snap.pos[pid]); } catch (x) { /* one result never stops the others */ }
+        try { reportCloseOutcome(pid, (exLogs || []).filter(own).concat((bookLogs || []).filter(own)), e.tx, snap.pos[pid]); } catch (x) { }
       });
     });
     trig.awaySnap = { account: account, snap: snap, told: told };
     return told;
   }
-  /* A trade of the last visit's snapshot that is gone, with no end among the logs the away scan read: said once, without
-     figures. Runs when both the scan and the first account read of this visit are in. */
   function trigAwayGone() {
     var a = wallet.account, w = trig.awaySnap;
     if (!isV6() || !a || !acct.loaded || !w || w.account !== a || w.gone) return;
@@ -14896,8 +12851,6 @@
   }
   function trigReady() { if (wallet.account && acct.loaded) trigAccount(); trigChanged(); }
   function trigChanged() {
-    /* a position whose levels are on chain needs no browser rule; one whose market is off Pyth gets the chain's levels
-       as its browser rule while it is paused (and loses them when it is back) */
     var changed = false;
     acct.positions.forEach(function (p) {
       var pid = String(p.id), w = trigWhere(p), r = tpsl.rules[pid];
@@ -14914,15 +12867,13 @@
     renderPositions();
   }
 
-  /* Set, change or remove (both null) a position's levels on chain. Pro's checks first (tpslProblem, on chain: no
-     0.1% rule). Returns '' when the change is on its way (or waiting for its second), else the sentence that refuses it. */
   function trigSet(pid, tp, sl) {
     pid = String(pid);
     var p = posById(pid);
     if (!p) return 'That position is gone.';
     if (trigWhere(p) !== 'chain') return 'Take profit and stop loss are not on chain for this trade.';
     if (tp != null || sl != null) {
-      var px = tpslNow(p);   /* the chain's price or a wait (TPSL_WAIT): never the chart; the stop held to the chain's own bustPrice(id) */
+      var px = tpslNow(p);
       var why = tpslProblem(p.isLong, posLev(p), p.entry, px, tp, sl, tpslDec(p), true, tpslBust(p));
       if (why) return why;
     }
@@ -14937,15 +12888,12 @@
     return '';
   }
 
-  /* The changes waiting for their second: each sent once it can land (one at a time per position). */
   function trigPump() {
     var now = chainNow();
     Object.keys(trig.save).forEach(function (pid) {
       var s = trig.save[pid];
       if (s.phase !== 'wait') return;
       var st = trigState(pid, now), wait = st ? st.wait : 0;
-      /* a session key's send lands within a block or two; a wallet's after its confirm, any time: it waits the whole
-         settling time out first, so it never lands inside it */
       var viaKey = DEMO || sessionLive();
       if (wait && !(viaKey && st && now + TRIG_LAND_S < st.armedAt)) { s.until = Math.max(s.until || 0, wait); }
       if (s.until && now < s.until + 0.3) return;
@@ -14971,7 +12919,6 @@
       if (trig.save[pid] !== s) return;
       var name = revertName(e), args = trigErrArgs(e);
       if (name === 'TriggerSettling' && s.tries < 4) {
-        /* the change landed in the settling time after all: it waits for the second the book named */
         s.phase = 'wait'; s.until = args && args[0] != null ? Number(args[0]) : chainNow() + TRIG_WINDOW_S;
         trigChanged();
         return trigRead([pid]);
@@ -14983,7 +12930,7 @@
         : 'Not saved: ' + describeError(e);
       trig.err[pid] = { text: text, at: Date.now() };
       trigChanged();
-      if (name === 'NotFastMarket') { try { loadFast(); } catch (x) { /* ignore */ } }
+      if (name === 'NotFastMarket') { try { loadFast(); } catch (x) { } }
     });
   }
   function trigErrArgs(e) {
@@ -14992,9 +12939,6 @@
     try { var p = bookIface.parseError(d); return p ? p.args : null; } catch (x) { return null; }
   }
 
-  /* setTriggers: through the session key when one-tap is live (the router forwards it to the book for this trader),
-     else from the wallet to the book (one confirm). A session the router refuses, or a key out of gas, goes to the
-     wallet once. */
   function trigTx(desc, pid, tp18, sl18, again) {
     var args = [BigInt(pid), tp18, sl18];
     if (DEMO) return demoTx('setTriggers', args);
@@ -15021,35 +12965,25 @@
     });
   }
 
-  /* v6: the ticket's levels as the book's, when this open takes them on chain (null: the browser rule parks them) */
   function trigWant(m, want) {
     if (!want || (want.tp == null && want.sl == null) || !m || !trigMarket(m.instrumentId)) return null;
     var tp18 = trigPx18(want.tp), sl18 = trigPx18(want.sl);
     return tp18 == null || sl18 == null ? null : { tp18: tp18, sl18: sl18 };
   }
-  /* Why an open did not go through, said for one that carried levels: the router's open reverts whole when the book
-     refuses them (the market just went off Pyth, or was retired), so the trade can go in without them. */
   function trigOpenErr(e, tw) {
     var n = tw ? revertName(e) : null;
     if (n === 'NotFastMarket' || n === 'MarketRetired') return 'take profit and stop loss are paused on this market right now. Open without them.';
     return describeError(e);
   }
-  /* An open request filed with levels parked on it (the router's forms): kept until its fill hands them over. */
   function trigParked(reqId, tp18, sl18) {
     trig.parked[String(reqId)] = { tp18: tp18, sl18: sl18 };
-    /* the fill was seen before this receipt (tpslNoteFill): its position shows them now, and the read that follows is the
-       chain's word. After a reload nothing needs this: the book holds them and the account read brings them (trigRead). */
     var f = tpslFills[String(reqId)];
-    if (f) { try { trigAdopt(String(reqId), f.pid, f.at, Number(f.a.instrumentId)); } catch (e) { /* the read after it is the chain's word */ } }
+    if (f) { try { trigAdopt(String(reqId), f.pid, f.at, Number(f.a.instrumentId)); } catch (e) { } }
   }
-  /* The book's TriggerFired of a position, from block `from` on (a vanished position, a close that ended): [] when
-     there is no book or the read fails. */
   function trigFireLogs(prov, from, pid) {
     if (!isV6() || DEMO || !read.book || !bookIface) return Promise.resolve([]);
     return prov.getLogs({ address: read.book.target, fromBlock: from, toBlock: 'latest', topics: [bookIface.getEvent('TriggerFired').topicHash, topicId(pid)] }).catch(function () { return []; });
   }
-  /* One position's closes and fires between two blocks, in the log node's chunks (a tab that slept: lookupVanished).
-     Best effort: a chunk that fails ends the walk with what was found; the near range still answers. */
   function trigLogsFar(prov, from, to, pid, exTopics) {
     var out = { ex: [], book: [] }, chunk = Math.max(1000, Number(cfg.logChunkBlocks) || 20000);
     var bookAt = DEMO ? TRIG_DEMO_BOOK : read.book ? read.book.target : null;
@@ -15066,11 +13000,6 @@
     return walk(from).catch(function () { return out; });
   }
 
-  /* The fill of a request with parked levels: the position's first record, armed at the fill's block time + the
-     market's delay (the book's onOpen), shown at once; the reads that follow are the chain's word. When the chain
-     holds nothing for the trade (the market was switched off Pyth before the fill: nothing is handed over, V5P_SPEC
-     18.3), the levels the trader asked for are kept by this page instead, as on any market off Pyth, marked so the
-     card says it (kept). */
   function trigAdopt(reqId, pid, openedAt, instId) {
     var w = trig.parked[String(reqId)];
     if (!w) return;
@@ -15087,13 +13016,9 @@
     if (!trig.rec[pid]) trig.rec[pid] = { o: TRIG_NONE, n: { tp18: w.tp18, sl18: w.sl18, armedAt: at + (f ? f.delay : 2) } };
     trigChanged();
     setTimeout(function () { trigRead([pid]); }, 1500);
-    /* a second read a few seconds on (a node a block behind answers the first with nothing): still nothing, and the page
-       keeps them. The demo's book is this page's own record: nothing to read */
     if (!DEMO) setTimeout(function () { trigRead([pid]).then(kept); }, 6000);
   }
 
-  /* The book's events in a block's (or a receipt's) logs: TriggersSet moves a record as the book does (the newer
-     becomes the older once it was in force), TriggerFired says which level closed a trade. */
   function trigNoteLogs(logs, at) {
     if (!isV6() || !bookIface) return;
     var book = at ? String(at).toLowerCase() : DEMO ? TRIG_DEMO_BOOK : read.book ? String(read.book.target).toLowerCase() : null;
@@ -15104,12 +13029,11 @@
       if (!log || String(log.address || '').toLowerCase() !== book) return;
       var ev = null;
       try { ev = bookIface.parseLog({ topics: Array.from(log.topics), data: log.data }); } catch (e) { ev = null; }
-      /* by position, not by name: an ethers Result's "at" is Array.prototype.at */
       if (!ev || String(ev.args[1] || '').toLowerCase() !== me) return;
       var pid = String(ev.args[0]);
       if (ev.name === 'TriggersSet') {
         var r = trig.rec[pid] || { o: TRIG_NONE, n: TRIG_NONE }, ts = trigLogTs(log), nw = { tp18: BigInt(ev.args[2]), sl18: BigInt(ev.args[3]), armedAt: Number(ev.args[4]) };
-        if (ts == null) ts = Math.floor(chainNow());      /* just landed: its block is about now */
+        if (ts == null) ts = Math.floor(chainNow());
         if (r.n.armedAt === nw.armedAt && r.n.tp18 === nw.tp18 && r.n.sl18 === nw.sl18) return;
         var o = ts != null && r.n.armedAt && ts >= r.n.armedAt ? r.n : r.o;
         trig.rec[pid] = { o: o, n: nw };
@@ -15124,8 +13048,6 @@
   }
   function trigLogTs(log) { var b = log && log.blockNumber != null ? Number(log.blockNumber) : null; return b != null && heads.tsByBlock[b] != null ? heads.tsByBlock[b] : null; }
 
-  /* What a fire of this position says, from TriggerFired in these logs (or one already seen), or null. sz: the decimals
-     of the position's market (it may be gone from the account by now) */
   function trigFiredIn(logs, pid, sz) {
     trigNoteLogs(logs);
     var f = trig.fired[String(pid)];
@@ -15133,17 +13055,12 @@
     if (sz == null) { var p = posById(pid), m = p ? positionMarket(p) : null; sz = m ? m.szDecimals : null; }
     return { kind: f.kind, late: f.late, at: f.at, level: fmtPrice(px18ToNum(f.level18), sz), exit: fmtPrice(px18ToNum(f.exit18), sz), tx: f.tx };
   }
-  /* The words of a fire on its result: "Closed by your stop loss at 0.07698", a late stop "Closed by your stop loss at
-     your price, 0.07700", a gap past the liquidation price "Liquidated: the price jumped past your stop loss and your
-     liquidation price in one second". */
   function trigFiredLine(t) {
     if (!t) return '';
     if (t.kind === 2) return 'Liquidated: the price jumped past your stop loss and your liquidation price in one second.';
     var what = t.kind === 0 ? 'take profit' : 'stop loss';
     return 'Closed by your ' + what + ' at ' + (t.kind === 1 && t.late ? 'your price, ' + t.level : t.exit) + '.';
   }
-  /* The receipt's line: when the level was crossed and when the trade closed ("Take profit crossed at 12:03:05 (price
-     1.2345), closed at 12:03:06"). */
   function trigReceiptLine(t, closedTs) {
     if (!t || !(t.at > 0)) return '';
     var clock = function (s) { return new Date(s * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
@@ -15152,12 +13069,6 @@
   }
 
   function trigClock(s) { return new Date(s * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
-  /* A level this page saw reached that did not close the trade: "Your take profit was reached at 12:03:05 (about 1.2345
-     on this page) and did not fire." (the page's own price, not Pyth's print: an estimate, and said so). t: the fire
-     that closed the trade, if one did. A take profit reached and never fired is said whatever closed the trade later
-     (V5P_SPEC 18.16, item 1); a stop loss when no fire closed it. When the close was this page's own (the backup,
-     trigBackup), the line says that: "... and did not fire on chain in time, so this page closed the trade at the
-     market price." */
   function trigSeenLine(pid, t, sz) {
     pid = String(pid);
     var sn = trig.seen[pid], by = !t && trig.backupBy[pid] ? trig.backupBy[pid].which : '';
@@ -15168,26 +13079,12 @@
     return 'Your ' + (which === 'tp' ? 'take profit' : 'stop loss') + ' was reached at ' + trigClock(sn[which].at) + ' (about ' + fmtPrice(sn[which].px, sz) + ' on this page) and did not fire' +
       (by === which ? ' on chain in time, so this page closed the trade at the market price.' : '.');
   }
-  /* A stop loss at or past the liquidation price does nothing while it is there (the liquidation comes first). */
   function trigStopPast(p, sl) {
     if (!(sl > 0) || !p) return false;
     var b = px18ToNum(posBust18(p));
     return b > 0 && (p.isLong ? sl <= b : sl >= b);
   }
 
-  /* The backup while this page is open: a take profit in force that the page's own price has been past by
-     TRIG_BACKUP_BPS for TRIG_BACKUP_TP_S with no fire becomes a browser rule that the next check fires (the Close
-     button's request, at the market price). The backup rule lives only while the page sees its level crossed: once
-     the price is back, the level has moved, or the levels are no longer on chain, a rule whose close is not on its way
-     goes (it must never act later as a plain browser rule).
-     A stop loss the page sees reached is watched and said on the card, and never closed by this page (finding S1). The
-     chain owes a stop missed by more than 5 seconds its own level, for as long as the trade is open; a close request
-     filed after the missed exit is priced later, and the keeper could then either fire the stop late at its level or
-     fill the request at the market price, whichever pays the trader less. So the page files nothing and gives nothing
-     away; a backup rule for a stop (one left in storage by an earlier page) is dropped on sight. own: the page first
-     saw the stop reached more than 2 s after its record's first second (the page looks about once a second, so a
-     crossing it meets that early may be the record's first print, which has no witness) and with the price still inside the liquidation price, the
-     case in which a late fire closes at the stop's own level (V5P_SPEC 18.1); otherwise the card promises no price. */
   function trigBackup() {
     var on = trigOn(), now = chainNow(), t = Date.now(), saved = false, said = false;
     acct.positions.forEach(function (p) {
@@ -15209,25 +13106,18 @@
         }
       }
       var lv = which === 'tp' ? tp : which === 'sl' ? sl : null;
-      /* a backup rule is a take profit's, for the level the page sees crossed now; any other goes, a stop's always */
       if (br && br.from === 'backup' && !br.claimed && !busy && (which !== 'tp' || br.tp !== lv || br.sl != null)) { delete tpsl.rules[pid]; saved = true; }
-      /* the note of this page's own close goes once that close is no longer on its way (it was cancelled, or never left) */
       var bb = trig.backupBy[pid];
       if (bb && !busy && !(br && br.claimed) && Date.now() - bb.at > 30000) delete trig.backupBy[pid];
       var c = trig.cross[pid];
       if (!which) { if (c) { delete trig.cross[pid]; said = true; } return; }
       if (!c || c.which !== which || c.level !== lv) {
         c = trig.cross[pid] = { which: which, level: lv, since: t, at: Math.floor(now), px: px, ripe: false, own: own };
-        /* the first time this page saw the level reached: if it never fires, the trade's result says so */
         var sn = trig.seen[pid] || (trig.seen[pid] = {});
         if (!sn[which]) sn[which] = { at: c.at, px: px };
         said = true;
         return;
       }
-      /* a stop loss: nothing is sent, ever (finding S1); the card keeps saying it and the price it is owed. One the
-         page has watched past its window with that price owed is remembered as missed (trig.missed), so the card still
-         says so when the price comes back inside: the chain keeps the late fire at the stop's level open to anyone for
-         as long as the trade and that record stand, and a trader who sees the price recover must not be surprised by it */
       if (which !== 'tp') {
         if (c.own && !trig.missed[pid] && t - c.since > (TRIG_WINDOW_S + 3) * 1000) { trig.missed[pid] = { at: c.at, level: c.level, armedAt: trigForce(pid, Math.floor(now)).armedAt }; said = true; }
         return;
@@ -15239,20 +13129,13 @@
       saved = true;
     });
     if (saved) tpslSave();
-    else if (said) smEmit('positions');      /* the card says a level was reached, or stops saying it */
+    else if (said) smEmit('positions');
   }
-  /* A level this page has seen crossed that has not closed the trade yet (trigBackup's): which, since which second,
-     whether it is taking longer than a fire should (slow); for a take profit the second this page closes the trade
-     itself (closeAt); for a stop loss closeAt is 0 (this page never does), level is the stop's own price and own says
-     whether a late fire closes at it (trigBackup). */
-  /* A stop loss this page watched go unfired past its window, now that the price is back inside it (trigBackup): when
-     it was reached and its price, while the record that was crossed is still the one in force; else null. */
   function trigMissed(pid, sv) {
     var m = trig.missed[pid];
     if (!m || sv || trig.cross[pid]) return null;
     var f = trigForce(pid, Math.floor(chainNow())), pm = posById(pid);
     if (!f || f.armedAt !== m.armedAt || trigNum(f.sl18) !== m.level) return null;
-    /* a market switched off Pyth and back on judges prints from its new start only: what was crossed before is gone */
     var fm = pm ? fastOf(pm.instrumentId) : null, snc = pm ? trig.since[pm.instrumentId] : 0;
     if (!fm || (snc > 0 && snc + fm.delay > m.at)) return null;
     return { at: m.at, level: m.level, levelText: fmtPrice(m.level, pm ? tpslDec(pm) : null) };
@@ -15264,7 +13147,6 @@
       level: c.level, levelText: fmtPrice(c.level, pc ? tpslDec(pc) : null), own: c.which === 'sl' && !!c.own };
   }
 
-  /* Something the block feed should follow logs for: a change on its way, or a level the price is near or past. */
   function trigBusy() {
     if (!trigOn() || !wallet.account) return false;
     if (Object.keys(trig.save).length) return true;
@@ -15277,8 +13159,6 @@
     });
   }
 
-  /* The chain's own figures at a typed level (previewCloseAt(id, 10000, px18)), for the readout under a box; asked once
-     per price (a quarter second after the typing stops), kept. */
   function trigPreview(pid, n) {
     var px18 = trigPx18(n);
     if (DEMO || !read.exchange || !px18 || px18 <= 0n) return null;
@@ -15289,19 +13169,12 @@
         read.exchange.previewCloseAt(BigInt(pid), 10000, px18).then(function (r) {
           trig.pv[k] = { pnl: usd6ToNum(r[0]), fee: usd6ToNum(r[1]), payout: usd6ToNum(r[2]) };
           smEmit('positions');
-        }, function () { /* the page's own figure stays */ });
+        }, function () { });
       }, 250);
     }
     return null;
   }
 
-  /* The sheet's quick picks (V5P_SPEC 18.11, the card): the price at which the page's own close figure for this
-     position (tpslNums, the readout under a box) is a given share of what went in, found by halving between the price
-     where the trade closes itself and far on the winning side (the figure rises with the price for a long, falls for a
-     short); then held to the checks a typed price gets (tpslProblem). "Just before" the price where the trade closes
-     itself is a tenth of the way back from it to the entry: far enough that an ordinary one-second move past the stop
-     is not also past that price. The six prices are kept a few seconds (they do not depend on the price now); which of
-     them can be set does. */
   var TRIG_PICKS = { tp: [0.25, 0.5, 1], sl: [-0.25, -0.5] };
   function trigPickPx(p, target, bust, sz) {
     var lo = bust, hi = p.isLong ? p.entry * (1 + 3 / Math.max(1, posLev(p)) + 0.02) : p.entry * Math.max(0.0001, 1 - 3 / Math.max(1, posLev(p)) - 0.02);
@@ -15321,22 +13194,18 @@
       var near = bust > 0 ? Number(fmtPrice(bust + (p.entry - bust) * 0.1, sz)) : null;
       c.sl.push({ k: 'Furthest', px: near > 0 ? near : null, far: true });
     }
-    var now = tpslNow(p);      /* NaN while the chain's price is being read: no pick can be taken then (TPSL_WAIT) */
+    var now = tpslNow(p);
     var chain = tpslChain(p), lev = posLev(p);
     var ok = function (kind, px) { return px != null && !tpslProblem(p.isLong, lev, p.entry, now, kind === 'tp' ? px : null, kind === 'sl' ? px : null, sz, chain, bust); };
     return { tp: c.tp.map(function (x) { return { k: x.k, px: ok('tp', x.px) ? x.px : null }; }), sl: c.sl.map(function (x) { return { k: x.k, px: ok('sl', x.px) ? x.px : null, far: !!x.far }; }) };
   }
 
-  /* The sentences of V5P_SPEC 18.11, in Pro's words (Simple says them in its own). */
   var TRIG_SAY_ALWAYS = 'Your take profit and stop loss close this trade even when Confetti is closed.';
-  /* a market off Pyth (or retired): the book pauses its records and refuses a change (NotFastMarket, MarketRetired) */
   var TRIG_PAUSED_SAY = 'Take profit and stop loss are paused on this market right now. You can change them when it is back; until then they close this trade only while Confetti is open here.';
   function trigStopSay(lev) {
     return 'We check the price once a second. Once it reaches your stop, the trade closes at that price. A sudden jump can close it past your price.' +
       (lev >= 250 ? ' At this leverage one second can jump past your stop and your liquidation price together. Then the trade is liquidated.' : '');
   }
-  /* positions()'s auto for a trade whose levels are on chain: trigAuto, with the status of this page's own close for
-     them (the backup's, or the browser rule's on a paused market) while that is on its way */
   function trigAutoOf(p, rule, pid) {
     var a = trigAuto(p);
     if (!a) return null;
@@ -15344,8 +13213,6 @@
     return a;
   }
 
-  /* ---- the demo's pretend book: the book's own rules on the demo's clock, its events, and a keeper that fires a level
-     the card's price crosses (at that price, as a fire at the exit print would) ---- */
   function demoBookLog(name, values, hash) {
     var enc = bookIface.encodeEventLog(name, values);
     return { address: TRIG_DEMO_BOOK, topics: enc.topics, data: enc.data, transactionHash: hash, blockNumber: demo.block, index: 0 };
@@ -15355,7 +13222,6 @@
     e.data = bookIface.encodeErrorResult(name, args);
     return e;
   }
-  /* setTriggers as TriggerBook.setTriggers does it (V5P_SPEC 18.3) */
   function demoSetTriggers(args, hash) {
     var pid = String(args[0]), tp18 = BigInt(args[1]), sl18 = BigInt(args[2]), p = posById(pid);
     if (!p || demo.closed[pid]) throw demoBookRevert('UnknownPosition', [BigInt(pid)]);
@@ -15373,10 +13239,8 @@
     trig.rec[pid] = { o: o, n: nw };
     return [demoBookLog('TriggersSet', [BigInt(pid), wallet.account, tp18, sl18, BigInt(nw.armedAt)], hash)];
   }
-  /* the demo's keeper: a level in force that the card's price is past fires (the bust first, then the stop, then the
-     take profit, as the book's band orders them), closing the whole trade at that price */
   function demoTrigKeeper() {
-    if (!DEMO || !trigOn() || !acct.loaded || trig.keeperOff) return;      /* keeperOff: a test's keepers that do not fire */
+    if (!DEMO || !trigOn() || !acct.loaded || trig.keeperOff) return;
     var now = Math.floor(chainNow());
     acct.positions.slice().forEach(function (p) {
       var pid = String(p.id);
@@ -15396,7 +13260,6 @@
     trigNoteLogs([fired]);
     if (kind === 2) {
       demo.closed[pid] = true;
-      /* the collateral is forfeited: the stake and the money added to it (PositionLiquidated's marginUsdc, as the contract logs it) */
       acct.marginInUse = Math.max(0, acct.marginInUse - posColl(p));
       logs = [demoLog('PositionLiquidated', [p.id, me, me, px18, numToUsd6(posColl(p)), numToUsd6(posColl(p) * 0.005), 0n], hash)];
       logs.forEach(demoRecord);
@@ -15405,14 +13268,11 @@
     setTimeout(demoRefresh, 1200);
   }
 
-  /* For Simple and the cards: a position's levels as the chain holds them (or the change on its way), and its state. */
   function trigAuto(p) {
     var pid = String(p.id), where = trigWhere(p);
     if (!where) return null;
     var now = chainNow(), st = trigState(pid, now), sv = trig.save[pid], er = trig.err[pid], f = trig.fired[pid];
     if (!(st && st.has) && !sv && !(f && (acct.closeReqs[pid] || ui.checking[pid] || ui.settling[pid]))) {
-      /* nothing on chain: a browser rule set before the screens went live is what this trade has. It keeps working while
-         the page is open; saving it again puts it on chain (local) */
       var r = tpsl.rules[pid];
       if (r && r.from !== 'backup' && r.from !== 'chain') {
         if (where !== 'chain') return null;
@@ -15421,12 +13281,6 @@
       }
     }
     var tp = sv ? sv.tp : st ? st.tp : null, sl = sv ? sv.sl : st ? st.sl : null;
-    /* (the check at the fill, on chain) The book takes a level with no side check: one the price is already past when
-       its record starts closes the trade at that record's first print (ITriggerBook). The order sheet held the levels
-       to the price it had; the fill came a few seconds later at a newer one. So while a record waits for its start the
-       page looks once more, at its own price for the next print (tpslNow; nothing while the chain's read is not fresh):
-       already: the level the price is at or past now, which will close the trade when the record starts unless the
-       price comes back or the level is changed. A stop at or past the closing price is `past` (it can never fire). */
     var already = '';
     if (!sv && st && st.arming && st.has && where === 'chain') {
       var nowPx = tpslNow(p), stopPast = sl != null && trigStopPast(p, sl);
@@ -15442,54 +13296,21 @@
       backup: !!(tpsl.rules[pid] && tpsl.rules[pid].from === 'backup'),
       crossed: where === 'chain' ? trigCrossed(pid, sv) : null,
       missed: where === 'chain' ? trigMissed(pid, sv) : null,
-      /* fired: the level a fire on chain closed it by, or the one this page's own close (the backup) is on its way for */
       status: '', fired: f ? (f.kind === 0 ? 'tp' : 'sl') : trig.backupBy[pid] && (acct.closeReqs[pid] || ui.closing[pid] || ui.checking[pid] || ui.settling[pid]) ? trig.backupBy[pid].which : ''
     };
   }
 
-  /* ---- v5: close part of a position, add margin (config.json "version" >= 5) -------------------------------
-     One dialog with two tabs, opened from a position's tools line (desktop, tablet: Close part · Add margin) or its
-     Position sheet (phones). Off on a v4 config and in the demo.
-     Close part: 25 / 50 / 75 / 100 % or a typed share (0.01 % steps: bps). Before the confirm it shows what that
-     share pays at the price now, from previewClose(id, bps), read again every PM_READ_MS while the dialog is open
-     (the P&L cards' own pace), and what stays open, worked as the contract works it (pmRest). A share whose rest
-     would hold less than minMarginUsdc() is refused with the minimum named; 100 % never is. 100 % is
-     submitClose(pos), the Close button's own path (requestClose(uint256)); a share is submitClose(pos, bps)
-     (requestClose(uint256,uint16), from the wallet or the session key).
-     Add margin: an amount from the Confetti balance (shown), with the new liquidation price and effective leverage
-     from previewAddMargin(id, amount) before the confirm; addMargin goes from the wallet (the router has none). An
-     amount over the balance or past 1x (collateral over the size) is refused before anything is sent.
-     TWO FACES (the owner, 2026-11-19: "we are still doing top ups and partial closes right"): the dialog below is
-     the Pro face. In Simple the same dialog runs behind Simple's own cream sheet (pm.face 'sm', opened from the trade
-     card's two keys through the [simple] api's part): Simple draws pmView's figures in its own words and its taps
-     come back as pmPick / pmTyped / pmAmtTyped / pmMax / pmGo. Nothing is worked out twice.
-     THE DEMO (a v5 config): no contract to ask, so the previews are the demo's own maths a moment later
-     (pmDemoRead), a share close fills through the demo keeper (demoFillShare) and an add goes in after a pretend
-     wallet second (demoAddMargin). The real page's gate is pmOn alone. */
   var PM_READ_MS = 2000;
   var PM_PRESETS = [2500, 5000, 7500, 10000];
-  /* pid: the position the dialog is on; tab: 'close' or 'add'; bps: the preset picked (0: none, or a typed share);
-     seq: the latest chain read (older answers are dropped); flying: reads out; close / add: the last previews
-     ({ pid, bps, pnl, fee, payout } / { pid, amt6, coll6, bust18 }); closeErr / addErr: why the last preview
-     failed; addSay: why the last addMargin did not go in; addBusy: it is out; done: the last share close
-     ({ pid, text, until }), said in the Position sheet */
   var pm = { pid: null, tab: 'close', bps: 0, seq: 0, flying: 0, timer: null, wait: null, close: null, add: null, closeErr: '', addErr: '', addSay: '', addBusy: false, done: null,
-    /* face: 'sm' while Simple's sheet is the dialog's face, null for the dialog itself; closeName / addName /
-       sayName: the contract's own name of the refusal behind closeErr / addErr / addSay ('' when it is none of its);
-       sayNo: the wallet said no to the add; last: per position, what the dialog last did to it ({ kind: 'part',
-       bps, pnl, paid, exit } or { kind: 'add', amt, endPx }, with at), for the cream card's line */
     face: null, closeName: '', addName: '', sayName: '', sayNo: false, last: {} };
 
   function pmOn() { return isV5() && !DEMO && hasExchange(); }
-  /* the demo on a v5 config has both as well, on its own maths: nothing is read from a chain, nothing is sent */
   function pmDemo() { return !!DEMO && isV5(); }
   function pmCan() { return pmOn() || pmDemo(); }
-  /* a face is up: the dialog is open, or Simple's sheet stands in for it */
   function pmUp() { var d = $('pmModal'); return !!pm.face || !!(d && d.open); }
-  /* the share of a close on its way for this position (bps under 10000), else 0 */
   function pmPartOf(pid) { var cr = acct.closeReqs[String(pid)], b = cr ? cr.bps : ui.closing[String(pid)]; return typeof b === 'number' && b > 0 && b < 10000 ? b : 0; }
 
-  /* The tools line under a position (tpslFill): Close part and Add margin, at its right end. */
   function pmButtons(sub, p) {
     if (!pmCan()) return;
     var pid = String(p.id);
@@ -15503,8 +13324,6 @@
     });
   }
 
-  /* The Position sheet (phones, renderPhSheet): the same two under the figures while the position is open and
-     nothing is closing; for a while after a share close its note says what came back. */
   function pmSheet(d, on) {
     var box = d.querySelector('.js-ps-pm');
     if (!box && on && pmCan()) {
@@ -15534,7 +13353,6 @@
     return row;
   }
 
-  /* The dialog, built once (the markup of the Withdraw dialog: a sheet on a phone). */
   function pmDialog() {
     var d = $('pmModal');
     if (d) return d;
@@ -15566,7 +13384,6 @@
       seg.appendChild(b);
     });
     body.appendChild(seg);
-    /* Close part */
     var cp = el('div', 'stack');
     cp.setAttribute('data-pm-pane', 'close');
     var chips = el('div', 'chip-row');
@@ -15593,7 +13410,6 @@
     cp.appendChild(pmKv('Fee', 'pmCloseFee'));
     cp.appendChild(pmKv('You get back about', 'pmClosePay'));
     cp.appendChild(pmKv('Stays open', 'pmCloseRest'));
-    /* a share keeps the liquidation price (the rest has the same collateral per size): said, with the way to move it */
     cp.appendChild(pmKv('Liquidation', 'pmCloseLiq'));
     var keep = el('div', 'hint');
     keep.id = 'pmCloseKeep';
@@ -15615,7 +13431,6 @@
     ca.appendChild(ck); ca.appendChild(cg);
     cp.appendChild(ca);
     body.appendChild(cp);
-    /* Add margin */
     var ap = el('div', 'stack');
     ap.setAttribute('data-pm-pane', 'add');
     ap.appendChild(pmKv('Your balance', 'pmAvail'));
@@ -15657,8 +13472,6 @@
     return d;
   }
 
-  /* face 'sm': Simple's sheet is what the trader sees (the dialog's own nodes still hold the typed share and
-     amount, unseen). Returns true once it is up. */
   function pmOpen(pid, tab, face) {
     pid = String(pid);
     if (!pmCan() || !posById(pid)) return false;
@@ -15685,13 +13498,11 @@
     if (!pm.face && tab === 'add' && ai && !isPhone()) ai.focus();
   }
 
-  /* closed by the dialog itself (it went, or its position did): Simple's sheet is told, and follows */
   function pmClose() {
     if (pm.face) { pm.face = null; pmStop(); smEmit('part'); return; }
     closeDialog('pmModal');
   }
 
-  /* the dialog's own inputs, by whichever face: a preset key, the typed share, the typed amount */
   function pmPick(b) { pm.bps = b; pm.closeErr = ''; pm.closeName = ''; var i = $('pmPct'); if (i) i.value = ''; pmReadNow(); }
   function pmTyped() { pm.bps = 0; pm.closeErr = ''; pm.closeName = ''; pmRead(); }
   function pmAmtTyped() { pm.addSay = ''; pm.addErr = ''; pm.addName = ''; pm.sayName = ''; pm.sayNo = false; pmRead(); }
@@ -15702,8 +13513,6 @@
     pm.seq++;
   }
 
-  /* Every PM_READ_MS while the dialog is open: the preview again at the price now (not while one is out); the
-     dialog goes when its position does (closed or liquidated: its own card says so). */
   function pmTick() {
     if (!pmUp()) { pmStop(); return; }
     if (!posById(pm.pid)) { pmClose(); return; }
@@ -15711,8 +13520,6 @@
     pmReadNow();
   }
 
-  /* The share picked: a preset, or the typed percent (0.01 to 100, two decimals at most); why: a typed share
-     that is not one. */
   function pmShare() {
     var i = $('pmPct'), raw = i ? String(i.value).trim() : '';
     if (raw === '') return { bps: pm.bps, why: '' };
@@ -15723,8 +13530,6 @@
     return { bps: b, why: '' };
   }
 
-  /* What a close of bps leaves open, worked as the contract works it (6-decimal USDC): margin M - floor(M x bps /
-     10000), added margin floor(A x rest / M); its collateral and its size. */
   function pmRest(p, bps) {
     var M = p.margin6, A = p.added6 || 0n;
     var m = M - M * BigInt(bps) / 10000n;
@@ -15734,18 +13539,15 @@
 
   function pmMin6() { return BigInt(Math.round(minMargin() * 1e6)); }
 
-  /* The minimum from the chain (minMarginUsdc), read when the dialog opens and when a preview says the rest would
-     be under it: the owner may have moved it since the page last read the house. A new value redoes the preview. */
   function pmReadMin() {
-    if (pmDemo() || !read.exchange) return;      /* the demo's minimum is its own: nothing is read from a chain there */
+    if (pmDemo() || !read.exchange) return;
     var was = house.minMargin;
     read.exchange.minMarginUsdc().then(function (v) {
       house.minMargin = usd6ToNum(v);
       if (house.minMargin !== was) pmReadNow(); else pmRender();
-    }, function () { /* the house read tries again on its own */ });
+    }, function () { });
   }
 
-  /* The largest share under 100 % whose rest keeps at least the minimum (0: none does, only a full close). */
   function pmMaxShare(p) {
     var lo = 0, hi = 9999, min6 = pmMin6();
     while (lo < hi) {
@@ -15755,9 +13557,6 @@
     return lo;
   }
 
-  /* Whether the share s can be closed now: { code, max }. code '' when it can; 'pending' a close of this position
-     is on its way; 'typed' what is typed is not a share (s.why says how); 'only' nothing under 100 % leaves the
-     minimum open; 'min' this share would leave less than the minimum (max: the largest share that does not). */
   function pmCloseCheck(p, s) {
     var pid = String(p.id);
     if (acct.closeReqs[pid] || ui.closing[pid] || ui.checking[pid] || ui.settling[pid]) return { code: 'pending', max: 0 };
@@ -15766,7 +13565,6 @@
     var max = pmMaxShare(p);
     return { code: s.bps <= max ? '' : max ? 'min' : 'only', max: max };
   }
-  /* Why the share s cannot be closed now (one line), or ''. */
   function pmCloseWhy(p, s) {
     var c = pmCloseCheck(p, s);
     if (c.code === 'pending') return closePendingSay(String(p.id));
@@ -15777,11 +13575,8 @@
     return 'What stays open would be ' + fmtUsd(usd6ToNum(pmRest(p, s.bps).coll6)) + ', under the ' + min + ' minimum. Close at most ' + fmtBps(c.max) + ', or 100%.';
   }
 
-  /* The most margin the position can still take: up to 1x (collateral = size). */
   function pmRoom6(p) { return p.margin6 * BigInt(p.leverage) - p.margin6 - (p.added6 || 0n); }
 
-  /* The amount typed on Add margin, checked: above zero, no further than 1x, within the balance. code names the
-     refusal for a face with its own words: 'zero', 'full' (at 1x already), 'room' (more than it can take), 'bal'. */
   function pmAmount(p) {
     var i = $('pmAmt'), raw = i ? String(i.value).trim() : '';
     if (raw === '') return { amt6: 0n, why: '', code: '' };
@@ -15805,10 +13600,8 @@
     pmReadNow();
   }
 
-  /* A typed change reads after a short pause; a tap at once. */
   function pmRead() { clearTimeout(pm.wait); pm.wait = setTimeout(pmReadNow, 250); pmRender(); }
 
-  /* The open tab's preview from the chain at the price now. */
   function pmReadNow() {
     clearTimeout(pm.wait);
     var p = posById(pm.pid);
@@ -15820,10 +13613,6 @@
     if (pm.tab === 'close') {
       var s = pmShare();
       if (!s.bps || pmCloseWhy(p, s)) return;
-      /* a live fast market's card prices its position at its estimated print (fastPx18), and its Close key says
-         what closing pays there: the share is asked at that same price (previewCloseAt, the contract's own figures
-         at a given price), so the dialog and the card never disagree. Elsewhere, and whenever there is no such
-         price, previewClose at the oracle price as before. */
       var f18 = fastPx18(p.instrumentId);
       q = (f18 != null ? read.exchange.previewCloseAt(p.id, s.bps, f18) : read.exchangeBps[PREVIEW_BPS](p.id, s.bps)).then(function (r) {
         if (seq !== pm.seq) return;
@@ -15852,9 +13641,6 @@
     q.then(function () { pm.flying--; if (seq === pm.seq) pmRender(); });
   }
 
-  /* The demo's previews, a moment later as a read would answer: what closing that share pays at the price now
-     (demoShare) and the liquidation price on the larger collateral (bustPriceOf18). The contract refuses an add to
-     a position already past its liquidation price (PositionBusted); so does the demo. */
   function pmDemoRead(p) {
     var seq = ++pm.seq, pid = pm.pid, tab = pm.tab, s = pmShare(), a = pmAmount(p);
     if (tab === 'close' ? (!s.bps || !!pmCloseWhy(p, s)) : (!a.amt6 || !!a.why)) return;
@@ -15882,20 +13668,6 @@
     }, 350);
   }
 
-  /* The open tab as data, for a face that draws it itself (Simple's sheet): the very figures and checks
-     pmRenderClose and pmRenderAdd write into the dialog, as numbers and codes instead of Pro's sentences. null when
-     Simple's sheet is not the face, or the position is gone.
-     close: bps the share picked (0: none), preset / typed where it came from, code why it cannot be closed
-       (pmCloseCheck) with max the largest share that can, ok, full (100 %), take what closing it pays now (null
-       until the preview is in), stays what the trade then holds as its card counts it (the stake and added money
-       that stay, and what opening that stake took), wait the preview is on its way, err / errName a preview that
-       failed.
-     add: typed, amt, code why it cannot be added (pmAmount), room what the trade can still take, available the
-       balance, px the price its card measures from, now / after { endPx, away, boost, inAmt } (after: null until the
-       preview is in), wait, err / errName, sending the add is out (sent: the wallet has let it go and the chain has
-       it), say / sayName / sayNo why the last add did not go in.
-     both: secs the seconds a fill of this market takes (fillSecs), fast, oneTap (a share close needs no wallet),
-       min the least a trade may hold, busy a send of this page is out. */
   function pmView() {
     var p = posById(pm.pid);
     if (!pm.face || !p) return null;
@@ -15925,7 +13697,7 @@
   }
 
   function pmRender() {
-    if (pm.face) { smEmit('part'); return; }      /* Simple's sheet draws it (pmView) */
+    if (pm.face) { smEmit('part'); return; }
     var d = $('pmModal'), p = posById(pm.pid);
     if (!d || !d.open || !p) return;
     setText('pmTitle', posLabel(p));
@@ -15998,8 +13770,6 @@
     }
   }
 
-  /* The dialog's button. Returns a promise for a face that waits on it: true once the close request is filed, or
-     the money is in; false when nothing went (the dialog says why). */
   function pmGo() {
     var p = posById(pm.pid), no = Promise.resolve(false);
     if (!p || state.busy || pm.addBusy) return no;
@@ -16007,7 +13777,6 @@
       var s = pmShare();
       if (!s.bps || pmCloseWhy(p, s) || !(pm.close && pm.close.pid === pm.pid && pm.close.bps === s.bps)) { pmRender(); return no; }
       pmClose();
-      /* 100 %: the Close button's own path */
       return s.bps >= 10000 ? submitClose(p) : submitClose(p, s.bps);
     }
     var a = pmAmount(p);
@@ -16021,7 +13790,6 @@
     });
   }
 
-  /* addMargin from the wallet (a session key cannot). Resolves true once it is in; else pm.addSay says why. */
   function submitAddMargin(pos, amt6) {
     pm.sayName = ''; pm.sayNo = false; pm.addSent = false;
     if (DEMO) return demoAddMargin(pos, amt6);
@@ -16029,7 +13797,6 @@
     var label = posLabel(pos), m = positionMarket(pos), sz = m ? m.szDecimals : null;
     var desc = 'Add ' + fmtUsd(usd6ToNum(amt6)) + ' to ' + label;
     setBusy(true);
-    /* sent: the wallet said yes and the transaction is out (pm.addSent, for a face that says so) */
     return sendTx(desc, exchangeWrite().addMargin, [pos.id, amt6], true, wallet.account, { sent: function () { pm.addSent = true; pmRender(); } }).then(function (rc) {
       var ev = receiptEvents(rc, 'MarginAdded')[0];
       pm.last[String(pos.id)] = { kind: 'add', amt: usd6ToNum(amt6), endPx: ev ? px18ToNum(ev.args.bustPx18) : null, at: Date.now() };
@@ -16042,13 +13809,13 @@
   }
 
   function init() {
-    try { initSwap(); } catch (e) { /* the swap card never blocks the page */ }
-    try { initBridge(); } catch (e) { /* the Bring ETH box never blocks the page */ }
-    try { initOnramp(); } catch (e) { /* the on-ramp never blocks the page */ }
-    try { initPosView(); } catch (e) { /* the view switch never blocks the page */ }
-    try { initLimits(); } catch (e) { /* limit orders never block the page */ }
-    try { initTpSl(); } catch (e) { /* take profit / stop loss never blocks the page */ }
-    try { initHoverPnl(); } catch (e) { /* the hover box never blocks the page */ }
+    try { initSwap(); } catch (e) { }
+    try { initBridge(); } catch (e) { }
+    try { initOnramp(); } catch (e) { }
+    try { initPosView(); } catch (e) { }
+    try { initLimits(); } catch (e) { }
+    try { initTpSl(); } catch (e) { }
+    try { initHoverPnl(); } catch (e) { }
     loadConfig().then(function (c) {
       cfg = c || {};
       cfg.contracts = cfg.contracts || {};
@@ -16069,25 +13836,10 @@
     });
   }
 
-  /* ==== [simple] BEGIN: the seam to simple.js ========================================================================
-     Confetti Simple (the owner, 2026-11-11: "much simpler and easier to get going"): the phone view that lives in
-     simple.js / simple.css. This block is the whole of it in this file, but for three marked one-line hooks ("[simple] hook"
-     in openWalletApps, onrampGo and makeProvider). simple.js is loaded async and never holds this file up: whichever of the two arrives
-     second does the hand-over (start(), at the end of the block), once, with the narrow api below: readers of this page's
-     state, the very actions the Pro ticket and sheets run, and change events. Nothing else of the page can be reached
-     from outside. The wraps at the end call the function they wrap first and only add an event; a few step aside or add a
-     check while Simple is what the phone shows (smShown()). Without simple.js or simple.css, or with config
-     ui.simplePhones "off", the page runs exactly as before. */
   var sm = { subs: {}, hooks: null, noSwitch: 0, want: null, results: {}, gone: {}, dep: null, orOpened: false, switchChain: null, look: false };
-  function smEmit(ev, a) { var l = sm.subs[ev]; if (l) l.forEach(function (f) { try { f(a); } catch (e) { /* Simple never breaks the page */ } }); }
-  function smShown() { return !!(sm.hooks && sm.hooks.shown && sm.hooks.shown()); }   /* Simple is what the phone shows now */
-  /* The ticket's own numbers and checks, asked for a trade Simple describes (the way limitProblem asks them). */
-  /* v5: the amount typed in Simple is what leaves the trading money. The stake the request carries is the most
-     that, with its open fee on top, still fits in that amount (settle.js stakeFor, the contract's own integers); on
-     v4, for a house wallet and on a market without the fee it is the amount itself. */
+  function smEmit(ev, a) { var l = sm.subs[ev]; if (l) l.forEach(function (f) { try { f(a); } catch (e) { } }); }
+  function smShown() { return !!(sm.hooks && sm.hooks.shown && sm.hooks.shown()); }
   function smStake(o, m) { return stakeOfAmount(o.margin, m && m.instrumentId != null ? feeShareFor(m.instrumentId, o.lev) : 0); }
-  /* the ticket's refusal for the trade Simple describes; under the minimum it names the smallest amount, which is
-     what Simple's box holds (the minimum stake and what opening it takes) */
   function smProblem() {
     var why = marketBlock() || orderProblem() || '';
     if (why && isV5() && minKnown() && form.margin > 0 && form.margin < minMargin()) return 'The smallest trade is ' + fmtUsd(amountOfStake(minMargin(), ticketShare())) + '.';
@@ -16100,15 +13852,11 @@
     state.market = m; form.side = o.isLong ? 'long' : 'short'; form.lev = o.lev; form.margin = smStake(o, m);
     try { return fn(m); } finally { state.market = keep.market; form.side = keep.side; form.margin = keep.margin; form.lev = keep.lev; }
   }
-  /* What the Pro ticket's button does (onAction), for the trade Simple's sheet shows: the same checks, then the same
-     submitOpen. Returns '' once the order is on its way, or the sentence that stopped it. The sheet itself showed both
-     outcomes in dollars, so the big-trade check is not asked a second time. */
   function smOpen(o) {
     var m = o && state.bySym[o.sym];
     if (!m) return 'That coin is not on Confetti.';
     if (state.busy || tk.phase === 'wallet' || tk.phase === 'req') return 'One moment: the last order is still going in.';
     if (!window.ethers || !wallet.account || !hasExchange() || !acct.loaded) return 'Your account is still loading.';
-    /* checked with Simple's numbers first, the way the readers ask: a refusal leaves the Pro ticket exactly as it was */
     var pre = smWith(o, function () { return smProblem(); });
     if (pre) return pre;
     if (state.market !== m) selectMarket(o.sym);
@@ -16116,7 +13864,7 @@
     if (lim.type === 'limit' && lim.firing === null) setOrderType('market');
     setSide(o.isLong ? 'long' : 'short');
     form.lev = o.lev; form.margin = smStake(o, m); form.maxed = !!o.maxed; form.touched = true; form.levCustom = false;
-    var why = marketBlock() || orderProblem();          /* before any render: renderAction's fitLeverage must not change what was shown */
+    var why = marketBlock() || orderProblem();
     if (why) return why;
     lsSet(LS.lev + m.symbol, String(o.lev));
     var mi = $('marginInput'); if (mi) mi.value = String(form.margin);
@@ -16125,11 +13873,9 @@
     sm.want = o.tp != null || o.sl != null ? { tp: o.tp != null ? o.tp : null, sl: o.sl != null ? o.sl : null, why: '' } : null;
     var n0 = quick.list.length;
     try { submitOpen(); } finally { sm.want = null; }
-    /* submitOpen can step back without a word (the ticket not ready): then nothing is on its way, and Simple's sheet must know */
     if (!tk.phase && quick.list.length === n0) return 'That did not start. Press again.';
     return '';
   }
-  /* The Add USDC sheet's one-tap swap (depSwapGo) without its box: all the wallet's HYPE above the gas it keeps. */
   function smSwapHype(capWei) {
     var T = swTokens(), route = swRoute('HYPE', 'USDC'), top = depSwapMaxWei(), amountIn = capWei != null && capWei < top ? capWei : top, prev = ui.hypeWei;
     if (!route || !swReady() || !(amountIn > 0n)) return Promise.reject(new Error('Nothing to convert.'));
@@ -16140,8 +13886,6 @@
       return swSend({ route: route, amountIn: amountIn, out: r.out, minOut: minOut, impact: r.impact, at: Date.now(), slip: 1 }, T.HYPE, T.USDC, 'Swap ' + swFmt(amountIn, 18) + ' HYPE for USDC');
     }).then(function () { return swAfterLanded(prev); });
   }
-  /* (cf_FILLFEEL) An order as the position it becomes, in plain numbers for Simple's card of it: openingFigures (the Pro
-     card's own figures: filled at the print now, by settle.js), with what went in. Read only: nothing here sends or keeps. */
   function smFig(r) {
     var f = openingFigures(r);
     return { fresh: !!f.fresh, sz: f.sz, px: f.px, entry: f.entry, endPx: f.liq, away: f.away, pnl: f.pnl, payout: f.payout, margin: reqIn(r) };
@@ -16157,18 +13901,14 @@
       return { account: wallet.account, chainId: wallet.chainId, eth: wallet.eth, name: wallet.eth ? walletName(wallet.eth) : '', has: !!(wallet.eth || getInjected()), ready: !!window.ethers };
     },
     account: function () {
-      /* min: the least that opens a trade (v5: the smallest stake with what opening it at 1x takes on top, on the
-         market where that is least) */
       var mm = minMargin(), least = null;
       if (isV5()) state.markets.forEach(function (m) { if (m.instrumentId == null) return; var s = feeShareFor(m.instrumentId, 1); if (least == null || s < least) least = s; });
-      /* inTrades: what went into the open trades and the orders on their way; on v5 the sum of the cards' own
-         "in" amounts (each stake with what opening it took), so the line under the balance and the cards agree */
       var inTrades = isV5() && acct.loaded ? acct.positions.reduce(function (s, p) { return s + posIn(p); }, 0) + acct.pending : acct.marginInUse + acct.pending;
       return { loaded: acct.loaded, available: acct.available, inTrades: inTrades, walletUsdc: acct.walletUsdc, allowance: acct.allowance, hypeWei: ui.hypeWei,
         hypeUsd: sw.hypeUsd || NaN, busy: !!state.busy, word: state.busy ? sendWord() : '', dep: dep.step, depTwo: dep.two, min: minKnown() ? amountOfStake(mm, least || 0) : null };
     },
     markets: function () {
-      var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE']; // by market cap, biggest first (the owner, 2026-11-21: 'order them by mcap size'; CoinGecko at ~16:00 UTC: BTC $1,211B, ETH $206B, XRP $59B, SOL $42B, ZEC $13B, DOGE $8.7B, LINK $6.6B, PEPE $1.4B, PUMP $0.85B, then the small caps); a coin not listed follows in the config's order
+      var firsts = ['HYPE', 'BTC', 'ETH', 'XRP', 'SOL', 'ZEC', 'DOGE', 'LINK', 'XMR', 'PEPE', 'PUMP', 'PENGU', 'TRUMP', 'VIRTUAL', 'FLOKI', 'WIF', 'FARTCOIN', 'MELANIA', 'PEOPLE'];
       function rank(m) { var i = firsts.indexOf(m.symbol); return i < 0 ? firsts.length : i; }
       return state.markets.filter(marketOnChain).sort(function (a, b) { return rank(a) - rank(b) || state.markets.indexOf(a) - state.markets.indexOf(b); }).map(function (m) {
         return { sym: m.symbol, coin: m.coin, sz: m.szDecimals, maxLev: maxLev(m), tag: marketTagText(m), per: coinsPerUnit(m.symbol) };
@@ -16179,123 +13919,90 @@
       var c = state.ctx[m.coin];
       return { px: state.mids[m.coin], prev: c ? c.prevDayPx : NaN, sz: m.szDecimals, at: state.midsAt };
     },
-    /* [simple] house and per-coin stats: the house LP, site-wide 24h volume, and per-coin OI and volume */
     houseStats: function () {
       var sum = cvol.entries.reduce(function (s, e) { return s + (isFinite(e.n) ? e.n : 0); }, 0);
       return { lp: house.lp, vol24h: sum, loaded: house.lp != null };
     },
     coinStats: function (sym) {
       var m = state.bySym[sym]; if (!m) return null;
-      /* the Pro view reads open interest only for its own market: read the coin the simple view shows, at most every 15 s */
       var at = house.oiAt || (house.oiAt = {}), ex = read.exchange, now = Date.now();
       if (!DEMO && ex && m.instrumentId != null && !(at[m.symbol] > now - 15000)) {
         at[m.symbol] = now;
         ex.openInterest(m.instrumentId).then(function (r) {
           house.oi[m.symbol] = { long: usd6ToNum(r[0]), short: usd6ToNum(r[1]) };
           if (hbots.n) loadHouseBotOi();
-        }).catch(function () { at[m.symbol] = now - 10000; });   /* a failed read tries again about 5 s later */
+        }).catch(function () { at[m.symbol] = now - 10000; });
       }
       var oi = publicOi(m.symbol, m.instrumentId);
       var c = state.ctx[m.coin];
       return { oiUp: oi ? oi.long : NaN, oiDown: oi ? oi.short : NaN, vol24h: c ? c.vol24h : NaN };
     },
-    /* a would-be trade in the ticket's own numbers: the price it opens near, what a 1% move pays, the move that ends it */
     trade: function (o) {
       return smWith(o, function (m) {
-        termsFresh(m);   /* (amt2) this coin's terms, at most 10 s old while a sheet prices it */
-        sheetPriced(m);  /* (amt3) and its oracle print, as fresh as a card's */
+        termsFresh(m);
+        sheetPriced(m);
         var px = openPriceFor(m), isLong = form.side === 'long', mp = m.inst ? house.maxPos[m.inst.id] : null;
         var win = px > 0 && form.margin > 0 ? estimateClose(pretendPos(px, form.margin), m.inst, px * (isLong ? 1.01 : 0.99), true) : null;
         var block = marketBlock();
-        /* win1: what a 1% move pays against the amount typed (the payout at +1% less everything that went in);
-           min: the smallest amount whose stake reaches the minimum at this leverage */
         return { px: px, sz: m.szDecimals, win1: win && !win.flat ? win.net : NaN, endPct: bustMovePct(form.lev), endPx: bustPriceNum(px, isLong, form.lev),
           min: minKnown() ? amountOfStake(minMargin(), ticketShare()) : null, room: mp ? (isLong ? mp.long : mp.short) : null, block: block, problem: block ? '' : smProblem(),
           oneTap: ONE_TAP_FORCED && (DEMO || read.router) ? oneTapWhy(form.margin > 0 ? numToUsd6(form.margin) : null) : '' };
       });
     },
     open: smOpen,
-    /* a take profit / stop loss for that trade, by the ticket's own rule: '' when fine, else the sentence that refuses it */
     autoCheck: function (o, tp, sl) { return smWith(o, function (m) { sheetPriced(m); var px = levelNow(m), isLong = form.side === 'long'; return px > 0 ? tpslProblem(isLong, form.lev, px, px, tp, sl, m.szDecimals, trigMarket(m.instrumentId), tpslPseudo(m, isLong, form.lev, px).bust) : TPSL_WAIT; }); },
-    /* the take profit / stop loss boxes of Simple's sheets (the owner, 2026-11-19: "just make it visible on screen", "on the
-       card"), by the code of Pro's own boxes. autoRead: one typed price, read for an open trade (its id) or for one not
-       opened yet ({ sym, isLong, margin, lev }): tpslRead's { n, fin | why | away, pnl, pct, margin }, plus now, the
-       price it was read at (the oracle print; { n, wait } and no now while that is still being read). autoSet: both levels of an open trade, the checks once more at the press ('' or the refusal);
-       neither level removes them. autoKept: false while this browser is not saving site data (the rule then lives
-       only as long as this tab). */
     autoRead: function (who, kind, raw) {
       if (who && typeof who === 'object') {
         return smWith(who, function (m) {
           sheetPriced(m); var now = levelNow(m);
-          if (!(now > 0)) return { n: tpslNum(raw), wait: true };   /* (amt4) the print is still being read: nothing against the mid */
+          if (!(now > 0)) return { n: tpslNum(raw), wait: true };
           var r = tpslRead(tpslPseudo(m, form.side === 'long', form.lev, now), kind, raw, now); r.now = now; return r;
         });
       }
       var p = posById(who); if (!p) return null;
       var now = tpslNow(p);
-      if (!(now > 0)) return { n: tpslNum(raw), wait: true };   /* (amt5) as before an open: the chain's price or a wait, never the chart */
+      if (!(now > 0)) return { n: tpslNum(raw), wait: true };
       var r = tpslRead(p, kind, raw, now); r.now = now;
-      /* a level on chain reads the chain's own figures at that price (previewCloseAt) once they are in: what comes back
-         there less what went in */
       if (r.n != null && r.fin == null && !r.why && tpslChain(p)) {
         var pv = trigPreview(p.id, r.n);
         if (pv) { r.pnl = pv.payout - posIn(p); r.pct = posIn(p) > 0 ? r.pnl / posIn(p) : 0; r.back = pv.payout; r.chain = true; }
       }
       return r;
     },
-    /* (amt2) An open trade read at any price, for Simple's chart under the finger or the cursor: what a close there gives
-       back (worth) and that against what went in (pnl), by the page's own close maths (hoverAt, Pro's chart hover: the
-       trade's stamped terms, the impact curve, the borrow so far, the charge on its size; nothing back at or past its
-       closing price). Simple worked this itself as size x move, so every win read too high. */
     worthAt: function (pid, px) {
       var p = posById(pid); if (!p || !(px > 0)) return null;
       var r = hoverAt(p, px);
       return { pnl: r.pnl, worth: r.worth, busted: r.busted };
     },
-    /* v6: where a trade's take profit and stop loss live. autoChain(sym): a new open on that coin takes them on chain
-       (they close it even when Confetti is closed); autoLev(pid | { lev }): the leverage the high-boost sentence reads. */
     autoChain: function (sym) { var m = state.bySym[sym]; return !!(m && m.instrumentId != null && trigMarket(m.instrumentId)); },
     autoSet: function (pid, tp, sl) {
       pid = String(pid);
       var ap = posById(pid);
-      if (ap && trigWhere(ap) === 'paused') return TRIG_PAUSED_SAY;      /* v6: the book refuses a change while the market is off Pyth */
+      if (ap && trigWhere(ap) === 'paused') return TRIG_PAUSED_SAY;
       if (tp == null && sl == null) { tpslClear(pid); return ''; }
       return tpslSet(pid, tp, sl);
     },
     autoKept: function () { return !tpsl.unsaved; },
-    autoSeen: function (pid) { tpslSeen(String(pid)); },   /* (amt5) the card's note of a level not set at the fill has been answered */
+    autoSeen: function (pid) { tpslSeen(String(pid)); },
     ticket: function () { return { phase: tk.phase, msg: tk.msg || '', sym: tk.sym, posId: tk.posId }; },
     ticketDone: function () { if (tk.phase && tk.phase !== 'wallet' && tk.phase !== 'req') tkReset(); },
     positions: function () {
       return phList().map(function (it) {
         var p = it.p, m = positionMarket(p), e = it.est || {}, rule = tpsl.rules[it.pid], le = null;
         try { le = liveEstimate(p, e); } catch (x) { le = null; }
-        /* margin: what went in (v5: the stake and what opening it took); stake and closeCost (v5 only): the stake
-           itself and what closing takes out of the payout; back: what a close at the entry puts back */
         var cc = feeOnStake(p.margin, posFeeX10(p));
-        /* a close only the wallet can still finish fills at the worse of two prices: the card's result is worked out
-           at that price while it waits (the float estimate; the card marks it with its ≈) */
         var st = closeStatus(it.pid, p), wpx = st && st.own ? ownClosePx(p) : null, we = null;
         if (wpx) { try { we = estimateClose(p, state.byInstId[p.instrumentId], wpx, house.queueLen == null ? true : house.queueHead === house.queueLen); } catch (x) { we = null; } }
         if (we) le = { pnl: we.net, payout: we.payout };
-        /* v5, money added to the trade: margin counts it (posIn), added is that money alone, and boost is the boost
-           the trade now runs at (the opening one, lev, until money is added). part: the share a close on its way
-           is for (bps under 10000; 0: all of it, or none); can: Close part and Add to this trade exist for it */
         return { id: it.pid, sym: m ? m.symbol : '', sz: m ? m.szDecimals : null, isLong: p.isLong, lev: p.leverage, margin: posIn(p), entry: p.entry, px: it.px,
           stake: isV5() ? p.margin : null, closeCost: isV5() ? cc : null, back: Math.max(0, posColl(p) - cc),
           added: p.added > 0 ? p.added : 0, boost: Number(levShown(p)), part: pmPartOf(it.pid), can: pmCan(),
           endPx: it.room.liq, away: it.room.away, near: it.room.cls, share: it.share, pnl: netPnl(le || e, posColl(p)), payout: le ? le.payout : e.payout, delayed: !!e.delayed,
-          status: st, est: !!le || !!fastOf(p.instrumentId),      /* est: pnl / payout are the live estimate (the card's ≈), not the figure at the last print */
-          /* the take profit / stop loss rule: its levels, tpslStatus ('' while it waits; closing, held: why, ...) and, while
-             its close is on the way, which level fired */
+          status: st, est: !!le || !!fastOf(p.instrumentId),
           auto: trigAutoOf(p, rule, it.pid) || (rule ? { tp: rule.tp, sl: rule.sl, status: tpslStatus(it.pid), fired: rule.claimed ? rule.fired || '' : '', kept: !!rule.kept } : null),
-          /* (amt5) a level typed on the order sheet that the fill left unable to fire, or firing at once: not set, said once
-             (a browser rule's; a level on chain is the chain's from the fill on, and the card says what the chain holds) */
           missed: tpsl.missed[it.pid] ? { tp: tpsl.missed[it.pid].tp, sl: tpsl.missed[it.pid].sl } : null };
       });
     },
-    /* (cf_FILLFEEL) fig: the order drawn as the position it becomes (openingFigures, the Pro card's own: filled at the print
-       now), for Simple's card of it; null for one that did not open */
     openings: function () {
       return phOpenings().map(function (o) {
         var r = o.r, st = o.kind === 'end' ? { say: o.say, tone: 'bad' } : openingStatus(r, o.kind);
@@ -16303,53 +14010,30 @@
           fig: o.kind === 'end' ? null : smFig(r) };
       });
     },
-    /* (cf_FILLFEEL) the same figures for an order the wallet is still asked about (not in the list yet): { sym, isLong, margin, lev } */
     figure: function (o) { return smWith(o, function (m) { return smFig({ instrumentId: m.instrumentId, isLong: form.side === 'long', margin: form.margin, leverage: form.lev }); }); },
     openingAct: function (key) { var r = pend.opens[String(key).slice(1)]; if (r) openReqAction(r); },
     result: function (pid) {
       pid = String(pid);
       var r = sm.results[pid] || ui.phResult[pid] || null;
-      /* v6: a trade that ended while the page was closed: what it was (Simple never showed it in this visit) */
       if (r && trig.awayWas[pid] && !r.was) { r.was = trig.awayWas[pid]; r.away = true; }
-      /* (amt2) a close's result as money: less the borrow the exchange took from the payout (what came back, plus
-         anything still owed, less what went in; closeNet has the charge on its size both ways) */
       if (r && !r.liq && r.borrow > 0) { var n = {}; Object.keys(r).forEach(function (k) { n[k] = r[k]; }); n.pnl = r.pnl - r.borrow; return n; }
       return r;
     },
-    /* v6: a trade of the last visit that is gone with nothing read about how it ended ({ sym, isLong, lev, margin }), or null */
     gone: function (pid) { return sm.gone[String(pid)] || null; },
-    /* v6: the card sheet's quick picks for an open trade: take profit at +25% / +50% / +100% of what went in, stop loss
-       at -25% / -50% of it and just before the price where the trade closes itself. px: the price at which this page's
-       own close figure (the readout's) gives that result, null when there is none on the right side of the price now */
     autoPicks: function (pid) { var p = posById(pid); return p ? trigPicks(p) : null; },
-    /* v5: what this account still has on the v4 Exchange (its balance, what is in its trades and held by its
-       orders there), or null when nothing: Simple's way to v4.html */
     old4: function () {
       var l = oldLinks.v4;
       if (!(l && l.show && wallet.account && wallet.account === l.account)) return null;
-      /* rules: the take profit / stop loss rules this browser holds for the account's v4 trades (the key the v4 trade
-         page kept them under): from the launch on they act on v4.html only, and Simple's note says so */
       var n4 = 0;
       try { var d4 = JSON.parse(lsGet('confetti.trade.tpsl.' + wallet.account.toLowerCase()) || 'null'); n4 = d4 && d4.rules ? Object.keys(d4.rules).length : 0; } catch (e) { n4 = 0; }
       return { total: l.total, href: 'v4.html', rules: isV6() ? n4 : 0 };
     },
-    /* v5: the seconds an order on that coin takes to fill, by the chain's own setting for that market (fillSecs: a
-       fast market's delay and a block, else the old rule's wait and a block). null on a v4 config and until the
-       setting has been read, so Simple never says a time from a guess */
     fill: function (sym) {
       var m = state.bySym[sym], id = m ? m.instrumentId : null;
       if (!isV5() || id == null || !fastKnown(id) || (!fastOf(id) && !house.delaysAt)) return null;
       return fillSecs(id);
     },
     close: function (pid) { var p = posById(pid); return p ? submitClose(p) : Promise.resolve(false); },
-    /* Close part and Add to this trade (v5; the owner, 2026-11-04: "can we make it so that you can close a % of your
-       position", 2026-11-19: "we are still doing top ups and partial closes right"). The cream card's two keys open
-       the page's own dialog (pmOpen) with Simple's sheet as its face: everything is the dialog's (its presets, the
-       typed share and amount, its checks, its previews, and pmGo, which sends through submitClose and
-       submitAddMargin). open(pid, 'close' | 'add'): true once it is up. view: pmView, the open tab as data. pick /
-       type / amount: the dialog's inputs. go: its button, resolving true once the close is filed or the money
-       is in. shut: Simple's sheet closed. last(pid): what the dialog last did to that trade (a part closed, money
-       added), for a minute, for the card's line. The event 'part' fires whenever the dialog would redraw. */
     part: {
       open: function (pid, tab) { return pmOpen(pid, tab, 'sm'); },
       shut: function () { if (pm.face) { pm.face = null; pmStop(); } },
@@ -16362,13 +14046,6 @@
     },
     closeAct: function (pid) { var p = posById(pid); if (p) closeReqAction(p); },
     share: function (pid) { var r = ui.recent.filter(function (x) { return x.key === 'c' + pid; })[0], b = r && (r.buttons || []).filter(function (x) { return x.label === 'Share'; })[0]; if (b) b.fn(); return !!b; },
-    /* One-tap for everyone (the owner, 2026-11-21: "make one tap the default for all users make them all use it"). Simple's
-       One-tap sheet and its first press read the state here and send through oneTap below; no contract code is new.
-       session: live / feeWei / router as before, and for the sheet, read only: why the key cannot carry a trade now (oneTapWhy:
-       '' | 'first' | 'expired' | 'gas'), whether the chain holds this browser's key (mine) or another browser's (elsewhere),
-       when it ends and the chain's clock (expiry, now: seconds), the HYPE this browser's key holds and the least it needs for
-       one more send (gasWei, needWei), what a wallet step sends it at most and what stays in the wallet for that step (packWei,
-       keepWei), how many days a step gives it (days), and whether a step is with the wallet now (turning). */
     session: function () {
       var s = sess.onchain, mine = !!(s && sess.key && s.key.toLowerCase() === sess.key.address.toLowerCase()), E = window.ethers;
       return { live: sessionLive(), feeWei: sess.feeWei, router: !!read.router,
@@ -16376,10 +14053,6 @@
         expiry: mine ? s.expiry : null, now: chainNow(), gasWei: sess.key ? sess.gasWei : null, needWei: sessionGasNeed(),
         packWei: E ? E.parseEther(SESSION_GAS_HYPE) : null, keepWei: E ? E.parseEther(SESSION_WALLET_KEEP_HYPE) : null, days: ONE_TAP_DAYS, turning: !!state.turningOn };
     },
-    /* Pro's own one-tap step, asked for by itself (ensureOneTap: set up, renew or top up in one wallet confirmation, the
-       router's authorize with the key's HYPE): Simple's Turn on / Top up / Renew keys, and its first press before the trade
-       goes out. o: the trade the step is for when it is an open ({ sym, isLong, margin, lev }), so the step covers it exactly
-       as the open's own forced step would. Rejects with the wallet's or the page's own error. */
     oneTap: function (o) {
       if (state.turningOn || state.busy) return Promise.reject(new Error(state.turningOn ? 'One moment: your wallet is already being asked.' : 'One moment: the last thing you sent is still going through.'));
       if (DEMO) return ensureOneTap(null);
@@ -16388,18 +14061,10 @@
       var m = o && state.bySym[o.sym];
       return ensureOneTap(m && o.margin > 0 ? numToUsd6(smStake(o, m)) : null);
     },
-    /* "Powered by Blockfront" on Simple's trade cards (the owner, 2026-11-19: "powered by block front", "on the position cards
-       actually"). True only while this page really reads the chain through Blockfront: it is switched on (blockfrontOn: never in
-       the demo, never with config.json "blockfront": false) AND the read provider's last good answer came from it (rpcState.read,
-       the one marked hook in makeProvider: once Blockfront fails over to another endpoint this is false until it answers again). */
     poweredByBlockfront: function () { return blockfrontOn() && rpcState.read === BLOCKFRONT_RPC; },
     fees: feeCfg,
-    /* Simple's Connect leaves the wallet on the chain its ETH is on: the one switch that Connect would ask is skipped, and
-       only that one (the mark dies with the press, or after a few seconds) */
     connect: function () { sm.noSwitch = Date.now(); return Promise.resolve(connect()).then(function () { sm.noSwitch = 0; }, function () { sm.noSwitch = 0; }); },
     switchWallet: switchWallet, disconnect: disconnect, walletApps: openWalletApps,
-    /* onto HyperEVM: the wallet itself is asked where it is (what the page remembers can be stale), moved if it is elsewhere,
-       asked again, and only then is the page's own record written */
     toHyperEvm: function () {
       var eth = wallet.eth || getInjected();
       if (!eth) return Promise.reject(new Error('No wallet.'));
@@ -16413,21 +14078,16 @@
         });
       });
     },
-    /* Simple moved the wallet itself (to the chain the ETH is on): the page's record of the network is written from the wallet */
     chainSeen: function () {
       var eth = wallet.eth || getInjected();
       if (!eth) return Promise.resolve();
       return eth.request({ method: 'eth_chainId', params: [] }).then(function (hex) { wallet.chainId = parseInt(hex, 16); return onChainChanged(); });
     },
-    /* the page's own off switch for anything that sends ('' when sending is allowed) */
     gate: function () { return (cfg ? '' : 'config.json is not in yet.') || house.gate || (house.usdcBad ? 'This exchange does not settle in native USDC.' : '') || (hasExchange() ? '' : 'Trading is off on this copy of the site.'); },
     refresh: function () { return Promise.all([refreshAccount(), refreshWalletUsdc(), refreshSession()]); },
-    /* the Pro deposit, answering whether it went in: true once submitDeposit said "Deposited" (its own word, seen by the toast
-       wrap below), false when it ended any other way */
     deposit: function (amount) { var mark = sm.dep = { ok: false }; return Promise.resolve(submitDeposit(amount)).then(function () { if (sm.dep === mark) sm.dep = null; return mark.ok; }); },
     swapHype: smSwapHype,
     applePayOn: onrampOn,
-    /* the Pro checkout, answering whether MoonPay's tab got its address (onrampGo marks sm.orOpened: the one hook there) */
     applePay: function (amount) {
       onramp.amount = amount; sm.orOpened = false; onrampGo();
       return new Promise(function (done) { (function wait(n) { if (!onramp.busy || !n) done(!!sm.orOpened); else setTimeout(function () { wait(n - 1); }, 200); })(150); });
@@ -16439,34 +14099,25 @@
       else if (what === 'account') { renderAccount(); openPhSheet('phAcctSheet', null); }
       else if (what === 'menu') openPhSheet('phMenuSheet', null);
       else if (what === 'coin') { sm.look = false; if (arg) selectMarket(arg); }
-      /* Simple's Candles: a look at this coin's chart in Pro. The First steps guide does not cover it for a visitor (sm.look) */
       else if (what === 'candles') { sm.look = true; selectMarket(arg); }
     },
     redraw: function () {
       try {
         rethemeChart(); placeChartBar(); loadCandles(true);
-        /* the chart was laid out while Pro was out of sight (no width: its time scale sat clamped off the latest bars). Once it
-           has its width, back to the latest candles exactly where a fresh load puts them (no animation: an animated scroll
-           stops a hair short) */
         (function back(n) {
           requestAnimationFrame(function () {
-            try { var ts = chart.api.timeScale(); if (ts.width() > 0) ts.scrollToPosition(chartOptions().timeScale.rightOffset, false); else if (n) back(n - 1); } catch (e) { /* no chart on this page */ }
+            try { var ts = chart.api.timeScale(); if (ts.width() > 0) ts.scrollToPosition(chartOptions().timeScale.rightOffset, false); else if (n) back(n - 1); } catch (e) { }
           });
         })(60);
-      } catch (e) { /* the chart never blocks the switch */ }
-      /* Pro's own title and address again (Simple wrote its screen's): the ticket's market */
-      if (state.market) { try { history.replaceState(history.state, '', '#' + encodeURIComponent(state.market.symbol)); } catch (e) { /* the address stays */ } }
+      } catch (e) { }
+      if (state.market) { try { history.replaceState(history.state, '', '#' + encodeURIComponent(state.market.symbol)); } catch (e) { } }
       renderMarketHeader(); renderAccount(); renderPositions(); renderAction();
     },
-    /* [simple] chart: readers and helpers for Simple's Lightweight Charts (candlestick chart in simple.js).
-       Simple creates its own LW chart instance; these expose Pro's theme, timeframes, candle loading, and
-       live price subscription so Simple reuses Pro's data plumbing without duplicating it. */
     chart: {
       TF_MS: TF_MS,
       CANDLE_COUNT: CANDLE_COUNT,
       TZ_OFFSET_S: TZ_OFFSET_S,
       theme: function () {
-        /* Simple sets its CSS variables on body (html[data-mode="simple"] body); read from there */
         var el = smShown() ? document.body : document.documentElement;
         function cv(name, fallback) { var v = getComputedStyle(el).getPropertyValue(name); return (v ? v.trim() : '') || fallback; }
         return {
@@ -16478,7 +14129,6 @@
       },
       precision: function (px, sz) { return pricePrecision(px, sz); },
       barTime: function (t) { return Math.floor(t / 1000) - TZ_OFFSET_S; },
-      /* load candles for a coin/tf; returns a promise of { candles, precision } or rejects on failure */
       loadCandles: function (coin, tf) {
         var ms = TF_MS[tf];
         if (!ms) return Promise.reject(new Error('unknown tf'));
@@ -16492,7 +14142,6 @@
               return isFinite(k.t) && isFinite(k.o) && isFinite(k.h) && isFinite(k.l) && isFinite(k.c) && k.c > 0;
             }).slice(-CANDLE_COUNT);
             if (parsed.length === 0) throw new Error('no candles');
-            /* continuous candles: each bar opens at the previous bar's close */
             for (var i = 1; i < parsed.length; i++) {
               var k = parsed[i], o = parsed[i - 1].c;
               k.o = o;
@@ -16506,7 +14155,6 @@
           });
       }
     },
-    /* [simple] limit orders: Simple's 'At a price' option */
     limits: {
       orders: function () {
         return lim.orders.map(function (o) {
@@ -16524,7 +14172,6 @@
         }
         var dup = lim.orders.some(function (x) { return x.sym === sym && x.isLong === isLong && x.limitPx === px && x.margin === margin && x.lev === lev; });
         if (dup) return { ok: false, err: 'That limit is already placed.' };
-        /* amount: what Simple's box said, the whole of what the order takes (v5); the stake is worked from it when it fires */
         var o = { id: 'L' + Date.now().toString(36), sym: sym, coin: m.coin, isLong: isLong, margin: margin, amount: isV5() ? margin : undefined, lev: lev, maxed: false, limitPx: px, szDec: m.szDecimals, at: Date.now(), expires: Date.now() + LIM_EXPIRY_MS };
         lim.orders.push(o); limSave();
         return { ok: true, id: o.id };
@@ -16546,34 +14193,27 @@
     renderTicketProgress = also('ticket', renderTicketProgress);
     onPrices = also('prices', onPrices);
     renderMarketMenuPrices = also('stats', renderMarketMenuPrices);
-    /* while Simple is on screen the tab title and the address follow Simple's screen (simple.js writes them): the Pro
-       ticket's market, which keeps running out of sight, writes neither. redraw() gives them back to Pro. */
     var _header = renderMarketHeader;
     renderMarketHeader = function () { var t = document.title, r = _header.apply(this, arguments); if (smShown() && document.title !== t) document.title = t; return r; };
     var _select = selectMarket;
     selectMarket = function () {
       var u = location.href, st = history.state, r = _select.apply(this, arguments);
-      if (smShown() && (location.href !== u || history.state !== st)) { try { history.replaceState(st, '', u); } catch (e) { /* the address stays */ } }      /* Simple's depth mark too */
+      if (smShown() && (location.href !== u || history.state !== st)) { try { history.replaceState(st, '', u); } catch (e) { } }
       return r;
     };
-    /* a close's figures, kept the moment it is reported: the phone rows drop ui.phResult as soon as the position is gone */
     var _recent = addRecent;
     addRecent = function (r) { if (r && r.pid != null && ui.phResult[String(r.pid)]) sm.results[String(r.pid)] = ui.phResult[String(r.pid)]; var out = _recent.apply(this, arguments); smEmit('result', r); return out; };
     var _toast = toast;
-    /* while Simple is on screen it says things in its own place and words (sm.hooks.toast answers true); a null return is
-       what a missing #toasts host already gives every caller */
     toast = function (text, kind) {
-      if (sm.dep && kind === 'ok' && /^Deposited /.test(String(text))) sm.dep.ok = true;      /* what api.deposit answers with */
+      if (sm.dep && kind === 'ok' && /^Deposited /.test(String(text))) sm.dep.ok = true;
       if (smShown() && sm.hooks.toast && sm.hooks.toast(String(text), kind || '')) return null;
       return _toast.apply(this, arguments);
     };
-    /* Add USDC's phone entry points open Simple's Add money while Simple is this visitor's (sm.hooks.addMoney says) */
     sm.openDeposit = openDeposit;
     openDeposit = function () {
-      try { if (sm.hooks && sm.hooks.addMoney && sm.hooks.addMoney()) return; } catch (e) { /* Simple's sheet did not open: Pro's own does */ }
+      try { if (sm.hooks && sm.hooks.addMoney && sm.hooks.addMoney()) return; } catch (e) { }
       return sm.openDeposit.apply(this, arguments);
     };
-    /* no First steps guide and no tour over Simple, and Simple's Connect leaves the wallet on the chain its ETH is on */
     var _step = setupStepNow; setupStepNow = function () { return smShown() || (sm.look && !wallet.account) ? null : _step(); };
     var _tour = maybeStartTour; maybeStartTour = function () { if (!smShown()) return _tour.apply(this, arguments); };
     sm.switchChain = switchChain;
@@ -16582,17 +14222,6 @@
       sm.noSwitch = 0;
       return skip ? Promise.resolve() : sm.switchChain.apply(this, arguments);
     };
-    /* While Simple is on screen, every send the WALLET signs (the one-tap setup, an open or a close without one-tap, a deposit,
-       a withdrawal) first asks the wallet which network it is on, and stops unless it is HyperEVM: Simple's open and close do
-       not pass the ticket's own network check, and what the page remembers of the network can be stale. A session key's send
-       (from: the key) never reaches the wallet and is not asked.
-       And the wait on the wallet always ends: a wallet that has not answered a send after a minute (or that first question
-       after a quarter of one) fails it with a sentence, the way a "no" in the wallet does, so the ticket, the close and the
-       deposit come back to a button that works. It carries the wallet's own "no" code, so the Pro code stops there as it
-       does for a no (forced one-tap would otherwise go on and ask the wallet to sign the trade itself: a second request
-       to a wallet that is not answering); describeError gives its sentence instead of "You cancelled". A "yes" given
-       later still sends what the person confirmed in the wallet; the page then learns of it from the chain like any other
-       change. */
     function smAnswer(p, ms, why) {
       return new Promise(function (yes, no) {
         var t = setTimeout(function () { var e = new Error(why); e.code = 'ACTION_REJECTED'; e.smQuiet = true; no(e); }, ms);
@@ -16605,7 +14234,6 @@
     sendTx = function (desc, method, args, quiet, from) {
       var self = this, all = Array.prototype.slice.call(arguments), eth = wallet.eth;
       if (DEMO || !smShown() || !eth || (from && sess.key && String(from).toLowerCase() === sess.key.address.toLowerCase())) return _sendTx.apply(self, all);
-      /* the method as sendTx knows it (its checks before the send read its other parts), with the wallet's answer timed */
       if (typeof method === 'function' && typeof Proxy === 'function') {
         all[1] = new Proxy(method, { apply: function (fn, me, a) { return smAnswer(fn.apply(me, a), 60000, 'Your wallet did not answer. If it is still asking, say no there, then press again.'); } });
       }
@@ -16615,13 +14243,10 @@
         return _sendTx.apply(self, all);
       });
     };
-    /* a take profit / stop loss typed in Simple's sheet rides with that one open (parked, then adopted, as the ticket's) */
     var _want = tpslTicketWant; tpslTicketWant = function () { return sm.want || _want.apply(this, arguments); };
     var _start = start;
     start = function () {
       _start();
-      /* simple.js is loaded async and never holds this file up: whichever of the two arrives second does the hand-over. If the
-         page finishes loading and simple.js has not come (or did not start), this page view is Pro and stays Pro. */
       var took = false;
       function off(name) { try { delete window[name]; } catch (e) { window[name] = undefined; } }
       function toPro() {
@@ -16642,7 +14267,6 @@
       if (document.readyState === 'complete') late(); else window.addEventListener('load', late);
     };
   })();
-  /* ==== [simple] END ================================================================================================= */
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

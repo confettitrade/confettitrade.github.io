@@ -1,20 +1,6 @@
-/* confetti_ — poker-history.js
-   THE FULL HAND HISTORY (poker-history.html?s=<level id>[&t=<table>]): every hand played at one stake, newest first, a
-   page at a time ("Load more"), with "My hands" (this wallet's own) and "All hands". Each hand opens told in full, as in
-   the table page's Hand history (poker-hands.js draws both).
-
-   Where the hands come from (read here; this page sends nothing and asks the wallet for nothing):
-   - the room's game server: GET /lobby (the blinds, the room's public tables) and GET /hands (its newest hands, with
-     their betting); GET /hand/<table>/<handId> for one it still remembers;
-   - the chain, for the hands older than the server's list: PokerTable2's HandSettled events, read back a stretch of
-     blocks at a time from the log node config.json names (logRpcUrl), one request at a time, until the first table's
-     TableOpened; a hand opened from there has its betting read from its own settle transaction;
-   - this tab's own records (the table page's S.hist, sessionStorage; a tab opened from the table starts with a copy):
-     the two cards it was dealt, and the board of a hand nobody showed down.
-   The hands of a private table are not in All hands (the server lists none of them); a wallet's own are in My hands. */
 (function () {
   'use strict';
-  if (window.top !== window.self) return;      /* never inside another site's frame (poker-guard.js keeps the page blank) */
+  if (window.top !== window.self) return;
   var PK = window.ConfettiPokerPage, P = window.ConfettiPoker, HX = window.ConfettiPokerHands;
   if (!PK || !P || !HX || !document.getElementById('pkHist')) return;
   var $ = PK.$, h = PK.h, add = PK.add, btn = PK.btn, txt = PK.txt, big = PK.big, short = PK.short, WALLET = PK.WALLET, STORE = PK.STORE;
@@ -23,23 +9,21 @@
   var hex = function (n) { return '0x' + Number(n).toString(16); };
   var S = {
     cfg: null, poker: null, level: null, table: 0, rpc: null, logs: null, chunk: 1000,
-    sb: null, bb: null, pub: null,                 /* the blinds; the room's public tables (null: not known, none hidden) */
-    me: '', meFrom: '', view: '',                  /* the wallet "My hands" is of, and where it came from; 'mine' or 'all' */
-    items: [], keys: {}, shown: PAGE,              /* every hand read so far (newest first), and how many rows are shown */
+    sb: null, bb: null, pub: null,
+    me: '', meFrom: '', view: '',
+    items: [], keys: {}, shown: PAGE,
     hist: [], walk: null, busy: false, err: '', ready: false, serverOk: null, open: null
   };
   var el = {}, NAMES = null;
 
   function nameOf(a) { var n = NAMES && a ? NAMES.peek(a) : ''; return n || short(a); }
   function tname(t) { return PK.tableName(S.level, t); }
-  /* this tab's own record of a hand, when it saw it */
   function localOf(table, handId) { return S.hist.filter(function (r) { return Number(r.table) === Number(table) && Number(r.handId) === Number(handId); })[0] || null; }
   function loadHist() {
     try { S.hist = JSON.parse(sessionStorage.getItem('confetti.poker.hands.' + S.poker.chainId + '.' + S.level.contract) || '[]') || []; } catch (e) { S.hist = []; }
     if (!Array.isArray(S.hist)) S.hist = [];
   }
 
-  /* ---- the hands, from each source, into one list ---- */
   function keep(it) {
     if (S.keys[it.key]) return;
     S.keys[it.key] = it; S.items.push(it);
@@ -47,7 +31,7 @@
   function sortItems() { S.items.sort(function (a, b) { return (b.Pb.at || 0) - (a.Pb.at || 0) || b.Pb.handId - a.Pb.handId || b.Pb.table - a.Pb.table; }); }
   function fromServer(r) {
     var Pb = HX.fromServer(r); if (!Pb || Pb.button < 0) return;
-    if (S.pub) S.pub[Pb.table] = 1;                /* (the server lists public tables only) */
+    if (S.pub) S.pub[Pb.table] = 1;
     keep({ key: Pb.table + ':' + Pb.handId, Pb: Pb, src: 'server' });
   }
   function fromLog(l) {
@@ -65,7 +49,6 @@
     return S.items.filter(function (it) { return S.view === 'mine' ? isMine(it) : !S.pub || S.pub[it.Pb.table] || isMine(it); });
   }
 
-  /* ---- the chain, read back from where the server's list ends ---- */
   function latest() { return S.logs.rpc('eth_blockNumber', []).then(function (b) { return parseInt(b, 16); }); }
   function startBlock() {
     var oldest = S.items.filter(function (it) { return it.src === 'server' && it.Pb.tx; }).sort(function (a, b) { return a.Pb.at - b.Pb.at; })[0];
@@ -88,7 +71,6 @@
         if (w.first || from === 0) w.done = true;
         return times();
       }, function (e) {
-        /* a stretch the node will not give: a smaller one; a log node that does not answer: the chain's own RPC */
         w.fails = (w.fails || 0) + 1;
         if (S.chunk > 250) { S.chunk = Math.max(250, Math.floor(S.chunk / 2)); return null; }
         if (S.logs !== S.rpc) { S.logs = S.rpc; S.chunk = 1000; return null; }
@@ -97,7 +79,6 @@
       });
     });
   }
-  /* (a node that does not give a log's block time: the block is asked, one at a time) */
   function times() {
     var need = S.items.filter(function (it) { return !it.Pb.at && it.block; });
     return need.reduce(function (p, it) {
@@ -106,11 +87,10 @@
         return S.logs.rpc('eth_getBlockByNumber', [hex(it.block), false]).then(function (b) {
           var t = b ? parseInt(b.timestamp, 16) * 1000 : 0;
           need.forEach(function (x) { if (x.block === it.block) x.Pb.at = t; });
-        }, function () { /* the hand stays without its time */ });
+        }, function () { });
       });
     }, Promise.resolve());
   }
-  /* read on until there are rows enough to show, or this press has read its stretch */
   function fill(steps) {
     if (visible().length >= S.shown || !S.walk || S.walk.done || steps <= 0) return Promise.resolve();
     return walkStep().then(function () { sortItems(); paintList(); return fill(steps - 1); });
@@ -123,27 +103,23 @@
     fill(STEPS).then(function () {
       S.busy = false;
       if (S.walk && !S.walk.done && visible().length < S.shown && S.walk.low != null) {
-        /* nothing more in this stretch: say how far back it has looked */
         return S.logs.rpc('eth_getBlockByNumber', [hex(S.walk.low), false]).then(function (b) { S.lowAt = b ? parseInt(b.timestamp, 16) * 1000 : 0; }, function () {});
       }
       return null;
     }).then(paint, function () { S.busy = false; S.err = 'The chain did not answer just now.'; paint(); });
   }
 
-  /* =====================================================================================================================
-     DRAWING
-     ===================================================================================================================== */
   function setView(v) {
     if (S.view === v) return;
     S.view = v; S.shown = PAGE;
-    try { var u = new URL(location.href); u.searchParams.set('v', v); history.replaceState(history.state, '', u.pathname.replace(/^.*\//, '') + u.search); } catch (e) { /* the address stays */ }
+    try { var u = new URL(location.href); u.searchParams.set('v', v); history.replaceState(history.state, '', u.pathname.replace(/^.*\//, '') + u.search); } catch (e) { }
     paint();
     if (S.ready && visible().length < S.shown && S.walk && !S.walk.done && !S.busy) { S.busy = true; paint(); fill(STEPS).then(function () { S.busy = false; paint(); }, function () { S.busy = false; S.err = 'The chain did not answer just now.'; paint(); }); }
   }
   function paintTop() {
     var st = S.sb != null ? PK.stakes(S.sb, S.bb) : '';
     txt(el.lede, 'Every hand played at ' + (st || 'this stake') + ', newest first.');
-    document.title = 'confetti_ — hand history' + (st ? ' · ' + st : '');
+    document.title = 'Hand history' + (st ? ', ' + st : '') + ' - confetti_';
     el.mine.setAttribute('aria-pressed', S.view === 'mine' ? 'true' : 'false');
     el.all.setAttribute('aria-pressed', S.view === 'all' ? 'true' : 'false');
     el.who.textContent = '';
@@ -190,7 +166,6 @@
   }
   function paint() { paintTop(); paintList(); paintMore(); if (S.redraw) S.redraw(); }
 
-  /* ---- a hand, told in full in a sheet ---- */
   function openItem(it) {
     var sh = S.sh || (S.sh = PK.sheet('hand')), Pb = it.Pb, L = localOf(Pb.table, Pb.handId), mark = {};
     S.open = mark; S.redraw = null;
@@ -225,7 +200,6 @@
     })();
   }
 
-  /* ---- the wallet "My hands" is of: the one connected on the site, else the one this browser last played with here ---- */
   function setMe(who) {
     var last = STORE.last(S.poker, S.level), a = who && who.account ? who.account : last || '';
     S.me = String(a || '').toLowerCase(); S.meFrom = who && who.account ? 'wallet' : a ? 'last' : '';
@@ -233,10 +207,9 @@
     if (S.me && NAMES) NAMES.want([S.me]);
   }
   function signIn() {
-    WALLET.connect({ note: 'Pick the wallet you play from. It is the one you use on the rest of confetti.' }).then(function (who) { if (who) { setMe(who); paint(); } }, function () { /* closed: nothing changes */ });
+    WALLET.connect({ note: 'Pick the wallet you play from. It is the one you use on the rest of confetti.' }).then(function (who) { if (who) { setMe(who); paint(); } }, function () { });
   }
 
-  /* ---- the way back: the table this page was opened from (its own tab, when it opened this one), or the lobby ---- */
   function backTo() {
     var href = S.table ? 'poker-table.html?s=' + encodeURIComponent(S.level.id) + '&t=' + S.table : 'poker.html';
     el.back.href = href;
@@ -249,9 +222,8 @@
       var op = null;
       try { op = window.opener && !window.opener.closed && window.opener.location.origin === location.origin && /poker-table\.html$/.test(window.opener.location.pathname) ? window.opener : null; } catch (e) { op = null; }
       if (op) {
-        /* this tab was opened by the table's own (a seated player's): back to it, this tab closes */
         ev.preventDefault();
-        try { op.focus(); } catch (e) { /* the browser decides */ }
+        try { op.focus(); } catch (e) { }
         window.close();
         setTimeout(function () { location.href = href; }, 400);
         return;
@@ -280,10 +252,8 @@
     el.mine.addEventListener('click', function () { setView('mine'); });
     el.all.addEventListener('click', function () { setView('all'); });
     paint();
-    /* (My hands is the first view when a wallet is known: the one the site has connected, else the last one played here) */
     var who0 = Promise.race([WALLET.restore().then(null, function () { return null; }), new Promise(function (r) { setTimeout(function () { r(null); }, 2000); })]);
     WALLET.onChange(function (who) { if (who) { setMe(who); paint(); } });
-    /* the room: its blinds and public tables; its newest hands, with their betting */
     var lobby = PK.getJson(S.level.http + '/lobby').then(function (l) {
       S.sb = big(l.smallBlind); S.bb = big(l.bigBlind); S.pub = {};
       (l.tables || []).forEach(function (t) { S.pub[Number(t.table)] = 1; });
@@ -294,7 +264,6 @@
       setMe(got2[2]);
       if (r && Array.isArray(r.hands)) r.hands.forEach(fromServer);
       sortItems();
-      /* the blinds from the chain itself when the server did not say */
       if (S.sb == null) return P.chain.reader(S.rpc.ethCall, S.level.contract).status().then(function (st) { S.sb = big(st.smallBlind); S.bb = big(st.bigBlind); });
       return null;
     }).then(function () {

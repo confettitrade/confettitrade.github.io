@@ -1,12 +1,9 @@
-/* The House chip on the pages that carry no trading code (docs, contracts, terms, the landing page): the house LP,
-   read from the Exchange's lpBalance() on load and every 60 s, in the house page's own format. If config.json or every
-   RPC fails, the chip keeps its dash. (Owner 2026-11-13: "display the house LP too".) */
 (function () {
   'use strict';
   var chip = document.getElementById('houseChip');
   var b = chip && chip.querySelector('b');
   if (!b) return;
-  var SEL = '0x2059f615';   /* lpBalance() */
+  var SEL = '0x2059f615';
   function fmt(n) {
     if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
     if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
@@ -41,5 +38,5 @@
     var urls = [cfg.rpcUrl, 'https://rpc.hyperliquid.xyz/evm'].filter(function (u, k, a) { return u && a.indexOf(u) === k; });
     load(urls, to);
     setInterval(function () { if (!document.hidden) load(urls, to); }, 60000);
-  }).catch(function () { /* the chip keeps its dash */ });
+  }).catch(function () { });
 })();

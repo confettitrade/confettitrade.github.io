@@ -1,4 +1,3 @@
-/* confetti_ — crash_vectors.js: crash_vectors.html's checks (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
 (function () {
   'use strict';
   var M = window.ConfettiCrashMath, out = document.getElementById('cvOut'), pass = 0, fail = 0, list = null;

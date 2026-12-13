@@ -1,6 +1,3 @@
-/* confetti_ — games_vectors.js: games_vectors.html's checks (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
-/* the check of gamesmath.js against the kit's vectors: one row per worked case. Inlined into games_vectors.html by
-   make_vectors_page.js, and run as is by node for a quick look. */
 function gvCheck(G, K, row, section, E) {
   var BJ_OUT = { blackjack: 'blackjack', push: 'push', win: 'win', lose: 'lose', bust: 'bust', 'dealer blackjack': 'dealer blackjack' };
   var HM_OUT = { fold: 'fold', noqual: 'dealer does not qualify', win: 'win', tie: 'tie', lose: 'lose' };
@@ -93,11 +90,6 @@ function gvCheck(G, K, row, section, E) {
     row(b.score === x.score, x.names.join(' ') + ': ' + b.name + ' (' + x.name + ')');
   });
 }
-/* the bigger plinko boards (plinko-big; the second plinko contract, Plinko2.sol): gamesmath.js held to the kit's own
-   worked numbers for it (ops/games/vectors-plinko2.json, inlined above as it is, byte for byte). The 51 tables slot by
-   slot (with their exact returns over all 2^rows paths: 99.00% exactly, the first contract's nine its own) and as the
-   contract holds them; the draws (the two seeds alone: 0 in the game id's place) on all 17 boards; the signed ball
-   (EIP-712); every worked ball (path, slot, multiplier, pay); the largest ball of every board at three bankrolls. */
 function gvPlinko2(G, K, row, section, E) {
   function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function money(v) { return '$' + (Number(v) / 1e6).toFixed(2); }
@@ -170,8 +162,6 @@ function gvPlinko2(G, K, row, section, E) {
   } finally { G.plinkoUse(was); }
 }
 function gvPlinko3(G, K, row, section, E) {
-  /* the third plinko contract (Plinko3: plinko2's boards on the whole-bank rule): its signed ball (plinko2's with payCap,
-     under its own domain) and worked whole-bank payouts: paid = min(the rules, the stake + everything free) */
   var RISK = ['Low', 'Medium', 'High'];
   section('Plinko, big balls (plinko3): the signed ball (EIP-712)');
   var X = K.eip712, D = X.domain, sep = G.domainSeparator('plinko3', D.chainId, D.verifyingContract);

@@ -1,21 +1,3 @@
-/* confetti_ — gamewallet.js
-   The wallet part of a game page (flip.html, crash.html): one small script both load.
-
-   What it does, and nothing else:
-   - finds every wallet this browser offers, by its own name and icon (EIP-6963: MetaMask, Phantom, Rabby and the rest);
-     window.ethereum is the last resort, named from what it says it is;
-   - the sheet a Connect press opens: those wallets as rows; on a phone with none, "Open in MetaMask" and "Open in Phantom"
-     (this very page, inside the wallet app); on a computer with none, where to get one;
-   - connects the one that was picked (MetaMask is asked for its account list, so the account can be chosen);
-   - puts the wallet on HyperEVM: wallet_switchEthereumChain, wallet_addEthereumChain when the wallet does not know the
-     network, and plain words when the wallet refuses.
-   It never sends a transaction and never reads a balance: the game's own script does that with the wallet it is handed.
-   The wallet picked is remembered the site's own way (confetti.wallet, as tabs.js does), so every page agrees.
-
-   The lessons in here were paid for on the trading page (trade.js): Phantom's first answer after a sleep can be -32603
-   (asked once more before anything is said); a wallet that no longer counts the site as approved answers a switch with 4100
-   (the site is approved again, then the switch is asked once more); the add-network prompt shows the official RPC (another
-   host there reads as a scam); and after a switch the wallet is asked where it is, because some say yes and stay. */
 (function () {
   'use strict';
 
@@ -26,7 +8,6 @@
   var C = { chainId: 999, chainIdHex: '0x3e7', chainName: 'HyperEVM', nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 }, explorerUrl: 'https://hyperevmscan.io' };
   var announced = [], listeners = [], started = false;
 
-  /* ---- small things ---- */
   function add(n, kids) {
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
     return n;
@@ -34,7 +15,7 @@
   function h(tag, cls, kids) { var n = document.createElement(tag); if (cls) n.className = cls; if (kids != null) add(n, kids); return n; }
   function btn(cls, kids, fn) { var b = h('button', cls, kids); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } }
   function reduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function isPhone() { try { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); } catch (e) { return false; } }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -44,7 +25,6 @@
   function rejected(err) { return walk(err, function (e) { return e.code === 4001 || e.code === 'ACTION_REJECTED' || /user (rejected|denied|cancel)|rejected the request/i.test(String(e.message || '')); }); }
   function chainName(id) { return CHAINS[id] || (id ? 'network ' + id : 'another network'); }
 
-  /* ---- the wallets this browser offers ---- */
   function start() {
     if (started) return;
     started = true;
@@ -53,12 +33,11 @@
       if (!d || !d.provider || !d.info || typeof d.provider.request !== 'function') return;
       if (announced.some(function (x) { return x.provider === d.provider; })) return;
       announced.push(d);
-      listeners.slice().forEach(function (f) { try { f(); } catch (e) { /* a listener's own trouble */ } });
+      listeners.slice().forEach(function (f) { try { f(); } catch (e) { } });
     });
     ask();
   }
-  function ask() { try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { /* an old browser: window.ethereum is the list */ } }
-  /* what window.ethereum says it is (only asked when no wallet announced itself) */
+  function ask() { try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { } }
   function flagName(eth) {
     if (!eth) return 'Browser wallet';
     if (eth.isPhantom) return 'Phantom'; if (eth.isRabby) return 'Rabby'; if (eth.isCoinbaseWallet) return 'Coinbase Wallet'; if (eth.isBraveWallet) return 'Brave Wallet';
@@ -75,7 +54,6 @@
       out.push({ key: String(d.info.rdns || ''), name: clean(d.info.name || d.info.rdns) || 'Wallet', icon: /^data:image\//.test(String(d.info.icon || '')) ? d.info.icon : '', provider: d.provider, rdns: String(d.info.rdns || ''), last: !!pref && d.info.rdns === pref });
     });
     if (out.length) return out;
-    /* nobody announced: the old way. A browser with several of the old kind lists each. */
     var eth = window.ethereum, many = eth && Array.isArray(eth.providers) && eth.providers.length ? eth.providers : eth ? [eth] : [];
     many.forEach(function (p, i) {
       if (!p || typeof p.request !== 'function') return;
@@ -95,7 +73,6 @@
     return !!(eth && eth.isMetaMask && !eth.isPhantom && !eth.isRabby && !eth.isBraveWallet && !eth.isCoinbaseWallet && !eth.isOkxWallet && !eth.isOKExWallet && !eth.isTrust && !eth.isTrustWallet);
   }
 
-  /* ---- the sheet: Simple's own (simple.css dialog.sm-sheet), as the game pages open it ---- */
   var sheets = [], styled = false;
   function style() {
     if (styled) return;
@@ -139,14 +116,14 @@
         if (sh.outT || d.open) shut();
         sh.isOpen = true; d.style.removeProperty('--sm-drag');
         try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
-        try { title.focus({ preventScroll: true }); } catch (e) { /* fine */ }
+        try { title.focus({ preventScroll: true }); } catch (e) { }
         sheets.push(sh); body.scrollTop = 0;
-        try { history.pushState({ gwSheet: sheets.length }, ''); } catch (e) { /* fine */ }
+        try { history.pushState({ gwSheet: sheets.length }, ''); } catch (e) { }
       },
       close: function (fromPop) {
         if (!sh.isOpen) return;
         sh.isOpen = false; sheets = sheets.filter(function (s) { return s !== sh; });
-        if (!fromPop) { try { if (history.state && history.state.gwSheet) history.back(); } catch (e) { /* fine */ } }
+        if (!fromPop) { try { if (history.state && history.state.gwSheet) history.back(); } catch (e) { } }
         shut();
         if (!reduced()) {
           var keep = document.activeElement;
@@ -162,7 +139,7 @@
     d.addEventListener('cancel', function (ev) { ev.preventDefault(); sh.close(); });
     d.addEventListener('click', function (ev) { if (ev.target === d) sh.close(); });
     var y0 = null, dy = 0, t0 = 0;
-    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
+    head.addEventListener('pointerdown', function (ev) { if (ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; t0 = Date.now(); try { head.setPointerCapture(ev.pointerId); } catch (e) { } });
     head.addEventListener('pointermove', function (ev) { if (y0 == null) return; dy = Math.max(0, ev.clientY - y0); d.style.setProperty('--sm-drag', dy + 'px'); });
     var up = function () { if (y0 == null) return; var fast = dy > 24 && dy / Math.max(1, Date.now() - t0) > 0.5; y0 = null; if (dy > 90 || fast) sh.close(); else d.style.removeProperty('--sm-drag'); };
     head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
@@ -170,7 +147,6 @@
   }
   window.addEventListener('popstate', function () { var top = sheets[sheets.length - 1]; if (top) top.close(true); });
 
-  /* a wallet with no picture of its own: a small paper wallet in the page's ink */
   function plainIcon() {
     var s = h('span', 'gw-ico');
     s.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="#e8dec8" stroke="#8a7f66"/><path d="M8 12.5h14.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5H9.5A1.5 1.5 0 0 1 8 21.5v-9Zm0 0V11a2 2 0 0 1 2-2h10.5" fill="none" stroke="#2a2520" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20.2" cy="17.8" r="1.4" fill="#2a2520"/></svg>';
@@ -184,20 +160,16 @@
     s.appendChild(img);
     return s;
   }
-  /* this very page as a link a wallet app can open (a preview on another host points at the real site) */
   function pageUrl() {
     var file = (location.pathname.split('/').pop() || 'trade.html');
     return /^https:$/.test(location.protocol) ? location.origin + location.pathname : SITE + file;
   }
   function copyText(s, b) {
     var done = function () { if (b._was == null) b._was = b.textContent; b.textContent = 'Copied'; clearTimeout(b._t); b._t = setTimeout(function () { b.textContent = b._was; b._was = null; }, 1400); };
-    function old() { try { var t = h('textarea'); t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; (b.closest('dialog') || document.body).appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) { /* the link is on the screen */ } }
+    function old() { try { var t = h('textarea'); t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; (b.closest('dialog') || document.body).appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) { } }
     try { navigator.clipboard.writeText(s).then(done, old); } catch (e) { old(); }
   }
 
-  /* ---- the sheet a Connect press opens ----
-     Resolves with the wallet picked ({ key, name, provider }) or null when the sheet was closed. opts.note: one line of the
-     page's own about what the wallet is for. */
   var PICK = null;
   function pick(opts) {
     opts = opts || {};
@@ -236,13 +208,12 @@
         }
       }
       fill();
-      listeners.push(fill);          /* a wallet that announces itself late joins the list while it is open */
+      listeners.push(fill);
       sh.onClose = function () { finish(null); };
       sh.open();
     });
   }
 
-  /* ---- connecting ---- */
   function requestAccounts(eth) {
     return eth.request({ method: 'eth_requestAccounts', params: [] }).catch(function (e) {
       if (codeOf(e, [-32603]) == null) throw e;
@@ -253,7 +224,7 @@
     if (!isMetaMask(eth)) return requestAccounts(eth);
     return eth.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] }).then(function () { return eth.request({ method: 'eth_accounts', params: [] }); }, function (e) {
       if (rejected(e) || codeOf(e, [-32002]) != null) throw e;
-      return requestAccounts(eth);      /* a MetaMask without the account list */
+      return requestAccounts(eth);
     });
   }
   function connectWords(e, name) {
@@ -266,7 +237,6 @@
   }
   function chainOf(eth) { return eth.request({ method: 'eth_chainId', params: [] }).then(function (hex) { return parseInt(hex, 16); }); }
 
-  /* ---- HyperEVM: switch, add when the wallet does not know it, and say so plainly when the wallet refuses ---- */
   function switchOnce(eth) {
     return eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: C.chainIdHex }] }).catch(function (err) {
       var code = err && (err.code != null ? err.code : (err.data && err.data.originalError && err.data.originalError.code)), msg = String((err && err.message) || '');
@@ -284,7 +254,6 @@
     if (rejected(e)) return name + ' stayed on ' + where + '. The game runs on HyperEVM: press Switch to HyperEVM and allow it.';
     return name + ' could not move to HyperEVM by itself. In ' + name + ', pick or add the network HyperEVM (chain ID 999, RPC ' + OFFICIAL_RPC + ', currency HYPE), then press again.';
   }
-  /* resolves once the wallet is on HyperEVM; rejects with plain words (e.plain) when it is not */
   function toChain(eth) {
     var name = nameOf(eth), was = null;
     return chainOf(eth).catch(function () { return null; }).then(function (id) {
@@ -297,12 +266,6 @@
     }).catch(function (e) { throw plain(switchWords(e, name, was), 'chain'); });
   }
 
-  /* ---- a Connect press, whole ----
-     opts.always: show the sheet even when the browser offers one wallet (Switch wallet). opts.note: the sheet's own line.
-     opts.onStep('accounts' | 'chain', name): the page says whose turn it is.
-     Resolves null when nothing was picked; else { eth, account, name, chainId, chainOk, say } (say: plain words when the wallet
-     would not move to HyperEVM: it is connected all the same, and the page's key offers the switch again).
-     Rejects with plain words (e.plain) when the wallet refused to connect. */
   function connect(opts) {
     opts = opts || {};
     start();
@@ -326,7 +289,6 @@
       }, function (e) { throw e.plain ? e : plain(connectWords(e, name), 'connect'); });
     });
   }
-  /* a wallet that was connected before: asked quietly (eth_accounts opens nothing). The one picked last, else the only one. */
   function restore() {
     start();
     var list = wallets(), pref = lsGet(WALLET_KEY) || '';
@@ -337,11 +299,9 @@
       return chainOf(w.provider).catch(function () { return null; }).then(function (id) { return { eth: w.provider, account: accounts[0], name: w.name, chainId: id, chainOk: id === C.chainId, say: '' }; });
     }, function () { return null; });
   }
-  /* the signer for the account the page shows (never "the wallet's first account, whichever that is by now") */
   function signer(eth, account) { var E = window.ethers; return new E.JsonRpcSigner(new E.BrowserProvider(eth), E.getAddress(account)); }
 
   window.ConfettiGameWallet = {
-    /* the page's config.json (chain id, name, currency, explorer); without it HyperEVM's own values stand */
     init: function (cfg) {
       if (cfg && Number(cfg.chainId) > 0) { C.chainId = Number(cfg.chainId); C.chainIdHex = cfg.chainIdHex || '0x' + C.chainId.toString(16); }
       if (cfg && cfg.chainName) C.chainName = String(cfg.chainName);

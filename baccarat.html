@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — baccarat</title>
+  <title>Baccarat - confetti_</title>
   <meta name="description" content="Player or Banker: the hand nearer nine wins. Bet on either, or on a tie. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — baccarat">
+  <meta property="og:title" content="Baccarat - confetti_">
   <meta property="og:description" content="Player or Banker: nearer nine wins. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -27,8 +26,6 @@
 </head>
 <body class="cream-page gm-page bc-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. baccarat.js deals the cards
-       (cards.js) onto the table, says why each third card is drawn, and fills in every number. -->
   <div class="sm-root gm-root bc-root" id="bcRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -51,8 +48,6 @@
           <p class="sm-fine gm-sub">Two hands are dealt. The one nearer nine wins.</p>
 
           <div class="bc-play">
-          <!-- the table: the Player's hand on the left, the Banker's on the right, the shoe between them; under them one
-               plain line: why a third card is drawn, then who won. At rest: the two hands' places and the rule. -->
           <div class="bc-stage gm-stage" id="bcStage">
             <span class="gm-seat" id="bcSeatP">Player</span>
             <span class="gm-seat" id="bcSeatB">Banker</span>
@@ -60,7 +55,6 @@
             <p class="gm-sr" id="bcLive" role="status" aria-live="polite"></p>
           </div>
 
-          <!-- the three bets: a press puts the chip on one; what each pays is said on it -->
           <div class="bc-spots" id="bcSpots" role="group" aria-label="Bet on">
             <button type="button" class="bc-spot" id="bcOnP" data-side="player"><b>Player</b><i>pays 1 to 1</i><span class="bc-on" id="bcOnPAmt"></span></button>
             <button type="button" class="bc-spot is-tie" id="bcOnT" data-side="tie"><b>Tie</b><i>pays 8 to 1</i><span class="bc-on" id="bcOnTAmt"></span></button>
@@ -83,7 +77,6 @@
                 <button type="button" data-usd="500" aria-pressed="false">$500</button>
               </div>
             </div>
-            <!-- (a place kept for a limit's sentence beside the key; empty: a round is never cut, a bet that could win more than the limit is not put down) -->
             <p class="sm-fine gm-line g4-cap" id="bcCap" hidden></p>
             <p class="sm-fine gm-line" id="bcLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="bcWallet">Rounds play from your wallet's USDC.</p>

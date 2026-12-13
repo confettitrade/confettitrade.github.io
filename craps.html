@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — craps</title>
+  <title>Craps - confetti_</title>
   <meta name="description" content="Two dice and you are the shooter: bet with the dice or against them. Every roll can be checked. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — craps">
+  <meta property="og:title" content="Craps - confetti_">
   <meta property="og:description" content="Two dice and you are the shooter. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -27,8 +26,6 @@
 </head>
 <body class="cream-page gm-page cp-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. craps.js throws the dice, keeps
-       every bet on its key, says in one line what the dice must do now, and fills in every number. -->
   <div class="sm-root gm-root cp-root" id="cpRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -53,17 +50,14 @@
           </div>
 
           <div class="cp-stage gm-stage" id="cpStage">
-            <!-- the dice, the puck (off on the come-out, on its number once there is a point) and the last totals -->
             <div class="cp-tray" id="cpTray">
               <div class="cp-puck" id="cpPuck" aria-hidden="true"><b>Off</b></div>
               <div class="cp-dice" id="cpDice" aria-hidden="true"><div class="cp-die" id="cpDie0"></div><div class="cp-die" id="cpDie1"></div></div>
               <div class="cp-trail" id="cpTrail" aria-hidden="true"></div>
             </div>
-            <!-- one line: what the dice must do now; under it the table money -->
             <p class="cp-state" id="cpState">&nbsp;</p>
             <p class="cp-money" id="cpMoney">&nbsp;</p>
 
-            <!-- every bet a key: a press puts the chip on it; one that cannot be made now is quiet and says why -->
             <div class="cp-bets" id="cpBets">
               <div class="cp-row is-two">
                 <button type="button" class="cp-bet" id="cpPass" data-kind="1"><b>Pass line</b><i>with the dice<u> · 1 to 1</u></i><span class="cp-on"></span></button>
@@ -99,7 +93,6 @@
                 <button type="button" data-usd="500" aria-pressed="false">$500</button>
               </div>
             </div>
-            <!-- the table's limit, said beside the key on a big screen, only where this round can win more than it -->
             <p class="sm-fine gm-line g4-cap" id="cpCap" hidden></p>
             <p class="sm-fine gm-line" id="cpLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="cpWallet">Rounds play from your wallet's USDC.</p>
@@ -126,7 +119,6 @@
         <button class="gm-share" id="cpShare" type="button" hidden>Share</button>
         <button class="gm-share g4-owe" id="cpOwe" type="button" hidden>Copy message</button>
       </div>
-      <!-- the chip a press puts down, and Undo for what has not been rolled yet -->
       <div class="cp-chiprow" id="cpChipRow">
         <div class="sm-chips cp-betchips" id="cpBetChips" role="group" aria-label="A press bets">
           <button type="button" data-usd="1" aria-pressed="false">$1</button>

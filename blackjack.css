@@ -1,26 +1,13 @@
-/* ==========================================================================
-   confetti_  —  blackjack.css
-   The blackjack page (blackjack.html, blackjack.js). The shell, the form, the
-   sheets and the cards themselves are games.css's; this file only adds the
-   table: its height, the middle of it where the rules are printed and the
-   result is said, the doubled card lying across. Every rule hangs on a .bj-
-   class. No felt: the cards lie on the page's own paper.
-   ========================================================================== */
-
 @media screen {
-  /* the table takes the height the rest of the screen leaves; while a hand is dealt, it and the keys have the page */
   .bj-stage {
     --h: clamp(300px, 46vh, 480px); --h: clamp(300px, calc(100dvh - 470px), 480px);
     position: relative; height: var(--h); margin: 2px 0 0;
     -webkit-user-select: none; user-select: none;
   }
   .gm-seat { z-index: 0; }
-  /* on a phone the table's height is blackjack.js's (cards.js fitPhone): it eases between a hand and the table at rest */
   .bj-stage { transition: height 220ms cubic-bezier(0.3, 0.7, 0.3, 1); }
-  /* the middle of the table: printed rules while it waits; the result, in the page's own type, when a hand ends */
   .bj-mid { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; pointer-events: none; z-index: 1; }
   .bj-mid i { max-width: 92%; font-style: normal; font-size: 12px; line-height: 1.35; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); text-wrap: balance; }
-  /* while a hand is dealt the band carries the rules, printed small, as a table has them */
   .bj-mid.is-print i { font-size: 11px; letter-spacing: 0.12em; opacity: 0.85; }
   .bj-mid.is-res.is-tight b { font-size: 27px; }
   .bj-mid.is-res b { font-family: var(--font-brand); font-weight: 700; font-size: 30px; line-height: 1.1; letter-spacing: -0.015em; color: var(--ink); white-space: nowrap; animation: bj-res 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
@@ -47,6 +34,5 @@
   .bj-mid.is-res b { font-size: 36px; }
 }
 @media screen and (min-width: 1280px) {
-  /* (no bar at the foot here: the keys are under the amount, beside the table) */
   .bj-stage { --h: clamp(440px, 76vh, 760px); --h: clamp(440px, calc(100dvh - 200px), 760px); }
 }

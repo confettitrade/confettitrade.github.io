@@ -1,8 +1,3 @@
-/* confetti_ — games2forced.js (games4)
-   The demo's worked-out games for slots and craps (?demo=1&big=1 and ?demo=1&cap=1): a game number and its two seeds
-   each, found beforehand because nothing the player chooses changes where reels stop or how dice fall. gamesdemo2.js
-   gives the commit of the server's seed before the bet as always, and Fair? checks these like any other game.
-   (Written by the page builder's tool from the machines in gamesmath2.js; when the machines change it is made again.) */
 window.ConfettiGames2Forced = {"slots":{"big":{"0":[
   {"gameId":20001,"serverSeed":"0x4dfcbb507a945f93771a5b5549aeb5afccd318f3bd489314ef99ab746024b435","playerSeed":"0x558946064bf1f2c20277049ec28be068254615682550bc90795fa662673fec1f"},
   {"gameId":20002,"serverSeed":"0xde80688aa50498bbd4bbf7112072ab8f8cee661f940c40591bda88103e7fee6c","playerSeed":"0x94204e2a253319f33e569ebca51d223ac5651d1359df739cc6ba230ec6978821"},

@@ -1,5 +1,4 @@
 {
- "$comment": "Basic strategy for confetti's blackjack, exactly these rules (contracts/src/Blackjack.sol): an endless shoe (every card a fresh draw from a full deck), blackjack pays 3 to 2, the dealer stands on every 17, no hole card and the player loses only the first stake to a dealer blackjack (so play every hand as if the dealer had none), double on any two cards and after a split, split once (a pair of the same rank), split aces one card each, no surrender, no insurance. Made by ops/games/tools/blackjack-edge.js from an exact calculation (a dynamic program over every total: no sampling). Codes: H hit, S stand, D double (where doubling is not possible: hit), Ds double (where doubling is not possible: stand), P split (where splitting is not possible: the hard or soft row). Rows: hard[total], soft[total] (a hand with an ace counted 11), pairs[card]; columns: the dealer's up card (10 = any ten-count, A = ace). A hand at 21 stands by itself.",
  "rules": {
   "shoe": "endless (card = h % 52)",
   "blackjackPays": "3:2",

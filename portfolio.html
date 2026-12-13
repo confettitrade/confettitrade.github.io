@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — portfolio</title>
+  <title>Portfolio - confetti_</title>
   <meta name="description" content="Your Confetti positions, history, realised PnL and FETTI stake, read from HyperEVM.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -22,8 +21,6 @@
   <link rel="stylesheet" href="verify.css?v=verify2">
   <script src="theme-cream.js?v=harden1"></script>
   <style>
-    /* The cream look shows no "Fees paid" row (owner, 2026-11-11). The row stays in the page, hidden, and tabs.js still
-       works its sum out; on the desktop band the four cells after it move up one column. */
     .cream-page .status-grid .pf-fees { display: none; }
     @media (min-width: 901px) {
       body.cream-page[data-page="portfolio"] .status-grid { grid-template-columns: minmax(150px, auto) repeat(8, minmax(0, auto)); }
@@ -76,7 +73,6 @@
 
     <section class="panel tab-section" aria-label="Open positions">
       <div class="panel-head"><span>Open</span><span class="count" id="pfOpenCount"></span></div>
-      <!-- Phones: the 64 px position rows (the trade page's rows), each a link to trade.html#pos=<id> -->
       <div class="ph-only ph-rows pf-rows" id="pfRows"></div>
       <div class="pos-lines dk-table" id="pfOpen">
         <div class="dk-only dk-head" id="pfPosHead" hidden aria-hidden="true"><span>Position</span><span class="dk-r">Size</span><span class="dk-r">Put in</span><span class="dk-r">Entry</span><span class="dk-r">Now</span><span>Liquidation</span><span class="dk-r">P&amp;L</span><span class="dk-r">%</span><span></span></div>
@@ -110,7 +106,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
 
-  <!-- Phones: the Menu sheet (the header's Menu) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phMenuSheet" aria-labelledby="phMenuTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phMenuTitle">Menu</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>
@@ -125,7 +120,6 @@
     </nav>
   </dialog>
 
-  <!-- Phones: the Account sheet (the header's account button) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phAcctSheet" aria-labelledby="phAcctTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phAcctTitle">Account</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>

@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — coin flip</title>
+  <title>Coin flip - confetti_</title>
   <meta name="description" content="Heads or tails for USDC on HyperEVM. Pay in with HYPE, ETH, USDT or Bitcoin. Pick a side, pick an amount, flip.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — coin flip">
+  <meta property="og:title" content="Coin flip - confetti_">
   <meta property="og:description" content="Heads or tails for USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -25,7 +24,6 @@
 </head>
 <body class="cream-page fl-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. flip.js fills in every number. -->
   <div class="sm-root fl-root" id="flRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -46,7 +44,6 @@
             <span class="fl-pays" id="flPays" aria-live="off">Win pays —</span>
           </div>
 
-          <!-- the coin: two faces on one disc, tossed and turned by flip.js -->
           <div class="fl-stage" id="flStage" aria-hidden="true">
             <div class="fl-lift" id="flLift">
               <div class="fl-coin" id="flCoin">
@@ -76,7 +73,6 @@
             <i class="fl-shadow" id="flShadow"></i>
           </div>
 
-          <!-- the result: its room is always there, so nothing under it moves -->
           <div class="fl-result" id="flResult" role="status" aria-live="polite">
             <p class="fl-res-big" id="flResBig">Heads or tails?</p>
             <p class="fl-res-sub" id="flResSub">Pick a side, pick an amount, flip.</p>

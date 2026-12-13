@@ -98,7 +98,6 @@
     "simpleDesktop": "default"
   },
   "fetti": {
-    "$comment": "FETTI levels and money back (fetti.js; PLAN.md 3.5). moneyBack: the level key, the level sheet and the lines, on a v5 config only. levels: [FETTI staked, % back], used only when perks.json does not carry the perks bot's own rules. perksUrl: the bot's public books, a file on this site. addShare: the share of the page's own part of an Add money order that stays, by the level held for the last 7 days (levels 0 to 4). draw.on / table.on: the weekly prize draw's and the FETTI table's entries on the pages; both off until the owner turns them on (the draw's line in the terms shows with it).",
     "moneyBack": true,
     "perksUrl": "perks.json",
     "levels": [
@@ -148,7 +147,6 @@
   "borrowFreeHours": 1,
   "maxWinBps": 2500,
   "impactDefaults": {
-    "$comment": "Used for PnL estimates only until the live curve is read from instrument(id). positionMultiplier 130,000,000 reproduces the published 88% / 74% kept-gain targets (1% / 0.1% move).",
     "baseRateBps": 1000,
     "rateMultiplier": 15000,
     "referenceNotionalUsd": 20000,

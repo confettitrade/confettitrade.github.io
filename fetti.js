@@ -1,35 +1,6 @@
-/* confetti_  —  fetti.js
-   FETTI levels and money back on the cream pages (the owner, 2026-11-19: "i want fetti to be an exchange token", "plan it i
-   want it part of v5", then "yes on all"; the plan: cf_w/fetti_token/PLAN.md, section 3.5).
-
-   What it is, in one line: stake a little FETTI and part of what your own trades paid in comes back as trading money, 7 days
-   after each trade, as long as the FETTI stayed staked. Four levels, counted in FETTI (never in dollars): 0.05 / 0.5 / 3 / 15
-   FETTI for 10 / 20 / 30 / 40% back. Nothing here pays anyone: the payments are the perks bot's (ops/fetti/perks.py), from
-   its own wallet, by Exchange.depositFor; this file only reads and shows, and runs the three wallet steps of "Get Level 1"
-   (buy FETTI with HYPE on HyperSwap, approve, stake) for the person, each one confirmed in their own wallet.
-
-   One small api, window.ConfettiFetti, for simple.js (the Home key, the level sheet, the result line, the Menu line, the
-   Add money share) and tabs.js (the $FETTI page's "Your level" card, its counters and the unstake line).
-
-   Where the numbers come from:
-   - the levels: perks.json "levels" (the bot's own rules file, ops/fetti/rules.json, as it publishes them), else config.json
-     fetti.levels, else the plan's launch numbers;
-   - what is coming back to a wallet, what its trades would have brought at each level, the level it held for the last 7
-     days: perks.json (written by the perks bot, recomputable from chain events with its --check);
-   - what a wallet has staked, holds and may spend: the chain (Staking, FETTI, the wallet's HYPE), read here;
-   - the dollar price of a level: the HyperSwap pool's own reserves and Hyperliquid's HYPE price, the price move included.
-     It decides nothing: no rule anywhere reads a FETTI price to set a dollar amount.
-
-   Switches (config.json "fetti"): moneyBack (the level key, the sheet and the lines; v5 configs only), draw.on (the weekly
-   prize draw's entries) and table.on (the FETTI table's entries). The draw and the table ship off: with their switch off
-   nothing of them is drawn or read.
-
-   Every address a send goes to is pinned below and must equal config.json; the pool is checked on chain before the first send
-   (the $FETTI page's own swap box check). No key is ever asked for or held: the wallet signs. */
 (function () {
   'use strict';
 
-  /* ---- BEGIN PINNED FETTI (FETTI, Staking, HyperSwap V2 FETTI / WHYPE) ---- */
   var PINS = {
     confetti: '0x995b36d7e33680fc6fa1db6fa4dc8e475b5233a2',
     staking: '0x2bf4976eb70cdcc03871ab60977fc4292587ce9a',
@@ -37,14 +8,12 @@
     pair: '0x9cD9b6514f28325c8F18F1c5aBe311D5c737D930',
     whype: '0x5555555555555555555555555555555555555555'
   };
-  /* ---- END PINNED FETTI ---- */
   var ZERO = '0x0000000000000000000000000000000000000000';
   var DEAD = '0x000000000000000000000000000000000000dEaD';
   var CHAIN_ID = 999;
   var RPC_HOSTS = ['rpc.hyperliquid.xyz', 'hyperliquid.drpc.org', 'rpc.purroofgroup.com'];
   var DEFAULT_RPC = 'https://rpc.hyperliquid.xyz/evm', DEFAULT_INFO = 'https://api.hyperliquid.xyz/info';
 
-  /* The fragments this file calls, each one as tabs.js has it (the same names, so ops/check_site_abi.js can check them). */
   var STAKING_ABI = [
     'function stake(uint256 amount)',
     'function activeStakeOf(address user) view returns (uint256)',
@@ -55,8 +24,6 @@
     'function allowance(address owner, address spender) view returns (uint256)',
     'function approve(address spender, uint256 value) returns (bool)'
   ];
-  /* HyperSwap V2 is a Camelot-style fork: the native-coin buy is the ...SupportingFeeOnTransferTokens one with a referrer
-     (zero: no share to anyone); getReserves carries each token's swap cost in FEE_DENOMINATOR parts. */
   var SWAP_ROUTER_ABI = [
     'function factory() view returns (address)',
     'function WETH() view returns (address)',
@@ -70,13 +37,12 @@
     'function FEE_DENOMINATOR() view returns (uint256)'
   ];
 
-  /* the plan's launch numbers, used only when neither perks.json nor config.json says otherwise */
   var LEVELS = [[0.05, 10], [0.5, 20], [3, 30], [15, 40]];
-  var ADD_SHARE = [1, 0.5, 0, 0, 0];          /* the page's own share of an Add money order, by the level held 7 days */
+  var ADD_SHARE = [1, 0.5, 0, 0, 0];
   var HOLD_DAYS = 7, PAY_UTC_MIN = 30, PER_FETTI_DAY = 10, WARM_S = 3600;
-  var BUY_ROOM = 0.01;                          /* the buy asks for this much more FETTI than the level needs: room for the price to move */
-  var HYPE_KEEP = 20000000000000000n;           /* 0.02 HYPE stays in the wallet for the three steps' own network cost and the trades after */
-  var STALE_S = 3 * 86400;                      /* a perks.json older than this says nothing personal */
+  var BUY_ROOM = 0.01;
+  var HYPE_KEEP = 20000000000000000n;
+  var STALE_S = 3 * 86400;
   var POOL_MS = 15000, ME_MS = 15000, PERKS_MS = 300000, DRAW_MS = 300000;
 
   var X = {
@@ -87,27 +53,22 @@
     me: {}, meP: {}, read: null, checked: false, checkP: null
   };
 
-  /* ---- small things ---- */
-
   function E() { return window.ethers; }
-  /* an error whose message is the sentence the page shows (simple.js errText reads .plain) */
   function said(t) { var x = new Error(t); x.plain = t; return x; }
   function low(a) { return String(a || '').toLowerCase(); }
   function same(a, b) { return !!a && !!b && low(a) === low(b); }
   function num(v, d) { if (v == null || v === '' || typeof v === 'boolean') return d; var n = Number(v); return isFinite(n) ? n : d; }
   function fcfg() { var c = X.cfg && X.cfg.fetti; return c && typeof c === 'object' ? c : {}; }
   function sub(name) { var c = fcfg()[name]; return c && typeof c === 'object' ? c : {}; }
-  function tell() { X.subs.forEach(function (f) { try { f(); } catch (e) { /* a reader never breaks this file */ } }); }
+  function tell() { X.subs.forEach(function (f) { try { f(); } catch (e) { } }); }
   function now() { return Date.now() / 1000; }
   function hostOk(url) {
     try { var u = new URL(url); return u.protocol === 'https:' && RPC_HOSTS.indexOf(u.hostname) >= 0; } catch (e) { return false; }
   }
-  /* a same-site path only (perks.json, draw.json): never another host's file */
   function localPath(p, dflt) { p = String(p || dflt); return /^[a-z0-9_\-]+(\/[a-z0-9_\-]+)*\.json$/i.test(p) ? p : dflt; }
-  function raw18(n) { var t = Number(n).toFixed(12); if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, ''); return E().parseUnits(t || '0', 18); }      /* 12 places: no float tail (0.05 is 0.05) */
+  function raw18(n) { var t = Number(n).toFixed(12); if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, ''); return E().parseUnits(t || '0', 18); }
   function tok(rawv) { return Number(E().formatUnits(rawv, 18)); }
 
-  /* Money and FETTI as the cream pages say them: $11.12, $0.40, 0.05 FETTI, 1.2 FETTI, 15 FETTI */
   function usd(n) { return n == null || !isFinite(n) ? '$—' : '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function usdAbout(n) {
     if (n == null || !isFinite(n)) return '$—';
@@ -122,15 +83,11 @@
   function day(ts) { var d = new Date(ts * 1000); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
   function clock(ts) { var d = new Date(ts * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
-  /* ---- the rules ---- */
-
   function v5() { return !!X.cfg && Number(X.cfg.version) >= 5; }
-  /* money back's pages: a v5 config with the switch on */
   function on() { return v5() && fcfg().moneyBack === true; }
   function drawOn() { return on() && sub('draw').on === true; }
   function tableOn() { return on() && sub('table').on === true; }
 
-  /* [{ n, fetti, pct }], lowest first; a list that is not a clean ladder is not used */
   function cleanLevels(list) {
     if (!Array.isArray(list) || list.length < 1 || list.length > 8) return null;
     var out = [], last = 0, lastPct = 0;
@@ -152,13 +109,10 @@
   function perFettiDay() { var p = fresh(); return num(p && p.perFettiDayUsd, num(fcfg().perFettiDayUsd, PER_FETTI_DAY)); }
   function payMin() { var p = fresh(); return num(p && p.payUtcMinute, num(fcfg().payUtcMinute, PAY_UTC_MIN)); }
 
-  /* the first payment time on or after a trade's hold is over: blocks 7 days old, paid once a day at 00:30 UTC */
   function payDay(tradeTs) {
     var t = tradeTs + holdDays() * 86400, d = Math.floor(t / 86400) * 86400 + payMin() * 60;
     return d >= t ? d : d + 86400;
   }
-
-  /* ---- perks.json: the bot's books, as public numbers ---- */
 
   function fresh() { var p = X.perks; return p && p.at > 0 && now() - p.at < STALE_S ? p : null; }
   function clean(p) {
@@ -189,7 +143,6 @@
   }
   function mine(account) { var p = fresh(); return p && account ? p.wallets[low(account)] || null : null; }
   function totals() { var p = fresh(); return p ? p.totals : null; }
-  /* the level this wallet held for every hour of the last 7 days (perks.json): the Add money share goes by it, never by the live stake */
   function held(account) { var m = mine(account); return m && !m.skip ? m.held : 0; }
   function addShare(account) {
     if (!on()) return 1;
@@ -197,8 +150,6 @@
     var n = held(account), f = num(list[Math.min(n, list.length - 1)], 1);
     return f >= 0 && f <= 1 ? f : 1;
   }
-
-  /* ---- the chain: the pool, the wallet's stake and balances ---- */
 
   function reader() {
     if (X.read) return X.read;
@@ -208,12 +159,10 @@
       pair: new e.Contract(PINS.pair, SWAP_PAIR_ABI, pv), router: new e.Contract(PINS.router, SWAP_ROUTER_ABI, pv) };
     return X.read;
   }
-  /* config.json must name exactly the pinned contracts, or this copy of the site buys and stakes nothing */
   function agreed() {
     var c = X.cfg || {}, k = c.contracts || {}, s = c.swap || {};
     return same(k.confetti, PINS.confetti) && same(k.staking, PINS.staking) && same(s.router, PINS.router) && same(s.pair, PINS.pair) && same(s.whype, PINS.whype);
   }
-  /* the pool on chain against the pins (as the $FETTI page's swap box checks it): router's WETH, both factories, both tokens */
   function check() {
     if (X.demo) return Promise.resolve(true);
     if (X.checked) return Promise.resolve(true);
@@ -230,26 +179,23 @@
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'allMids' }) })
       .then(function (r) { return r.json(); }).then(function (m) { var v = Number(m && m.HYPE); if (v > 0) X.hypeUsd = v; });
   }
-  /* maxMs: how old a read may be (default 15 s; true: read now) */
   function loadPool(maxMs) {
     if (X.demo) return Promise.resolve(X.pool);
     if (X.poolP) return X.poolP;
     if (maxMs !== true && X.pool && Date.now() - X.poolAt < (maxMs > 0 ? maxMs : POOL_MS)) return Promise.resolve(X.pool);
     var r = reader();
-    return X.poolP = Promise.all([r.pair.getReserves(), X.den ? X.den : r.pair.FEE_DENOMINATOR(), X.whype0 != null ? X.whype0 : r.pair.token0().then(function (t) { return same(t, PINS.whype); }), readHypeUsd().catch(function () { /* the last price */ })]).then(function (v) {
+    return X.poolP = Promise.all([r.pair.getReserves(), X.den ? X.den : r.pair.FEE_DENOMINATOR(), X.whype0 != null ? X.whype0 : r.pair.token0().then(function (t) { return same(t, PINS.whype); }), readHypeUsd().catch(function () { })]).then(function (v) {
       var a = BigInt(v[0][0]), b = BigInt(v[0][1]), fa = BigInt(v[0][2]), fb = BigInt(v[0][3]);
       X.den = BigInt(v[1]); X.whype0 = v[2];
       X.pool = X.whype0 ? { hype: a, fetti: b, cost: fa } : { hype: b, fetti: a, cost: fb };
       X.poolAt = Date.now();
-    }).catch(function () { /* the last pool, or none */ }).then(function () { X.poolP = null; tell(); return X.pool; });
+    }).catch(function () { }).then(function () { X.poolP = null; tell(); return X.pool; });
   }
-  /* the HYPE it takes to buy `out` FETTI (raw), the pair's own sum; null when the pool cannot give it */
   function hypeFor(out) {
     var p = X.pool, den = X.den || 100000n;
     if (!p || !(out > 0n) || out >= p.fetti) return null;
     return p.hype * out * den / ((p.fetti - out) * (den - p.cost)) + 1n;
   }
-  /* a would-be buy of n FETTI: HYPE in, dollars, how far it moves the price */
   function quote(n) {
     if (!(n > 0)) return { fetti: 0, hype: 0n, usd: 0, move: 0 };
     var out = raw18(n), inn = hypeFor(out), p = X.pool;
@@ -269,11 +215,9 @@
     var r = reader();
     return X.meP[a] = Promise.all([r.staking.activeStakeOf(account), r.staking.warmingOf(account), r.fetti.balanceOf(account), r.fetti.allowance(account, PINS.staking), r.pv.getBalance(account)]).then(function (v) {
       X.me[a] = { read: Date.now(), active: BigInt(v[0]), warming: BigInt(v[1][0]), warmAt: Number(v[1][1]), wallet: BigInt(v[2]), allowance: BigInt(v[3]), hype: BigInt(v[4]) };
-    }).catch(function () { /* the last read, or none */ }).then(function () { delete X.meP[a]; tell(); return X.me[a] || null; });
+    }).catch(function () { }).then(function () { delete X.meP[a]; tell(); return X.me[a] || null; });
   }
-  /* what counts for the level now: the active stake, and a warm-up that is over (the contract moves it on the next action) */
   function counted(m) { if (!m) return NaN; return tok(m.active) + (m.warming > 0n && m.warmAt <= now() ? tok(m.warming) : 0); }
-  /* a wallet's level as it stands: { known, count, level, warming, warmAt, wallet, hype } */
   function standing(account) {
     var m = X.me[low(account)];
     if (!m) return { known: false, count: NaN, level: 0 };
@@ -281,10 +225,6 @@
     return { known: true, count: c, level: levelFor(c), warming: warm ? tok(m.warming) : 0, warmAt: warm ? m.warmAt : 0, wallet: tok(m.wallet), hype: m.hype, soon: warm ? levelFor(c + tok(m.warming)) : 0 };
   }
 
-  /* ---- getting a level: what it takes, then the three wallet steps ---- */
-
-  /* the steps to reach level n from where the wallet is: FETTI it still needs (after what it already has staked and holds),
-     what it buys, the HYPE that costs, which steps the wallet will be asked for, and what stops it */
   function plan(account, n) {
     var l = level(n), m = X.me[low(account)];
     if (!l) return null;
@@ -305,17 +245,12 @@
       var have = m.hype - HYPE_KEEP;
       if (have < inn) out.why = 'This takes ' + Number(tok(inn).toPrecision(3)) + ' HYPE from your wallet, plus a little for the network. Your wallet has ' + Number(tok(m.hype).toPrecision(3)) + ' HYPE.';
     } else out.usd = 0;
-    /* the stake: everything bought, and what came from the wallet. Approve exactly that when the allowance is short */
     out.stakeEst = buyRaw > 0n ? m.wallet + raw18(out.buy * (1 + BUY_ROOM)) : needRaw;
     if (m.allowance < out.stakeEst) out.steps.push('approve');
     out.steps.push('stake');
     return out;
   }
 
-  /* Run the steps of a plan with the person's own wallet (an EIP-1193 provider). onStep(i, of, word) says which one the wallet
-     is showing. Each step waits for its receipt before the next is asked; a step that fails ends the run and says which. The
-     run never asks for more than plan() showed: the buy's HYPE is the quoted amount, the stake is what the wallet holds of
-     the level's FETTI after the buy, the approval is exactly that stake. alive(): false once the person closed the sheet. */
   function run(account, p, eth, onStep, alive) {
     alive = alive || function () { return true; };
     if (!p || p.done || p.why || p.loading || !p.steps.length) return Promise.reject(said(p && p.why ? p.why : 'Nothing to do.'));
@@ -350,7 +285,6 @@
       chain = chain.then(function () { return loadMe(me, true); }).then(function (m2) {
         if (!m2) throw said('Your wallet could not be read just now. Your FETTI is in your wallet: stake it on the $FETTI page.');
         var need = raw18(p.need);
-        /* after a buy: all of it is staked (it was bought for this). Without one: the level's shortfall from the wallet */
         amt = p.steps.indexOf('buy') >= 0 ? m2.wallet : (m2.wallet >= need ? need : m2.wallet);
         if (!(amt > 0n) || (p.steps.indexOf('buy') >= 0 && m2.wallet <= before)) throw said('The FETTI did not arrive in your wallet. Nothing more was asked.');
         if (m2.allowance >= amt) return null;
@@ -360,7 +294,7 @@
         return new e.Contract(PINS.confetti, CONFETTI_ABI, signer).approve(PINS.staking, amt).then(wait);
       }).then(function () {
         if (!alive()) throw stop();
-        if (p.steps.indexOf('approve') >= 0 && i < of - 1) of--;          /* an approval that turned out not to be needed */
+        if (p.steps.indexOf('approve') >= 0 && i < of - 1) of--;
         onStep(++i, of, 'stake');
         return new e.Contract(PINS.staking, STAKING_ABI, signer).stake(amt).then(wait);
       }).then(function () { return loadMe(me, true); }).then(function () { return { staked: tok(amt) }; });
@@ -368,10 +302,6 @@
     });
   }
 
-  /* ---- what a trade brings back ---- */
-
-  /* t: { open, close } in dollars (what opening and closing it took), liq, ts (seconds), account, capped (the trade paid the
-     capped share, not the full rate: money back leaves it out). Returns { usd, at, level, pct, capped, upTo } or null. */
   function tradeBack(t, n) {
     if (!t || t.capped) return null;
     var m = mine(t.account);
@@ -380,14 +310,12 @@
     var l = level(lv);
     if (!l) return null;
     var paid = (t.open > 0 ? t.open : 0) + (!t.liq && t.close > 0 ? t.close : 0);
-    var base = paid * (m && m.ref === false ? 1 : 0.85);          /* a referred wallet's referrer took a share first: said low, never high */
+    var base = paid * (m && m.ref === false ? 1 : 0.85);
     var v = base * l.pct / 100, cap = perFettiDay() * Math.max(l.fetti, standing(t.account).count || 0), upTo = false;
     if (cap > 0 && v > cap) { v = cap; upTo = true; }
     if (!(v >= 0.005)) return null;
     return { usd: v, at: payDay(t.ts || now()), level: lv, pct: l.pct, upTo: upTo };
   }
-
-  /* ---- the weekly draw (off until its switch and its line in the terms) ---- */
 
   function loadDraw(force) {
     if (!drawOn()) return Promise.resolve(null);
@@ -401,12 +329,9 @@
         Object.keys(t).forEach(function (a) { var v = num(t[a], 0); if (/^0x[0-9a-fA-F]{40}$/.test(a) && v > 0) tk[low(a)] = v; });
         X.draw = { prize: Math.max(0, num(w.prizeUsd, 0)), drawAt: num(w.drawAt, 0), total: Math.max(0, num(w.totalTickets, 0)), tickets: tk,
           last: w.last && typeof w.last === 'object' ? { winner: /^0x[0-9a-fA-F]{40}$/.test(w.last.winner) ? w.last.winner : '', prize: Math.max(0, num(w.last.prizeUsd, 0)) } : null };
-      }, function () { /* the last one */ }).then(function () { X.drawP = null; tell(); return X.draw; });
+      }, function () { }).then(function () { X.drawP = null; tell(); return X.draw; });
   }
 
-  /* ---- the demo (the page's own pretend account; nothing is read from the chain or sent) ---- */
-
-  /* fx (localhost only, for the previews): none | l1 | l2 | warm | nohype | new */
   function demoSetup() {
     var e = E(), a = '0xde00000000000000000000000000000000000001', fx = X.fx || 'none', t = Math.floor(now());
     X.hypeUsd = 67; X.den = 100000n; X.whype0 = true;
@@ -441,9 +366,6 @@
     });
   }
 
-  /* ---- start ---- */
-
-  /* setup(cfg, { demo }): once per page, with its config. Reads start when a page asks (loadPerks, loadPool, loadMe). */
   function setup(cfg, opts) {
     X.cfg = cfg || {};
     X.demo = !!(opts && opts.demo);

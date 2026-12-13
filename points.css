@@ -1,6 +1,3 @@
-/* points: header pill, panel, toasts. Tokens come from paper.css (so the night theme follows). */
-
-/* ---- header pill ---------------------------------------------------------------------- */
 .pts-pill {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   min-height: 28px; padding: 0 10px;
@@ -19,7 +16,6 @@
 .header-actions .pts-pill, .header-tools .pts-pill { margin-right: 2px; }
 .pts-pill-top { margin-left: auto; }
 
-/* ---- panel ---------------------------------------------------------------------------- */
 .points-panel { margin-top: var(--gap); scroll-margin-top: calc(var(--header-h) + 8px); }
 .points-panel:empty { display: none; }
 .pts-head {
@@ -85,7 +81,6 @@
 .pts-board .is-you, .pts-you { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .pts-you { margin-top: 4px; border-top: 1px solid var(--rule); }
 
-/* ---- toasts --------------------------------------------------------------------------- */
 .pts-toasts { position: fixed; left: var(--gutter); bottom: var(--gutter); z-index: 61; display: flex; flex-direction: column; gap: 8px; width: min(300px, calc(100vw - 2 * var(--gutter))); pointer-events: none; }
 .pts-toast {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -98,7 +93,6 @@
 .pts-toast.is-out { opacity: 0; transform: translateY(6px); }
 @keyframes pts-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-/* ---- index.html call-out -------------------------------------------------------------- */
 .pts-callout { margin: 0 0 20px; font-size: var(--text-md); color: var(--ink-muted); }
 .pts-callout a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .pts-callout b { color: var(--accent); font-weight: 600; }
@@ -120,7 +114,6 @@
   .pts-bb i { transition: none; }
 }
 
-/* ---- the points bar: the paper palette's green, bold, top of every page ------------------ */
 .pts-bar, .pts-bar:hover {
   position: sticky; top: 0; z-index: 60;
   display: flex; align-items: center; gap: 16px; flex-wrap: nowrap;
@@ -142,7 +135,6 @@
 .pts-bar:hover .pts-bar-cta { background: var(--pos); color: var(--pts-bar-bg, #e6f0e8); }
 @media (prefers-color-scheme: dark) { .pts-bar, .pts-bar:hover { --pts-bar-bg: #16261d; } }
 html[data-theme="night"] .pts-bar, html[data-theme="night"] .pts-bar:hover, html.night .pts-bar, html.night .pts-bar:hover { --pts-bar-bg: #16261d; }
-/* the tagline only shows where it fits whole (it was cut to "Referrals pay the m..." around 800 px) */
 @media (max-width: 1023px) { .pts-bar .pts-bar-note { display: none; } }
 @media (max-width: 640px) {
   .pts-bar { gap: 10px; padding: 0 12px; min-height: 40px; }
@@ -152,7 +144,6 @@ html[data-theme="night"] .pts-bar, html[data-theme="night"] .pts-bar:hover, html
   .pts-bar .pts-bar-cta { font-size: 11px; padding: 6px 9px; }
 }
 
-/* ---- under the bar: the page headers and sticky columns stick below it, not behind it -------------------------- */
 html.has-pts-bar { --pts-bar-h: 44px; }
 html.has-pts-bar .header { top: var(--pts-bar-h); }
 html.has-pts-bar .trade-side { top: calc(var(--header-h) + var(--gap) + var(--pts-bar-h)); }
@@ -162,7 +153,6 @@ html.has-pts-bar .points-panel { scroll-margin-top: calc(var(--header-h) + var(-
   html.has-pts-bar { --pts-bar-h: 40px; }
 }
 
-/* ---- Send: the control in the bar, and its panel (shown only when a relay address is configured) ---------- */
 .pts-bar .pts-bar-send {
   -webkit-appearance: none; appearance: none; flex: none; cursor: pointer; margin: 0; border-radius: 0;
   font-family: var(--font-mono); font-weight: 600; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1;
@@ -206,22 +196,17 @@ html.has-pts-bar .points-panel { scroll-margin-top: calc(var(--header-h) + var(-
   .pts-bar.has-send .pts-pill-delta { display: none; }
 }
 
-/* ---- landing: one green, bold line under the hero (the bar's palette) ------------------------------------- */
 .pts-banner { padding: 14px 0; background: #e6f0e8; border-top: 1px solid var(--pos); border-bottom: 2px solid var(--pos); }
 .pts-banner p { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: clamp(18px, 2.4vw, 26px); line-height: 1.3; letter-spacing: 0.01em; color: var(--pos); }
 .pts-banner a { color: inherit; text-decoration: none; }
 .pts-banner a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 html[data-theme="night"] .pts-banner { background: #16261d; }
 
-/* phones (<= 640 px): the type floor, nothing under 12 px; inputs are set to 16 px in paper.css */
 @media (max-width: 640px) {
   .pts-pill-label, .pts-rules b i, .pts-ad em { font-size: 12px; }
   .pts-bar .pts-bar-cta, .pts-bar .pts-bar-send { font-size: 12px; }
 }
 
-/* ---- phones (<= 640 px), build 8: the points pill in the compact header replaces the bar ----------------
-   Only on a page whose header carries the pill (points.js sets html.has-ph-pts); docs, terms, contracts and
-   the landing page keep the bar. The pill is not green (green means profit): an accent square, the number. */
 @media (max-width: 640px) {
   html.has-ph-pts .pts-bar { display: none; }
   html.has-pts-bar.has-ph-pts { --pts-bar-h: 0px; }
@@ -242,7 +227,6 @@ html[data-theme="night"] .pts-banner { background: #16261d; }
   .ph-pts-delta:empty { display: none; }
   .ph-pts-delta.is-on { opacity: 1; transition: none; }
 }
-/* the narrowest phones: "Earn" alone, and no delta beside the number */
 @media (max-width: 374px) {
   .ph-pts-word, .ph-pts-delta { display: none; }
 }

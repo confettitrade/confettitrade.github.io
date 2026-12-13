@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz https://api.relay.link; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — casino</title>
+  <title>Casino - confetti_</title>
   <meta name="description" content="The confetti_ casino floor: coin flip, crash, plinko, blackjack, hold’em, roulette, baccarat, slots, mines and craps, plus the sportsbook. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — casino">
+  <meta property="og:title" content="Casino - confetti_">
   <meta property="og:description" content="Ten casino games and a sportsbook. USDC on HyperEVM, straight from your wallet.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -24,9 +23,6 @@
 </head>
 <body class="cream-page fd-page">
 
-  <!-- The casino floor: the ten games and the sportsbook, each key a plain link to its page. Simple's shell (simple.css);
-       the game keys are the ones the trading screen carried (simple.js gamesCard), drawn here as markup.
-       front.js fills in the wallet's balance when one is connected. -->
   <div class="sm-root fd-root" id="fdRoot" data-page="casino" data-state="out">
     <header class="sm-top">
       <a class="sm-chip sm-back-key" href="index.html" aria-label="Back to the entrance"><span><i class="sm-back-arr" aria-hidden="true">←</i><b>Entrance</b></span></a>

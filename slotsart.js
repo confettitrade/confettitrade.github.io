@@ -1,19 +1,3 @@
-/* confetti_ — slotsart.js (games4)
-   The slot machines' symbols, drawn here and nowhere else: three small worlds in the site's own hand (a flat paper shape,
-   an ink line of one weight round it, the site's ink and its four accents: green, rose, ochre and khaki, on the paper's
-   own tones). Nothing is copied from anywhere: no fruit, no bells, no sevens.
-
-     the desk    (machine 0: three reels, one line)   a blank, a paper clip, a pencil, a push pin, an ink bottle,
-                                                       an envelope, and the top prize: confetti's own seal
-     the folds   (machine 1: five reels, ten lines)   a boat, a plane, a pinwheel, a heart; a fox, a crane, a star;
-                                                       the wild (a sheet marked WILD) and the scatter (a lantern)
-     the party   (machine 2: five reels, five lines)  a balloon, a hat, a blower, a sweet; a gift, a cake, a crown;
-                                                       the wild (a popper marked WILD) and the scatter (a ticket)
-
-   Every symbol is drawn in a box of 100 by 100 by a few paths; sprite() keeps each as a small canvas at the size and
-   pixel ratio the reels need (and a second, smeared down its length, for a reel at speed), so a frame of the reels is a
-   handful of blits. The ids and their roles are the game's (GAMES_SPEC_ADDENDA.md J.4); the look and the words are
-   this page's. */
 (function () {
   'use strict';
 
@@ -25,10 +9,8 @@
   function shape(c, d, col, lw) { fill(c, d, col); line(c, d, lw); }
   function disc(c, x, y, r, col, lw) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); if (col) { c.fillStyle = col; c.fill(); } if (lw !== 0) { c.lineWidth = lw || LW; c.strokeStyle = T.ink; c.stroke(); } }
   function turn(c, deg, fn, cx, cy) { c.save(); c.translate(cx == null ? 50 : cx, cy == null ? 50 : cy); c.rotate(deg * Math.PI / 180); c.translate(-(cx == null ? 50 : cx), -(cy == null ? 50 : cy)); fn(); c.restore(); }
-  /* a ribbon: a line with an ink edge (the line drawn twice) */
   function ribbon(c, d, col, w) { line(c, d, w + 6.4, T.ink); line(c, d, w, col); }
   function word(c, s, x, y, px, col, font, weight) { c.font = (weight || 700) + ' ' + px + 'px ' + (font || T.font); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = col || T.ink; c.fillText(s, x, y); }
-  /* a few pieces of confetti (the site's own): x, y, turn, colour */
   function bits(c, list) { list.forEach(function (b) { c.save(); c.translate(b[0], b[1]); c.rotate(b[2]); c.fillStyle = b[3]; c.fillRect(-4.2, -2.3, 8.4, 4.6); c.restore(); }); }
   function star(c, cx, cy, R, r, col, lw, facet) {
     var i, a, pts = [];
@@ -41,7 +23,6 @@
     return pts;
   }
 
-  /* ==== the desk ==== */
   var DESK = [
     { name: 'blank', plural: 'blanks', draw: function (c) { line(c, 'M40 50H60', 4, T.rule); } },
     { name: 'paper clip', plural: 'paper clips', draw: function (c) {
@@ -87,7 +68,6 @@
     { name: 'seal', plural: 'seals', draw: function (c) {
       shape(c, 'M38 62L27 95L40 87L49 95L52 66Z', T.ochre);
       shape(c, 'M62 62L73 95L60 87L51 95L48 66Z', T.ochre);
-      /* a rosette of twelve scallops */
       var i, a, n = 12, cx = 50, cy = 42, R = 29;
       c.beginPath();
       for (i = 0; i < n; i++) { a = i * 6.2832 / n; c.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, 8.2, a - 1.75, a + 1.75); }
@@ -98,7 +78,6 @@
     } }
   ];
 
-  /* ==== the folds ==== */
   var FOLDS = [
     { name: 'boat', plural: 'boats', draw: function (c) {
       shape(c, 'M50 16L76 58H24Z', T.paper);
@@ -141,11 +120,11 @@
       disc(c, 36, 47, 3.4, T.ink, 0); disc(c, 64, 47, 3.4, T.ink, 0);
     } },
     { name: 'crane', plural: 'cranes', draw: function (c) {
-      shape(c, 'M58 60L95 36L74 70Z', T.paper);                      /* the tail */
-      shape(c, 'M40 62L16 26L30 68Z', T.paper);                       /* the neck */
-      shape(c, 'M16 26L3 35L19 32Z', T.rose, 3);                      /* the beak */
-      shape(c, 'M30 68L50 86L74 70L52 58Z', T.sunk);                  /* the body */
-      shape(c, 'M34 62L58 8L70 62Z', T.paper);                        /* the wing */
+      shape(c, 'M58 60L95 36L74 70Z', T.paper);
+      shape(c, 'M40 62L16 26L30 68Z', T.paper);
+      shape(c, 'M16 26L3 35L19 32Z', T.rose, 3);
+      shape(c, 'M30 68L50 86L74 70L52 58Z', T.sunk);
+      shape(c, 'M34 62L58 8L70 62Z', T.paper);
       fill(c, 'M58 8L70 62H52Z', T.sunk);
       line(c, 'M34 62L58 8L70 62Z');
       line(c, 'M58 8L52 62', 2.6);
@@ -169,7 +148,6 @@
     } }
   ];
 
-  /* ==== the party ==== */
   var PARTY = [
     { name: 'balloon', plural: 'balloons', draw: function (c) {
       line(c, 'M50 76Q43 83 51 89Q57 93 50 98', 3);
@@ -248,7 +226,6 @@
   function world(i) { return WORLDS[i] || WORLDS[0]; }
   function symbol(w, s) { var W = world(w); return W.symbols[s] || W.symbols[0]; }
 
-  /* one symbol into a box at (x, y), size px a side: a soft shadow under the shape (paper lying on paper), then the shape */
   function draw(c, w, s, x, y, size, o) {
     var sy = symbol(w, s), k = size / 100;
     c.save(); c.translate(x, y); c.scale(k, k);
@@ -263,8 +240,6 @@
     sy.draw(c);
     c.restore();
   }
-  /* a symbol kept as a small canvas: px a side in CSS pixels at a pixel ratio; smear: drawn several times down its
-     length, faint (a reel at speed) */
   var SPRITES = {};
   function sprite(w, s, px, dpr, smear) {
     var key = [w, s, px, dpr, smear ? 1 : 0].join(':'), cv = SPRITES[key];
@@ -273,19 +248,16 @@
     cv = document.createElement('canvas'); cv.width = n; cv.height = n;
     var c = cv.getContext('2d'), pad = 0.08 * n, inner = n - 2 * pad, i;
     if (smear) {
-      /* (drawn many times down its length, fainter toward the ends: what the eye keeps of a strip going by) */
       for (i = -6; i <= 6; i++) { c.globalAlpha = 0.17 * Math.exp(-i * i / 14); draw(c, w, s, pad, pad + i * n * 0.034, inner, { flat: true }); }
     }
     else draw(c, w, s, pad, pad, inner);
     SPRITES[key] = cv;
     return cv;
   }
-  /* (the fonts or the theme changed: the sprites are made again when next asked for) */
   function reset(tokens) {
     if (tokens) { ['ink', 'khaki', 'green', 'rose', 'ochre', 'font', 'fontB', 'paper', 'sunk', 'rule', 'page'].forEach(function (n) { if (tokens[n]) T[n] = tokens[n]; }); }
     SPRITES = {};
   }
-  /* a symbol for the page itself (the paytable, a result's words): a canvas node of px a side */
   function node(w, s, px) {
     var dpr = Math.min(3, window.devicePixelRatio || 1), src = sprite(w, s, px, dpr, false), cv = document.createElement('canvas');
     cv.width = src.width; cv.height = src.height; cv.style.width = px + 'px'; cv.style.height = px + 'px'; cv.className = 'sl-sym';

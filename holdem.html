@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — hold'em</title>
+  <title>Hold'em - confetti_</title>
   <meta name="description" content="Texas hold'em, you against the dealer. One choice a hand: call or fold. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — hold'em">
+  <meta property="og:title" content="Hold'em - confetti_">
   <meta property="og:description" content="You against the dealer. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -26,8 +25,6 @@
 </head>
 <body class="cream-page gm-page hm-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the keys by the thumb. holdem.js deals the cards (cards.js)
-       onto the table and fills in every number. -->
   <div class="sm-root gm-root hm-root" id="hmRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -49,8 +46,6 @@
           </div>
           <p class="sm-fine gm-sub">You against the dealer.</p>
 
-          <!-- the table: the dealer's two at the top, the board of five in the middle, yours at the bottom. At rest (nothing
-               dealt): the board's five places as faint backs, and the rules as a table prints them -->
           <div class="hm-stage gm-stage" id="hmStage">
             <span class="gm-seat" id="hmSeatD">Dealer</span>
             <span class="gm-seat" id="hmSeatP">You</span>
@@ -72,7 +67,6 @@
                 <button type="button" data-usd="250" aria-pressed="false">$250</button>
               </div>
             </div>
-            <!-- games3: the table's limit, said under the ante only at an ante where a win can be bigger than it -->
             <p class="sm-fine gm-line hm-cap" id="hmCap" hidden></p>
             <p class="sm-fine gm-line" id="hmLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="hmWallet">Hands play from your wallet's USDC.</p>

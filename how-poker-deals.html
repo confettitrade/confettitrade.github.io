@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'self'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,11 +10,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Inter:wght@400;600&display=swap">
 <style>
-/* VOICE: plain, confident, the house's own paper-and-ink hand; facts only.
-   IDEA: a house rule card printed for a card room, the kind pinned beside a real table.
-   PICTURE: three dealers' locks closing over one deck, your seed choosing two cards, the pieces landing on your device.
-   COLOUR and TYPE: cream paper, near-black ink, the card red as the one accent; wide heavy Archivo for titles, Inter for text.
-   LAYOUT: title and picture as one first screen, then numbered steps in cards, a table for what goes wrong, guarantees last. */
 :root{color-scheme:light dark;--bg:light-dark(#f3ead7,#17140f);--card:light-dark(#fbf6ea,#221e17);--ink:light-dark(#1f1b16,#f3ead7);--soft:light-dark(#6b6052,#b9ad99);--line:light-dark(#d8ccb4,#3a342a);--red:light-dark(#b0303a,#e2636c);--felt:light-dark(#e6d9bc,#2c271f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}

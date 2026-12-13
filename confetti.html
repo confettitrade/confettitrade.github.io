@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — stake</title>
+  <title>Stake - confetti_</title>
   <meta name="description" content="Stake FETTI on HyperEVM: money back on your trades and a share of the revenue in USDC. Stake, unstake, claim.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -21,7 +20,6 @@
   <link rel="stylesheet" href="points.css?v=phone2">
   <script src="theme-cream.js?v=harden1"></script>
   <style>
-    /* The FETTI contract address, big, at the top of the page: copy it in one tap. */
     .cf-ca-wrap { padding-top: var(--gap); }
     .cf-ca { margin: 0; padding: 18px 20px 16px; background: var(--panel); border: 1px solid var(--rule-strong); border-left: 6px solid var(--accent); }
     .cf-ca-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.08em; }
@@ -33,14 +31,12 @@
     .cf-ca-row a { font-size: var(--text-md); color: var(--ink-muted); }
     .cf-ca-copy.is-done { background: var(--pos); border-color: var(--pos); color: var(--page); }
     @media (max-width: 640px) { .cf-ca { padding: 14px 14px 12px; } }
-    /* The team's market-maker wallets, listed in full so anyone can check them. */
     .cf-mm p { margin: 0 0 10px; max-width: 72ch; }
     .cf-mm-group { margin: 16px 0 6px; font-size: var(--text-sm); color: var(--ink-muted); }
     .cf-mm-group b { color: var(--ink); font-weight: 600; margin-right: 6px; }
     .cf-mm-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 46ch), 1fr)); gap: 2px 24px; font-family: var(--font-mono); font-size: var(--text-sm); }
     .cf-mm-list a { color: var(--ink-muted); overflow-wrap: anywhere; }
     .cf-mm-list a:hover { color: var(--accent); }
-    /* "Your level" (FETTI levels and money back, fetti.js): the page's first card, in the stake card's paper look */
     .cf-lv { margin: 0 0 var(--gap, 16px); padding: 18px 20px 16px; background: var(--panel); border: 1px solid var(--rule-strong); border-left: 6px solid var(--pos); }
     .cf-lv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
     .cf-lv-k { font-size: var(--text-sm); color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
@@ -116,9 +112,6 @@
             </div>
           </div>
 
-          <!-- Phones (<= 640 px): the one stake card (build 9). The Stake / Unstake toggle drives the two
-               forms below it (stakeAmount + stakeBtn, unstakeAmount + unstakeBtn), which are hidden there;
-               the facts above, the hint and the Claim button are laid into the card by paper.css. -->
           <div class="ph-only cf-card" id="cfCard">
             <div class="cf-seg" role="group" aria-label="Stake or unstake">
               <button class="cf-seg-item" id="cfModeStake" type="button" aria-pressed="true">Stake</button>
@@ -288,7 +281,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
 
-  <!-- Phones: the Menu sheet (the header's Menu) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phMenuSheet" aria-labelledby="phMenuTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phMenuTitle">Menu</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>
@@ -303,7 +295,6 @@
     </nav>
   </dialog>
 
-  <!-- Phones: the Account sheet (the header's account button) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phAcctSheet" aria-labelledby="phAcctTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phAcctTitle">Account</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>

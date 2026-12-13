@@ -1,22 +1,6 @@
-/* confetti_ — poker-hands.js
-   A HAND, TOLD IN FULL: who sat where with how much, the cards the record proves, every action street by street, the pot
-   and who won it with what. The table page's Hand history (poker-table.js) and the full hand history page
-   (poker-history.js) both draw a hand with this file. Global: ConfettiPokerHands.
-
-   Three sources of the same hand, each read as it is:
-   - this browser's own record of a hand it saw (poker-table.js S.hist, sessionStorage: this tab only): its own two cards,
-     the board it saw opened, cards shown after the hand, and (from poker33) every action;
-   - the game server's record (GET <server>/hand/<table>/<handId>, and the list GET <server>/hands): the last few hundred
-     hands of a room;
-   - the chain, which has every settled hand: PokerTable2's HandSettled event and the settle transaction's input.
-   A card is drawn face up only when its source proves it: a showdown's (the settle names them), a player's own shown
-   after the hand, or this browser's own two. Every other card is a back. The board of a hand nobody showed down is not
-   in the settle, so only a browser that saw it can draw it.
-   The deck, the hand names and the Verify sheet are the table page's own (poker-table.js hands them over as
-   window.ConfettiPokerDeck): one drawing of a card, one way of naming a hand. */
 (function () {
   'use strict';
-  if (window.top !== window.self) return;      /* never inside another site's frame (poker-guard.js keeps the page blank) */
+  if (window.top !== window.self) return;
   var PK = window.ConfettiPokerPage, P = window.ConfettiPoker;
   if (!PK || !P) return;
   var h = PK.h, add = PK.add, btn = PK.btn, txt = PK.txt, usd = PK.usd, big = PK.big, short = PK.short, R = P.rules;
@@ -25,7 +9,6 @@
   var low = function (a) { return String(a || '').toLowerCase(); };
   var sumOf = function (a) { return a.reduce(function (x, y) { return x + y; }, 0n); };
   var STREET = ['Preflop', 'Flop', 'Turn', 'River'];
-  /* what a player did, said of another player and of you */
   var VERB = {
     sb: ['posts the small blind', 'post the small blind'], bb: ['posts the big blind', 'post the big blind'], fold: ['folds', 'fold'], check: ['checks', 'check'],
     call: ['calls', 'call'], bet: ['bets', 'bet'], raise: ['raises to', 'raise to'], allin: ['is all in', 'are all in'],
@@ -33,14 +16,11 @@
   };
   var FOLDED_ON = ['preflop', 'on the flop', 'on the turn', 'on the river'];
   var lc = function (s) { return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-  /* a hand's words inside a sentence: "with a straight, ace high", "with two pair, aces and sevens" */
   var inWords = function (w) { var s = lc(w); return /^(straight|flush|full house|pair of|royal flush)/.test(s) ? 'a ' + s : s; };
   var RANK_WORD = { 14: 'ace', 13: 'king', 12: 'queen', 11: 'jack', 10: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' };
 
-  /* ---- time, in words ---- */
   var two = function (n) { return ('0' + n).slice(-2); };
   function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
-  /* the day a hand was played: Today, Yesterday, or Mon, Dec 7 */
   function dayWord(ms) {
     if (!ms) return '';
     var d = new Date(ms), diff = Math.round((dayStart(new Date()) - dayStart(d)) / 86400000);
@@ -51,14 +31,7 @@
   function clock(ms) { var d = new Date(ms); return two(d.getHours()) + ':' + two(d.getMinutes()); }
   function when(ms) { return ms ? dayWord(ms) + ' ' + clock(ms) : ''; }
 
-  /* =====================================================================================================================
-     THE SOURCES, each made into one shape:
-     { src, table, handId, tx, at (ms), button (index in seats), seats: [{ seat, player, stack }], actions: [{ kind,
-       amount }] or null, cards: [2n + 5] (255: not shown) or null, deltas or null, rake or null, rakeCfg or null, pot or
-       null, shows: [{ seat, cards }] (shown after the hand) }
-     ===================================================================================================================== */
   function blank(n) { var c = []; for (var i = 0; i < 2 * n + 5; i++) c.push(NO); return c; }
-  /* the game server's record (GET /hand, and each of GET /hands) */
   function fromServer(r) {
     if (!r || !Array.isArray(r.seats) || !r.seats.length) return null;
     var seats = r.seats.map(function (s) { return { seat: Number(s.seat), player: low(s.player), stack: big(s.stack) }; });
@@ -72,7 +45,6 @@
       shows: (r.shows || []).filter(function (x) { return x && Array.isArray(x.cards) && x.cards.length === 2; }).map(function (x) { return { seat: Number(x.seat), cards: x.cards.map(Number) }; })
     };
   }
-  /* the chain: the HandSettled event (parsed), and when it was read, the settle's input (its actions and cards) */
   function fromChain(ev, input, at, tx) {
     var seats = ev.seats.map(function (seat, i) { return { seat: Number(seat), player: low(ev.players[i]), stack: big(ev.stacksBefore[i]) }; });
     var n = seats.length, cards;
@@ -89,8 +61,6 @@
       cards: cards, deltas: ev.deltas.map(big), rake: big(ev.rake), rakeCfg: null, pot: big(ev.pot), shows: []
     };
   }
-  /* this browser's own record (poker-table.js S.hist). Only what was public goes in the cards: the board, and the hands a
-     showdown turned over; this browser's own two are laid on top later, as its own */
   function fromLocal(L) {
     if (!L || !Array.isArray(L.seats) || !L.seats.length) return null;
     var n = L.seats.length, cards = blank(n), me = Number(L.me);
@@ -110,8 +80,6 @@
       shows: (L.vol || []).map(function (v) { return { seat: Number(v.seat), cards: v.cards.map(Number) }; })
     };
   }
-  /* what this browser saw, laid on a server's or the chain's record of the same hand: the board (the settle has none when
-     nobody showed down) and the cards shown after the hand (the chain never has those) */
   function withLocal(Pb, L) {
     var Lp = fromLocal(L);
     if (!Pb || !Lp || Lp.table !== Pb.table || Lp.handId !== Pb.handId || Lp.seats.length !== Pb.seats.length) return Pb;
@@ -123,29 +91,21 @@
     return Pb;
   }
 
-  /* the cards of every place for the rules: the known ones, and cards no place names for the others (they are never
-     scored: the rules score only the hands of a showdown, and a showdown's are all known) */
   function fullCards(cards) {
     var used = {}, free = 0;
     cards.forEach(function (c) { if (c !== NO) used[c] = 1; });
     return cards.map(function (c) { if (c !== NO) return c; while (used[free]) free++; used[free] = 1; return free; });
   }
-  /* the pot as it stands: what is in it, less a bet nobody has called yet */
   function potNow(s) {
     var top = 0n, second = 0n;
     s.committed.forEach(function (x) { if (x > top) { second = top; top = x; } else if (x > second) second = x; });
     return sumOf(s.committed) - (top - second);
   }
 
-  /* =====================================================================================================================
-     A HAND, READ: the betting played again by the rules, street by street, and the result
-     o: { sb, bb, me (an address, or ''), local (this browser's record of the hand, or null) }
-     ===================================================================================================================== */
   function read(Pb, o) {
     var D = deck(), n = Pb.seats.length, L = o.local || null;
     var V = { table: Pb.table, handId: Pb.handId, tx: Pb.tx, at: Pb.at, n: n, seats: [], streets: [], board: [], boardCount: 0, boardKnown: false,
       pot: Pb.pot, winners: [], pots: [], showdown: false, uncalled: null, full: false, src: Pb.src, local: L };
-    /* who is "you": this browser's own seat in the hand, else the wallet's */
     var me = -1;
     if (L && L.seats && L.seats[L.me]) { var ms = Number(L.seats[L.me].seat); me = Pb.seats.map(function (s) { return s.seat; }).indexOf(ms); }
     if (me < 0 && o.me) me = Pb.seats.map(function (s) { return s.player; }).indexOf(low(o.me));
@@ -180,7 +140,6 @@
         else if (kind === R.RAISE) { line.verb = 'raise'; line.amount = s.roundBet[i]; }
         else if (kind === R.ALLIN) { line.verb = 'allin'; line.amount = put; }
         V.streets[k].lines.push(line);
-        /* a seat that ran out of time on this street and is asked again is folded by the rules, with no action of its own */
         for (var q = 0; q < n; q++) {
           if (q === i || (s.folded & (1 << q)) === 0 || V.seats[q].folded) continue;
           V.seats[q].folded = true; V.seats[q].foldStreet = k; V.seats[q].timedOut = true;
@@ -189,18 +148,15 @@
         while (V.streets.length - 1 < s.street) V.streets.push({ k: V.streets.length, pot: potNow(s), lines: [] });
       });
       if (!s.over) throw new Error('the record ends before the hand does');
-      /* the result, by the rules: the rake as it was taken (the record names it: as a cap of a full share it is exact) */
       var cfg = Pb.rake != null ? { rakeBps: 10000n, rakeCap: Pb.rake } : Pb.rakeCfg ? { rakeBps: Pb.rakeCfg.bps, rakeCap: Pb.rakeCfg.cap } : null;
       var res = null;
       try { res = cfg ? R.finish(s, { smallBlind: o.sb, bigBlind: o.bb, rakeBps: cfg.rakeBps, rakeCap: cfg.rakeCap }, stacks, fullCards(cards)) : null; } catch (e) { res = null; }
-      /* (a result the record's own numbers do not match is not shown: the record's are) */
       if (res && Pb.deltas && !res.deltas.every(function (d, i) { return d === Pb.deltas[i]; })) res = null;
       V.full = true;
       V.showdown = res ? res.showdown : (function () { var live = V.seats.filter(function (x) { return !x.folded; }).length; return live > 1; })();
       var fin = res ? res.street : V.showdown ? 3 : s.street;
       V.boardCount = fin === 0 ? 0 : fin + 2;
       while (V.streets.length - 1 < fin) V.streets.push({ k: V.streets.length, pot: res ? res.pot : potNow(s), lines: [], runout: true });
-      /* a bet nobody called goes back to who made it */
       var top = 0n, topAt = -1, second = 0n;
       s.committed.forEach(function (x, i) { if (x > top) { second = top; top = x; topAt = i; } else if (x > second) second = x; });
       if (top > second && topAt >= 0) V.uncalled = { i: topAt, amount: top - second };
@@ -212,7 +168,6 @@
         x.allIn = (s.allIn & (1 << i)) !== 0;
       });
       if (res) {
-        /* the pots: those with the same winners told as one */
         res.pots.forEach(function (pp) {
           var w = []; for (var q = 0; q < n; q++) if (pp.winners & (1 << q)) w.push(q);
           var same = V.pots.filter(function (x) { return x.winners.join() === w.join(); })[0];
@@ -220,27 +175,22 @@
         });
       }
     } else {
-      /* no betting record (it could not be read): the result from the record's own numbers */
       V.boardCount = board.filter(function (c) { return c !== NO; }).length;
       V.showdown = V.seats.filter(function (x, i) { return cards[2 * i] !== NO; }).length > 1;
     }
-    /* the board: what the record proves */
     V.board = board.slice(0, V.boardCount);
     V.boardKnown = V.boardCount > 0 && V.board.every(function (c) { return c !== NO; });
-    /* each seat's two cards: a showdown's, shown after the hand, or this browser's own */
     V.seats.forEach(function (x, i) {
       var c0 = cards[2 * i], c1 = cards[2 * i + 1], shown = (Pb.shows || []).filter(function (z) { return z.seat === x.seat; })[0];
       if (c0 !== NO && c1 !== NO) { x.cards = [c0, c1]; x.why = 'showdown'; }
       else if (shown) { x.cards = shown.cards.slice(); x.why = 'shown'; }
       else if (i === me && L && Array.isArray(L.hole) && L.hole.length === 2 && L.hole[0] != null && L.hole[1] != null) { x.cards = [Number(L.hole[0]), Number(L.hole[1])]; x.why = 'mine'; }
     });
-    /* the hands of a showdown, named as the table names them */
     if (V.showdown && V.boardKnown && V.board.length === 5 && D) {
       V.seats.forEach(function (x) {
         if (x.folded || !x.cards || x.why === 'shown') return;
         var bf = D.bestFive(x.cards.concat(V.board)); x.name = x.words = D.handWords(bf[0]); x.five = bf[1]; x.score = bf[0];
       });
-      /* two hands of the same words told apart by a kicker: the first card that differs is named */
       V.seats.forEach(function (x) {
         var rivals = V.seats.filter(function (y) { return y !== x && y.score && x.score && y.words === x.words && y.score !== x.score; });
         if (!rivals.length) return;
@@ -251,16 +201,12 @@
         }
       });
     }
-    /* who won: by the pots when the rules could tell them, else by the record's numbers */
     if (V.pots.length) {
       V.pots.forEach(function (pp) { pp.winners.forEach(function (q) { if (V.winners.indexOf(q) < 0) V.winners.push(q); }); });
     } else V.seats.forEach(function (x, i) { if (x.delta != null && x.delta > 0n) V.winners.push(i); });
     return V;
   }
 
-  /* =====================================================================================================================
-     DRAWING
-     ===================================================================================================================== */
   function card(c, size, cls) {
     var D = deck(), n;
     if (!D) { n = h('span', 'pk-cd pk-back'); return n; }
@@ -278,12 +224,9 @@
     return h(tag || 'em', d > 0n ? 'is-up' : d < 0n ? 'is-dn' : 'is-flat', d > 0n ? '+' + usd(d) : d < 0n ? usd(d) : 'Even');
   }
 
-  /* a hand as a row of a list: a key that opens it. r: { table, handId, at, pot, myDelta (or null: not dealt in), myCards
-     ([c, c], or null: dealt in, cards not seen here), mine (dealt in), win: the winner's words, tname }, onOpen */
   function row(r, onOpen) {
     var kids = [];
     if (r.mine) kids.push(cardsBox('pk-hk-cards', r.myCards || [-1, -1], 'S'));
-    /* (who won with what is the line's last part: on a narrow phone a row with cards leaves it to the hand itself) */
     kids.push(h('span', 'pk-hk-t', [h('b', null, r.pot != null ? 'Pot ' + usd(r.pot) : 'Hand ' + r.handId), h('i', null, [r.tname + ' · hand ' + r.handId, r.win ? h('u', 'pk-hk-w', ' · ' + r.win) : null])]));
     if (r.board && r.board.length) kids.push(cardsBox('pk-hk-board', r.board, 'S'));
     kids.push(h('span', 'pk-hk-r', [r.mine ? moneyNode(r.myDelta) : h('em', 'is-flat', r.right || ''), h('i', null, r.at ? clock(r.at) : '')]));
@@ -291,7 +234,6 @@
     b.setAttribute('aria-label', 'Hand ' + r.handId + ' at ' + r.tname + (r.pot != null ? ', pot ' + usd(r.pot) : '') + (r.mine && r.myDelta != null ? ', you ' + (r.myDelta > 0n ? 'won ' + usd(r.myDelta) : r.myDelta < 0n ? 'lost ' + usd(-r.myDelta) : 'broke even') : '') + (r.at ? ', ' + when(r.at) : '') + '. Open the hand');
     return b;
   }
-  /* a row's words from a server's or the chain's record (no betting needed) */
   function rowOf(Pb, o) {
     var n = Pb.seats.length, me = o.me ? Pb.seats.map(function (s) { return s.player; }).indexOf(low(o.me)) : -1;
     var L = o.local || null;
@@ -312,8 +254,6 @@
       myCards: myCards, win: win, tname: o.tname(Pb.table), board: board.length >= 3 ? board : null };
   }
 
-  /* ---- the details, drawn into a sheet. o: { sh, V, nameOf, tname(table), stakes, explorer, onVerify (or null),
-     onBack (or null), note } ---- */
   function nameIn(V, i, nameOf) { var x = V.seats[i]; return x.isMe ? 'You' : nameOf(x.player); }
   function seatWord(seat) { return 'Seat ' + (Number(seat) + 1); }
   function backKey(sh, onBack) {
@@ -331,7 +271,6 @@
     backKey(sh, o.onBack);
     var wrap = h('div', 'pk-hd');
     add(wrap, h('p', 'pk-sub pk-hd-sub', [o.tname(V.table), V.at ? ' · ' + when(V.at) : '', o.stakes ? ' · ' + o.stakes : '']));
-    /* the top: the board, who won what with what, the pot */
     var top = h('div', 'pk-hd-top'), five = null;
     if (V.winners.length && V.seats[V.winners[0]].five) five = V.seats[V.winners[0]].five;
     if (V.boardCount > 0) {
@@ -355,7 +294,6 @@
     add(wrap, top);
     if (o.note) add(wrap, o.note);
 
-    /* the players: the cards each is proven to have held, the seat, the stack the hand began with, the result */
     var pl = h('div', 'pk-hd-pl');
     add(pl, h('div', 'pk-hd-ph', [h('span', null, 'Players'), h('span', null, 'Stack'), h('span', null, 'Result')]));
     V.seats.forEach(function (x, i) {
@@ -374,7 +312,6 @@
     });
     add(wrap, pl);
 
-    /* the action, street by street */
     if (V.full) {
       var act = h('div', 'pk-hd-act');
       V.streets.forEach(function (st) {
@@ -399,7 +336,6 @@
     }
     add(body, wrap);
     body.scrollTop = 0;
-    /* the keys, side by side: the Verify sheet (a hand this browser saw), the settle on the explorer */
     var keys = [];
     if (o.onVerify) { var vk = btn('sm-btn', 'Verify fairness', o.onVerify); vk.setAttribute('aria-label', 'Verify this hand’s fairness'); keys.push(vk); }
     if (o.explorer && V.tx) { var a = PK.link('sm-btn', 'See it on chain', o.explorer + '/tx/' + V.tx); a.target = '_blank'; a.rel = 'noopener'; keys.push(a); }
@@ -407,17 +343,12 @@
     add(foot, keys);
   }
 
-  /* =====================================================================================================================
-     READING A HAND: this browser's record when it holds the betting, else the game server, else the chain.
-     c: { http (the room's server), rpc (P.rpcCaller), contract }, ref: { table, handId, tx, local, ev, at }
-     ===================================================================================================================== */
   function load(c, ref) {
     var L = ref.local || null, mine = fromLocal(L);
     if (mine && mine.actions) return Promise.resolve(mine);
     var server = c.http ? PK.getJson(c.http + '/hand/' + Number(ref.table) + '/' + Number(ref.handId), 10000).then(function (r) { var x = fromServer(r); if (!x) throw new Error('no record'); return withLocal(x, L); }) : Promise.reject(new Error('no server'));
     return server.catch(function () { return fromTx(c, ref).then(function (x) { return withLocal(x, L); }); });
   }
-  /* the chain: the settle transaction's input (the betting and the cards), its HandSettled event, its block's time */
   function fromTx(c, ref) {
     var tx = ref.tx || (ref.local && ref.local.tx);
     if (!c.rpc || !/^0x[0-9a-fA-F]{64}$/.test(String(tx || ''))) return Promise.reject(new Error('no transaction'));

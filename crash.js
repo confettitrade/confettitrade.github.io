@@ -1,38 +1,13 @@
-/* confetti_ — crash.js
-   The crash page (crash.html, crash.css): one round for everyone, one number climbing from 1.00x, one key under the thumb.
-
-   The round is the round server's (CRASH_SPEC.md): BETTING (bets taken) -> LOCKING (the bets go on chain) -> FLIGHT (the
-   multiplier climbs, m(t) = e^(0.00006 t)) -> CRASHED (the result) -> the next round. This page keeps what the server says
-   and draws it. It decides nothing: the crash point was fixed before the round, the contract pays.
-
-   Where the money is: a bet plays from the visitor's own wallet's USDC. Nothing is deposited anywhere first. Set up once
-   (two wallet confirmations: allow USDC, and let a key kept in this browser bet and cash out for this wallet, up to an
-   amount, until a date), then no wallet window opens in a round: a bet and a cash-out are messages signed by that key.
-
-   Two sockets, one page:
-   - live: config.json has contracts.crash and crash.api. The socket is wss://<api>/crash/ws.
-   - demo: crash.html?demo=1, or while either config value is empty (the page then also says "Coming soon"). The socket is
-     crashdemo.js: a round server in the page, the same states, curve and messages, pretend money and players.
-   Everything below the socket (the clock, the round, the stage, the key, the sheets) is the same code for both.
-
-   The clock: the server's time is measured (ping / pong; the sample with the shortest round trip wins) and the multiplier
-   is drawn on every animation frame from the round's flightStartMs and that measure. No timer counts it up, so it never
-   drifts, and a message that arrives late changes nothing on screen.
-
-   The frame: one canvas holds the number, the line and the paper piece. Per frame nothing else is touched but the key's
-   own figure (one text node) while there is money in the air. Every other word on the page changes only when a message
-   or a press changes it. */
 (function () {
   'use strict';
 
   var E = window.ethers, GW = window.ConfettiGameWallet || null, M = window.ConfettiCrashMath;
   var LS = { my: 'confetti.crash.bet.', key: 'confetti.crash.session.', amt: 'confetti.crash.amount', auto: 'confetti.crash.auto', nonce: 'confetti.crash.nonce.' };
   var DEMO_ME = '0xDE00000000000000000000000000000000000001';
-  var BET_SPAN = 6000;                      /* a betting window, when the server's first word about it came late */
-  var SAID_WON = 2400, SAID_LOST = 1800;    /* how long a result holds the key before the next bet is offered */
+  var BET_SPAN = 6000;
+  var SAID_WON = 2400, SAID_LOST = 1800;
   var BUDGETS = [200, 1000, 5000, 25000], SESSION_DAYS = 30;
 
-  /* the contract, as this page calls and reads it (contracts/src/crash/Crash.sol; CRASH_SPEC_ADDENDA.md) */
   var ABI = [
     'function MIN_BET() view returns (uint256)', 'function paused() view returns (bool)', 'function edgeBps() view returns (uint16)',
     'function salt() view returns (bytes32)', 'function terminal() view returns (bytes32)', 'function chainBase() view returns (uint64)',
@@ -44,9 +19,8 @@
     'function setSession(address key, uint64 expiry, uint256 maxStakeTotal)', 'function revokeSession()', 'function refund(uint64 round)', 'function claim()'
   ];
   var ERC20 = ['function balanceOf(address) view returns (uint256)', 'function allowance(address owner, address spender) view returns (uint256)', 'function approve(address spender, uint256 amount) returns (bool)'];
-  var RS = { LOCKED: 1, REVEALED: 2, SETTLED: 3, EXPIRED: 4 };      /* a round's state on chain */
+  var RS = { LOCKED: 1, REVEALED: 2, SETTLED: 3, EXPIRED: 4 };
 
-  /* ---- small things ---- */
   function $(id) { return document.getElementById(id); }
   function add(n, kids) {
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
@@ -57,7 +31,7 @@
   function txt(n, s) { if (n && n.textContent !== s) n.textContent = s; }
   function show(n, on) { if (n && n.hidden === !!on) n.hidden = !on; }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } }
   function reduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function isAddr(a) { return typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a); }
   function perf() { return performance.now(); }
@@ -67,20 +41,17 @@
   function to6(n) { return Math.round(n * 1e6); }
   function xs(x100) { return (x100 / 100).toFixed(2) + 'x'; }
   function short(a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : ''; }
-  /* dollars and cents from whole cents, with no allocation to speak of: this one runs every frame */
   function centsText(c) {
     var d = Math.floor(c / 100), r = c - d * 100, s = String(d);
     if (d >= 1000) s = s.slice(0, s.length - 3) + ',' + s.slice(s.length - 3);
     return '$' + s + (r < 10 ? '.0' : '.') + r;
   }
-  /* what a cash-out at x100 pays, in whole cents, as the contract works it out (stake x X / 100, never over stake + the most one bet may win) */
   function payCents(stake6, x100) {
     var p = Math.floor(stake6 * x100 / 100);
     if (S.maxWin6 != null && p > stake6 + S.maxWin6) p = stake6 + S.maxWin6;
     return Math.floor(p / 10000 + 1e-9);
   }
 
-  /* ---- state: every word and number on the page comes from here ---- */
   var el = {};
   var S = {
     cfg: null, demo: true, soon: false, walk: false, game: '', api: '',
@@ -90,20 +61,19 @@
     edgeBps: 100, minBet: 1, maxBet: null, maxWin6: null, paused: false,
     bets: [], history: [], chainInfo: null, newTag: 0,
     text: '10', usd: 10, autoText: '', auto: 0, autoBad: false, every: false, touched: false,
-    my: null,                 /* this visitor's bet: { round, stake6, usd, auto, cap, nonce, sig, state, label, sentX, outX, outAt, endAt, paid } */
-    queued: false,            /* "Bet next round" was pressed: the bet goes in when the next round opens */
+    my: null,
+    queued: false,
     cancelled: null, owed: null, last: null,
     account: null, eth: null, walletName: '', chainOk: true, bal: null, allowance: 0, hype: null,
-    sess: null,               /* the session the contract holds for this wallet: { key, expiry, left6 (what it may still stake) } */
-    key: null,                /* the key kept in this browser for this wallet (an ethers Wallet), when it is the contract's */
-    fresh: { allow: null, sess: null, gone: null },      /* what this page just set on chain (a lagging node does not undo it) */
-    stuck: null,              /* a bet of this wallet in a round that was never settled: { round, usd, at (when it can be taken back) } */
-    held: 0,                  /* a payout the token would not deliver, kept by the contract for this wallet */
+    sess: null,
+    key: null,
+    fresh: { allow: null, sess: null, gone: null },
+    stuck: null,
+    held: 0,
     notice: '', busy: '', say: null
   };
   var NET = null;
 
-  /* ---- the clock: the server's time, from this device's steady clock and a measured offset ---- */
   var CLK = { off: null, target: null, samples: [], sent: {}, id: 0, timer: 0 };
   function clockSeen(serverMs) { if (CLK.off == null && serverMs > 0) { CLK.off = serverMs - perf(); CLK.target = CLK.off; } }
   function ping() { if (!NET) return; var id = ++CLK.id; CLK.sent[id] = perf(); NET.send({ t: 'ping', id: id }); }
@@ -115,9 +85,8 @@
     if (CLK.samples.length > 8) CLK.samples.shift();
     best = CLK.samples.reduce(function (a, b) { return b.rtt < a.rtt ? b : a; });
     CLK.target = best.off;
-    if (CLK.off == null || Math.abs(CLK.target - CLK.off) > 400) CLK.off = CLK.target;      /* far out: set; near: eased in, below */
+    if (CLK.off == null || Math.abs(CLK.target - CLK.off) > 400) CLK.off = CLK.target;
   }
-  /* a better measure is eased in (at most 8% of real time), so the number never jumps */
   function clockStep(dt) {
     if (CLK.off == null || CLK.target === CLK.off) return;
     var d = CLK.target - CLK.off, lim = dt * 0.08;
@@ -129,10 +98,9 @@
     (function go() { if (!document.hidden) ping(); CLK.timer = setTimeout(go, ++n < 6 ? 300 : 10000); })();
   }
 
-  /* ==== the stage: the number, the line, the paper piece. One canvas, drawn every frame. ==== */
   var ST = { cv: null, c: null, w: 0, h: 0, dpr: 1, col: null, fBrand: 'sans-serif', fUi: 'sans-serif', cells: {}, fadeAt: 0, held: null, outs: [], raf: 0, last: 0, grid: { cur: -1, prev: -1, at: 0, ms: 0 }, clear: 0, capLen: -1, capW: 0 };
-  var STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];      /* gridlines, in hundredths */
-  var TICKS = [1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000, 300000];                 /* time marks, in ms */
+  var STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  var TICKS = [1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000, 300000];
   function tokens() {
     var cs = getComputedStyle(el.root);
     function v(n, d) { var s = cs.getPropertyValue(n).trim(); return s || d; }
@@ -148,7 +116,6 @@
     if (ST.cv.width !== pw || ST.cv.height !== ph) { ST.cv.width = pw; ST.cv.height = ph; }
     ST.cells = {};
   }
-  /* the number is set in cells of one width, so a changing digit moves nothing beside it */
   function cells(size) {
     var k = String(size), c = ST.cells[k], i, w = 0;
     if (c) return c;
@@ -159,11 +126,9 @@
     c.x = ST.c.measureText('x').width;
     return c;
   }
-  /* the number's size: the biggest thing on the page, as big as the stage's width and height let it be */
   function numBase() { return Math.round(Math.min(84, Math.max(44, ST.w * 0.2), ST.h * 0.27)); }
   function numberSize(text) {
     var base = numBase(), c = cells(base), digits = text.replace(/\D/g, '').length;
-    /* its right end stays short of where the line's tip settles (nine tenths across), so the two never meet */
     var w = digits * c.d + c.p + c.x + 4, room = 0.9 * (ST.w - 54) - 30;
     return w > room ? Math.floor(base * room / w) : Math.round(base);
   }
@@ -181,19 +146,12 @@
     return cx + 3 + cw.x;
   }
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  /* the picture of a flight at ms milliseconds: the scale widens as it climbs, so the tip settles high and to the right
-     and the line bends under it */
   function drawFlight(c, ms, o) {
     var W = ST.w, H = ST.h, col = ST.col, L = 8, R = W - 46, T = 16, B = H - 22, pw = R - L, ph = B - T;
-    /* the window a flight starts in: five seconds wide, up to 1.5x. The tip crosses it, settles nine tenths across and
-       eight tenths up, and from there the scale widens under it. */
     var m = Math.exp(M.K * ms), tMax = Math.max(5000, ms / 0.9), mMax = Math.max(1.5, 1 + (m - 1) / 0.8), per = ph / (mMax - 1) / 100, i, a;
     function X(t) { return L + t / tMax * pw; }
     function Y(mm) { return B - (mm - 1) / (mMax - 1) * ph; }
     c.globalAlpha = o.alpha;
-    /* the scale: a rule at every round multiplier that has room, its name at the right. When the scale has widened past a
-       step the next one takes over in a third of a second, so two sets never crowd each other. Beside the number the rules
-       start after it. */
     var want = 0, G = ST.grid; while (want < STEPS.length - 1 && STEPS[want] * per < 30) want++;
     if (G.cur < 0 || ms < G.ms - 1) { G.cur = want; G.prev = -1; G.at = -1e6; }
     else if (want !== G.cur) { G.prev = G.cur; G.cur = want; G.at = o.now; }
@@ -210,7 +168,6 @@
         if (y > 10) c.fillText(STEPS[st] % 100 === 0 ? (v / 100) + 'x' : (v / 100).toFixed(1) + 'x', R + 7, y);
       }
     }
-    /* the floor (1.00x) and the seconds along it */
     c.globalAlpha = o.alpha; c.strokeStyle = col.ruleS;
     c.beginPath(); c.moveTo(L, Math.round(B) + 0.5); c.lineTo(R, Math.round(B) + 0.5); c.stroke();
     var t0 = 0; while (t0 < TICKS.length - 1 && TICKS[t0] / tMax * pw < 46) t0++;
@@ -220,7 +177,6 @@
       c.fillText(v % 60000 === 0 ? (v / 60000) + 'm' : (v / 1000) + 's', X(v), B + 7);
     }
     c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = '500 12px ' + ST.fUi; c.fillText('1x', R + 7, B);
-    /* the line: m(t), sampled. After the crash its end has come away. */
     var N = 56, end = o.crashed ? 0.9 : 1, snap = o.crashed ? clamp01((o.now - o.crashPerf) / 520) : 0, t;
     c.lineJoin = 'round'; c.lineCap = 'round';
     c.beginPath(); c.moveTo(X(0), Y(1));
@@ -233,7 +189,6 @@
     c.stroke();
     var ax = X(ms * end), ay = Y(Math.exp(M.K * ms * end)), tx = X(ms), ty = Y(m), ang = Math.atan2(ty - Y(Math.exp(M.K * ms * 0.97)), tx - X(ms * 0.97));
     if (o.crashed) {
-      /* the end that came away: it swings down from where it broke and fades; the stub keeps a frayed end */
       var e = snap * snap;
       if (snap < 1 && !o.still) {
         c.save(); c.translate(ax, ay); c.rotate(e * 1.5); c.globalAlpha = o.alpha * (1 - snap);
@@ -242,12 +197,11 @@
         c.stroke(); c.restore();
       }
       c.globalAlpha = o.alpha; c.lineWidth = 2;
-      if (ms > 80) {      /* (a round that crashed at 1.00x never left the floor: there is no end to fray) */
+      if (ms > 80) {
         c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + Math.cos(ang - 0.75) * 7, ay + Math.sin(ang - 0.75) * 7);
         c.moveTo(ax, ay); c.lineTo(ax + Math.cos(ang + 0.6) * 6, ay + Math.sin(ang + 0.6) * 6); c.stroke();
       }
     }
-    /* this visitor's auto cash out, while it is still ahead: a dashed line at its height, named at the right */
     if (o.auto && o.auto / 100 <= mMax && !o.crashed) {
       var ya = Math.round(Y(o.auto / 100)) + 0.5;
       c.save(); c.globalAlpha = o.alpha * 0.85; c.strokeStyle = col.pos; c.lineWidth = 1.5; c.setLineDash([5, 4]);
@@ -255,7 +209,6 @@
       c.font = '600 11px ' + ST.fUi; c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillStyle = col.posT; c.globalAlpha = o.alpha;
       c.fillText('auto ' + xs(o.auto), R - 2, ya - 3);
     }
-    /* where others left: small rings on the line. Where this visitor left: a full dot and its number. */
     c.lineWidth = 1.5;
     for (i = 0; i < ST.outs.length; i++) {
       var q = ST.outs[i], qt = M.msFor(q.x);
@@ -268,15 +221,13 @@
       markX = mx; markY = my;
       c.beginPath(); c.arc(mx, my, 6, 0, 6.2832); c.fillStyle = col.pos; c.fill(); c.lineWidth = 2; c.strokeStyle = col.page; c.stroke();
       c.font = '700 13px ' + ST.fUi; lw = c.measureText(lab).width + 14;
-      /* its number hangs under the dot, in the room under the line; a dot near the floor carries it above instead */
       var bx = Math.max(L, Math.min(R - lw, mx - 8)), by = my + 12;
       if (by + 22 > B - 3) { bx = Math.max(L, Math.min(R - lw, mx - lw + 8)); by = my - 34; }
-      if (bx < o.clear && by < o.band) bx = Math.min(R - lw, o.clear);      /* never over the number */
+      if (bx < o.clear && by < o.band) bx = Math.min(R - lw, o.clear);
       c.fillStyle = col.raised; c.strokeStyle = col.pos; c.lineWidth = 1.5;
       c.beginPath(); roundRect(c, bx, by, lw, 22, 6); c.fill(); c.stroke();
       c.fillStyle = col.posT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lab, bx + lw / 2, by + 11.5);
     }
-    /* the paper piece riding the tip; at the crash it lets go and falls */
     var px = tx, py = ty, rot = ang, flut = 1, pa = o.alpha;
     if (!o.still) { rot += Math.sin(o.now / 230) * 0.28; flut = 0.72 + 0.28 * Math.cos(o.now / 310); }
     if (o.crashed) {
@@ -293,12 +244,10 @@
     return { x: tx, y: ty, markX: markX, markY: markY };
   }
   function roundRect(c, x, y, w, hh, r) { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  /* a win: the win's confetti (confetti-fx.js), thrown from the point this visitor cashed out at (x, y on this canvas;
-     none: from the chart), sized by the cash-out: a crash's multiple is the win's */
   function winConfetti(x, y) {
     var L = S.last, r = ST.cv ? ST.cv.getBoundingClientRect() : null;
     if (!L || !(L.win > 0) || !window.ConfettiFX) return;
-    try { window.ConfettiFX.win({ net: L.win, stake: L.stake, mult: L.x / 100, at: r && x != null ? { x: r.left + x, y: r.top + y } : ST.cv }); } catch (e) { /* the round goes on */ }
+    try { window.ConfettiFX.win({ net: L.win, stake: L.stake, mult: L.x / 100, at: r && x != null ? { x: r.left + x, y: r.top + y } : ST.cv }); } catch (e) { }
   }
   function draw(now) {
     var c = ST.c, W = ST.w, H = ST.h, col = ST.col, still = reduced();
@@ -320,14 +269,12 @@
       ST.held = { ms: S.crashMs, mine: mineX }; ST.fadeAt = 0; ST.restAt = 0;
       num = (S.crashX100 / 100).toFixed(2); numCol = col.negT; cap = 'Crashed at ' + xs(S.crashX100); capCol = col.negT;
     } else {
-      /* between rounds: the last line fades off the paper, the number waits at 1.00x */
       if (ST.held) {
         if (!ST.fadeAt) ST.fadeAt = now;
         var f = still ? 1 : (now - ST.fadeAt) / 420;
         if (f >= 1) ST.held = null;
         else drawFlight(c, ST.held.ms, { alpha: 1 - f, crashed: true, crashPerf: -1e6, now: now, still: true, mine: ST.held.mine, band: band, clear: clear });
       }
-      /* at rest the stage is the start line: the scale as a flight begins it, the paper piece waiting at 1.00x */
       if (!ST.held) {
         if (!ST.restAt) ST.restAt = now;
         drawFlight(c, 0, { alpha: still ? 1 : clamp01((now - ST.restAt) / 260), crashed: false, now: now, still: true, mine: 0, band: band, clear: clear });
@@ -354,14 +301,12 @@
     if (ST.burstNext && tip && tip.markX != null) { ST.burstNext = false; winConfetti(tip.markX, tip.markY); }
   }
 
-  /* ---- the frame ---- */
   var KEY = { act: '', mode: '', text: '', since: 0, swallow: 0, timer: 0 };
   function frame(now) {
     ST.raf = requestAnimationFrame(frame);
     var dt = Math.min(100, now - (ST.last || now)); ST.last = now;
     clockStep(dt);
     draw(now);
-    /* the one word that changes every frame: what the key would cash out right now */
     if (KEY.mode === 'cash' && S.my && S.flightStart != null && CLK.off != null) {
       var x = M.x100At(Math.max(0, now + CLK.off - S.flightStart)), my = S.my;
       if ((my.auto && x >= my.auto) || x >= my.cap) { my.autoHit = true; paintKey(); return; }
@@ -370,7 +315,6 @@
     }
   }
 
-  /* ==== the socket ==== */
   function liveNet(api) {
     var host = String(api).replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), ws = null, tries = 0, shut = false;
     function open() {
@@ -378,33 +322,30 @@
       ws.onopen = function () { tries = 0; S.netDown = false; pings(); paintAll(); };
       ws.onmessage = function (ev) { var m = null; try { m = JSON.parse(ev.data); } catch (e) { m = null; } if (m) onMsg(m); };
       ws.onclose = function () { if (!shut) retry(); };
-      ws.onerror = function () { try { ws.close(); } catch (e) { /* closing */ } };
+      ws.onerror = function () { try { ws.close(); } catch (e) { } };
     }
     function retry() { S.netDown = true; paintAll(); setTimeout(open, Math.min(8000, 500 * Math.pow(2, tries++))); }
-    fetch('https://' + host + '/crash/state', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && !S.ready) { m.t = 'state'; onMsg(m); } }).catch(function () { /* the socket brings it */ });
+    fetch('https://' + host + '/crash/state', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && !S.ready) { m.t = 'state'; onMsg(m); } }).catch(function () { });
     open();
-    return { send: function (m) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; }, close: function () { shut = true; try { ws.close(); } catch (e) { /* closed */ } } };
+    return { send: function (m) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; }, close: function () { shut = true; try { ws.close(); } catch (e) { } } };
   }
 
-  /* ==== what the server says ==== */
   function mineLabel(p) { return p === 'You' || (S.my && S.my.round === S.round && S.my.label && p === S.my.label); }
   function normBet(b) { return { p: String(b.p), stake6: Number(b.stake), auto: Number(b.auto) || 0, out: Number(b.out) || 0, lost: false, isNew: false }; }
   function onMsg(m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'pong') { pong(m); return; }
     if (m.t === 'state') { onState(m); return; }
-    if (m.round != null && m.round !== S.round && m.t !== 'settled' && m.t !== 'refunding' && m.t !== 'refunded') return;       /* a word about another round: the next state brings this one */
+    if (m.round != null && m.round !== S.round && m.t !== 'settled' && m.t !== 'refunding' && m.t !== 'refunded') return;
     if (m.t === 'bet') {
       var b = normBet(m);
       if (!S.bets.some(function (x) { return x.p === b.p; })) { b.isNew = true; S.bets.push(b); }
       paintCount(); paintPlayers();
       return;
     }
-    /* to this visitor alone: the bet is in, and this is its row's label for the round (shown as "You") */
     if (m.t === 'betAccepted') {
       var c = S.cancelled;
       if (S.my && S.my.nonce === m.nonce && S.my.round === S.round) { S.my.label = String(m.p); if (S.my.state === 'sent') S.my.state = 'in'; saveMy(); paintPlayers(); paintKey(); paintSay(); }
-      /* the server took the bet after this visitor had already cancelled it: now it has a label, the cancel is sent again */
       else if (c && c.round === S.round && c.bet.nonce === m.nonce) { c.label = String(m.p); if (S.phase === 'BETTING') NET.send({ t: 'cancelBet', round: c.round, player: me(), nonce: c.bet.nonce, sig: sign('CancelBet', { round: c.round, player: me(), nonce: c.bet.nonce }) }); }
       return;
     }
@@ -412,7 +353,6 @@
       if (S.my && S.my.nonce === m.nonce && S.my.state === 'sent') { S.my = null; saveMy(); S.queued = false; betRefused(String(m.why || '')); paintAll(); }
       return;
     }
-    /* a bet left the round before it started (its player cancelled it, or the contract did not lock it): its stake never moved */
     if (m.t === 'betCancelled') {
       var p = String(m.p), wasMine = mineLabel(p);
       S.bets = S.bets.filter(function (x) { return x.p !== p; });
@@ -431,7 +371,6 @@
     if (m.t === 'outRefused') { outRefused(String(m.why || '')); return; }
     if (m.t === 'crash') { onCrash(Number(m.crashX100), m.seed, m.settleTx); paintAll(); return; }
     if (m.t === 'settled') { onSettled(m.round, m.tx); return; }
-    /* a locked round that could not be settled in time: every stake goes back by itself */
     if (m.t === 'refunding') { if (S.my && S.my.round === m.round) say('This round could not be settled. Every stake in it goes back to its wallet by itself: nothing to do.', true, 0, S.round); paintSay(); return; }
     if (m.t === 'refunded') {
       if (S.my && S.my.round === m.round) { say('Your ' + usd(S.my.usd) + ' from that round is back in your wallet.', true, 9000); if (S.demo && S.my.paid) S.bal = Math.round((S.bal + S.my.usd) * 100) / 100; S.my = null; saveMy(); }
@@ -439,7 +378,6 @@
       paintAll();
     }
   }
-  /* the round server's own reasons (CRASH_SPEC_ADDENDA.md), in the page's words. Nothing was taken in any of them. */
   function refusedWords(why) {
     var w = String(why || '').toLowerCase().replace(/^not locked:\s*/, '');
     if (w === 'betting is closed' || w === 'wrong round') return 'That round had just closed. Nothing was taken.';
@@ -462,14 +400,13 @@
   }
   function betRefused(why) {
     say(refusedWords(why), false, 8000);
-    /* a reason about the set-up: the wallet's side is read again, so the key offers the set-up */
     if (/session|approval|usdc/.test(why) && !S.demo) readWallet().then(paintAll);
   }
   function outRefused(why) {
     var my = S.my;
     if (!my || my.round !== S.round || my.state !== 'pending') return;
-    if (why === 'already out') return;                                   /* the auto target or the cap got there first: its "out" says where */
-    if (why === 'too late') { my.late = true; return; }                  /* the crash says the rest */
+    if (why === 'already out') return;
+    if (why === 'too late') { my.late = true; return; }
     if (why === 'no bet in this round') { S.my = null; saveMy(); say('The round server holds no bet of yours in this round.', false, 6000); paintAll(); return; }
     my.state = 'in';
     say(why === 'the round has not started' ? 'The round had not started yet. Press again.' : why === 'signature does not match your session key' ? 'This device\'s set-up has ended, so it cannot cash out by hand. An auto cash out you set still stands.' : why === 'too many messages' ? 'Too many presses at once. Wait a moment, then press again.' : 'That press could not be read. Press again.', false, 6000);
@@ -477,7 +414,6 @@
   }
   function onState(m) {
     clockSeen(Number(m.serverMs));
-    /* a word about a round already known to be over (a server catching up after a restart): the crash stands */
     if (Number(m.round) === S.crashRound && m.phase !== 'CRASHED' && S.round === S.crashRound) return;
     var was = S.phase, newRound = Number(m.round) !== S.round;
     S.round = Number(m.round); S.phase = String(m.phase); S.phaseEnds = m.phaseEndsMs == null ? null : Number(m.phaseEndsMs); S.flightStart = m.flightStartMs == null ? null : Number(m.flightStartMs);
@@ -511,11 +447,9 @@
     if (S.history.length > 60) S.history.length = 60;
   }
   function noteOut(p, x) { if (!ST.outs.some(function (o) { return o.p === p; })) ST.outs.push({ p: p, x: x, mine: mineLabel(p) }); }
-  /* this visitor's bet held against the server's list */
   function reconcile() {
     var my = S.my, c = S.cancelled, hit;
     if (c && c.round === S.round && S.phase !== 'BETTING') {
-      /* a cancel that came too late: the bet is in the round after all */
       hit = S.bets.filter(function (b) { return b.p === 'You' || (c.label && b.p === c.label); })[0];
       if (hit && !my) { my = S.my = c.bet; my.state = 'in'; say('Your cancel came too late: that bet is in this round.', false, 6000); }
       S.cancelled = null;
@@ -530,7 +464,6 @@
     } else if (my.state === 'sent' && S.phase !== 'BETTING') {
       S.my = null; say('Your bet did not get in before the round closed. Nothing was taken.', false, 6000);
     } else if (my.state === 'in' && S.phase === 'BETTING' && !my.label) {
-      /* nothing to hold it against yet */
     }
     saveMy();
   }
@@ -539,12 +472,11 @@
     var my = S.my;
     lsSet(LS.my + who.toLowerCase(), my && (my.state === 'sent' || my.state === 'in' || my.state === 'pending') ? JSON.stringify({ round: my.round, stake6: my.stake6, usd: my.usd, auto: my.auto, cap: my.cap, nonce: my.nonce, sig: my.sig, label: my.label, state: 'in' }) : null);
   }
-  /* a page loaded again mid-round: the bet this device placed is still this visitor's */
   function restoreMine() {
     if (S.my || S.restored === S.round || S.demo) return;
     S.restored = S.round;
     var who = me(); if (!who) return;
-    try { var p = JSON.parse(lsGet(LS.my + who.toLowerCase()) || 'null'); if (p && p.round === S.round && S.bets.some(function (b) { return b.p === 'You' || b.p === p.label; })) S.my = p; } catch (e) { /* none */ }
+    try { var p = JSON.parse(lsGet(LS.my + who.toLowerCase()) || 'null'); if (p && p.round === S.round && S.bets.some(function (b) { return b.p === 'You' || b.p === p.label; })) S.my = p; } catch (e) { }
   }
   function bettingOpened() {
     if (S.last) { S.last.rounds++; if (perf() - S.last.at > 90000) S.last = null; }
@@ -559,14 +491,12 @@
       placeBet();
     }
   }
-  /* the bets are on their way to the chain: a stake leaves the wallet now */
   function locked() {
     var my = S.my;
     if (!my || my.round !== S.round || (my.state !== 'in' && my.state !== 'sent') || my.paid) return;
     my.paid = true;
     if (S.demo) S.bal = Math.round((S.bal - my.usd) * 100) / 100;
     else {
-      /* until the wallet is read again: what the lock takes from the wallet, the allowance and the set-up's budget */
       if (S.bal != null) S.bal = Math.max(0, Math.round((S.bal - my.usd) * 100) / 100);
       S.allowance = Math.max(0, S.allowance - my.stake6);
       if (S.sess) S.sess.left6 = Math.max(0, S.sess.left6 - my.stake6);
@@ -620,7 +550,6 @@
     if (!S.demo) readWallet().then(paintAll);
     paintAll();
   }
-  /* for a screen reader: the round, said once per change (the canvas is a picture) */
   function live(s) { txt(el.live, s); }
   function announce(was, newRound) {
     if (S.phase === was && !newRound) return;
@@ -629,15 +558,12 @@
     else if (S.phase === 'FLIGHT') live('The round is climbing.');
   }
 
-  /* ==== this visitor's bet ==== */
   function me() { return S.demo && !S.account ? DEMO_ME : S.account; }
   function nextNonce() {
     var who = (me() || '').toLowerCase(), last = Number(lsGet(LS.nonce + who) || 0), n = Math.max(Date.now(), last + 1);
     lsSet(LS.nonce + who, String(n));
     return n;
   }
-  /* signed here, at once, by the key kept in this browser: no wallet window, nothing to wait for. The hash is the contract's
-     own (EIP-712, crashmath.js); the key only signs it. */
   var DOM = { key: '', sep: '' };
   function sign(kind, v) {
     if (!S.key || !S.key.signingKey) return '0x';
@@ -645,12 +571,10 @@
     if (DOM.key !== k) { DOM.key = k; DOM.sep = M.domainSeparator(Number(S.cfg.chainId), S.game); }
     return S.key.signingKey.sign(kind === 'Bet' ? M.betDigest(DOM.sep, v) : kind === 'CashOut' ? M.cashOutDigest(DOM.sep, v) : M.cancelBetDigest(DOM.sep, v)).serialized;
   }
-  /* what stands between this visitor and a bet that is not about the bet itself: a wallet, the network, the set-up */
   function gate() {
     if (S.demo && !S.walk) return null;
     if (!S.account) return { label: 'Connect wallet', act: 'connect' };
     if (!S.chainOk) return { label: 'Switch to HyperEVM', act: 'chain' };
-    /* the wallet's side could not be read yet (the node did not answer): said as that, never as "set up" */
     if (S.readErr && !S.sess) return { label: 'One moment…', busy: true, why: 'Your wallet could not be read just now. The page keeps trying.' };
     if (!sessionOk()) return { label: 'Set up to play', act: 'setup' };
     return null;
@@ -692,8 +616,6 @@
     say('Your bet is out of this round. Nothing was taken.', true, 4000);
     paintAll();
   }
-  /* the press that matters. The figure is fixed and the message signed and sent in this same turn; the key says so before
-     the next frame, and the server's "out" turns it into the result. */
   function cashOut() {
     var my = S.my;
     if (!my || my.round !== S.round || my.state !== 'in' || S.phase !== 'FLIGHT' || S.flightStart == null || CLK.off == null || S.netDown) return;
@@ -703,7 +625,7 @@
     my.state = 'pending'; my.sentX = x; my.sentAt = perf();
     paintKey();
     if (!NET.send({ t: 'out', round: my.round, player: who, multX100: x, sig: sign('CashOut', { round: my.round, player: who, multX100: x }) })) { my.state = 'in'; say('The connection dropped before that could be sent. Press again.', false, 4000); paintKey(); }
-    else { try { if (navigator.vibrate && !reduced()) navigator.vibrate(12); } catch (e) { /* no buzz on this device */ } }      /* a phone answers the thumb too */
+    else { try { if (navigator.vibrate && !reduced()) navigator.vibrate(12); } catch (e) { } }
     paintSay();
   }
   function setEvery(on) {
@@ -712,7 +634,6 @@
     paintForm();
   }
 
-  /* ==== painting (only when something changed; the frame above never calls these) ==== */
   function say(text, ok, ttl, round) {
     S.say = text ? { text: text, ok: !!ok, round: round || 0, id: (S.sayId = (S.sayId || 0) + 1) } : null;
     if (text && ttl) { var id = S.sayId; setTimeout(function () { if (S.say && S.say.id === id) { S.say = null; paintSay(); } }, ttl); }
@@ -758,7 +679,6 @@
     Array.prototype.forEach.call(el.autoChips.children, function (b) { var v = Number(b.getAttribute('data-x')); b.setAttribute('aria-pressed', v === S.auto ? 'true' : 'false'); b.disabled = riding; });
     el.amt.classList.toggle('is-bad', !!(pr && pr.field && !pr.quiet && S.touched));
     el.autoBox.classList.toggle('is-bad', !!S.autoBad); el.autoBox.classList.toggle('is-on', S.auto > 0);
-    /* the line under the boxes: what this bet does, from the numbers on the page */
     var w = el.wins; w.textContent = '';
     if (!(S.usd > 0)) add(w, '\u00a0');
     else if (S.autoBad) add(w, 'An auto cash out starts at 1.01x.');
@@ -766,7 +686,6 @@
       var stake6 = to6(S.usd), cap = S.maxWin6 == null ? 1e15 : M.capX100(stake6, S.maxWin6), x = Math.min(S.auto, cap), pay = payCents(stake6, x) / 100;
       add(w, ['Pays ', h('b', null, usd(pay)), ' if it reaches ' + xs(x) + ': ', h('b', null, '+' + usd(pay - S.usd)), x < S.auto ? ' (the most one bet may win)' : '.']);
     } else {
-      /* the profit cap is a ceiling too: say where THIS bet is cashed out for its player, so it never reads as a stuck auto key */
       var capS = to6(S.usd), capX = S.maxWin6 == null ? 1e15 : M.capX100(capS, S.maxWin6);
       if (capX <= 5000) add(w, ['Cashes out for you at ', h('b', null, xs(capX)), ': a bet wins ' + usdShort(S.maxWin6 / 1e6) + ' at most.']);
       else add(w, 'No auto cash out: you press before it crashes.');
@@ -799,7 +718,6 @@
       add(f, n);
     });
   }
-  /* the one key: what the next press does, said on it */
   function keyState() {
     var my = S.my && S.my.round === S.round ? S.my : null, ph = S.phase, t = perf(), g, pr;
     if (S.busy) return { label: S.busy, busy: true };
@@ -847,7 +765,6 @@
     else if (my && (my.state === 'in' || my.state === 'sent') && S.phase === 'BETTING') { text = 'You are in this round: ' + usdShort(my.usd) + (my.auto ? ', auto cash out at ' + xs(my.auto) + '.' : '.'); cls = 'is-ok'; }
     else if (my && my.state === 'in' && S.phase === 'FLIGHT') { text = my.auto ? 'It cashes out by itself at ' + xs(my.auto) + ', or press sooner.' : ''; cls = 'is-ok'; }
     else if (S.queued || (S.every && S.phase !== 'BETTING' && !problem())) { text = 'Your ' + usdShort(S.usd) + ' goes in when the next round opens.'; cls = 'is-ok'; }
-    /* the last win stays said while the next round takes its bets; once that round flies the line is its own */
     else if (!my && L && L.x && (L.rounds === 0 || (L.rounds === 1 && (S.phase === 'BETTING' || S.phase === 'LOCKING'))) && perf() - L.at < 90000) { text = 'Cashed out at ' + xs(L.x) + ': +' + usd(L.win) + '. ' + (L.settled ? 'It is in your wallet.' : 'Paid as the round ends.'); cls = 'is-won'; }
     else if (KEY.why) { text = KEY.why; cls = 'is-bad'; }
     else if ((!S.demo || S.walk) && S.account && S.chainOk && !sessionOk() && S.ready) {
@@ -856,7 +773,6 @@
     }
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
     txt(el.sayLine, text); el.sayLine.className = 'sm-say cr-say ' + cls;
-    /* a win of 2x or more can be shared for a minute and a half, whatever the line says; never while money is in the air */
     if (L && L.x >= 200 && perf() - L.at < 90000 && !(my && S.phase === 'FLIGHT' && (my.state === 'in' || my.state === 'pending'))) share = true;
     show(el.share, share && !!window.ConfettiShare);
   }
@@ -864,11 +780,9 @@
     var a = el.gameLink;
     if (!S.demo && isAddr(S.game)) { a.href = S.cfg.explorerUrl + '/address/' + S.game; show(a, true); } else show(a, false);
   }
-  /* nothing is said before config.json has been read: the page does not yet know whether it is live or the demo */
   function paintAll() { if (!S.cfg) return; paintTop(); paintMode(); paintCount(); paintStrip(); paintForm(); paintPlayers(); paintKey(); paintSay(); paintHow(); more(); }
   function more() { var m = el.main; el.root.classList.toggle('is-more', m.scrollHeight - m.clientHeight - m.scrollTop > 6); }
 
-  /* ---- the two boxes ---- */
   function setAmount(text, fromField) {
     var v = String(text).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^(\d*\.\d{0,2}).*$/, '$1');
     S.text = v; S.usd = Number(v) || 0;
@@ -881,11 +795,10 @@
     S.auto = v && n >= 1.01 ? Math.min(100000, Math.round(n * 100)) : 0;
     S.autoBad = !!v && !(n >= 1.01);
     if (!fromField || el.autoIn.value !== v) el.autoIn.value = v;
-    el.autoIn.style.width = v ? 'calc(' + (v.length - (v.indexOf('.') >= 0 ? 0.55 : 0)) + 'ch + 3px)' : '';      /* a point is narrower than a figure */
+    el.autoIn.style.width = v ? 'calc(' + (v.length - (v.indexOf('.') >= 0 ? 0.55 : 0)) + 'ch + 3px)' : '';
     lsSet(LS.auto, v || null);
   }
 
-  /* ==== sheets ==== */
   function sheet(name) { if (!GW) throw new Error('gamewallet.js did not load'); return GW.sheet(name, 'cr-sheet'); }
   var MENU = null;
   function openMenu() {
@@ -908,7 +821,6 @@
     if (S.account && S.held > 0.004) add(list, item('Collect ' + usd(S.held), 'a payout held for you', function () { collect(); }));
     add(list, item('Is it fair?', 'check any round', function () { openFair(0); }));
     add(list, item('Trade', 'coins, up or down', null, 'trade.html'));
-    /* the ten games: a block of keys two to a row (cf_GAMES2S: this menu listed only crash and the coin flip) */
     var games = h('div', 'sm-menu-games');
     games.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px';
     add(games, item('Coin flip', '', null, 'flip.html'));
@@ -931,9 +843,7 @@
     sh.open();
   }
 
-  /* ---- Fair?: the check of a round, worked out here from its seed and the salt ---- */
   var FAIR = { sh: null, round: 0, facts: null };
-  /* what the check needs from the contract: the current chain's salt, its published end, and the round before its first */
   function chainFacts() {
     if (S.chainInfo) return Promise.resolve({ salt: S.chainInfo.salt, terminal: S.chainInfo.terminal, base: Number(S.chainInfo.chainBase) || 0 });
     if (FAIR.facts) return Promise.resolve(FAIR.facts);
@@ -980,8 +890,7 @@
           txt(link, (ok ? '✓ ' : '✗ ') + (gap === 1 ? 'Its fingerprint (keccak256) is' + (ok ? ' ' : ' not ') : 'Hashed ' + gap + ' times (once for every round number since) it is' + (ok ? ' ' : ' not ')) + (older ? 'the number round ' + older.round + ' revealed.' : 'the end of the chain, published before its first round.') + (ok ? ' The chain holds.' : ''));
         } else { link.className = ''; txt(link, 'Its fingerprint must be the number the round before it revealed. That round is older than this page remembers; the contract checked the link when the round was settled.'); }
         if (sums(S.edgeBps) || S.demo) return;
-        /* not the same: the round may have been locked with another edge. The contract's record of the round has it. */
-        game().getRound(r.round).then(function (g) { var e2 = Number(g.edgeBps); if (FAIR.round === want && e2 && e2 !== S.edgeBps) sums(e2, ' (This round was locked while the edge was ' + (e2 / 100) + '%.)'); }).catch(function () { /* the first answer stands */ });
+        game().getRound(r.round).then(function (g) { var e2 = Number(g.edgeBps); if (FAIR.round === want && e2 && e2 !== S.edgeBps) sums(e2, ' (This round was locked while the edge was ' + (e2 / 100) + '%.)'); }).catch(function () { });
       }, function () { if (FAIR.round === want) { txt(res, 'could not be read just now'); txt(link, 'Try again in a moment.'); } });
       var nav = h('div', 'cr-fairnav'), older = btn(null, '‹ Older round', function () { FAIR.round = settled[i + 1].round; fillFair(); sh.body.scrollTop = 0; }), newer = btn(null, 'Newer round ›', function () { FAIR.round = settled[i - 1].round; fillFair(); sh.body.scrollTop = 0; });
       older.disabled = !settled[i + 1]; newer.disabled = i <= 0;
@@ -995,7 +904,6 @@
     add(sh.body, links);
   }
 
-  /* ---- Set up to play: allow USDC, then let this device's key play. Two wallet presses, each said before it. ---- */
   var SET = { sh: null, budget: 1000, busy: '', err: '', R: null };
   function step(box) { var s = { n: h('div', 'sm-st'), m: h('span', 'sm-m', '✓'), b: h('b'), i: h('i') }; add(s.n, [s.m, h('span', null, [s.b, s.i])]); box.appendChild(s.n); return s; }
   function setStep(s, state, b, i) { s.n.className = 'sm-st is-' + state; txt(s.b, b); txt(s.i, i); }
@@ -1045,7 +953,6 @@
     }) : CHAIN.approve(cap6, function () { SET.busy = 'allow'; fillSetup(); }).then(function () { S.allowance = Math.max(S.allowance, cap6); S.fresh.allow = { v: cap6, t: Date.now() }; SET.busy = ''; return readWallet(); });
     p.then(function () { if (acct === S.account) { fillSetup(); paintAll(); } }, function (e) { SET.busy = ''; SET.err = e && e.plain ? e.message : describe(e); fillSetup(); });
   }
-  /* Stop playing on this device: the contract forgets the key (one wallet press), then this browser does */
   var STOP = { sh: null, busy: false, err: '' };
   function openStop() {
     var sh = STOP.sh || (STOP.sh = sheet('Stop')), sayP = h('p', 'sm-say cr-setsay', ''), go;
@@ -1065,7 +972,6 @@
     sh.open();
   }
 
-  /* ==== the wallet and the contract (live; the first-time walk of the demo pretends the contract) ==== */
   var RPC = null, GAME = null, USDC = null;
   function rpc() { return RPC || (RPC = new E.JsonRpcProvider(S.cfg.rpcUrl, Number(S.cfg.chainId), { staticNetwork: true, batchMaxCount: Number(S.cfg.rpcBatchMaxCount) || 1 })); }
   function game() { return GAME || (GAME = new E.Contract(S.game, ABI, rpc())); }
@@ -1083,7 +989,6 @@
     var pk = lsGet(LS.key + S.account.toLowerCase());
     if (pk && /^0x[0-9a-fA-F]{64}$/.test(pk)) { try { S.key = new E.Wallet(pk); } catch (e) { S.key = null; } }
   }
-  /* the contract, as the page uses it. onSent: the wallet said yes, the transaction is on its way. */
   var CHAIN = {
     read: function () {
       var a = S.account, g = game(), cap = function (v) { return Number(v > 9007199254740991n ? 9007199254740991n : v); };
@@ -1092,11 +997,9 @@
         var f = S.fresh, now = Date.now();
         S.bal = from6(v[0]); S.allowance = cap(v[1]); S.hype = cap(v[3]); S.held = from6(v[4]);
         S.sess = /^0x0{40}$/.test(String(v[2].key)) ? null : { key: String(v[2].key), expiry: Number(v[2].expiry), left6: cap(v[2].stakeLeft) };
-        /* a node a block behind the wallet's own confirmation: what was just set stands for a few seconds */
         if (f.allow && now - f.allow.t < 20000) S.allowance = Math.max(S.allowance, f.allow.v);
         if (f.sess && now - f.sess.t < 20000 && (!S.sess || S.sess.key.toLowerCase() !== f.sess.v.key.toLowerCase())) S.sess = f.sess.v;
         if (f.gone && now - f.gone.t < 20000) S.sess = null;
-        /* a bet of this wallet in a round that was never settled: once its time has come the stake can be taken back */
         var lr = v[5] ? Number(v[5].round) : 0, li = v[5] ? Number(v[5].index) : 0;
         if (!lr || lr === S.settledSeen) { S.stuck = null; return null; }
         return Promise.all([g.getRound(lr), g.getBet(lr, li)]).then(function (x) {
@@ -1104,7 +1007,7 @@
           var st = Number(x[0].state), mine = String(x[1].player).toLowerCase() === a.toLowerCase() && x[1].stake > 0n;
           if (st === RS.SETTLED || (st === RS.EXPIRED && !mine)) { S.settledSeen = lr; S.stuck = null; }
           else S.stuck = mine && (st === RS.LOCKED || st === RS.REVEALED || st === RS.EXPIRED) ? { round: lr, usd: from6(x[1].stake), at: Number(x[0].refundAt) } : null;
-        }, function () { /* the next read asks again */ });
+        }, function () { });
       });
     },
     approve: function (cap6, onSent) {
@@ -1114,7 +1017,6 @@
     setSession: function (cap6, onSent) {
       var a = S.account.toLowerCase(), fresh = E.Wallet.createRandom(), g = new E.Contract(S.game, ABI, GW.signer(S.eth, S.account));
       var expiry = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-      /* the new key waits beside the old one until the contract has it: a refused confirmation changes nothing */
       lsSet(LS.key + a + '.next', fresh.privateKey);
       if (lsGet(LS.key + a + '.next') !== fresh.privateKey) return Promise.reject(Object.assign(new Error('This browser keeps no storage for this site, and the set-up needs it. Leave private mode and try again.'), { plain: true }));
       return g.setSession(fresh.address, expiry, BigInt(cap6)).then(function (tx) { onSent(); return tx.wait(); }).then(function () {
@@ -1135,7 +1037,6 @@
       return g.claim().then(function (tx) { onSent(); return tx.wait(); });
     }
   };
-  /* the demo's first-time walk: the same sheets and words, a pretend contract. Nothing is sent, nothing is asked of the wallet. */
   var PRETEND = {
     read: function () { if (S.bal == null) S.bal = 100; S.hype = 1e16; return Promise.resolve(); },
     approve: function (cap6, onSent) { return wait(700).then(onSent).then(function () { return wait(900); }).then(function () { S.allowance = cap6; }); },
@@ -1147,7 +1048,7 @@
     if (!S.account || (S.demo && !S.walk)) return Promise.resolve();
     return CHAIN.read().then(function () { S.readErr = false; }, function () {
       S.readErr = true;
-      clearTimeout(S.readT); S.readT = setTimeout(function () { if (S.readErr && S.account) readWallet().then(paintAll); }, 5000);      /* and again in five seconds */
+      clearTimeout(S.readT); S.readT = setTimeout(function () { if (S.readErr && S.account) readWallet().then(paintAll); }, 5000);
     });
   }
   var subscribed = [];
@@ -1183,7 +1084,6 @@
     S.busy = 'Switching to HyperEVM…'; say(''); paintKey();
     GW.toChain(S.eth).then(function () { S.chainOk = true; }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.busy = ''; paintAll(); });
   }
-  /* a bet in a round that was never settled: the stake comes back with one wallet confirmation */
   function takeBack() {
     var p = S.stuck; if (!p) return;
     S.busy = 'Confirm in ' + (S.walletName || 'your wallet') + '…'; say(''); paintKey();
@@ -1192,7 +1092,6 @@
       return readWallet();
     }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.busy = ''; paintAll(); });
   }
-  /* a payout the token would not deliver when the round was settled (rare): the contract kept it; this collects it */
   function collect() {
     var amt = S.held;
     S.busy = 'Confirm in ' + (S.walletName || 'your wallet') + '…'; say(''); paintKey();
@@ -1202,11 +1101,10 @@
     }, function (e) { say(e && e.plain ? e.message : describe(e)); }).then(function () { S.busy = ''; paintAll(); });
   }
 
-  /* ==== the one key ==== */
   function press() {
     var act = KEY.act, t = perf();
     if (!act || el.go.disabled) return;
-    if (act !== 'cash' && t - KEY.since < 380) return;        /* a second tap meant for the key as it was a moment ago */
+    if (act !== 'cash' && t - KEY.since < 380) return;
     S.touched = true;
     if (act === 'cash') cashOut();
     else if (act === 'bet') { if (problem() || gate()) { paintAll(); return; } placeBet(); }
@@ -1225,7 +1123,6 @@
       lines: ['Crash', 'Cash out before it does', 'Fully onchain on hyperliquid'] }, { key: 'crash:' + L.round + ':' + L.stake, title: 'Share your win' });
   }
 
-  /* ==== start ==== */
   function fitViewport() {
     var vv = window.visualViewport, r = el.root;
     if (!vv) return;
@@ -1240,15 +1137,13 @@
     [el.amount, el.autoIn].forEach(function (f) {
       f.addEventListener('blur', function () { S.touched = true; paintForm(); paintKey(); paintSay(); });
       f.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); f.blur(); } });
-      f.addEventListener('focus', function () { setTimeout(function () { try { f.select(); } catch (e) { /* fine */ } }, 0); });
+      f.addEventListener('focus', function () { setTimeout(function () { try { f.select(); } catch (e) { } }, 0); });
     });
     el.amt.addEventListener('click', function (ev) { if (ev.target !== el.amount) el.amount.focus(); });
     el.autoBox.addEventListener('click', function (ev) { if (ev.target !== el.autoIn) el.autoIn.focus(); });
     Array.prototype.forEach.call(el.chips.children, function (b) { b.addEventListener('click', function () { S.touched = true; setAmount(b.getAttribute('data-usd')); paintForm(); paintKey(); paintSay(); }); });
-    /* an auto quick key sets it; the one that is on, pressed again, takes it off */
     Array.prototype.forEach.call(el.autoChips.children, function (b) { b.addEventListener('click', function () { var v = Number(b.getAttribute('data-x')); setAuto(S.auto === v ? '' : (v / 100).toFixed(2)); paintForm(); paintKey(); paintSay(); }); });
     el.every.addEventListener('click', function () { setEvery(!S.every); if (!S.every) S.queued = false; paintKey(); paintSay(); });
-    /* Cash out answers on the way down, not on the way up: a press is a press */
     el.go.addEventListener('pointerdown', function (ev) { if (KEY.act === 'cash' && (ev.button === 0 || ev.pointerType !== 'mouse')) { KEY.swallow = perf(); cashOut(); } });
     el.go.addEventListener('click', function () { if (perf() - KEY.swallow < 700) { KEY.swallow = 0; return; } press(); });
     el.share.addEventListener('click', shareWin);
@@ -1280,7 +1175,7 @@
       pings();
     } else {
       NET = liveNet(S.api);
-      setTimeout(function () { GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { /* stay disconnected */ }); }, 250);
+      setTimeout(function () { GW.restore().then(function (r) { if (r && !S.account) return setAccount(r.eth, r.account); }).catch(function () { }); }, 250);
       setInterval(function () { if (!document.hidden && S.account) readWallet().then(function () { paintForm(); paintKey(); paintSay(); }); }, 30000);
     }
     paintAll();
@@ -1298,7 +1193,7 @@
     wire();
     paintAll();
     ST.raf = requestAnimationFrame(frame);
-    try { document.fonts.ready.then(function () { tokens(); }); document.fonts.addEventListener('loadingdone', function () { ST.cells = {}; }); } catch (e) { /* the fallback face draws */ }
+    try { document.fonts.ready.then(function () { tokens(); }); document.fonts.addEventListener('loadingdone', function () { ST.cells = {}; }); } catch (e) { }
     fetch('config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); }).then(start, function () { start(null); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

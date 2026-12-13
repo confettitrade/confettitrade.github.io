@@ -1,4 +1,3 @@
-/* confetti_ — verify-page.js: verify.html's form (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
 (function () {
   var out = document.getElementById('out'), inp = document.getElementById('tx'), ex = null;
   var cfgP = fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) { ex = c && c.contracts && c.contracts.exchange; }, function () {});

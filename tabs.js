@@ -1,20 +1,3 @@
-/* ==========================================================================
-   confetti_  —  tabs.js
-   Drives the Portfolio, House, Confetti, Leaderboard, v2 and v3 pages (body
-   data-page="portfolio" | "house" | "confetti" | "leaderboard" | "v2" | "v3" | "v4"). Contract addresses are
-   pinned (CONTRACTS, as in trade.js) and checked against the Exchange's own getters
-   over a plain RPC, Exchange events over eth_getLogs, and the points engine
-   (points.js) for the points board. The only transactions are the Confetti
-   page's approve / stake / unstake / claim on the Staking contract and its move of a v3 stake
-   (claim / unstake on the v3 Staking, contracts.v3Staking, then approve / stake here), its FETTI
-   buy / sell on HyperSwap V2's FETTI / WHYPE pool (router and pair pinned in SWAP), and the v2 /
-   v3 pages' requestClose / executeClose / cancelClose / cancelOpen / withdraw on the v2 / v3
-   Exchange (config contracts.v2Exchange / v3Exchange), sent from the user's wallet. No build step.
-   ABI fragments are copied from the compiled v4 ABIs (IExchange, IStaking); FETTI's are plain
-   ERC-20; the v3 Staking's from ops/abi/StakingV3.json; the v2 / v3 Exchange's from
-   ops/abi/ExchangeV2.json / ExchangeV3.json;
-   HyperSwap's from its deployed contracts (no artifact; ops/check_site_abi.js lists them as external).
-   ========================================================================== */
 (function () {
   'use strict';
 
@@ -23,11 +6,6 @@
   var ZERO = '0x0000000000000000000000000000000000000000';
   var THEME_KEY = 'confetti.theme';
 
-  /* Pinned like trade.js, the same block (ops/write_config.py rewrites both, ops/check_site_pins.js
-     checks them against site/config.json): every contract address, the chain id and the RPC /
-     info hosts. A config.json that differs is refused and the pins are used; an empty pin is off.
-     The Exchange's own getters (EX_GETTERS) are compared with the pins once it is readable. */
-  /* ---- BEGIN PINNED CONTRACTS (ops/write_config.py) ---- */
   var CONTRACTS = {
     exchange: '0xed8ee016b5684816cfff550f202e211db1d2cdd9',
     exchangeExt: '0xf296441c94736296845bbc7832d3b96c7fccf3cf',
@@ -67,27 +45,15 @@
     coinFlip: '0xF9702C710c7aa1df82f028339d9abd876b1E2555',
     crash: '0x20e83763CFbea848d62E15dd2895F62221257B0E'
   };
-  /* ---- END PINNED CONTRACTS ---- */
-  /* HyperSwap V2's FETTI / WHYPE pool for the Confetti page's buy / sell box. External contracts,
-     not deploy outputs: ops/write_config.py does not rewrite this block (it carries config.json
-     "swap" across a redeploy) and ops/check_site_pins.js checks it against config.json "swap".
-     Verified on chain 2026-10-17: router.factory() 0x7244…1C48 = pair.factory(), router.WETH() =
-     WHYPE, pair token0 WHYPE / token1 FETTI. The box shows at once when config "swap" equals these;
-     the page re-reads them behind it, hides it on any difference and sends nothing until they pass.
-     Only tabs.js carries it; trade.js has no swap. */
-  /* ---- BEGIN PINNED SWAP (HyperSwap V2, external) ---- */
   var SWAP = {
     router: '0xb4a9c4e6ea8e2191d2fa5b380452a634fb21240a',
     pair: '0x9cD9b6514f28325c8F18F1c5aBe311D5c737D930',
     whype: '0x5555555555555555555555555555555555555555',
-    // HyperSwap V3 for the trade page's swap card (HYPE <-> USDC): the SwapRouter and the 0.3 % pool
     v3Router: '0x4E2960a8cd19B467b82d26D83fAcb0fAE26b094D',
     v3UsdcPool: '0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9'
   };
-  /* ---- END PINNED SWAP ---- */
   var USDC = CONTRACTS.usdc;
   var EX_GETTERS = ['usdc', 'staking', 'oracle', 'referrals', 'extension'];
-  /* the EX_GETTERS addresses the Confetti page sends transactions to (approve, stake, unstake, claim) */
   var TX_GETTERS = { staking: true };
   var RPC_HOSTS = ['rpc.hyperliquid.xyz', 'hyperliquid.drpc.org', 'rpc.purroofgroup.com'];
   var INFO_HOSTS = ['api.hyperliquid.xyz'];
@@ -95,22 +61,17 @@
   var DEFAULT_INFO = 'https://api.hyperliquid.xyz/info';
 
   var EVERY_MS = { portfolio: 10000, house: 10000, confetti: 15000, leaderboard: 60000, closeOut: 5000 };
-  var SWAP_EVERY_MS = 10000;   /* the swap box: pool, HYPE mid, balances and quote */
-  var SWAP_DEADLINE_S = 600;   /* a swap's router deadline past the chain clock */
-  var SLIP_MIN = 0.1, SLIP_MAX = 10, SLIP_DEFAULT = 1;   /* swap slippage, percent */
-  var V2_EVERY_MS = 30000;     /* Portfolio's read of the v2 / v3 balances behind its v2 / v3 links */
+  var SWAP_EVERY_MS = 10000;
+  var SWAP_DEADLINE_S = 600;
+  var SLIP_MIN = 0.1, SLIP_MAX = 10, SLIP_DEFAULT = 1;
+  var V2_EVERY_MS = 30000;
   var KEEPER_EVERY_MS = 30000;
   var HBOT_EVERY_MS = 60000;
-  var HIST_PAGE = 50;          /* history lines shown per page on Portfolio */
-  var BOARD_ROWS = 50;         /* lines per leaderboard */
-  var QUEUE_ROWS = 25;         /* payout-queue entries listed on House */
-  var PUSH_WINDOW_DAYS = 30;   /* APR: reward pushes over this many days, annualised */
+  var HIST_PAGE = 50;
+  var BOARD_ROWS = 50;
+  var QUEUE_ROWS = 25;
+  var PUSH_WINDOW_DAYS = 30;
 
-  /* Local demo for screenshots (the $FETTI page): a pretend holder with FETTI in the wallet, a stake,
-     a warming stake and a claim, a seeded pool and recent pushes; no wallet, no chain. Only on
-     localhost or 127.0.0.1 with ?demo=1 (signed in; add &v3=1 for a v3 stake to move) or ?demo=out
-     (signed out). On any other host (confetti.trade) DEMO is null, and every demo branch below starts
-     by checking it, so nothing of the demo runs, reads or sends. The same gate as trade.js. */
   var DEMO = (function () {
     try {
       var h = String(location.hostname || '');
@@ -120,11 +81,9 @@
     } catch (e) { return null; }
   })();
 
-  /* ---- tiny helpers ------------------------------------------------------- */
-
   function $(id) { return document.getElementById(id); }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function setText(id, text) { var n = $(id); if (n) n.textContent = text; }
 
@@ -150,13 +109,11 @@
 
   function fmtInt(n) { return isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—'; }
 
-  /* "$10" for whole dollars, "$12.50" otherwise: the amount as people say it (trade.js fmtUsdShort). */
   function fmtUsdShort(n) {
     if (n == null || !isFinite(n)) return '—';
     return Math.abs(n - Math.round(n)) < 0.005 && n >= 0 ? '$' + Math.round(n).toLocaleString('en-US') : fmtUsd(n);
   }
 
-  /* Same as trade.js: cents dropped from $10,000, M / B above a million. */
   function fmtUsdCompact(n) {
     if (n == null || !isFinite(n)) return '—';
     if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
@@ -165,13 +122,11 @@
     return fmtUsd(n);
   }
 
-  /* FETTI amounts: whole tokens, two decimals below 1,000. */
   function fmtTok(n) {
     if (n == null || !isFinite(n)) return '—';
     return n >= 1000 ? fmtInt(Math.floor(n)) : n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
 
-  /* HYPE amounts: four decimals from 1, six below. */
   function fmtHype(n) {
     if (n == null || !isFinite(n)) return '—';
     return n >= 1000 ? fmtInt(n) : n.toLocaleString('en-US', { maximumFractionDigits: n >= 1 ? 4 : 6 });
@@ -198,7 +153,6 @@
       d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   }
 
-  /* Seconds as a short span, the keeper cell's units: 45s, 12m, 5h, 3d. */
   function fmtSpan(s) {
     s = Math.max(0, Math.floor(s));
     if (s < 90) return s + 's';
@@ -207,7 +161,6 @@
     return Math.round(s / 86400) + 'd';
   }
 
-  /* A contract duration in words: 7 days, 36 hours, 1 day. */
   function fmtDuration(s) {
     if (!(s > 0)) return '—';
     var unit = s % 86400 === 0 ? 86400 : s % 3600 === 0 ? 3600 : 60;
@@ -223,34 +176,23 @@
 
   function signCls(n) { return n > 0 ? 'pos' : n < 0 ? 'neg' : ''; }
 
-  /* "+3.6%": P&L as a share of the amount put in (trade.js fmtPct1). */
   function fmtPct1(x) {
     if (x == null || !isFinite(x)) return '';
     return (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x * 100).toFixed(1) + '%';
   }
 
-  /* "0.75%" / "5.3%": the distance to liquidation (trade.js fmtAway). */
   function fmtAway(away) { return (away * 100).toFixed(away >= 0.01 ? 1 : 2) + '%'; }
 
-  /* ---- liquidation maths, ported from trade.js for the Portfolio rows (piece 12) ------------
-     The same numbers as the trade page: BUST_BUFFER_PCT / BUST_GAP_BPS (trade.js:143-144),
-     bustMoveUnits, bustMovePct and bustPrice18 (trade.js:1810-1829), rawEntry18 and posBust18
-     (trade.js:1833-1847), liqRoom (trade.js:3752-3761). A position needs entryPx18 (the 1e18
-     entry as read, a BigInt) and entryDeadbandBps, which readAccount keeps from the read. */
   var BUST_BUFFER_PCT = 95;
   var BUST_GAP_BPS = 5;
 
-  /* The bust move in units of 1 / (lev x 10000), as ImpactLib.bustPrice works it: the smaller
-     of 9500 (95% of 1/lev) and 10000 - BUST_GAP_BPS x lev (1/lev minus the gap). */
   function bustMoveUnits(lev) {
     var gap = BUST_GAP_BPS * lev;
     return Math.min(BUST_BUFFER_PCT * 100, gap < 10000 ? 10000 - gap : 0);
   }
 
-  /* The bust move as a percentage of price: 0.05% at 1000x, 9.5% at 10x. */
   function bustMovePct(lev) { return bustMoveUnits(lev) / (lev * 100); }
 
-  /* Exact version on the 1e18 entry, same rounding as the contract (long ceil, short floor). */
   function bustPrice18(entryPx18, isLong, lev) {
     var den = BigInt(lev) * 10000n;
     var move = BigInt(bustMoveUnits(lev));
@@ -261,8 +203,6 @@
     return entryPx18 * (den + move) / den;
   }
 
-  /* ImpactLib.rawEntry: the fill before the entry spread a position's entry carries (long down,
-     short up, the contract's rounding). The bust is measured from it. */
   function rawEntry18(entryPx18, isLong, spreadBps) {
     var s = BigInt(spreadBps || 0);
     if (s === 0n) return entryPx18;
@@ -271,11 +211,8 @@
     return (entryPx18 * 10000n + den - 1n) / den;
   }
 
-  /* A position's liquidation price, as bustPrice(positionId) works it. */
   function posBust18(p) { return p.bust18 != null ? p.bust18 : bustPrice18(rawEntry18(p.entryPx18, p.isLong, p.entryDeadbandBps), p.isLong, p.leverage); }
 
-  /* A position's liquidation price, how far the price now is from it, and its colour: amber
-     under half of the full liquidation move, red under a fifth. */
   function liqRoom(p, px) {
     var liq = p.entryPx18 != null ? px18(posBust18(p)) : NaN;
     var out = { liq: liq, away: NaN, cls: '' };
@@ -285,8 +222,6 @@
     out.cls = share < 0.2 ? 'is-red' : share < 0.5 ? 'is-amber' : '';
     return out;
   }
-
-  /* ---- config ------------------------------------------------------------- */
 
   var cfg = null;
 
@@ -300,7 +235,6 @@
     return get('config.json').catch(function () { return get('config.example.json'); });
   }
 
-  /* Hyperliquid info API (config hyperliquidInfoUrl, pinned to INFO_HOSTS), as in trade.js. */
   function postInfo(body, timeoutMs) {
     if (typeof fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -329,13 +263,11 @@
 
   function sameAddr(a, b) { return !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase(); }
 
-  /* Same rule as trade.js: the pins are in force. A config address that differs from its pin (or
-     has none) is reported; zero / missing = unset. Chain id and RPC / info hosts are pinned too. */
   function pinConfig(c) {
     var bad = [];
     var src = c.contracts && typeof c.contracts === 'object' ? c.contracts : {};
     Object.keys(src).forEach(function (k) {
-      if (!Object.prototype.hasOwnProperty.call(CONTRACTS, k)) return;   /* a contract of another page, added after this build: not used here */
+      if (!Object.prototype.hasOwnProperty.call(CONTRACTS, k)) return;
       var a = addrOrNull(src[k]);
       var s = src[k] == null ? '' : String(src[k]).trim();
       var pin = Object.prototype.hasOwnProperty.call(CONTRACTS, k) ? CONTRACTS[k] : '';
@@ -349,8 +281,6 @@
     if (!c.rpcUrl) c.rpcUrl = DEFAULT_RPC;
     if (c.logRpcUrl && !hostAllowed(c.logRpcUrl, RPC_HOSTS)) { bad.push('logRpcUrl ' + c.logRpcUrl); c.logRpcUrl = null; }
     if (c.hyperliquidInfoUrl && !hostAllowed(c.hyperliquidInfoUrl, INFO_HOSTS)) { bad.push('hyperliquidInfoUrl ' + c.hyperliquidInfoUrl); c.hyperliquidInfoUrl = DEFAULT_INFO; }
-    /* config "swap" with a pair turns the swap box on; its addresses are the SWAP pins. agreed: config
-       names every pin and nothing else, so the box shows at once and the chain check runs behind it. */
     if (c.swap && typeof c.swap === 'object' && addrOrNull(c.swap.pair)) {
       var swapBad = bad.length;
       Object.keys(c.swap).forEach(function (k) {
@@ -377,14 +307,8 @@
   function v3DeployBlock() { return Number(cfg.v3DeployBlock) > 0 ? Number(cfg.v3DeployBlock) : 0; }
   function v4DeployBlock() { return Number(cfg.v4DeployBlock) > 0 ? Number(cfg.v4DeployBlock) : 0; }
   function v5DeployBlock() { return Number(cfg.v5DeployBlock) > 0 ? Number(cfg.v5DeployBlock) : 0; }
-  /* a v5 config: contracts.exchange is the v5 Exchange and v4 lives on as contracts.v4Exchange (ops/write_config.py) */
   function isV5() { return !!cfg && Number(cfg.version) >= 5; }
-  /* a version-6 config: contracts.exchange is the launch Exchange (the one with the TriggerBook). The launch is one move from
-     v4 (MIGRATION_ONE): the config carries v4 for its run-off (v4.html) and NO v5 generation; the v5* pins stay empty and the
-     read.v5 below is made only for a config that names a v5 Exchange, which the launch's never does. There is no v5 page. */
   function isV6() { return !!cfg && Number(cfg.version) >= 6; }
-
-  /* ---- house bots (config.json "houseBots"): left out of every public number when listed ---- */
 
   var hbots = { idx: {}, n: 0 };
 
@@ -394,8 +318,6 @@
     });
   }
   function isHouseBot(a) { return !!(typeof a === 'string' && hbots.idx[a.toLowerCase()]); }
-
-  /* ---- ABI fragments (hand-written from the Solidity interfaces) ---------- */
 
   var POSITION_T = 'tuple(address owner, uint32 instrumentId, bool isLong, uint128 marginUsdc, uint32 leverage, uint96 maxProfitUsdc, uint256 entryPx18, uint64 openedAt, uint16 deadbandBps, uint16 payoutCapX, uint16 winFeeBps, uint16 lossFeeBps, uint16 entryDeadbandBps, uint16 borrowRateX10, uint16 borrowFreeHours)';
   var INSTRUMENT_T = 'tuple(uint32 hlAssetIndex, uint8 szDecimals, uint8 tier, uint32 maxLeverage, uint16 deadbandBps, uint16 clampBps, uint16 baseRateBps, uint64 rateMultiplier, uint128 referenceNotionalUsd, uint128 positionMultiplierE6, uint128 longOiCapUsd, uint128 shortOiCapUsd, uint128 maxNotionalUsd, uint16 payoutCapX, uint16 posX10, uint16 sideX10, uint16 stressBps, uint16 entryDeadbandBps, uint16 borrowRateX10, bool opensPaused, bool retired, uint256 lastPx18)';
@@ -464,13 +386,10 @@
     'error InsufficientStake(uint256 staked, uint256 requested)'
   ];
 
-  /* Referrals.sol (contracts.referrals), the one fragment this file calls, as trade.js has it: the wallet's own code, for
-     the QR code on its trade card. */
   var REFERRALS_ABI = [
     'function codeOf(address account) view returns (string)'
   ];
 
-  /* FETTI (contracts.confetti, the token v3 already used): plain ERC-20. */
   var CONFETTI_ABI = [
     'function balanceOf(address account) view returns (uint256)',
     'function allowance(address owner, address spender) view returns (uint256)',
@@ -478,8 +397,6 @@
     'function totalSupply() view returns (uint256)'
   ];
 
-  /* The v3 Staking (contracts.v3Staking): what moving a v3 stake needs. Checked by
-     ops/check_site_abi.js against ops/abi/StakingV3.json. */
   var V3_STAKING_ABI = [
     'function claim() returns (uint256 usdc)',
     'function unstake(uint256 amount)',
@@ -490,10 +407,6 @@
     'error InsufficientStake(uint256 staked, uint256 requested)'
   ];
 
-  /* HyperSwap V2 (SWAP pins), from the deployed router and pair: a Camelot-style fork, so the
-     native-coin swaps are the ...SupportingFeeOnTransferTokens ones with a referrer (zero here:
-     no fee share to anyone) and return nothing; plain swapExactETHForTokens is not deployed.
-     getReserves returns each token's fee in FEE_DENOMINATOR parts (300 / 100000 = 0.3%). */
   var SWAP_ROUTER_ABI = [
     'function factory() view returns (address)',
     'function WETH() view returns (address)',
@@ -510,9 +423,6 @@
     'function FEE_DENOMINATOR() view returns (uint256)'
   ];
 
-  /* The v2 Exchange (config contracts.v2Exchange): what the v2 page needs to close out and withdraw,
-     and Portfolio's three balance reads. Checked by ops/check_site_abi.js against
-     ops/abi/ExchangeV2.json, not the v3 build. */
   var V2_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
@@ -548,9 +458,6 @@
     'error SafeERC20FailedOperation(address token)'
   ];
 
-  /* The v3 Exchange (config contracts.v3Exchange): the v3 page's close-out and withdraw, Portfolio's
-     and the trade page's v3 link, and the Confetti page's v3 balance. Its struct shapes are the v3
-     build's. Checked by ops/check_site_abi.js against ops/abi/ExchangeV3.json. */
   var V3_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
@@ -585,10 +492,6 @@
     'error CloseAlreadyPending()'
   ];
 
-  /* The v4 Exchange once the site is on v5 (config contracts.v4Exchange, written by ops/write_config.py --version 5):
-     what the v4 page needs to close out and withdraw, and Portfolio's three balance reads for its link. v4's own
-     struct shapes, frozen here (v4 is immutable): the same fragments EXCHANGE_ABI carried while v4 was the live
-     exchange. To be checked by ops/check_site_abi.js against the v4 build (ops/abi/v4). */
   var V4_EXCHANGE_ABI = [
     'function balanceOf(address user) view returns (uint256 availableUsdc)',
     'function marginInUse(address user) view returns (uint256 usdc)',
@@ -624,13 +527,6 @@
     'error SafeERC20FailedOperation(address token)'
   ];
 
-  /* v5 (a config with "version" 5 or more): what Portfolio and the leaderboard need on top of EXCHANGE_ABI. The
-     size fee each fill charged (TradeFeeCharged: kind 0 an open, 1 a close), a position's stamp (tradeFeeOf, tenths
-     of a bp of the stake a side) and a share close (PositionPartiallyClosed). Joined to the exchange's ABI on v5 only
-     (exchangeAbi); V5P_SPEC section 13. After the second review (16.1): margin added to a position (MarginAdded), and
-     the part of it a liquidation gave back because it was added too late for the liquidating price (MarginReturned,
-     right after PositionLiquidated in the same transaction). Wave 4 (V5P_SPEC 17): which markets fill on Pyth
-     (fastPricing): Portfolio marks their open P&L as an estimate (FAST_NOTE). */
   var EXCHANGE_V5_ABI = [
     'function tradeFeeOf(uint256 positionId) view returns (uint16 shareX10)',
     'function fastPricing(uint32 instrumentId) view returns (tuple(bool on, uint32 delay, uint16 maxDevBps, uint16 maxConfBps))',
@@ -641,13 +537,8 @@
     'event PositionPartiallyClosed(uint256 indexed positionId, address indexed owner, uint256 exitPx18, int256 pnlUsdc, uint256 feeUsdc, uint256 payoutUsdc, uint256 queuedUsdc, uint256 borrowUsdc, bool keeperFill, uint16 bps, uint128 closedMarginUsdc, uint128 marginUsdc, uint64 addedMarginUsdc, uint96 maxProfitUsdc)'
   ];
   function exchangeAbi() { return isV5() ? EXCHANGE_ABI.concat(EXCHANGE_V5_ABI) : EXCHANGE_ABI; }
-  /* v5, a fast market (V5P_SPEC 17): Portfolio's open P&L is the contract's own figure at the HyperCore price (previewClose),
-     the scale its close settles on, but a close there fills at the market price of its own second (a Pyth print the
-     page cannot read), a few bps away: the figure says "≈" and its title says why. The trade page prices these
-     positions on the latest print the exchange logged (trade.js fastPx18). */
   var FAST_NOTE = ' This market closes at the market price of its own second, which can differ from this a little.';
   function pnlText(p) { return (p.fast ? '≈ ' : '') + fmtUsd(p.pnl, true); }
-  /* v5: the fee on a stake at a stamp, as Exchange._sizeFee works it: floor(stake x share / 100000), in micro-dollars */
   function sizeFee6(shareX10, margin6) { return shareX10 > 0 ? BigInt(margin6) * BigInt(shareX10) / 100000n : 0n; }
 
   var read = { provider: null, logProvider: null, ex: null, staking: null, confetti: null, v3Staking: null, v2: null, v3: null, v4: null };
@@ -677,14 +568,10 @@
       v3Iface = new E.Interface(V3_EXCHANGE_ABI);
       read.v3 = new E.Contract(cfg.contracts.v3Exchange, V3_EXCHANGE_ABI, read.provider);
     }
-    /* only a v5 config names a v4 Exchange apart from contracts.exchange */
     if (isV5() && cfg.contracts.v4Exchange) {
       v4Iface = new E.Interface(V4_EXCHANGE_ABI);
       read.v4 = new E.Contract(cfg.contracts.v4Exchange, V4_EXCHANGE_ABI, read.provider);
     }
-    /* only a v6 config names a v5 Exchange apart from contracts.exchange. The run-off page reads and sends to it with
-       the very fragments of the v4 page: every one of them is on v5 under the same selector (v5 adds to the v4
-       interface; positions and closeRequest gain a last field, which these leave unread) */
     if (isV6() && cfg.contracts.v5Exchange) {
       v5Iface = new E.Interface(V4_EXCHANGE_ABI);
       read.v5 = new E.Contract(cfg.contracts.v5Exchange, V4_EXCHANGE_ABI, read.provider);
@@ -699,12 +586,8 @@
     read.v3Staking = k.v3Staking ? new E.Contract(k.v3Staking, V3_STAKING_ABI, read.provider) : null;
   }
 
-  /* Set when the exchange does not settle in the pinned USDC, or names a Staking other than the
-     pinned one, or either Staking stakes another FETTI: reads go on, transactions are off. */
   var refused = null;
 
-  /* The v4 gate: config "v4Placeholder", an empty exchangeExt pin, or exchange.extension() other
-     than that pin. No v4 page sends a transaction while it is set; reads go on. */
   var gate = null;
 
   function setGate(text) {
@@ -725,11 +608,6 @@
     toast(refused, 'err', null, 0);
   }
 
-  /* The Exchange's own getters against the pins: a disagreeing one is reported (one console error
-     per field) and the pin stays in force; when it is a transaction target (USDC, Staking)
-     transactions are off; extension() other than the exchangeExt pin sets the v4 gate. Then
-     FETTI's pin against staking.confetti() and v3Staking.confetti().
-     Rejects when usdc() could not be read, so the caller retries. */
   function checkExchange() {
     return Promise.all(EX_GETTERS.map(function (k) {
       return read.ex[k]().then(addrOrNull, none);
@@ -768,8 +646,6 @@
 
   function none() { return null; }
 
-  /* ---- chain clock and logs ------------------------------------------------ */
-
   var head = { block: null, ts: null, at: 0 };
 
   function readHead() {
@@ -777,8 +653,6 @@
       var n = Number(b.number);
       head.ts = Number(b.timestamp); head.at = Date.now();
       if (!read.logProvider || read.logProvider === read.provider) { head.block = n; return n; }
-      /* the log node can trail the main node by a few blocks: every scan stops at what the log node has,
-         or its last chunk is refused ("beyond current head") and the whole scan starts over on each poll */
       return read.logProvider.getBlockNumber().then(function (l) {
         head.block = Number(l) > 0 ? Math.min(n, Number(l)) : n; return head.block;
       }, function () { head.block = n; return n; });
@@ -787,8 +661,6 @@
 
   function chainNow() { return head.ts == null ? Date.now() / 1000 : head.ts + (Date.now() - head.at) / 1000; }
 
-  /* eth_getLogs over [from, to] in config-sized chunks, oldest first; a chunk the node refuses is
-     retried at half the size. Each filter is { address, topics }; all filters run per chunk. */
   function scanLogs(filters, from, to) {
     var size = Math.max(1000, Number(cfg.logChunkBlocks) || 20000);
     var out = [];
@@ -818,7 +690,6 @@
     } catch (e) { return null; }
   }
 
-  /* Block timestamps, cached; missing ones are read three at a time. */
   var blockTs = {};
   var tsAsked = {};
 
@@ -835,8 +706,6 @@
     }
     return Promise.all([worker(), worker(), worker()]);
   }
-
-  /* ---- markets (config markets matched to on-chain instruments) -------------------- */
 
   var mk = { byInstId: {}, list: [], loaded: false };
 
@@ -866,8 +735,6 @@
   function szOf(instId) { var i = mk.byInstId[instId]; return i ? i.szDecimals : null; }
   function sideLev(isLong, lev) { return (isLong ? 'long' : 'short') + ' ' + lev + 'x'; }
 
-  /* ---- wallet -------------------------------------------------------------- */
-
   var wallet = { eth: null, provider: null, signer: null, account: null, chainId: null, subscribed: false };
   var announced = [];
   var page = null;
@@ -876,13 +743,12 @@
     window.addEventListener('eip6963:announceProvider', function (ev) {
       if (ev && ev.detail && ev.detail.provider) announced.push(ev.detail);
     });
-    try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { /* ignore */ }
+    try { window.dispatchEvent(new Event('eip6963:requestProvider')); } catch (e) { }
   }
 
-  /* Wallets announce themselves (EIP-6963). With more than one, Connect asks which and remembers it for the silent reconnect. */
   var WALLET_KEY = 'confetti.wallet';
   function walletPref() { try { return localStorage.getItem(WALLET_KEY) || ''; } catch (e) { return ''; } }
-  function setWalletPref(v) { try { localStorage.setItem(WALLET_KEY, v); } catch (e) { /* storage blocked */ } }
+  function setWalletPref(v) { try { localStorage.setItem(WALLET_KEY, v); } catch (e) { } }
   function walletList() {
     var seen = {};
     return announced.filter(function (d) {
@@ -944,12 +810,6 @@
     });
   }
 
-  /* (2026-11-06, the owner: "when i go to connect my metamask wallet, it will only connect to account 1 and not my
-     acccount 3") eth_requestAccounts answers with the accounts MetaMask already allowed for this site and asks nothing,
-     so once account 1 was allowed, Connect never showed MetaMask's account list again. A Connect or Switch wallet tap on
-     MetaMask asks for that list (wallet_requestPermissions), then reads what was ticked: the first is the account open
-     in MetaMask, and switching accounts in MetaMask moves the page (accountsChanged). Other wallets keep the plain
-     request, so Phantom's connect path stays as it is. */
   function isMetaMaskWallet(eth) {
     var hit = walletList().filter(function (d) { return d.provider === eth; })[0];
     var rdns = hit && hit.info && hit.info.rdns ? String(hit.info.rdns) : '';
@@ -964,7 +824,7 @@
       return eth.request({ method: 'eth_accounts', params: [] });
     }, function (e) {
       if (e && (e.code === 4001 || e.code === -32002 || /user (rejected|denied)/i.test(String(e.message || '')))) throw e;
-      return plain();   /* a MetaMask without the account list */
+      return plain();
     });
   }
 
@@ -1007,7 +867,7 @@
         subscribeWallet(eth);
         return onWallet();
       });
-    }).catch(function () { /* stay disconnected */ });
+    }).catch(function () { });
   }
 
   function subscribeWallet(eth) {
@@ -1028,7 +888,6 @@
     var done = function () { renderWallet(); if (page && page.onAccount) page.onAccount(); };
     if (wallet.eth && wallet.account) {
       wallet.provider = new window.ethers.BrowserProvider(wallet.eth);
-      /* the signer is the account the page shows, never just the wallet's first one (2026-11-06, see trade.js) */
       return Promise.resolve(new window.ethers.JsonRpcSigner(wallet.provider, wallet.account)).then(function (s) { wallet.signer = s; }).catch(function () { wallet.signer = null; }).then(done);
     }
     done();
@@ -1080,15 +939,11 @@
     renderHeader();
   }
 
-  /* ---- new Simple-style header for cream pages (brief 8) ----
-     Updates the House chip with LP value, handles wallet/connect states. */
   var headerHouseLp = null;
   function renderHeader() {
-    /* Update wallet chip and connect button */
     var wc = $('walletChip'), wa = $('walletAddr'), cb = $('connectBtn');
     if (wc && wa && cb) {
       if (wallet.account) {
-        /* a phone's bar holds the House key, this one and Menu: the dot and the last 4 under 400 px (as the trade page's bar) */
         wa.textContent = window.innerWidth < 400 ? String(wallet.account).slice(-4) : shortAddr(wallet.account);
         wc.hidden = false;
         wc.classList.remove('is-off');
@@ -1098,7 +953,6 @@
         cb.hidden = false;
       }
     }
-    /* Update house chip */
     var hc = $('houseChip');
     if (hc && headerHouseLp != null) {
       var b = hc.querySelector('b');
@@ -1110,20 +964,15 @@
     read.ex.lpBalance().then(function (lp) {
       headerHouseLp = usd6(lp);
       renderHeader();
-    }).catch(function () { /* ignore */ });
+    }).catch(function () { });
   }
 
-  /* ---- phones (<= 640 px): the compact header (build 8) and its sheets (build 6) -------------------
-     One flag for every phone-only behaviour; above 640 px the markup this fills is ph-only. */
   var PHONE_MQ = (function () { try { return window.matchMedia('(max-width: 640px)'); } catch (e) { return null; } })();
   var REDUCED_MQ = (function () { try { return window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { return null; } })();
   function isPhone() { return !!(PHONE_MQ && PHONE_MQ.matches); }
   function reducedMotion() { return !!(REDUCED_MQ && REDUCED_MQ.matches); }
-  /* The account numbers this page knows (the Portfolio page, for the connected wallet), else null */
   var phNums = null;
 
-  /* Drag a sheet down by its grab handle or head: past 80 px or a flick faster than 0.5 px/ms
-     dismisses it, short of that it springs back (the same as trade.js). */
   function sheetDrag(panel, zones, close) {
     if (!panel) return;
     var st = null;
@@ -1132,7 +981,7 @@
       var t = ev.target;
       if (t && t.closest && t.closest('button, a, input, select, textarea, label')) return;
       st = { id: ev.pointerId, zone: ev.currentTarget, y0: ev.clientY, dy: 0, v: 0, lastY: ev.clientY, lastT: ev.timeStamp };
-      try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { /* not capturable */ }
+      try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { }
       panel.style.transition = 'none';
     }
     function move(ev) {
@@ -1148,7 +997,7 @@
       if (!st || ev.pointerId !== st.id) return;
       var s = st;
       st = null;
-      try { s.zone.releasePointerCapture(ev.pointerId); } catch (e) { /* already released */ }
+      try { s.zone.releasePointerCapture(ev.pointerId); } catch (e) { }
       var v = ev.timeStamp - s.lastT > 100 ? 0 : s.v;
       if (ev.type === 'pointerup' && (s.dy > 80 || (v > 0.5 && s.dy > 8))) {
         panel.style.setProperty('--drag-y', s.dy + 'px');
@@ -1178,7 +1027,6 @@
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
   }
 
-  /* 200 ms slide out, then close; at once under reduced motion */
   function phClose(id) {
     var d = $(id);
     if (!d || !d.open) return;
@@ -1204,7 +1052,7 @@
     if (t && t.textContent !== txt) t.textContent = txt;
     b.classList.toggle('is-out', mode === 'out');
     b.classList.toggle('is-warn', mode === 'warn');
-    b.classList.toggle('is-addr', mode !== 'out' && txt === shortAddr(wallet.account));   /* the pill drops "points" so the wordmark stays whole (cf_FIX) */
+    b.classList.toggle('is-addr', mode !== 'out' && txt === shortAddr(wallet.account));
     var label = mode === 'out' ? txt : mode === 'warn' ? 'Account ' + txt + ': wrong network' : 'Account: ' + (phNums ? 'balance ' : '') + txt;
     if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
     b.setAttribute('aria-haspopup', mode === 'out' ? 'false' : 'dialog');
@@ -1229,11 +1077,10 @@
       var d = $(id);
       if (!d) return;
       Array.prototype.forEach.call(d.querySelectorAll('[data-close]'), function (x) { x.addEventListener('click', function () { phClose(id); }); });
-      /* a tap on the scrim */
       d.addEventListener('click', function (ev) { if (ev.target === d) phClose(id); });
       d.addEventListener('cancel', function (ev) { if (isPhone() && !reducedMotion()) { ev.preventDefault(); phClose(id); } });
       d.addEventListener('close', function () {
-        if (d._opener) { d._opener.setAttribute('aria-expanded', 'false'); try { d._opener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+        if (d._opener) { d._opener.setAttribute('aria-expanded', 'false'); try { d._opener.focus({ preventScroll: true }); } catch (e) { } }
         d._opener = null;
       });
       sheetDrag(d, [d.querySelector('.sheet-grab'), d.querySelector('.panel-head')], function () { phClose(id); });
@@ -1270,7 +1117,6 @@
     renderPhAcct();
   }
 
-  /* The points bar's Send (points.js) uses this page's wallet, as on the trade page. */
   window.ConfettiWallet = {
     account: function () { return wallet.account; },
     connect: function () { return connect(); },
@@ -1280,8 +1126,6 @@
     },
     request: function (payload) { return (wallet.eth || getInjected()).request(payload); }
   };
-
-  /* ---- errors and transactions ---------------------------------------------- */
 
   var FRIENDLY = {
     ZeroAmount: function () { return 'Amount must be more than zero.'; },
@@ -1298,11 +1142,9 @@
     CloseAlreadyPending: function () { return 'Close already requested.'; }
   };
 
-  /* Error(string) reverts worth a plain line (HyperSwap's router reverts with strings). */
   var REVERT_TEXT = [
     [/INSUFFICIENT_OUTPUT_AMOUNT/, 'Price moved, raise slippage or try again.'],
     [/Router: EXPIRED/, 'Deadline passed, try again.'],
-    /* a call the chain would not run, with no reason given (ethers' words): said plainly, nothing was sent */
     [/missing revert data|CALL_EXCEPTION|could not coalesce error/i, "That didn't go through just now, and nothing moved."]
   ];
 
@@ -1328,7 +1170,7 @@
           var p = ifs[i] && ifs[i].parseError(data);
           if (p && p.name === 'Error') { text = "That didn't go through: " + String(p.args[0]); break; }
           if (p) return FRIENDLY[p.name] ? FRIENDLY[p.name](p.args) : "That didn't go through, and nothing moved. (" + p.name + ')';
-        } catch (e) { /* not this contract's */ }
+        } catch (e) { }
       }
     }
     if (!text) walkError(err, function (e) {
@@ -1351,7 +1193,6 @@
     if (wallet.chainId !== CHAIN_ID) throw new Error('Switch the wallet to HyperEVM (999) first.');
   }
 
-  /* Dry-run with eth_call for a decoded revert reason, send, then wait for one confirmation. */
   function sendTx(desc, method, args) {
     return method.staticCall.apply(method, args).then(function () {
       return method.apply(null, args);
@@ -1365,8 +1206,6 @@
       }, function (e) { dismissToast(pending); throw e; });
     });
   }
-
-  /* ---- shared rendering ------------------------------------------------------ */
 
   function toast(text, kind, link, ttlMs) {
     var host = $('toasts');
@@ -1388,7 +1227,6 @@
 
   function dismissToast(t) { if (t && t.parentNode) t.parentNode.removeChild(t); }
 
-  /* Replace every .pos-line in host with these; the .empty line shows text when there are none. */
   function fillLines(host, lines, emptyText) {
     if (!host) return;
     var old = host.querySelectorAll('.pos-line');
@@ -1431,7 +1269,6 @@
     return s;
   }
 
-  /* Fill in timestamps that arrived since the lines were drawn. */
   function paintTimes() {
     var cells = document.querySelectorAll('[data-block]');
     for (var i = 0; i < cells.length; i++) {
@@ -1440,22 +1277,17 @@
     }
   }
 
-  /* ==========================================================================
-     Portfolio: open positions, history, realised PnL, fees paid, FETTI and stake
-     ========================================================================== */
-
   function forcedAddr() {
     try {
       var a = new URLSearchParams(location.search).get('addr');
       if (a && /^0x[0-9a-fA-F]{40}$/.test(a.trim())) return window.ethers.getAddress(a.trim().toLowerCase());
-    } catch (e) { /* ignore */ }
+    } catch (e) { }
     return null;
   }
 
   var portfolio = (function () {
     var pf = null;
 
-    /* desktop (>= 901 px, piece C): Open and History as the trade page's tables */
     var DESK_MQ = window.matchMedia ? window.matchMedia('(min-width: 901px)') : null;
     function isDesk() { return !!(DESK_MQ && DESK_MQ.matches); }
     function dkCell(cls, text) { return el('div', 'dk-cell' + (cls ? ' ' + cls : ''), text); }
@@ -1466,16 +1298,12 @@
         rows: [], seen: {}, opened: {}, scannedTo: null, scanning: false, shown: HIST_PAGE,
         agg: { realised: 0, fees: 0, closed: 0, won: 0, liq: 0 },
         old: { v2: false, v3: false, v4: false }, oldAt: 0,
-        /* v5: fees (position id -> { open, close: { tx hash -> fee } }, from TradeFeeCharged) and the stake each
-           position still has open after its part closes (position id -> USD) */
         fees: {}, left: {},
-        /* v5: what a liquidation gave back of margin added too late ('position id:tx hash' -> USD) */
         back: {}
       };
     }
 
     function who() { return forcedAddr() || wallet.account || null; }
-    /* what went into an open position: its stake, the margin added and, on v5, the open fee (readAccount) */
     function putIn(p) { return p.putIn != null ? p.putIn : p.margin; }
 
     function readAccount() {
@@ -1486,23 +1314,18 @@
       ]).then(function (r) {
         var ids = Array.from(r[3]).map(function (x) { return BigInt(x); });
         return Promise.all(ids.map(function (id) {
-          /* v5: the chain's own liquidation price too; it is used when margin was added (the price moves with it) */
           return Promise.all([ex.positions(id), ex.previewClose(id).catch(none), isV5() ? ex.tradeFeeOf(id).catch(none) : null, isV5() ? ex.bustPrice(id).catch(none) : null]);
         })).then(function (rows) {
           var positions = [];
           rows.forEach(function (row, i) {
             var p = row[0], pv = row[1];
             if (!p || p.owner === ZERO) return;
-            /* v5: the open fee this stake paid and the close fee its payout already carries (previewClose is after
-               it; the stamped one unless less than that was left). P&L and "put in" are counted against
-               everything that went in: the stake, the margin added and the open fee. */
             var share = row[2] != null ? Number(row[2]) : 0, coll = usd6(p.marginUsdc) + (p.length > 15 ? usd6(p[15]) : 0);
             var openFee = usd6(sizeFee6(share, p.marginUsdc)), gross = pv ? usd6(pv[0]) : null;
             var closeFee = gross == null ? 0 : Math.min(openFee, Math.max(0, coll + gross));
             positions.push({
               id: ids[i], instrumentId: Number(p.instrumentId), isLong: !!p.isLong, margin: usd6(p.marginUsdc),
               leverage: Number(p.leverage), entry: px18(p.entryPx18),
-              /* the 1e18 entry and its spread, for the liquidation price (the phone rows) */
               entryPx18: BigInt(p.entryPx18), entryDeadbandBps: Number(p.entryDeadbandBps) || 0,
               bust18: coll > usd6(p.marginUsdc) && row[3] != null && BigInt(row[3]) > 0n ? BigInt(row[3]) : null,
               openFee: openFee, putIn: coll + openFee,
@@ -1512,7 +1335,6 @@
           positions.sort(function (x, y) { return x.id < y.id ? -1 : 1; });
           var instIds = [];
           positions.forEach(function (p) { if (instIds.indexOf(p.instrumentId) < 0) instIds.push(p.instrumentId); });
-          /* v5: and whether each market fills on Pyth (a read that fails counts as not: the plain figure) */
           var fastReads = isV5() ? instIds.map(function (id) { return ex.fastPricing(id).then(function (f) { return !!(f && f[0]); }, function () { return false; }); }) : [];
           return Promise.all(instIds.map(function (id) { return ex.execPrice(id, true, true).then(px18).catch(none); }).concat(fastReads)).then(function (pxs) {
             var px = {}, fast = {};
@@ -1527,8 +1349,6 @@
       });
     }
 
-    /* The v2 / v3 links show for the connected wallet while that Exchange still holds its balance,
-       margin or a pending open request (a pending close keeps its position's margin in use). */
     function readOld() {
       var s = pf, a = s.addr;
       if (!wallet.account || !sameAddr(a, wallet.account)) { s.old = { v2: false, v3: false, v4: false }; return Promise.resolve(); }
@@ -1554,9 +1374,6 @@
           margin: usd6(a.marginUsdc), entry: px18(a.entryPx18), block: p.block
         };
       }
-      /* v5: a size fee. It is money the trader paid, so it comes off the realised result and joins the fees
-         paid at once (rows arrive in chain order: an open's fee right after its open, a close's right after its
-         close). Kept against its position for the rows; not a row of its own. */
       if (p.name === 'TradeFeeCharged') {
         var fk = String(a.positionId), hf = pf.fees[fk] || (pf.fees[fk] = { open: 0, close: {} }), fee = usd6(a.feeUsdc);
         if (Number(a.kind) === 0) hf.open = fee; else hf.close[String(p.tx).toLowerCase()] = fee;
@@ -1564,16 +1381,13 @@
         return;
       }
       if (p.name === 'PositionOpened') pf.left[String(a.positionId)] = usd6(a.marginUsdc);
-      /* v5: margin a liquidation returned. Not a result: the liquidation's own marginUsdc is already without it. */
       if (p.name === 'MarginReturned') pf.back[String(a.positionId) + ':' + String(p.tx).toLowerCase()] = usd6(a.amountUsdc);
       if (p.name === 'PositionClosed') {
         var pnl = usd6(a.pnlUsdc);
         pf.agg.realised += pnl; pf.agg.fees += usd6(a.feeUsdc); pf.agg.closed += 1;
-        /* a win is a close that paid back more than went in (v5: after both size fees) */
         p.feeOpen = feeShare(p, null);
         if (pnl - rowFees(p).close - p.feeOpen > 0) pf.agg.won += 1;
       }
-      /* v5: a share close; the position stays open with the rest */
       if (p.name === 'PositionPartiallyClosed') {
         pf.agg.realised += usd6(a.pnlUsdc); pf.agg.fees += usd6(a.feeUsdc);
         p.feeOpen = feeShare(p, usd6(a.closedMarginUsdc));
@@ -1586,24 +1400,18 @@
       pf.rows.push(p);
     }
 
-    /* v5: the share of a position's open fee that the stake leaving in this row paid: by stake for a part close
-       (closed: its stake), what is left of it for a whole close or a liquidation. 0 on v4 and when no fee was
-       charged; when the open is older than what was read, a close takes it as equal to its own close fee. */
     function feeShare(p, closed) {
       if (!isV5()) return 0;
       var pid = String(p.args.positionId), hf = pf.fees[pid], o = pf.opened[pid], left = pf.left[pid];
       if (!hf || !(hf.open > 0) || !o || !(o.margin > 0)) return hf && p.name !== 'PositionLiquidated' ? hf.close[String(p.tx).toLowerCase()] || 0 : 0;
       return hf.open * (closed != null ? closed : left != null ? left : o.margin) / o.margin;
     }
-    /* v5: { open, close } the size fees of one closing row (close: what that fill charged) */
     function rowFees(p) {
       var hf = isV5() ? pf.fees[String(p.args.positionId)] : null;
       return { open: p.feeOpen || 0, close: hf && p.name !== 'PositionLiquidated' ? hf.close[String(p.tx).toLowerCase()] || 0 : 0 };
     }
-    /* a closing row's result against what went in */
     function rowNet(p) { var rf = rowFees(p); return usd6(p.args.pnlUsdc) - rf.close - rf.open; }
 
-    /* Every Exchange event naming the address, from deployBlock on, read once and then followed. */
     function scanHistory() {
       var s = pf;
       if (s.scanning || head.block == null) return Promise.resolve();
@@ -1622,7 +1430,6 @@
         if (pf !== s) return;
         var parsed = logs.map(function (l) { return parseLog(exIface, l); }).filter(Boolean)
           .sort(function (x, y) { return x.block - y.block || x.index - y.index; });
-        /* v5: the fee logs first (a close's fee is logged right after its close, and the close's row needs it) */
         parsed.filter(function (p) { return p.name === 'TradeFeeCharged'; }).forEach(addRow);
         parsed.filter(function (p) { return p.name !== 'TradeFeeCharged'; }).forEach(addRow);
         s.rows.sort(function (x, y) { return y.block - x.block || y.index - x.index; });
@@ -1630,9 +1437,6 @@
       }, function (e) { s.scanning = false; throw e; });
     }
 
-    /* Desktop: the trade page's nine columns: position, size, put in, entry, now, liquidation (price,
-       bar, distance in liqRoom's colours), P&L, %, and the Trade link; what a close pays now is the
-       P&L cell's title, the id the row's. */
     function dkPositionLine(p) {
       var sz = szOf(p.instrumentId), sym = symOf(p.instrumentId);
       var line = el('div', 'pos-line dk-row ' + (p.isLong ? 'is-long' : 'is-short'));
@@ -1695,10 +1499,6 @@
       return line;
     }
 
-    /* Phones: the trade page's 64 px row (build 10's markup: side tag, coin, leverage, the P&L
-       and its %, the 6 px liquidation bar and the distance, in liqRoom's colours), as one link
-       to trade.html#pos=<id>, where the Position sheet holds Entry, Now, Put in, Size and the
-       close. What a close pays now ('a close now pays') stays as the row's title and in its label. */
     function phRowEl(p) {
       var sz = szOf(p.instrumentId), sym = symOf(p.instrumentId);
       var a = el('a', 'ph-row ' + (p.isLong ? 'is-long' : 'is-short'));
@@ -1759,11 +1559,10 @@
           else if (String(a.payer).toLowerCase() !== pf.addr.toLowerCase()) d.details = 'from ' + shortAddr(a.payer);
           break;
         case 'Withdrawn':
-          d.label = 'withdraw'; d.amount = -usd6(a.amountUsdc); d.flow = true;   /* to the wallet, not a loss: no pink (cf_FIX) */
+          d.label = 'withdraw'; d.amount = -usd6(a.amountUsdc); d.flow = true;
           break;
         case 'PositionOpened':
           d.label = 'opened'; d.id = String(a.positionId); d.market = symOf(Number(a.instrumentId));
-          /* what went in: the stake and, on v5, the open fee taken with it */
           var of0 = isV5() && pf.fees[d.id] ? pf.fees[d.id].open : 0;
           d.side = sideLev(a.isLong, a.leverage); d.amount = usd6(a.marginUsdc) + of0; d.signed = false;
           d.details = (of0 > 0 ? 'put in ' + fmtUsd(d.amount) + ' · ' : '') + 'margin ' + fmtUsd(usd6(a.marginUsdc)) + ' · entry ' + fmtPrice(px18(a.entryPx18));
@@ -1776,10 +1575,8 @@
           if (a.borrowUsdc > 0n) d.details += ' · borrow ' + fmtUsd(usd6(a.borrowUsdc));
           break;
         case 'PositionLiquidated':
-          /* what was put in and is gone: the collateral and, on v5, the open fee paid at the fill */
           d.label = 'liquidated'; byPid(); d.amount = -(usd6(a.marginUsdc) + rowFees(r).open);
           d.details = 'exit ' + fmtPrice(px18(a.exitPx18));
-          /* v5: margin added too late for that price was not at stake and came back (MarginReturned) */
           d.back = pf.back[d.id + ':' + String(r.tx).toLowerCase()] || 0;
           if (d.back > 0) d.details += ' · ' + fmtUsd(d.back) + ' of late margin returned';
           break;
@@ -1804,14 +1601,6 @@
       return d;
     }
 
-    /* Phones: the outcome first (piece 12). Line 1 is what happened and to which position, with
-       the money on the right (coloured for P&L); line 2 the price, what came back and when; a
-       liquidation adds its one plain sentence. The whole row is the transaction's explorer link;
-       a win keeps Share. The same component, in the same words, as the trade page's rows
-       (trade.js phHistoryLine). Every field today's line shows is here or in the row's title. */
-    /* The words of a history line under its title (piece 12's switch, lifted so the phone line and
-       the desktop cell (piece C) never drift): what, side, the detail parts, the liquidation
-       sentence, the row's tone. o: the position's open (pf.opened), sz its size decimals. */
     function detailParts(r, d, o, sz) {
       var a = r.args;
       var what = { deposit: 'Deposit', dividend: 'Dividend', withdraw: 'Withdrawal', opened: 'Opened', closed: 'Closed', liquidated: 'Liquidated', 'margin added': 'Margin added', 'margin returned': 'Margin returned', queued: 'Win owed', 'queue paid': 'Owed win paid', refunded: 'Refunded' }[d.label] || d.label.charAt(0).toUpperCase() + d.label.slice(1);
@@ -1848,7 +1637,6 @@
       return { what: what, side: side, parts: parts, sentence: sentence, cls: cls };
     }
 
-    /* Verify (verify.js): a fill's record, signed by Blockfront and compared with a second node, checked in the browser */
     var VERIFY_FILLS = { PositionOpened: 1, PositionClosed: 1, PositionPartiallyClosed: 1, PositionLiquidated: 1 };
     function verifyKey(r, d, cls) {
       if (!r.tx || DEMO || !VERIFY_FILLS[r.name] || !window.ConfettiVerify) return null;
@@ -1897,8 +1685,6 @@
       return line;
     }
 
-    /* Desktop: the trade page's seven History cells: time, what, position (+ #id in the title), amount,
-       details (detailParts, the phone line's words), share, tx. */
     function dkHistoryLine(r) {
       var a = r.args, d = describe(r);
       var o = d.id ? pf.opened[d.id] : null;
@@ -1966,9 +1752,6 @@
       return line;
     }
 
-    /* The trade card's two extras, as the trade page fills them, each read-only and once per wallet: the wallet's own
-       referral code (Referrals.codeOf) and its FETTI level (fetti.js, when the page has it and money back is on).
-       Not known, or not read yet: the card goes without (the plain confetti.trade QR code, no level). */
     var cardX = { addr: '', code: '', fx: false };
     function cardLevel(a) {
       var F = window.ConfettiFetti;
@@ -1987,12 +1770,9 @@
       cardX.addr = a; cardX.code = '';
       new window.ethers.Contract(cfg.contracts.referrals, REFERRALS_ABI, read.provider).codeOf(a).then(function (c) {
         if (cardX.addr === a) cardX.code = /^[a-z0-9_]{3,16}$/.test(c) ? c : '';
-      }, function () { if (cardX.addr === a) cardX.addr = ''; });      /* asked again on the next poll */
+      }, function () { if (cardX.addr === a) cardX.addr = ''; });
     }
 
-    /* What the trade card needs for one winning close: r its PositionClosed row, o its open (pf.opened). The result
-       against what went in, as this page's rows say them: what went in is the stake that close closed (what part closes
-       left of it) and, on v5, what opening it took. */
     function shareTrade(r, o) {
       var pid = String(r.args.positionId), stake = pf.left[pid] != null ? pf.left[pid] : o.margin;
       return {
@@ -2006,7 +1786,6 @@
       if (sub) {
         sub.textContent = '';
         if (pf) {
-          /* phones: the short form (the full address is the link's title and in the Account sheet) */
           sub.appendChild(explorerLink('address', pf.addr, isPhone() ? shortAddr(pf.addr) : pf.addr));
           if (forcedAddr() && (!wallet.account || wallet.account.toLowerCase() !== pf.addr.toLowerCase())) sub.appendChild(document.createTextNode(' · viewing'));
         }
@@ -2035,7 +1814,6 @@
         valCell('pfMargin', fmtUsd(pf.acct.margin + pf.acct.pending), '', pf.acct.pending > 0 ? fmtUsd(pf.acct.pending) + ' of it in requests still filling' : '');
         valCell('pfOpenPnl', pf.positions.length ? fmtUsd(openPnl || 0, true) : fmtUsd(0), signCls(openPnl || 0));
         valCell('pfEquity', fmtUsd(pf.acct.available + pf.acct.margin + pf.acct.pending + (openPnl || 0)));
-        /* the phone header's balance and Account sheet: only for the connected wallet's own portfolio */
         phNums = wallet.account && sameAddr(pf.addr, wallet.account) ? { available: pf.acct.available, margin: pf.acct.margin + pf.acct.pending, pnl: openPnl || 0 } : null;
         renderPhAcct();
       }
@@ -2063,7 +1841,6 @@
       fetchTimes(shown.map(function (r) { return r.block; })).then(paintTimes);
     }
 
-    /* the two column heads show on desktop while their table has a row */
     function dkHeads(open, hist) {
       var a = $('pfPosHead'), b = $('pfHistHead');
       if (a) a.hidden = !(isDesk() && open);
@@ -2079,10 +1856,10 @@
           readAccount().catch(function (e) {
             if (!s.acct && !s.warned) { s.warned = true; toast('Could not read the account: ' + describeError(e), 'err'); }
           }),
-          scanHistory().catch(function () { /* retried on the next poll */ }),
+          scanHistory().catch(function () { }),
           readOld()
         ]);
-      }).catch(function () { /* transient RPC trouble: keep the last values */ }).then(render);
+      }).catch(function () { }).then(render);
     }
 
     function onAccount() {
@@ -2096,28 +1873,18 @@
     function init() {
       var more = $('pfMore');
       if (more) more.addEventListener('click', function () { if (pf) { pf.shown += HIST_PAGE; render(); } });
-      /* crossing 640 px (a rotate, a resize) redraws the lists in the other layout */
       if (PHONE_MQ) {
         var relayout = function () { render(); };
         if (PHONE_MQ.addEventListener) PHONE_MQ.addEventListener('change', relayout); else if (PHONE_MQ.addListener) PHONE_MQ.addListener(relayout);
       }
-      /* and crossing 901 px redraws them as the desktop tables or the lines */
       if (DESK_MQ && DESK_MQ.addEventListener) DESK_MQ.addEventListener('change', function () { render(); });
       var a = who();
       pf = a ? fresh(a) : null;
       render();
     }
 
-    /* The local demo (DEMO, 127.0.0.1 only; the page boot calls this instead of the chain), for the
-       phone previews (piece 12): ?demo=1 is the spec's trader signed in ($50 available, $20 in two
-       positions: a WIF short 50x in loss with its liquidation getting close, a DOGE long 20x in
-       profit; a history with a win, a loss, a liquidation, the two opens and the deposit; 12,000
-       FETTI, 8,000 staked, $3.12 unclaimed), ?demo=out is signed out. Fixed prices and clock hours,
-       so two runs on one day draw the same page. No exchange check, no chain read, no wallet;
-       nothing is sent. The same gate as the $FETTI page's demo. */
     function demoBoot() {
       var E = window.ethers;
-      /* the markets as loadInstruments indexes them: config order, so DOGE is 0 and WIF is 3 */
       mk.byInstId = {}; mk.list = [];
       (cfg.markets || []).forEach(function (m, i) {
         var inst = { id: i, sym: m.symbol, coin: m.coin || m.symbol, szDecimals: Number(m.szDecimals) || 0, tier: m.tier || 'A', maxLeverage: Number(m.maxLeverage) || 1, longCap: 1000000, shortCap: 1000000, opensPaused: false, retired: false };
@@ -2138,12 +1905,11 @@
       var s = fresh(me);
       s.acct = { available: 50, margin: 20, pending: 0 };
       s.conf = { wallet: 12000, staked: 8000, earned: 3.12 };
-      var pd = 0.080438, pw = 0.20259;  /* the prices now */
+      var pd = 0.080438, pw = 0.20259;
       s.positions = [
         { id: 11n, instrumentId: doge, isLong: true, margin: 10, leverage: 20, entry: 0.08, entryPx18: p18(0.08), entryDeadbandBps: 1, px: pd, pnl: 1.09, fee: 0.05, payout: 11.04 },
         { id: 12n, instrumentId: wif, isLong: false, margin: 10, leverage: 50, entry: 0.2003, entryPx18: p18(0.2003), entryDeadbandBps: 1, px: pw, pnl: -5.74, fee: 0, payout: 4.26 }
       ];
-      /* the history, oldest first: the deposit, a win, a loss, a liquidation, then the two opens */
       var noon = new Date(); noon.setHours(12, 0, 0, 0);
       var day = Math.floor(noon.getTime() / 1000), block = 50500000, n = 0;
       var hash = function () { n += 1; return '0x' + ('de' + String(n)).padStart(64, '0'); };
@@ -2182,15 +1948,9 @@
     return { init: init, refresh: refresh, onAccount: onAccount, demo: demoBoot, every: EVERY_MS.portfolio };
   })();
 
-  /* ==========================================================================
-     House: house cash, fee pool, payout queue, book room, OI and limits by market, breaker,
-     keeper, house deposits / withdrawals
-     ========================================================================== */
-
   var housePage = (function () {
     var h = { v: null, oi: {}, queue: [], keeper: null, keeperAt: 0, bots: null, botsAt: 0, moves: [], seen: {}, scannedTo: null };
 
-    /* The house bots' own open interest per instrument, taken out of the public numbers. */
     function loadBotOi() {
       if (!hbots.n || Date.now() - h.botsAt < HBOT_EVERY_MS) return Promise.resolve();
       h.botsAt = Date.now();
@@ -2217,7 +1977,6 @@
         ex.breakerTripped(), ex.breakerBps(), ex.breakerFloorUsdc(), ex.breakerWindow().catch(none),
         ex.openMaxPayoutUsdc().catch(none), ex.houseFreeUsdc(), ex.houseExposureUsdc(), ex.rhoBps()
       ]).then(function (r) {
-        /* An open must keep exposure <= free * rhoBps / 10000 (IExchange): room is what is left of that. */
         var free = BigInt(r[11]), exposure = BigInt(r[12]), cap = free * BigInt(r[13]) / 10000n;
         h.v = {
           lp: usd6(r[0]), feePool: usd6(r[1]), queued: usd6(r[2]), queueLen: Number(r[3]), queueHead: Number(r[4]),
@@ -2243,7 +2002,6 @@
       });
     }
 
-    /* HouseDeposited / HouseWithdrawn on the Exchange from deployBlock, newest first. */
     function scanMoves() {
       var from = h.scannedTo != null ? h.scannedTo + 1 : deployBlock();
       return readHead().then(function (to) {
@@ -2263,8 +2021,6 @@
       });
     }
 
-    /* Desktop (>= 901 px): the three lists are tables. Same facts, same formatters, one value per cell; the column
-       heads are static markup in house.html. Phones and tablets keep the lines below untouched. */
     var DESK_MQ_H = (function () { try { return window.matchMedia('(min-width: 901px)'); } catch (e) { return null; } })();
     function deskRows() { return !!(DESK_MQ_H && DESK_MQ_H.matches); }
     function cell(cls, text) { return el('span', 'dk-c' + (cls ? ' ' + cls : ''), text); }
@@ -2290,7 +2046,6 @@
       var t = cell('dk-tier');
       t.appendChild(el('span', 'badge badge-' + m.tier.toLowerCase(), m.tier));
       line.appendChild(t);
-      /* the side colours only where there is money on that side; an empty side reads faint */
       line.appendChild(cell('dk-n ' + (o && o.long > 0 ? 'pos' : 'faint'), o ? fmtUsdCompact(o.long) : '—'));
       line.appendChild(cell('dk-n ' + (o && o.short > 0 ? 'neg' : 'faint'), o ? fmtUsdCompact(o.short) : '—'));
       line.appendChild(cell('dk-n', m.longCap === m.shortCap ? fmtUsdCompact(m.longCap) : fmtUsdCompact(m.longCap) + ' / ' + fmtUsdCompact(m.shortCap)));
@@ -2298,7 +2053,6 @@
       var shown = lim && !m.retired;
       line.appendChild(cell('dk-n', shown && lim.maxLong != null ? fmtUsdCompact(lim.maxLong) : '—'));
       line.appendChild(cell('dk-n', shown && lim.maxShort != null ? fmtUsdCompact(lim.maxShort) : '—'));
-      /* status: the market's own flags first; an open market reads 'open' only once the Guards say opens are open */
       var gv = h.v, globalPaused = !!(gv && (gv.paused || gv.tripped));
       line.appendChild(m.retired ? cell('dk-st faint', 'retired') : (m.opensPaused || globalPaused) ? cell('dk-st neg', 'opens paused') : cell('dk-st faint', gv ? 'open' : ''));
       return line;
@@ -2395,14 +2149,13 @@
       fillLines($('hsMoves'), h.moves.slice(0, QUEUE_ROWS).map(moveLine), h.scannedTo != null ? 'None yet.' : 'Scanning events…');
     }
 
-    /* The keeper cell ticks every second between reads, on the chain clock. */
     function renderKeeper() {
       var kv = h.keeper ? h.keeper.view() : { text: '—', offline: false, title: '' };
       valCell('hsKeeper', kv.text, kv.offline ? 'neg' : (kv.text !== '—' ? 'pos' : ''), kv.title);
     }
 
     function refresh() {
-      var jobs = [readHouse().catch(function () { /* keep the last values */ }), loadBotOi(), ($('hsMoves') ? scanMoves() : Promise.resolve()).catch(function () { /* retried on the next poll */ })];
+      var jobs = [readHouse().catch(function () { }), loadBotOi(), ($('hsMoves') ? scanMoves() : Promise.resolve()).catch(function () { })];
       if (h.keeper && Date.now() - h.keeperAt >= KEEPER_EVERY_MS) { h.keeperAt = Date.now(); jobs.push(h.keeper.refresh()); }
       return Promise.all(jobs).then(render);
     }
@@ -2411,23 +2164,15 @@
       if (window.ConfettiKeeper) h.keeper = window.ConfettiKeeper.create({ provider: read.provider, logProvider: read.logProvider, exchange: read.ex, iface: exIface });
       render();
       setInterval(function () { if (!document.hidden) renderKeeper(); }, 1000);
-      /* crossing 901 px swaps lines for table rows and back */
       if (DESK_MQ_H) { if (DESK_MQ_H.addEventListener) DESK_MQ_H.addEventListener('change', render); else if (DESK_MQ_H.addListener) DESK_MQ_H.addListener(render); }
     }
 
     return { init: init, refresh: refresh, every: EVERY_MS.house };
   })();
 
-  /* ==========================================================================
-     Confetti: stake / unstake / claim on Staking, a v3 stake moved over (claim / unstake on the v3
-     Staking, approve / stake here), APR from recent pushes priced off the FETTI / WHYPE pair
-     ========================================================================== */
-
   var confettiPage = (function () {
     var c = { pool: null, me: null, pushes: [], seen: {}, scannedTo: null, deployTs: null, busy: false, note: null };
     var NOTE_MS = 20000;
-    /* FETTI levels and money back (fetti.js, PLAN.md 3.5): the "Your level" card, the counters, the unstake line, and the
-       weekly draw and the FETTI table while their switches are on. null: the page as it was. */
     var FX = null;
     function fx() {
       var f = window.ConfettiFetti;
@@ -2464,7 +2209,6 @@
       });
     }
 
-    /* RewardNotified on Staking from deployBlock: the Exchange's fee pushes, and anyone else's. */
     function scanPushes() {
       var from = c.scannedTo != null ? c.scannedTo + 1 : deployBlock();
       var to = head.block;
@@ -2485,16 +2229,12 @@
       });
     }
 
-    /* FETTI in USD from the swap box's pair reserves and HYPE mid; null when the pair is off. */
     function fettiUsd() {
       var p = sw.checked && cfg.swap ? sw.pool : null;
       if (!p || !(p.fetti > 0n) || !(p.hype > 0n) || !(sw.hypeUsd > 0)) return null;
       return tok18(p.hype) / tok18(p.fetti) * sw.hypeUsd;
     }
 
-    /* Pushes over the last PUSH_WINDOW_DAYS (or since deploy), annualised on all stake (active +
-       warming) at the pair price. Before the first push is APR_MIN_DAYS old, or without a price:
-       what was paid and over how many days. */
     var APR_MIN_DAYS = 7;
     function apr() {
       if (!c.pool || c.scannedTo == null || c.deployTs == null) return null;
@@ -2531,7 +2271,7 @@
       return line;
     }
 
-    function fmtRaw(raw) { return window.ethers.formatUnits(raw, 18).replace(/\.0$/, ''); }   /* Max fills "8000", not "8000.0" (cf_FIX) */
+    function fmtRaw(raw) { return window.ethers.formatUnits(raw, 18).replace(/\.0$/, ''); }
 
     function renderForms() {
       var me = c.me;
@@ -2550,7 +2290,6 @@
       renderCard();
     }
 
-    /* ---- FETTI levels and money back: what counts for a level is the active stake and a warm-up that is over ---- */
     var DEAD_ADDR = '0x000000000000000000000000000000000000dEaD';
     function countedNow() {
       var me = c.me;
@@ -2558,7 +2297,6 @@
       var warmLeft = me.warmingRaw > 0n && me.activatesAt > chainNow();
       return tok18(me.stakedRaw - (warmLeft ? me.warmingRaw : 0n));
     }
-    /* "Your level": the level, what it brings, what is on its way, the next level and a key to the level sheet on the trade page */
     function renderLevel() {
       var box = $('cfLevel'), F = fx();
       if (!box) return;
@@ -2593,7 +2331,6 @@
       if (a) { F.loadPerks(); F.loadPool(120000); }
       renderExtras(F);
     }
-    /* the weekly draw and the FETTI table: drawn only while their switch is on (config.json fetti.draw.on / fetti.table.on) */
     function renderExtras(F) {
       var dbox = $('cfDraw'), tbox = $('cfTable'), d = F && F.drawOn() ? F.draw() : null;
       if (dbox) dbox.hidden = !(F && F.drawOn());
@@ -2608,7 +2345,6 @@
       if (tbox) tbox.hidden = !href;
       var tl = $('cfTableGo'); if (tl && href) tl.href = href;
     }
-    /* the pool's counters: paid to stakers and money back over 30 days, and the FETTI at the dead address */
     function renderCounters() {
       var p = c.pool, F = fx(), a = apr(), t = F ? F.totals() : null, row = $('cfBack30Row');
       if (a) valCell('cfPaid30', fmtUsd(a.sum), '', 'last ' + Math.max(1, Math.round(a.days)) + ' days');
@@ -2616,8 +2352,6 @@
       if (F) valCell('cfBack30', t && t.paid30 != null ? fmtUsd(t.paid30) : '—', '', t && t.wallets ? fmtInt(t.wallets) + ' wallets' : '');
       if (p) valCell('cfBurned', p.burned != null ? fmtTok(p.burned) + ' FETTI' : '—', '', p.burned != null && p.supply > 0 ? fmtPct(p.burned / p.supply) + ' of all FETTI' : '');
     }
-    /* Unstaking: what of the money on its way it gives up (the level it leaves behind pays less, or nothing). Said on the
-       card while Unstake is picked, and under the desktop's Unstake. */
     function giveUpText() {
       var F = fx(), a = wallet.account, m = F && a ? F.mine(a) : null;
       if (!m || !(m.pending >= 0.01) || !c.me) return '';
@@ -2646,8 +2380,6 @@
       var a = apr();
       if (a) {
         valCell('cfPushed', fmtUsd(a.sum) + ' · ' + fmtInt(a.n) + ' push' + (a.n === 1 ? '' : 'es'), '', 'last ' + Math.max(1, Math.round(a.days)) + ' days');
-        /* before the APR is ripe (or without a FETTI price): the money paid so far and over how long, short enough
-           for its column; the note says when the rate shows (the owner, 2026-10-26: the long line ran into Pushed) */
         var paid = a.paidDays ? fmtUsd(a.total) + ' · ' + a.paidDays + ' day' + (a.paidDays === 1 ? '' : 's') : '—';
         var paidNote = a.paidDays ? 'paid so far' + (a.price == null ? '; the rate needs a FETTI price' : a.paidDays < APR_MIN_DAYS ? '; the rate shows after ' + APR_MIN_DAYS + ' days' : '') : '';
         valCell('cfApr', a.apr != null ? fmtPct(a.apr) : paid, a.apr > 0 ? 'pos' : 'faint',
@@ -2657,8 +2389,6 @@
         valCell('cfWallet', fmtTok(tok18(me.walletRaw)));
         valCell('cfV3Staked', fmtTok(tok18(me.v3StakedRaw)) + (me.v3EarnedRaw > 0n ? ' · ' + fmtUsd(usd6(me.v3EarnedRaw)) + ' unclaimed' : ''));
         valCell('cfStaked', fmtTok(tok18(me.stakedRaw)));
-        /* a warm-up that is over counts as active here (the owner, 2026-10-29: a week-old stake read as "warming");
-           the contract moves it on the wallet's next stake, unstake or claim, and it earns either way */
         var warmLeft = me.warmingRaw > 0n && me.activatesAt > chainNow();
         valCell('cfWarming', warmLeft ? fmtTok(tok18(me.warmingRaw)) + ' · active ' + fmtTime(me.activatesAt) : 'none');
         valCell('cfEarned', fmtUsd(me.earned), me.earned > 0 ? 'pos' : '');
@@ -2666,8 +2396,6 @@
       } else {
         ['cfWallet', 'cfStaked', 'cfWarming', 'cfEarned', 'cfShare'].forEach(function (id) { valCell(id, '—'); });
       }
-      /* the move block: the v3 stake and its button while v3 Staking holds stake or USDC; the v3
-         Exchange balance (where a v3 claim lands) with its link to v3.html while it is above zero */
       var moving = !!(me && read.v3Staking && (me.v3StakedRaw > 0n || me.v3EarnedRaw > 0n));
       var v3bal = !!(me && read.v3 && me.v3BalanceRaw > 0n);
       if (v3bal) setText('cfV3Bal', fmtUsd(usd6(me.v3BalanceRaw)));
@@ -2682,11 +2410,11 @@
       if (DEMO) { render(); return Promise.resolve(); }
       return readHead().then(function () {
         return Promise.all([
-          readPool().catch(function () { /* keep the last values */ }),
-          readMe().catch(function () { /* keep the last values */ }),
-          scanPushes().catch(function () { /* retried on the next poll */ })
+          readPool().catch(function () { }),
+          readMe().catch(function () { }),
+          scanPushes().catch(function () { })
         ]);
-      }).catch(function () { /* transient RPC trouble */ }).then(render);
+      }).catch(function () { }).then(render);
     }
 
     function parseAmount(id) {
@@ -2695,7 +2423,6 @@
       try { var v = window.ethers.parseUnits(s, 18); return v > 0n ? v : null; } catch (e) { return null; }
     }
 
-    /* A message for the last action; it outlives re-renders for NOTE_MS. */
     function say(text, err) {
       c.note = { text: text, err: !!err, at: Date.now() };
       var n = $('cfHint');
@@ -2709,7 +2436,6 @@
       c.busy = true; renderForms();
       say(desc + '…');
       if (DEMO) {
-        /* the demo sends nothing: a moment "in the wallet", then the note */
         setTimeout(function () { c.busy = false; say('Demo: nothing is sent.'); renderForms(); }, 900);
         return;
       }
@@ -2726,9 +2452,6 @@
       });
     }
 
-    /* ANNOUNCED APPROVALS (the owner, 2026-10-23, for Phantom's warnings): before a two-step flow the hint says
-       what the wallet will ask, the exact amount and which contract, with its verified source; each toast is
-       numbered. */
     function approveLine(raw, spender, who, then) {
       return 'Two steps in your wallet: approve exactly ' + fmtTok(Number(window.ethers.formatUnits(raw, 18))) +
         ' FETTI for ' + who + ' (' + shortAddr(spender) + ', source verified on Sourcify), then ' + then + '.';
@@ -2767,8 +2490,6 @@
       });
     }
 
-    /* A v3 stake moved here: claim on the v3 Staking when it has earned (the USDC lands in the v3
-       trading balance), unstake all of it there, approve FETTI to Staking when short, stake. */
     function move() {
       var me = c.me, k = cfg.contracts, a = wallet.account;
       if (!me || !read.v3Staking || !(me.v3StakedRaw > 0n || me.v3EarnedRaw > 0n)) { hintErr('Nothing staked on v3.'); return; }
@@ -2792,15 +2513,9 @@
       });
     }
 
-    /* ---- FETTI / HYPE on HyperSwap V2: shown when config has "swap"; every target is a pin ---- */
-
-    /* on: the box shows (at once when config "swap" agrees with the pins, else after the chain check);
-       checked: the chain check passed, the only state a swap can be sent in. */
     var sw = { on: false, checked: false, verifying: false, router: null, pair: null, whypeIs0: true, feeDen: 0n, pool: null, hypeUsd: null, me: null,
       mode: 'buy', quote: null, seq: 0, note: null, inFlight: false };
 
-    /* Read-only router and pair on the pins. Until the check reads token0, WHYPE is token0 when its
-       address sorts first (a V2 factory sorts the pair's tokens). */
     function swapContracts() {
       var E = window.ethers, s = cfg.swap;
       sw.router = new E.Contract(s.router, SWAP_ROUTER_ABI, read.provider);
@@ -2809,8 +2524,6 @@
       sw.on = !!s.agreed;
     }
 
-    /* Router and pair against the SWAP pins and the pinned FETTI, behind the shown box: a difference
-       hides it for good; an unreadable RPC rejects and the next tick tries again. Resolves true when it passed. */
     function swapVerify() {
       var s = cfg.swap, fetti = cfg.contracts.confetti, router = sw.router, pair = sw.pair;
       return Promise.all([router.WETH(), router.factory(), pair.factory(), pair.token0(), pair.token1(), pair.FEE_DENOMINATOR()]).then(function (r) {
@@ -2827,7 +2540,6 @@
       });
     }
 
-    /* Reserves (oriented by whypeIs0 as it stands when they arrive) and, until known, the fee denominator. */
     function swapReadPool() {
       return Promise.all([sw.pair.getReserves(), sw.feeDen > 0n ? sw.feeDen : sw.pair.FEE_DENOMINATOR()]).then(function (x) {
         if (!cfg.swap) return;
@@ -2852,8 +2564,6 @@
       });
     }
 
-    /* The pair's own math (constant product, the input token's fee): the quote when the router's
-       getAmountsOut cannot be read. */
     function reserveOut(amt, buy) {
       var p = sw.pool, rin = buy ? p.hype : p.fetti, rout = buy ? p.fetti : p.hype;
       if (!(sw.feeDen > 0n)) return 0n;
@@ -2873,7 +2583,6 @@
       });
     }
 
-    /* Slippage in basis points, or null outside SLIP_MIN..SLIP_MAX percent. */
     function slipBps() {
       var v = Number(String(($('swSlip') && $('swSlip').value) || '').trim());
       return isFinite(v) && v >= SLIP_MIN && v <= SLIP_MAX ? Math.round(v * 100) : null;
@@ -2935,19 +2644,17 @@
       if (n) { n.textContent = text; n.classList.toggle('is-err', !!err); }
     }
 
-    /* The chain check runs behind the box until it has passed once; the pool, HYPE mid, balances and
-       quote are read whenever the box is on (so the numbers come straight from the pair at load). */
     function swapRefresh() {
       if (!cfg.swap || document.hidden) return Promise.resolve();
       if (!sw.checked && !sw.verifying) {
         sw.verifying = true;
         swapVerify().then(function (ok) { sw.verifying = false; renderSwap(); if (ok && !sw.pool) return swapRefresh(); },
-          function () { sw.verifying = false; /* retried on the next tick */ });
+          function () { sw.verifying = false; });
       }
       if (!sw.on || sw.inFlight) { renderSwap(); return Promise.resolve(); }
       sw.inFlight = true;
       return Promise.all([swapReadPool(), swapReadMid().catch(none), swapReadMe().catch(none)]).then(swapQuote)
-        .catch(function () { /* retried on the next tick */ }).then(function () { sw.inFlight = false; renderSwap(); });
+        .catch(function () { }).then(function () { sw.inFlight = false; renderSwap(); });
     }
 
     function swapMode(mode) {
@@ -2957,8 +2664,6 @@
       renderSwap();
     }
 
-    /* Buy: HYPE in as value. Sell: approve FETTI to the router when the allowance is short, then swap.
-       amountOutMin is the shown quote less the slippage; the deadline runs off the chain clock. */
     function swap() {
       var buy = sw.mode === 'buy', amt = parseAmount('swAmount'), bps = slipBps(), q = sw.quote;
       if (amt == null) { swSay('Enter an amount.', true); return; }
@@ -2995,7 +2700,6 @@
       });
     }
 
-    /* Started by the page boot before the exchange check: nothing here depends on it. */
     function swapInit() {
       if (!cfg.swap || !read.provider || !read.confetti) return;
       var timer = null;
@@ -3014,12 +2718,9 @@
       document.addEventListener('visibilitychange', swapRefresh);
     }
 
-    /* Max: the whole wallet into the stake box, the whole stake into the unstake box. */
     function stakeMaxFill() { if (c.me) $('stakeAmount').value = fmtRaw(c.me.walletRaw); }
     function unstakeMaxFill() { if (c.me) $('unstakeAmount').value = fmtRaw(c.me.stakedRaw); }
 
-    /* The local demo (DEMO, 127.0.0.1 only; the page boot calls this instead of the chain): the spec's
-       example holder. Times sit on fixed clock hours so two runs on one day draw the same page. */
     function demoBoot() {
       var E = window.ethers;
       var noon = new Date(); noon.setHours(12, 0, 0, 0);
@@ -3033,7 +2734,6 @@
         c.pushes.push({ block: b, tx: '0xde' + String(i).padStart(62, '0'), from: String(cfg.contracts.exchange).toLowerCase(), usdc: 260 });
       }
       c.scannedTo = block;
-      /* the swap box with the pair's numbers; no router, so an amount typed here quotes nothing */
       if (cfg.swap) {
         sw.on = true; sw.checked = true; sw.feeDen = 1000n; sw.hypeUsd = 24.5;
         sw.pool = { hype: E.parseUnits('42000', 18), fetti: E.parseUnits('3500000', 18), feeHype: 3n, feeFetti: 3n };
@@ -3052,7 +2752,6 @@
           warmingRaw: E.parseUnits('500', 18), activatesAt: day + 86400,
           v3StakedRaw: v3 ? E.parseUnits('2500', 18) : 0n, v3EarnedRaw: v3 ? 1100000n : 0n, v3BalanceRaw: v3 ? 4200000n : 0n
         };
-        /* with money back on, the pretend holder is fetti.js's (its ?fx= state): a small stake, as a trader would have */
         var F = fx(), fs = F && F.demoMe ? F.demoMe(wallet.account) : null;
         if (fs) {
           c.me.walletRaw = fs.wallet + E.parseUnits('0.4', 18); c.me.stakedRaw = fs.active + fs.warming; c.me.warmingRaw = fs.warming;
@@ -3065,24 +2764,12 @@
       toast(DEMO === '1' ? 'Demo: a pretend account on this computer. Nothing is sent.' : 'Demo: pretend pool figures on this computer. Nothing is read or sent.', null, null, 6000);
     }
 
-    /* ---- phones (<= 640 px): the one stake card (build 9) --------------------------------------
-       The ph-only #cfCard in confetti.html. Its Stake / Unstake toggle picks which of today's inputs
-       and handlers the card drives (stakeAmount + stake, unstakeAmount + unstake): what is typed on
-       the card is mirrored into that input on every keystroke, so the handlers read what they always
-       read and clear what they always clear. Max is today's Max fill; 25 / 50 / 75 take that share of
-       the same balance in wei (BigInt division floors to the token's own decimals and never passes the
-       balance). The button names the action and the amount, 'Approve, then stake' when the allowance
-       is short, and is an outline with the reason under it when it cannot act. Above 640 px the card
-       is display:none and nothing here runs. */
     var ph = { mode: 'stake', chip: null, shown: '' };
     function phOn() { return isPhone() && !!$('cfCard'); }
     function phInputId() { return ph.mode === 'stake' ? 'stakeAmount' : 'unstakeAmount'; }
     function phBalance() { return c.me ? (ph.mode === 'stake' ? c.me.walletRaw : c.me.stakedRaw) : null; }
-    /* "12000.0" -> "12000", "0.50" -> "0.5": the same number, written as a holder would type it */
     function tidyAmount(s) { s = String(s == null ? '' : s); return s.indexOf('.') < 0 ? s : s.replace(/0+$/, '').replace(/\.$/, ''); }
     function fmtAmt(raw) { return fmtTok(Number(window.ethers.formatUnits(raw, 18))); }
-    /* The card shows the figure with its thousands separators ('6,000'); the input it drives holds the
-       plain number ('6000'), which is what the handlers parse. */
     function plainOf(shown) { return String(shown == null ? '' : shown).replace(/,/g, ''); }
     function shownOf(plain) {
       var m = /^(\d*)(\.\d*)?$/.exec(plain);
@@ -3096,8 +2783,6 @@
       if (card) card.value = ph.shown = shownOf(plain);
     }
 
-    /* A keystroke on the card: the plain number goes to the input the card drives, the separators are
-       redrawn around the caret. A backspace that lands on a separator takes the digit before it. */
     function phTyped() {
       var n = $('cfAmount'), real = $(phInputId());
       if (!n || !real) return;
@@ -3110,7 +2795,7 @@
         n.value = shown;
         var i = 0, seen = 0;
         while (i < shown.length && seen < before.length) { if (shown.charAt(i) !== ',') seen++; i++; }
-        try { n.setSelectionRange(i, i); } catch (e) { /* not a text field here */ }
+        try { n.setSelectionRange(i, i); } catch (e) { }
       }
       ph.shown = shown;
     }
@@ -3127,7 +2812,7 @@
         phSetAmount(tidyAmount(window.ethers.formatUnits(bal * BigInt(share) / 100n, 18)));
       }
       ph.chip = share;
-      if ('vibrate' in navigator) { try { navigator.vibrate(8); } catch (e) { /* not allowed here */ } }
+      if ('vibrate' in navigator) { try { navigator.vibrate(8); } catch (e) { } }
       renderCard();
     }
 
@@ -3137,8 +2822,6 @@
       renderCard();
     }
 
-    /* the input is as wide as its figures: a hidden mirror in the same font measures them; long
-       figures step the size down (never under 18 px) */
     function fitAmount() {
       var n = $('cfAmount'), m = $('cfAmountMirror');
       if (!n || !m) return;
@@ -3174,7 +2857,6 @@
         go.textContent = raw == null ? verb + ' FETTI' : two ? 'Approve, then stake ' + fmtAmt(raw) + ' FETTI' : verb + ' ' + fmtAmt(raw) + ' FETTI';
         go.disabled = c.busy || !ready || raw == null || over;
       }
-      /* the reason, or the next step, under the button: only while the hint carries no note of its own */
       var hint = $('cfHint');
       var note = c.note && Date.now() - c.note.at < NOTE_MS ? c.note : null;
       if (hint && !c.busy && !note && ready) {
@@ -3200,7 +2882,6 @@
         amt.addEventListener('input', function () { if (!phOn()) return; phTyped(); ph.chip = null; renderCard(); });
         amt.addEventListener('keydown', function (ev) { if (ev.key !== 'Enter') return; ev.preventDefault(); var go = $('cfGo'); if (go && !go.disabled) go.click(); });
       }
-      /* crossing 640 px either way: the card re-reads the input it drives */
       if (PHONE_MQ) { if (PHONE_MQ.addEventListener) PHONE_MQ.addEventListener('change', renderForms); else if (PHONE_MQ.addListener) PHONE_MQ.addListener(renderForms); }
     }
 
@@ -3228,16 +2909,10 @@
     return { early: swapInit, init: init, refresh: refresh, onAccount: onAccount, demo: demoBoot, every: EVERY_MS.confetti };
   })();
 
-  /* ==========================================================================
-     Leaderboard: points (points.json + the live engine in points.js) and realised PnL
-     ========================================================================== */
-
   var leaderboard = (function () {
     var lb = { pnl: {}, seen: {}, scannedTo: null };
     var DESK_MQ_L = (function () { try { return window.matchMedia('(min-width: 901px)'); } catch (e) { return null; } })();
 
-    /* House bots are left out only when config lists them: the configured
-       addresses and the wallets the points snapshot flags as house. */
     function excluded(a, snapWallet) {
       if (!hbots.n) return false;
       return isHouseBot(a) || !!(snapWallet && snapWallet.house);
@@ -3261,9 +2936,6 @@
       var from = lb.scannedTo != null ? lb.scannedTo + 1 : deployBlock();
       var to = head.block;
       if (to == null || from > to) return Promise.resolve();
-      /* v5: with the size fees (TradeFeeCharged) and the share closes (PositionPartiallyClosed). A fee comes off
-         the trader's total as it is paid; a close counts as won when its pnl is above the close fee of its own
-         transaction. */
       var names = ['PositionClosed', 'PositionLiquidated'].concat(isV5() ? ['TradeFeeCharged', 'PositionPartiallyClosed'] : []);
       return scanLogs([{ address: cfg.contracts.exchange, topics: [names.map(function (n) { return topic(exIface, n); })] }], from, to).then(function (logs) {
         var parsed = logs.map(function (l) { return parseLog(exIface, l); }).filter(Boolean), closeFee = {};
@@ -3319,19 +2991,17 @@
       fillLines($('lbPoints'), pts ? board(pts, function (r) { return el('span', null, fmtInt(Math.floor(r.v + 1e-9))); }) : [], pts ? 'No one yet.' : 'Loading points…');
       var pnl = pnlRows();
       setText('lbPnlCount', pnl ? fmtInt(pnl.length) + ' traders' : '');
-      /* desktop (>= 901 px): the count sits in its own CLOSED column, so the cell carries the number alone */
       var desk = !!(DESK_MQ_L && DESK_MQ_L.matches);
       fillLines($('lbPnl'), pnl ? board(pnl, function (r) { return el('span', signCls(r.v), fmtUsd(r.v, true)); }, function (r) { return desk ? fmtInt(r.n) : r.n + ' closed'; }) : [], pnl ? 'No closed trades yet.' : 'Scanning events…');
     }
 
     function refresh() {
-      return readHead().then(scanPnl).catch(function () { /* retried on the next poll */ }).then(render);
+      return readHead().then(scanPnl).catch(function () { }).then(render);
     }
 
     function init() {
       render();
       if (DESK_MQ_L) { if (DESK_MQ_L.addEventListener) DESK_MQ_L.addEventListener('change', render); else if (DESK_MQ_L.addListener) DESK_MQ_L.addListener(render); }
-      /* the points engine (points.js) loads on its own and keeps following the chain: redraw when it moves */
       var sig = '';
       setInterval(function () {
         if (document.hidden) return;
@@ -3344,36 +3014,19 @@
     return { init: init, refresh: refresh, onAccount: render, every: EVERY_MS.leaderboard };
   })();
 
-  /* ==========================================================================
-     v2 / v3 / v4: close out and withdraw on an earlier Exchange (config contracts.v2Exchange /
-     contracts.v3Exchange / contracts.v4Exchange, the page's setting o below; v4 only once the site's config is
-     v5, where MIGRATION_V5.md's run-off counts on this page). No opens, no deposits. The request windows
-     are that exchange's, on the chain clock from the request: minDelay, then a keeper-only grace
-     window; from there until expiry anyone may fill a request at the trader-worse of the
-     request-time and fill-time oracle prints (the page offers the wallet fill of a close: Fill);
-     after expiry only a cancel (an open request's margin comes back, a close request's position
-     stays open). o: { key (element id prefix), name, exchange (config key), abi, read(), iface(),
-     deployBlock() }.
-     ========================================================================== */
-
   function closeOutPage(o) {
-    var PAD_S = 1;           /* a wallet fill waits one second past the keeper window, a cancel one past expiry */
-    var FILL_END_S = 2;      /* executeClose reverts RequestExpired past expiry: the wallet fill stops 2 s before it, for inclusion */
+    var PAD_S = 1;
+    var FILL_END_S = 2;
     var NOTE_MS = 20000;
     var win = { minDelay: 5, grace: 3, expiry: 60 };
-    var v = null;            /* the connected account on this exchange */
+    var v = null;
     var busy = false;
     var note = null;
 
-    /* addr; acct { available, margin, pending, availableRaw }; positions; closes: pending close
-       requests by position id; opens: pending open requests by request id; cands: request ids
-       from OpenRequested logs not yet seen filled or cancelled; scannedTo: last block scanned. */
     function fresh(addr) {
       return { addr: addr, acct: null, positions: [], closes: {}, opens: {}, cands: {}, scannedTo: null, scanning: false, warned: false };
     }
 
-    /* wait (keeper window) -> fallback (wallet Fill) until expiry - FILL_END_S -> wait (expiring)
-       until expiry + PAD_S -> expired (Cancel). */
     function phase(at) {
       var e = chainNow() - at, from = Math.min(win.minDelay + win.grace + PAD_S, win.expiry - 1), to = win.expiry + PAD_S;
       var end = Math.min(win.expiry, Math.max(from + 1, win.expiry - FILL_END_S));
@@ -3391,8 +3044,6 @@
 
     function canSend() { return !!(wallet.account && wallet.signer && wallet.chainId === CHAIN_ID && !refused); }
 
-    /* The exchange must settle in the pinned USDC (else transactions are off), then its markets and
-       request windows. Retried while the RPC is down. */
     function prepare() {
       if (!o.read()) { render(); return null; }
       var ex = o.read();
@@ -3436,7 +3087,6 @@
           positions.sort(function (x, y) { return x.id < y.id ? -1 : 1; });
           var instIds = [];
           positions.forEach(function (p) { if (instIds.indexOf(p.instrumentId) < 0) instIds.push(p.instrumentId); });
-          /* the live oracle price each position settles on (a retired market's frozen price) */
           return Promise.all(instIds.map(function (id) { return ex.execPrice(id, true, true).then(px18).catch(none); })).then(function (pxs) {
             var px = {};
             instIds.forEach(function (id, i) { px[id] = pxs[i]; });
@@ -3450,8 +3100,6 @@
       });
     }
 
-    /* OpenRequested by this trader, from the exchange's deploy block on, then followed. Scanned only while
-       pendingOf holds margin: an open request holds its margin there until filled or cancelled. */
     function scanOpens(s) {
       if (s.scanning || head.block == null) return Promise.resolve();
       var from = s.scannedTo != null ? s.scannedTo + 1 : o.deployBlock();
@@ -3485,30 +3133,18 @@
       });
     }
 
-    /* ---- actions ---- */
-
     function writer() { return new window.ethers.Contract(cfg.contracts[o.exchange], o.abi, wallet.signer); }
 
-    /* ---- one-tap on the v4 run-off (o.tpsl, under the launch config): the close a v4 trader with one-tap on gets
-       today, with no popup. The live v4 trade page sends a close (the Close button, and a take profit or stop loss
-       reached while it is open) through the v4 SessionRouter with the session key this browser keeps for the account
-       ('confetti.trade.session.' + the account; the launch trade page keeps the same key and only authorises it on its
-       own router as well, so it is still the v4 router's key). This page does the same when that session is live on
-       chain: the router is the pinned v4SessionRouter and names the v4 Exchange, the session is this browser's key, it
-       has more than a minute left and the key holds gas for a close. Anything else (no key, another browser's key,
-       expired, out of gas, the router refuses): the wallet, as before. The key can only file and cancel the account's
-       requests (SessionRouter); it never moves money. ---- */
     var OT_ABI = [
       'function requestClose(uint256 positionId)',
       'function sessionOf(address trader) view returns (tuple(address key, uint64 expiry, uint128 maxMarginPerTrade, address referrer))',
       'function exchange() view returns (address)',
       'error NoSession()', 'error SessionExpired(uint64 expiry)', 'error NotYours()'
     ];
-    var OT_MIN_GAS = 1000000000000000n, OT_TX_GAS = 400000n;   /* the trade page's SESSION_MIN_GAS and SESSION_TX_GAS */
+    var OT_MIN_GAS = 1000000000000000n, OT_TX_GAS = 400000n;
     var ot = { router: null, routerOk: null, key: null, live: false, addr: null };
     function otAddr() { return o.tpsl && isV6() ? addrOrNull(cfg.contracts.v4SessionRouter) : null; }
     function otLive() { return !!(ot.live && ot.key && v && wallet.account && sameAddr(ot.addr, v.addr) && sameAddr(v.addr, wallet.account) && !refused && window.ethers); }
-    /* read with every refresh: the router once (it must name this page's Exchange), then the session, the key's gas */
     function otRead(s) {
       var ra = otAddr(), E = window.ethers;
       if (!ra || !E || !read.provider || !s) { ot.live = false; return Promise.resolve(); }
@@ -3530,10 +3166,8 @@
           ot.addr = s.addr;
           ot.live = !!(ses && sameAddr(ses.key, key.address) && Number(ses.expiry) > chainNow() + 60 && gas >= need);
         });
-      }).catch(function () { /* transient RPC trouble: keep the last answer */ });
+      }).catch(function () { });
     }
-    /* a close request for p: through the session when it is live, else from the wallet. Falls back to the wallet once
-       when the router turns the key away (the session ended or the key ran dry between the read and the send). */
     function sendClose(p, desc) {
       if (otLive()) {
         var r = new window.ethers.Contract(otAddr(), OT_ABI, ot.key);
@@ -3600,8 +3234,6 @@
       try { var x = window.ethers.parseUnits(s, 6); return x > 0n ? x : null; } catch (e) { return null; }
     }
 
-    /* the Withdraw key is never dead for a wallet that can be helped: with no wallet it connects one, on another
-       network it asks the wallet to switch to HyperEVM, and only then is it Withdraw */
     function formNeed() { return !o.read() || refused ? '' : !wallet.account ? 'connect' : wallet.chainId !== CHAIN_ID ? 'switch' : ''; }
 
     function withdraw() {
@@ -3617,8 +3249,6 @@
       });
     }
 
-    /* ---- rendering ---- */
-
     function button(text, fn, title) {
       var b = el('button', 'btn btn-sm', text);
       b.type = 'button';
@@ -3628,15 +3258,6 @@
       return b;
     }
 
-    /* ---- the v4 run-off (o.tpsl, under the launch config, version 6): the take profit and stop loss set on a v4
-       trade stay this browser's rule, as they always were (v4 has no trigger contract; V5P_SPEC 18.12, MIGRATION_ONE).
-       They live where the v4 trade page kept them ('confetti.trade.tpsl.' and the account; the launch trade page keeps
-       its own under 'tpsl6.', so neither touches the other's ids), are shown under
-       each position with Remove and Change, and fire while this page is open: once the price crosses a level, the close
-       request the Close button sends, from the wallet (this page signs with the wallet; the wallet asks to confirm).
-       The checks are the trade page's (a take profit beyond the price, a stop between it and the liquidation price).
-       The price is the one this page reads every 5 s (execPrice, the HyperCore oracle's, in USDT terms like Pyth's);
-       a stop fires 0.1% early, as on the trade page. A claim in storage keeps two tabs from both sending. ---- */
     var TPSL_TOL = 0.001, TPSL_CLAIM_MS = 60000, TPSL_HOLD_MS = 5 * 60000;
     var tp = { editing: null, err: '', firing: null };
     function tpOn() { return !!o.tpsl && isV6(); }
@@ -3648,8 +3269,6 @@
     }
     function tpSave(d) { if (tpKey()) lsSet(tpKey(), JSON.stringify(d)); }
     function tpNum(x) { x = String(x == null ? '' : x).trim(); if (x === '') return null; var n = Number(x); return isFinite(n) ? n : NaN; }
-    /* the trade page's liquidation price for a position (ImpactLib's bust move: the smaller of 95% of 1/lev and 1/lev - 5
-       bps), from the entry: the stop must sit before it */
     function tpBust(p) {
       var lev = p.leverage, move = Math.min(9500, Math.max(0, 10000 - 5 * lev)) / (lev * 10000);
       return p.isLong ? p.entry * (1 - move) : p.entry * (1 + move);
@@ -3672,13 +3291,11 @@
       if (r.sl != null && r.sl > 0 && (p.isLong ? px <= r.sl * (1 + TPSL_TOL) : px >= r.sl * (1 - TPSL_TOL))) return 'sl';
       return '';
     }
-    /* every tick: a crossed rule of a position this page shows sends its close (one at a time, once per claim) */
     function tpCheck() {
       if (!tpOn() || !v || !v.acct || busy || tp.firing || !(canSend() || otLive())) return;
       var d = tpLoad(), now = Date.now(), changed = false;
       var have = {};
       v.positions.forEach(function (p) { have[String(p.id)] = p; });
-      /* rules of positions that are gone (closed, liquidated) leave quietly once this page has read the account */
       Object.keys(d.rules).forEach(function (pid) { if (!have[pid] && !v.closes[pid]) { delete d.rules[pid]; changed = true; } });
       if (changed) tpSave(d);
       var pids = Object.keys(d.rules);
@@ -3707,7 +3324,6 @@
         toast('Your ' + what + ' did not close ' + label(p.instrumentId, p.id) + '. ' + why + ' It tries again in a few minutes, or press Close.', 'err');
       }).then(function () { tp.firing = null; busy = false; return refresh(); });
     }
-    /* under a position: its levels and Remove / Change, or Set; the two boxes while it is being changed */
     function tpLine(p) {
       var pid = String(p.id), r = tpLoad().rules[pid], sz = szOf(p.instrumentId), box = el('div', 'pos-line tpsl-sub');
       if (tp.editing === pid) {
@@ -3819,7 +3435,6 @@
 
     function render() {
       var sub = $(o.key + 'Who'), addr = cfg.contracts[o.exchange];
-      /* (the run-off page) what it says of a new trade's take profit and stop loss is true only once the trigger screens are on */
       var tl = tpOn() ? $(o.key + 'TrigLive') : null;
       if (tl) tl.hidden = cfg.triggersLive !== true;
       if (sub) {
@@ -3859,9 +3474,8 @@
       renderForm();
     }
 
-    /* Countdowns between reads; a request that changes window is redrawn with its new button. */
     function tick() {
-      if (tpOn()) { try { tpCheck(); } catch (e) { /* never stops the countdowns */ } }
+      if (tpOn()) { try { tpCheck(); } catch (e) { } }
       var spans = document.querySelectorAll('#' + o.key + 'Pending [data-at]');
       for (var i = 0; i < spans.length; i++) {
         var ph = phase(Number(spans[i].getAttribute('data-at')));
@@ -3907,12 +3521,7 @@
   var v3Page = closeOutPage({ key: 'v3', name: 'v3', exchange: 'v3Exchange', abi: V3_EXCHANGE_ABI, deployBlock: v3DeployBlock,
     read: function () { return read.v3; }, iface: function () { return v3Iface; } });
   var v4Page = closeOutPage({ key: 'v4', name: 'v4', exchange: 'v4Exchange', abi: V4_EXCHANGE_ABI, deployBlock: v4DeployBlock,
-    /* the launch (one move, MIGRATION_ONE): v4 is the generation that runs off, with the browser rule for the take
-       profit and stop loss set on v4 (tpsl; it acts under the launch config only, where the trade page no longer
-       runs those rules). There is no v5 generation and no v5 page. */
     read: function () { return read.v4; }, iface: function () { return v4Iface; }, tpsl: true });
-
-  /* ---- theme, header, start ------------------------------------------------------- */
 
   function initTheme() {
     var btn = $('themeToggle');
@@ -3930,7 +3539,6 @@
 
   var PAGES = { portfolio: portfolio, house: housePage, confetti: confettiPage, leaderboard: leaderboard, v2: v2Page, v3: v3Page, v4: v4Page };
 
-  /* Nothing is read or sent until the exchange's getters have been checked; retried while the RPC is down. */
   function prepareExchange() {
     if (!read.ex) { toast('config.json names no exchange: chain reads are off.', 'err', null, 0); return null; }
     var checked = function () {
@@ -3946,7 +3554,6 @@
     initPhone();
     var cb = $('connectBtn');
     if (cb) cb.addEventListener('click', function () { if (wallet.account) disconnect(); else connect(); });
-    /* New header: wallet chip click disconnects; menu button opens menu sheet or navigates to trade.html */
     var wc = $('walletChip');
     if (wc) wc.addEventListener('click', function () { if (wallet.account) disconnect(); });
     var mb = $('menuBtn');
@@ -3956,19 +3563,15 @@
     listenForProviders();
     initRead();
     renderWallet();
-    /* Load house LP for header chip (may fail before exchange is ready, retried after prepare) */
     setTimeout(loadHeaderHouse, 100);
     if (!page) return;
     if (!page.closeOut) initGate();
-    /* The local demo (DEMO, 127.0.0.1 only) on a page that has one: no exchange check, no chain, no wallet. */
     var demo = !!(DEMO && page.demo);
-    /* What needs no exchange check starts now (the Confetti page's swap box). */
     if (page.early && !demo) page.early();
-    /* The v2 / v3 pages read their own exchange only (their own prepare); every other page the exchange. */
     var ready = demo ? Promise.resolve() : page.prepare ? page.prepare() : prepareExchange();
     if (!ready) return;
     ready.then(function () {
-      loadHeaderHouse();  /* refresh house LP for header chip */
+      loadHeaderHouse();
       page.init();
       if (demo) page.demo();
       var running = false;

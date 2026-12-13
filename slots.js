@@ -1,22 +1,3 @@
-/* confetti_ — slots.js (games4)
-   The slots page (slots.html, slots.css, games.css, games2.css, slotsart.js): three paper machines, one key under the
-   thumb: the pull.
-
-   THE MACHINES are the game's (GAMES_SPEC_ADDENDA.md J.4, gamesmath2.js): reels of fixed strips, lines that pay their
-   run from the left reel, a wild and a scatter on the two five-reel ones. Their look and their words are this page's:
-   the desk (three reels, one line), the folds (five reels, ten lines), the party (five reels, five lines).
-
-   A PULL: the reels start together the moment the key is pressed, and stop left to right, each with the knock of a
-   reel landing, as soon as the chain has taken the pull and the stops are known. They turn and stop the same way
-   whatever is coming: nothing slows down to tease, and a pull that pays back less than it cost is said as that
-   ("$0.20 back of your $1"), in ink, not as a win. The lines that pay are drawn over the reels, a win is counted up,
-   and a win of ten times the pull or more gets plinko's paper. A press while the reels turn stops them at once.
-
-   PULLS IN A ROW (10, 25, 50): the same pull again and again; the key then says Stop and how many are left. They stop
-   by themselves at a win over the amount the player sets, when the wallet is short, when a pull is cut by the table's
-   limit, and when anything at all is refused.
-
-   The socket is gamesession.js's (live: the game server; demo: gamesdemo2.js). Everything above it is the same code. */
 (function () {
   'use strict';
 
@@ -25,7 +6,7 @@
   var from6 = K.from6, cents = K.cents;
   var LS = { amt: 'confetti.slots.amount', machine: 'confetti.slots.machine' };
   var UNIT = { game: 'slots', name: 'slots', unit: 'pull', Unit: 'Pull', units: 'pulls', fixed: 'when the pull was made', GS: null, capped: function () { return !!(ST && ST.capped); }, cap: function () { return ST ? ST.cap : null; } };
-  var BIG_X100 = 1000;            /* a win of ten times the pull or more is a big one */
+  var BIG_X100 = 1000;
   var NUMW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
   var el = {}, GS = null, OWED = null, ST = null, A = null;
@@ -39,19 +20,12 @@
   function busy() { return !!AUTO || (!!PULL && PULL.phase !== 'said'); }
   function symName(mi, s, n) { var sy = ART.symbol(mi, s); return n === 1 ? sy.name : sy.plural; }
   function linesWord(m) { return m.lines.length === 1 ? 'one line' : m.lines.length + ' lines'; }
-  /* the top prize on one line, as hundredths of the pull */
   function topX100(m) { return Math.floor(M.slPay(m, m.top, m.reels) / m.lines.length); }
-  /* the largest pull of this machine that fits right now (the server's own figure; the page's sum until it speaks) */
   function maxStake6() {
     var s = st(), v = ST && ST.maxStakes && ST.maxStakes[P.mi] != null ? ST.maxStakes[P.mi] : M.slMaxStake(mc(), s);
     return v != null && s.maxBet != null && v > s.maxBet ? s.maxBet : v;
   }
 
-  /* ==================================================================================================================
-     THE REELS: a canvas. Each reel is its strip of symbols (slotsart.js keeps each as a small picture); a frame is a
-     handful of blits. A reel's place is a number p along its strip: row k of the window shows strip[(p + k) mod L],
-     and p falls as the strip comes down.
-     ================================================================================================================== */
   var RL = { cv: null, c: null, dpr: 1, W: 0, H: 0, g: null, m: null, mi: 0, reels: [], raf: 0, win: null, until: 0, done: null, fallback: 0, spinning: false };
   var VPX = 1500, KICK = 0.1, RAMP = 0.16, OVER = 0.13, SETTLE = 0.22;
   var PAPER = '#fdfaf3', WELL = '#ddd2ba', INK = '#2a2520';
@@ -62,8 +36,6 @@
     var peek = m.rows === 1 ? 0.44 : 0;
     return { R: R, rows: m.rows, gap: gap, cell: cell, peek: peek, winH: Math.round((m.rows + 2 * peek) * cell), reelsW: R * cell + (R - 1) * gap };
   }
-  /* the canvas takes the stage's width; its height is the tallest of the three machines there, so nothing moves when
-     the machine changes */
   function rlLayout() {
     var Wd = Math.max(240, Math.round(el.casebox.clientWidth)), Hd = 0;
     M.MACHINES.forEach(function (m) { Hd = Math.max(Hd, geomFor(Wd, m).winH + 24); });
@@ -82,7 +54,6 @@
     RL.reels = RL.m.strips.map(function (strip, r) { return { strip: strip, L: strip.length, p: stops ? stops[r] : 0, mode: 'rest', blur: false }; });
     if (RL.cv) rlLayout();
   }
-  /* a window nothing pays on, for a machine at rest (so a machine never waits looking like a win) */
   function restStops(m) {
     for (var k = 1; k < 60; k++) {
       var stops = m.strips.map(function (s, r) { return (k * (2 * r + 3) + r * 5) % s.length; }), win = M.slWindow(m, stops);
@@ -102,13 +73,10 @@
     if (q.mode === 'settle') { u = t - q.ts; return q.T - OVER * Math.exp(-u / 0.045) * Math.cos(u * 38); }
     return q.p;
   }
-  /* one frame: every reel moved to where it is now, and drawn */
   function rlStep(now) {
     var t = now / 1000, moving = false, v = VPX / RL.g.cell;
     RL.reels.forEach(function (q, r) {
       if (q.mode === 'run' && q.stopAt != null && t >= q.tb) {
-        /* the brake goes on: the strip is brought to a few symbols over its stop (at this speed nobody reads it) and
-           comes to rest on it; from here every symbol that passes is the strip's own */
         var pNow = reelAt(q, t), D = q.Dmin + mod(pNow - q.Dmin, 1);
         q.T = q.stopAt; q.D1 = D + OVER; q.d1 = 2 * q.D1 / v; q.mode = 'brake'; q.tb = t;
       }
@@ -130,15 +98,12 @@
       if (moving || now < RL.until) RL.raf = requestAnimationFrame(frame);
     });
   }
-  /* every reel starts at once */
   function rlSpin() {
     var t = perf() / 1000;
     RL.win = null; RL.spinning = true;
     RL.reels.forEach(function (q) { q.mode = 'run'; q.t0 = t; q.p0 = q.p; q.stopAt = null; });
     rlLoop();
   }
-  /* the stops are known: each reel is told where to rest, left to right. o: { gap (s between reels), wait (s the reels
-     turn at least), fast } -> a promise for the last reel at rest */
   function rlStop(stops, o) {
     var t = perf() / 1000;
     return new Promise(function (res) {
@@ -146,13 +111,11 @@
       var first = Math.max(t, RL.reels[0].t0 + (o.wait || 0));
       RL.reels.forEach(function (q, r) { q.stopAt = stops[r]; q.tb = first + r * (o.gap || 0.16); q.Dmin = o.fast ? 1.6 : 4.4; });
       RL.done = res;
-      /* (a page put away draws no frames: the reels are then set down by the clock) */
       clearTimeout(RL.fallback);
       RL.fallback = setTimeout(function () { if (RL.done !== res) return; RL.reels.forEach(function (q, r) { q.mode = 'rest'; q.p = stops[r]; q.stopAt = null; }); RL.spinning = false; RL.done = null; rlDraw(perf()); res(); }, 6000);
       rlLoop();
     });
   }
-  /* a press while they turn: every reel still turning stops now, one on the heels of the other */
   function rlHurry() {
     var t = perf() / 1000, n = 0;
     RL.reels.forEach(function (q) { if (q.mode === 'run' && q.stopAt != null) { q.tb = Math.min(q.tb, t + n * 0.05); q.Dmin = 1.6; n++; } });
@@ -164,7 +127,6 @@
     if (!c || !g) return;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, RL.W, RL.H);
-    /* the window's well, and each reel's paper */
     c.fillStyle = WELL; rrect(c, g.left - 5, g.top - 5, g.reelsW + 10, g.winH + 10, 9); c.fill();
     c.save(); c.beginPath(); c.rect(g.left, g.top, g.reelsW, g.winH); c.clip();
     for (r = 0; r < g.R; r++) {
@@ -176,8 +138,6 @@
         c.drawImage(ART.sprite(RL.mi, q.strip[mod(base + j, q.L)], g.cell, dpr, q.blur), x, y, g.cell, g.cell);
       }
     }
-    /* the paper bends away at the window's edges; on the one-line machine the symbols over and under the line are
-       only seen passing */
     for (r = 0; r < g.R; r++) {
       var x2 = g.left + r * (g.cell + g.gap), sh = Math.max(10, Math.round(g.cell * (g.peek ? g.peek : 0.2))), gr;
       gr = c.createLinearGradient(0, g.top, 0, g.top + sh); gr.addColorStop(0, g.peek ? 'rgba(232,222,200,0.96)' : 'rgba(42,37,32,0.17)'); gr.addColorStop(1, g.peek ? 'rgba(232,222,200,0.3)' : 'rgba(42,37,32,0)');
@@ -187,7 +147,6 @@
     }
     c.restore();
     c.lineWidth = 1.5; c.strokeStyle = INK; rrect(c, g.left - 5, g.top - 5, g.reelsW + 10, g.winH + 10, 9); c.stroke();
-    /* the one line of the three-reel machine: a notch each side */
     if (m.rows === 1) {
       var my = g.top + g.winH / 2;
       c.fillStyle = INK;
@@ -196,8 +155,6 @@
     }
     if (RL.win) drawWin(c, g, now);
   }
-  /* what paid, drawn over the reels: the symbols of the line (or the scatters) keep their ink, the rest step back; the
-     line itself is drawn through them from the left. Several: all at once, then one after another. */
   function drawWin(c, g, now) {
     var w = RL.win, t = (now - w.t0) / 1000, items = w.items, cur = w.cur < 0 ? items : [items[w.cur]], on = {}, k;
     cur.forEach(function (it) { it.cells.forEach(function (cl) { on[cl[0] + ':' + cl[1]] = true; }); });
@@ -209,7 +166,6 @@
         var f = Math.max(0, Math.min(1, since / 0.24)), pts = it.cells.map(function (cl) { var b = cellBox(g, cl[0], cl[1]); return [b.x + b.s / 2, b.y + b.s / 2]; });
         var a0 = cellBox(g, it.cells[0][0], it.cells[0][1]), a1 = cellBox(g, it.cells[it.cells.length - 1][0], it.cells[it.cells.length - 1][1]);
         pts.unshift([a0.x + 2, pts[0][1]]); pts.push([a1.x + a1.s - 2, pts[pts.length - 1][1]]);
-        /* the line under the symbols' rims: a paper halo, then the ink */
         var total = 0, seg = [], i2;
         for (i2 = 1; i2 < pts.length; i2++) { var d = Math.hypot(pts[i2][0] - pts[i2 - 1][0], pts[i2][1] - pts[i2 - 1][1]); seg.push(d); total += d; }
         var left = total * f;
@@ -221,15 +177,12 @@
         });
       }
     });
-    /* the paying symbols again over the line, a breath larger as they are found */
     var pulse = reduced() ? 0 : Math.max(0, 1 - since / 0.42), sc = 1 + 0.09 * Math.sin(Math.PI * Math.min(1, since / 0.42)) * (pulse > 0 ? 1 : 0);
     Object.keys(on).forEach(function (key) {
       var rr = Number(key.split(':')[0]), kk = Number(key.split(':')[1]), b = cellBox(g, rr, kk), q = RL.reels[rr], s = b.s * sc;
       c.drawImage(ART.sprite(RL.mi, q.strip[mod(Math.round(q.p) + kk, q.L)], g.cell, RL.dpr, false), b.x - (s - b.s) / 2, b.y - (s - b.s) / 2, s, s);
       c.lineWidth = 2; c.strokeStyle = tone; rrect(c, b.x + 2, b.y + 2, b.s - 4, b.s - 4, 7); c.stroke();
     });
-    /* which line: its number on a tab at its left end (the machines with more than one; one line at a time, so two
-       lines that start on the same symbol never share a tab) */
     if (RL.m.lines.length > 1 && cur.length === 1 && cur[0].kind === 'line') {
       var b0 = cellBox(g, 0, cur[0].cells[0][1]), cx = b0.x + 1, cy = b0.y + b0.s / 2;
       c.beginPath(); c.arc(cx, cy, 9.5, 0, 6.2832); c.fillStyle = tone; c.fill();
@@ -241,8 +194,6 @@
     var now = perf();
     RL.win = { items: items, cur: -1, t0: now, tCur: now, quiet: !!quiet, timer: 0 };
     RL.until = now + 600; rlLoop();
-    /* several lines: one after another, each with its number; a pull that paid back less than it cost is shown once,
-       quietly, and left at that */
     if (items.length > 1 && !quiet) cycleWin(RL.win, 1500);
   }
   function cycleWin(w, ms) {
@@ -256,9 +207,6 @@
   }
   function clearWin() { if (RL.win) { clearTimeout(RL.win.timer); RL.win = null; rlDraw(perf()); } }
 
-  /* ==================================================================================================================
-     A PULL
-     ================================================================================================================== */
   function freeCommit() { var c = GS.S.commits || [], i; for (i = 0; i < c.length; i++) if (!usedCommits[c[i]]) return c[i]; return null; }
   function pull() {
     var m = mc(), stake6 = b6(A.usd), nonce = GS.nextNonce(), commit = freeCommit();
@@ -292,7 +240,6 @@
     if (!r || d.gameId !== r.gameId || r.r) return;
     var m = r.m;
     if (d.stops.length !== m.reels) return;
-    /* the window, the lines and the sum worked out here from the stops (the server's own are only compared) */
     var stops = d.stops.map(function (s, i) { return mod(s, m.strips[i].length); }), win = M.slWindow(m, stops), lines = M.slLines(m, win), sc = M.slScatter(m, win);
     var cap6 = r.cap6 != null ? r.cap6 : r.signed6 > 0n ? r.signed6 : null, rp = M.slPayout(r.stake6, m, lines, sc.x100), c = M.capCut(rp, r.stake6, cap6);
     r.r = { stops: stops, window: win, lines: lines, scatters: sc.count, scatterX100: sc.x100, multX100: M.slMultX100(m, lines, sc.x100) };
@@ -303,9 +250,7 @@
     rlStop(stops, { gap: m.reels <= 3 ? (auto ? 0.2 : 0.26) : (auto ? 0.12 : 0.17), wait: auto ? 0.4 : 0.6, fast: r.hurry }).then(function () { if (PULL === r) finish(r); });
     if (r.hurry) rlHurry();
   }
-  /* a press while the reels turn */
   function hurry() { var r = PULL; if (!r || r.phase === 'said' || r.hurry) return; r.hurry = true; if (r.phase === 'stop') rlHurry(); paintKey(); }
-  /* the lines and scatters that paid, each with its cells (reel, row), its words and its money */
   function itemsOf(m, mi, R, stake) {
     var items = R.lines.map(function (l) {
       var cells = [], k, wilds = 0;
@@ -318,22 +263,17 @@
       R.window.forEach(function (row, k) { row.forEach(function (s, reel) { if (s === m.scatter) sc.push([reel, k]); }); });
       items.push({ kind: 'scatter', count: R.scatters, cells: sc, words: NUMW[R.scatters] + ' ' + symName(mi, m.scatter, R.scatters) + ' anywhere', short: NUMW[R.scatters] + ' ' + symName(mi, m.scatter, R.scatters), usd: stake * R.scatterX100 / 100 });
     }
-    /* the largest first: it is the one named, and the first shown */
     items.sort(function (a, b) { return b.usd - a.usd; });
     return items;
   }
-  /* every reel is at rest: what paid is drawn, the result is said, the money moves */
   function finish(r) {
     if (r.phase === 'said') return;
     r.phase = 'said';
-    /* (a pull on many lines can pay a part of a cent: what is said is the payout to the cent below, the wallet gets the
-       whole payout, the record keeps it to the millionth: games2.js) */
     var R = r.r, m = r.m, pay = K.floor6(r.pay6), net = cents(pay - r.usd), items = itemsOf(m, r.mi, R, r.usd);
     K.payDemo(GS, r.pay6);
     var refilled = GS.S.demo && !AUTO && GS.demoRefill(Math.max(r.usd, minBet()));
-    var res = words(r, pay, net, items); if (r.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }      /* (the house is empty: the table is closed; the next status says so too) */
+    var res = words(r, pay, net, items); if (r.closed && !(ST && ST.capped)) { GS.S.paused = true; document.documentElement.classList.add('gm-closed'); }
     var owed = r.cut ? r.cut.owed : 0, big = R.multX100 >= BIG_X100 && net > 0;
-    /* (a win the big table's limit cut is said, and shared, at what was PAID: its multiple is the payout over the pull) */
     var wasCut = !!(res.capCut || res.closed);
     P.res = { gameId: r.gameId, mi: r.mi, pay: pay, net: net, usd: r.usd, words: res, cut: r.cut, items: items, mult: wasCut && r.usd > 0 ? Math.floor(pay / r.usd * 100 + 1e-6) / 100 : R.multX100 / 100, at: perf(), big: big, counted: false };
     record(r, pay, net, res, items);
@@ -345,7 +285,7 @@
     if (net > 0 || owed) {
       var lv = K.bigLevel(R.multX100 / 100), whole = cents(net + owed);
       hold = big ? 2600 : whole >= r.usd * 3 ? 1500 : 1100;
-      K.confetti({ net: whole, stake: r.usd, mult: R.multX100 / 100, at: el.casebox });      /* (every winning pull: games2.js) */
+      K.confetti({ net: whole, stake: r.usd, mult: R.multX100 / 100, at: el.casebox });
       if (big) {
         K.bigCard(el.stage, '+' + usd(whole), res.capCut ? 'the most a win pays now' : res.closed ? 'everything in the house' : K.xsBig(R.multX100) + ' the pull', lv, 2600);
         K.buzz(Math.max(0.3, lv));
@@ -355,7 +295,6 @@
     if (AUTO) { autoAfter(r, pay, net, hold); return; }
     setTimeout(function () { if (PULL === r) { PULL = null; paintAll(); } }, hold);
   }
-  /* the result in plain words. A pull that pays back less than it cost is not a win and is not said as one. */
   function words(r, pay, net, items) {
     var stake = usdShort(r.usd), n = items.length, what = n === 0 ? '' : n === 1 ? items[0].words : items[0].words + ' and ' + (n - 1) + ' more', small = n === 0 ? 'No win' : n === 1 ? items[0].short : items[0].short + ' and ' + (n - 1) + ' more';
     if (r.closed) { var oc = K.owedBig(UNIT, what, r.gameId, pay, null, net); oc.small = small; return oc; }
@@ -395,7 +334,6 @@
     PULL = null;
     if (r.paid) GS.demoMove(r.usd);
     if (!GS.S.demo) GS.readSoon();
-    /* the reels come to rest where they started: nothing was pulled */
     rlStop(RL.reels.map(function (q) { return mod(Math.round(q.p0 != null ? q.p0 : q.p), q.L); }), { gap: 0.05, wait: 0, fast: true });
     rlHurry();
     var why = refusedWords(m.why, m);
@@ -411,7 +349,6 @@
     return 'The game server did not take that pull. Nothing left your wallet.';
   }
 
-  /* ==== pulls in a row ==== */
   function stopAt() { var v = P.stopTyped ? Number(P.stopText) : NaN; return v > 0 ? v : cents(Math.max(A.usd, 0) * 10); }
   function autoStart(n) {
     AUTO = { n: n, left: n, done: 0, net: 0, stake: A.usd, over: stopAt(), stop: '', t: 0, w0: GS.isDemoMoney() ? GS.S.bal : null };
@@ -419,11 +356,8 @@
     if (!pull()) { AUTO = null; paintAll(); return; }
     paintAll();
   }
-  /* a pull of a row has ended: on to the next after a beat, or the row ends and says why */
   function autoAfter(r, pay, net, hold) {
     var a = AUTO;
-    /* (the row's sum: in the demo the wallet's own change since the row began, so the two always say the same; live,
-       the pulls' results added up) */
     a.done++; a.left--; a.net = a.w0 != null && GS.S.bal != null ? cents(GS.S.bal - a.w0) : cents(a.net + net);
     if (r.cut) a.stop = 'owed';
     else if (net > a.over + 1e-9) a.stop = 'win';
@@ -466,7 +400,6 @@
   }
   function autoStop() { var a = AUTO; if (!a) return; a.stop = a.stop || 'you'; hurry(); if (!PULL || PULL.phase === 'said') { clearTimeout(a.t); if (PULL) PULL = null; autoEnd(a.stop); } paintKey(); }
 
-  /* ==== what may be pulled, and why not ==== */
   function problem() {
     var S = GS.S, a = A.usd, s = st(), most = maxStake6();
     if (S.moved) return { key: 'Reload the page', why: S.notice };
@@ -474,21 +407,16 @@
     if (!(a > 0)) return { key: 'Type an amount', why: '', empty: true };
     if (a < minBet() - 1e-9) return { key: 'The least is ' + usd(minBet()), why: 'A pull is ' + usd(minBet()) + ' at least.' };
     if (s.maxBet != null && b6(a) > s.maxBet) return { key: 'The most is ' + usdShort(from6(s.maxBet)), why: 'A pull is ' + usdShort(from6(s.maxBet)) + ' at most.' };
-    /* (a largest pull of 0: not even the smallest fits right now; said as closed for the moment, never as "the most is $0") */
     if (most != null && most <= 0n) return { key: 'Closed for a moment', why: 'Right now the house cannot cover a pull on this machine. It opens again by itself.' };
     if (most != null && b6(a) > most) return { key: 'The most is ' + usdShort(U.floorCents(from6(most))) + ' now', why: 'Right now the house covers a pull of ' + usd(U.floorCents(from6(most))) + ' on this machine.' };
     if (S.bal != null && a > S.bal + 1e-9) return { key: 'Not enough USDC', why: GS.holds() + '.', funds: true };
     if (!(S.demo && !S.walk) && S.account && GS.room() + 1e-9 < a && S.bal != null && S.bal >= a) return { key: 'Set up to play', why: 'This device\'s set-up does not cover ' + usdShort(a) + ' more. One sheet sets it up again.', act: 'setup' };
     return null;
   }
-  /* the table's limit at this pull: null when no window can win more than it; else the limit and the top prize in words */
-  /* the table that takes a big bet (config contracts.slots2): a win bigger than everything in the house is paid all of it
-     and the table closes; nothing is ever owed (the owner, 2026-11-30) */
   function bigOn() { return !!(ST && ST.big); }
   function overCap(usdV) {
     var cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, a = usdV == null ? A.usd : usdV, m = mc();
     if (cap6 == null || !(a > 0)) return null;
-    /* (the largest window the machine really shows where the page knows it; else the contract's bound on any window) */
     var most = m.largestMultX100 != null ? b6(a) * BigInt(m.largestMultX100) / 100n - b6(a) : M.slMaxProfit(b6(a), m);
     if (most <= cap6) return null;
     var top = a * topX100(m) / 100, what = '';
@@ -506,7 +434,6 @@
     return '';
   }
 
-  /* ==== painting ==== */
   function keyState() {
     var S = GS.S, r = PULL, g, pr, a = usdShort(A.usd);
     if (!S.booted) return { label: 'One moment…', busy: true };
@@ -539,7 +466,7 @@
     else if (P.auto && perf() - P.auto.at < 120000) { text = P.auto.text; cls = P.auto.won ? 'is-won' : 'is-ok'; }
     else if (R && (PULL || perf() - R.at < 60000)) { text = R.words.say; cls = R.net > 0 ? 'is-won' : 'is-ok'; share = R.net > 0 && R.mult >= 5; }
     else if (P.why) { text = P.why; cls = 'is-bad'; }
-    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';      /* (the key asks for the set-up: the line says what that is) */
+    else if (GS.gate() && (text = GS.setupWords())) cls = 'is-ok';
     else if (!beside() && (oc = overCap())) { text = bigOn() ? K.owedAboveNodes(oc.cap6, { word: 'prize' }, ST && ST.capped) : K.capNodes(UNIT, oc.cap6, oc.what); cls = 'is-cap'; }
     else if ((text = GS.setupWords())) cls = 'is-ok';
     else if (S.notice) { text = S.notice; cls = 'is-ok'; }
@@ -553,9 +480,8 @@
     el.say.className = 'sm-say gm-say ' + cls + (owe ? ' is-owed' : '');
     show(el.share, share && !owe && !AUTO && !!window.ConfettiShare);
     show(el.owe, owe && !AUTO);
-    K.fitCapLine(el.say, R);      /* (a capped result: two lines at most, whatever the screen and the amounts) */
+    K.fitCapLine(el.say, R);
   }
-  /* under the reels: at rest what the machine is; after a pull what it showed */
   function paintSaid() {
     var n = el.said, R = P.res, m = mc(), spinning = PULL && PULL.phase !== 'said', k;
     if (spinning) { k = 'spin'; if (n._k !== k) { n._k = k; n.textContent = ''; n.className = 'sl-said is-none'; } return; }
@@ -599,7 +525,6 @@
     if (top != null && S.bal != null) top = Math.min(top, S.bal);
     A.paint(lock, top != null && top >= minBet() ? U.floorCents(top) : null);
     el.amt.classList.toggle('is-bad', !!(A.touched && !lock && !(A.usd > 0)));
-    /* pulls in a row */
     Array.prototype.forEach.call(el.spinChips.children, function (b) { b.setAttribute('aria-pressed', Number(b.getAttribute('data-n')) === P.spins ? 'true' : 'false'); b.disabled = lock; });
     el.spins.disabled = lock; el.spinsBox.classList.toggle('is-on', P.spins > 1);
     if (document.activeElement !== el.spins && el.spins.value !== String(P.spins)) el.spins.value = String(P.spins);
@@ -646,9 +571,6 @@
     if (PAYS.sh && PAYS.sh.isOpen) { PAYS.mi = i; fillPays(); }
   }
 
-  /* ==== the page's fit: the machine keeps its size (its width decides it); on a phone too short to show the amount whole
-     over the bar, the amount begins under the bar, a short scroll away; the row of "stop at a win over" (it comes with
-     pulls in a row, under the quick keys) is whole over the bar or begins under it, never cut by its edge ==== */
   function fit() {
     if (!RL.cv) return;
     var cb = el.casebox;
@@ -659,8 +581,6 @@
     if (sr.style.marginTop) sr.style.marginTop = '';
     if (window.innerWidth >= 1280) return;
     var sc = el.main.scrollTop, bar = el.cta.getBoundingClientRect().top, ft = f.getBoundingClientRect().top + sc, kb = el.chips.getBoundingClientRect().bottom + sc;
-    /* every betting place on the screen at once (the owner, 2026-11-30): the machine is drawn narrower (its height
-       follows its width) until the quick amounts end over the bar; only a screen too short for a 240 px machine scrolls */
     for (var tries = 0; tries < 5 && kb > bar - 6 && RL.H > 24 && RL.W > 240; tries++) {
       var want = Math.max(240, Math.floor(RL.W * (RL.H - 24 - (kb - (bar - 6)) - 4) / (RL.H - 24)));
       if (want >= RL.W) break;
@@ -675,13 +595,11 @@
     }
   }
 
-  /* ==== the paytable: what this machine pays at this pull, its lines, its real return ==== */
   var PAYS = { sh: null, mi: 0 };
   function openPays() { var sh = PAYS.sh || (PAYS.sh = GS.sheet('Pays')); PAYS.mi = P.mi; fillPays(); sh.open(); }
   function pc(e6, d) { return e6 == null ? '' : (e6 / 10000).toFixed(d == null ? 2 : d) + '%'; }
   function fillPays() {
     var sh = PAYS.sh, mi = PAYS.mi, m = mc(mi), w = ART.world(mi), a = A.usd > 0 ? A.usd : 1, cap6 = ST ? (bigOn() ? ST.owedAbove : ST.cap) : null, capU = cap6 != null ? from6(cap6) : null, L = m.lines.length, anyOver = false;
-    /* (the capped table: a marked win is shown as it is PAID at this pull, the pull and the most a win pays now) */
     var capShow = bigOn() && !!(ST && ST.capped) && capU != null;
     function paidAt(v, over) { return over && capShow ? a + capU : v; }
     txt(sh.title, 'What it pays'); sh.body.textContent = ''; sh.foot.textContent = '';
@@ -689,12 +607,10 @@
     M.MACHINES.forEach(function (mm, i) { var b = btn(null, ART.world(i).short, function () { PAYS.mi = i; fillPays(); sh.body.scrollTop = 0; }); b.setAttribute('aria-pressed', i === mi ? 'true' : 'false'); tabs.appendChild(b); });
     add(sh.body, tabs);
     add(sh.body, h('p', 'sm-fine', w.name + ': ' + NUMW[m.reels].toLowerCase() + ' reels, ' + linesWord(m) + '. A pull of ' + usd(a) + (L > 1 ? ' plays every line for ' + K.usd6(a / L) + '.' : ' plays the line across the middle.')));
-    /* the machine's real numbers */
     var facts = h('div', 'sl-facts');
     if (m.returnE6 != null) add(facts, h('div', null, [h('span', null, 'Pays back'), h('b', null, pc(m.returnE6)), h('i', null, 'of what is pulled, over many pulls')]));
     if (m.hitE6 != null) add(facts, h('div', null, [h('span', null, 'Pays something'), h('b', null, Math.round(m.hitE6 / 10000) + ' in 100'), h('i', null, 'pulls' + (L > 1 ? ', often less than the pull cost' : ''))]));
     add(sh.body, facts);
-    /* what a line pays at this pull: one row a symbol, one column a run */
     var runs = [], k, s;
     for (k = 1; k <= m.reels; k++) if (m.pays.some(function (p, sy) { return sy !== m.wild && sy !== m.scatter && p[k - 1] > 0; })) runs.push(k);
     var tbl = h('table', 'sl-pay'), head = h('tr', null, [h('th', null, 'On a line')].concat(runs.map(function (n) { return h('th', null, n + ' in a row'); })));
@@ -706,7 +622,6 @@
       runs.forEach(function (n) {
         var x = m.pays[s][n - 1], v = a * x / (100 * L), over = capU != null && x > 0 && cents(v - a) > capU;
         if (over) anyOver = true;
-        /* (to the fraction it pays: three of a kind on ten lines of 10 cents pay $0.225, said so) */
         add(row, h('td', x > 0 ? (over ? 'is-over' : null) : 'is-none', x > 0 ? K.usd6(paidAt(v, over)) : '·'));
       });
       add(body, row);
@@ -714,7 +629,6 @@
     add(tbl, body);
     add(sh.body, h('h3', 'sm-label sl-h', 'A line pays, at ' + usd(a) + ' a pull'));
     add(sh.body, tbl);
-    /* the symbols that are not line pictures, and how a line pays: each with its picture where it has one */
     var notes = h('div', 'sl-notes');
     function note(sym, text) { add(notes, h('div', 'sl-note', [sym == null ? h('span', 'sl-notemark', '·') : ART.node(mi, sym, 30), h('p', null, text)])); }
     if (m.wild != null) note(m.wild, 'The wild stands for any picture on a line' + (m.scatter != null ? ' (not the ' + symName(mi, m.scatter, 1) + ')' : '') + '. A line of wilds only pays as ' + symName(mi, m.top, 2) + '.');
@@ -728,7 +642,6 @@
     add(sh.body, notes);
     if (anyOver) add(sh.body, h('p', 'sm-fine gm-line g4-cap', capShow ? ['The marked ones are bigger by the rules. At this pull each is paid ', h('b', null, usdShort(U.floorCents(capU))), ' on top of the pull: the most a win pays right now.']
       : bigOn() ? ['The marked ones, at this pull, are more than the house holds: such a win is paid everything in the house, and the table closes.'] : K.capNodes(UNIT, cap6, '(the marked ones, at this pull)')));
-    /* the lines, drawn */
     if (L > 1) {
       add(sh.body, h('h3', 'sm-label sl-h', 'The ' + L + ' lines'));
       var box = h('div', 'sl-lines');
@@ -744,7 +657,6 @@
     return '<svg viewBox="-1 -1 ' + (Wd + 2) + ' ' + (Hd + 2) + '" aria-hidden="true" focusable="false">' + out + '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#fdfaf3" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
   }
 
-  /* ==== Fair?: the stops worked out again here, from the two seeds ==== */
   var FAIR = { sh: null, id: '' };
   function openFair(id) {
     var sh = FAIR.sh || (FAIR.sh = GS.sheet('Fair'));
@@ -794,7 +706,6 @@
     add(sh.body, K.fairLinks(GS));
   }
 
-  /* ==== the controls ==== */
   function go() {
     var k = P.key || {};
     if (k.act === 'autostop') { autoStop(); return; }
@@ -824,7 +735,6 @@
   }
   function onStatus(raw) {
     ST = M.readStatus2('slots', raw); P.lineKey = '';
-    /* the machines are the server's: if they are not the ones this page drew, it draws them again */
     if (ST.machines && ST.machines.length && !busy() && M.setMachines(ST.machines)) {
       if (!M.MACHINES[P.mi]) P.mi = 0;
       ART.reset(); buildTabs(); rlSetMachine(P.mi, restStops(mc())); P.res = null;
@@ -850,14 +760,14 @@
     Array.prototype.forEach.call(el.spinChips.children, function (b) { b.addEventListener('click', function () { if (!busy()) setSpins(b.getAttribute('data-n')); }); });
     el.spins.addEventListener('input', function () { var v = el.spins.value.replace(/[^0-9]/g, ''); if (v !== el.spins.value) el.spins.value = v; if (v !== '') setSpins(v, true); });
     el.spins.addEventListener('blur', function () { el.spins.value = String(P.spins); });
-    el.spins.addEventListener('focus', function () { try { el.spins.select(); } catch (e) { /* fine */ } });
+    el.spins.addEventListener('focus', function () { try { el.spins.select(); } catch (e) { } });
     el.stop.addEventListener('input', function () {
       var v = el.stop.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^(\d*\.\d{0,2}).*$/, '$1');
       if (v !== el.stop.value) el.stop.value = v;
       P.stopText = v; P.stopTyped = v !== '' && Number(v) > 0;
     });
     el.stop.addEventListener('blur', function () { if (!P.stopTyped) paintForm(); });
-    el.stop.addEventListener('focus', function () { try { el.stop.select(); } catch (e) { /* fine */ } });
+    el.stop.addEventListener('focus', function () { try { el.stop.select(); } catch (e) { } });
     el.main.addEventListener('scroll', function () { K.more(el.root, el.main); }, { passive: true });
     window.addEventListener('resize', function () { fit(); K.more(el.root, el.main); });
     if (window.ResizeObserver) new ResizeObserver(function () { if (Math.abs((el.casebox.clientWidth || 0) - RL.W) > 1) fit(); }).observe(el.casebox);
@@ -879,7 +789,6 @@
     });
     UNIT.GS = GS; OWED = new K.Owed(UNIT);
     A = new K.Amount({ box: el.amt, input: el.amount, chips: el.chips, most: el.most, store: LS.amt, def: 1, GS: GS, onChange: function () { P.auto = null; paintAll(); }, why: chipWhy, busy: busy, mostWhy: function () { return 'The most a pull may be on this machine right now.'; } });
-    /* the demo's switch ?cap=1 shows a prize the table's limit cuts: at a pull where it does */
     if (q && q.get('demo') === '1' && q.get('cap') === '1') A.set(P.mi === 2 ? '25' : '500');
     var tk = K.tokens(el.root);
     ART.reset({ font: tk.font, fontB: tk.fontB });
@@ -889,7 +798,7 @@
     wire();
     fit();
     paintAll(); paintList();
-    try { document.fonts.ready.then(function () { ART.reset(); buildTabs(); paintTabs(); fit(); }); } catch (e) { /* fine */ }
+    try { document.fonts.ready.then(function () { ART.reset(); buildTabs(); paintTabs(); fit(); }); } catch (e) { }
     GS.boot();
   }
   function revive(x) {

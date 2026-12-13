@@ -1,16 +1,3 @@
-/* confetti_ — confetti-names.js
-   ONE DISPLAY NAME PER WALLET, FOR ALL OF CONFETTI: read the names of addresses, and set my own, from the names service
-   (the first poker room's server: https://play.confetti.trade/poker/names). Self-contained: it needs fetch, and a
-   wallet only to set a name. A page that mounts it needs `connect-src https://play.confetti.trade` in its CSP.
-   Names are words to be drawn with textContent; a name is not proof of who someone is (the chain knows addresses only).
-   Global: ConfettiNames.
-     var names = ConfettiNames.create({ url: 'https://play.confetti.trade/poker', chainId: 999 });
-     names.peek(address)            -> the name if it is known now, or ''
-     names.want([address, ...])     -> asks for the ones not known (batched, cached for 5 minutes); then onChange
-     names.onChange(fn)
-     names.set(wallet, name, sign)  -> Promise { wallet, name } | rejects { code, message }
-                                       sign(typedData) -> Promise<signature>  (eth_signTypedData_v4 by the wallet itself)
-     ConfettiNames.RULE, ConfettiNames.problem(name) -> '' or a code */
 (function () {
   'use strict';
   var TTL = 5 * 60 * 1000, KEY = 'confetti.names.v1';
@@ -31,9 +18,9 @@
   }
   function create(o) {
     var base = String(o.url || '').replace(/\/+$/, ''), chainId = Number(o.chainId), cache = {}, want = {}, timer = null, fns = [];
-    try { var kept = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.keys(kept).forEach(function (a) { var k = kept[a]; if (k && Date.now() - k.t < TTL && typeof k.n === 'string' && (k.n === '' || !problem(k.n))) cache[a] = { n: k.n, t: k.t }; }); } catch (e) { /* none kept */ }
-    function keep() { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { /* storage blocked */ } }
-    function changed() { fns.forEach(function (f) { try { f(); } catch (e) { /* the page's own */ } }); }
+    try { var kept = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.keys(kept).forEach(function (a) { var k = kept[a]; if (k && Date.now() - k.t < TTL && typeof k.n === 'string' && (k.n === '' || !problem(k.n))) cache[a] = { n: k.n, t: k.t }; }); } catch (e) { }
+    function keep() { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { } }
+    function changed() { fns.forEach(function (f) { try { f(); } catch (e) { } }); }
     function valid(a) { return /^0x[0-9a-f]{40}$/.test(a); }
     function flush() {
       timer = null;

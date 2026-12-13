@@ -1,13 +1,8 @@
-/* confetti_ — games2_vectors.js: games2_vectors.html's checks (was an inline script; moved so the page's policy needs no 'unsafe-inline'). */
-/* the check of gamesmath2.js against the kit's vectors (ops/games/vectors2.json: tableLimit, roulette, baccarat, slots,
-   mines, craps): one row per worked case. Inlined into games2_vectors.html by make_vectors2.js, and run as is by node
-   for a quick look (node g2check.js). */
 function g2Check(G, M, K, row, section, E) {
   function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function money(v) { return '$' + (Number(v) / 1e6).toFixed(2); }
   function S(v) { return v == null ? null : String(v); }
   function sorted(a) { return a.slice().sort(function (x, y) { return x - y; }); }
-  /* the signed messages of one game: its domain's name, its type strings and hashes, every example's digest and signer */
   function signed(game, C) {
     var D = C.domain, sep = G.domainSeparator(game, D.chainId, D.verifyingContract), m = G.MSG[game];
     row(m.name === D.name && (!D.separator || sep === D.separator), game + ': the domain (' + D.name + ', chain ' + D.chainId + ')');
@@ -22,12 +17,10 @@ function g2Check(G, M, K, row, section, E) {
     });
   }
 
-  /* ---- the draw of the five: the two seeds alone, 0 in the game id's place ---- */
   if (K.draw) {
     section('The draw: a game\'s two seeds alone (0 stands where the first games put the game\'s number)');
     row(String(K.draw.drawId) === String(M.DRAW_ID), 'what stands in the game id\'s place: ' + K.draw.drawId);
     K.draw.cases.forEach(function (c) {
-      /* (roulette's number is h mod 38, the American wheel: a file without mod38 is not this table's, and its rows fail) */
       var hh = M.drawHash(c.serverSeed, c.playerSeed, c.i), n = BigInt(hh);
       row(String(hh).toLowerCase() === c.h && c.mod38 != null && Number(n % 38n) === c.mod38 && M.rlNumberOf(hh) === c.mod38 && Number(n % 52n) === c.mod52 && Number(n % 36n) === c.mod36 && M.crDice(hh).join() === [Math.floor(c.mod36 / 6) + 1, c.mod36 % 6 + 1].join(),
         'draw ' + c.i + ' of ' + c.serverSeed.slice(0, 10) + '… and ' + c.playerSeed.slice(0, 10) + '…: ' + c.h.slice(0, 14) + '…; roulette ' + (c.mod38 != null ? M.rlLabel(c.mod38) : '(none: no mod38)') + ', a card ' + c.mod52 + ', dice ' + (Math.floor(c.mod36 / 6) + 1) + ' and ' + (c.mod36 % 6 + 1));
@@ -49,7 +42,6 @@ function g2Check(G, M, K, row, section, E) {
     });
   }
 
-  /* ---- roulette: the American table, 0 and 00 (00 is 37 in data, "00" to a person) ---- */
   section('Roulette: the signed messages');
   signed('roulette', K.roulette.eip712);
   section('Roulette: the wheel, the colours, every spot and the numbers it covers');
@@ -62,7 +54,6 @@ function g2Check(G, M, K, row, section, E) {
     if (R.wheel) row(eq(M.RL.WHEEL, R.wheel), 'the wheel, clockwise from 0: ' + R.wheel.map(M.rlLabel).join(' '));
     if (R.colors) row(R.colors.length === N && R.colors.every(function (c, n) { return M.rlColor(n) === c; }) && M.rlLabel(M.RL.DZ) === '00', 'every number\'s colour: 0 and 00 green, 37 shown as 00');
     if (R.edge) {
-      /* every spot of kinds 1 to 10 covers n numbers and pays 36 / n - 1: it returns 36 of 38; the top line 5 numbers at 6 to 1: 35 of 38 */
       var even = true, top = true;
       for (k = 1; k <= kinds; k++) M.RL.SPOTS[k].forEach(function (nums) { var back = nums.length * (M.RL.PAYS[k] + 1); if (k === 11) top = top && back === N - Number(R.edge.topLine.num); else even = even && back === N - Number(R.edge.kinds1to10.num); });
       row(even && top && Number(R.edge.kinds1to10.den) === N && Number(R.edge.topLine.den) === N, 'the house keeps ' + R.edge.kinds1to10.num + '/' + R.edge.kinds1to10.den + ' = ' + R.edge.kinds1to10.pct + '% of every bet of kinds 1 to 10, ' + R.edge.topLine.num + '/' + R.edge.topLine.den + ' = ' + R.edge.topLine.pct + '% of the top line (worked out here from the table itself)');
@@ -90,7 +81,6 @@ function g2Check(G, M, K, row, section, E) {
     row(ok, 'spin ' + g.gameId + ' (' + g.name + '): ' + g.chips.length + (g.chips.length === 1 ? ' chip' : ' chips') + ', ' + money(g.stake) + ' → ' + M.rlLabel(g.number) + ' ' + g.color + ', pays ' + money(g.payout) + (g.capped ? ', owed by hand ' + money(g.shortfall) : ''));
   });
 
-  /* ---- baccarat ---- */
   section('Baccarat: the signed messages');
   signed('baccarat', K.baccarat.eip712);
   section('Baccarat: the third-card rule, and every sequence of an endless shoe counted');
@@ -111,7 +101,6 @@ function g2Check(G, M, K, row, section, E) {
     row(ok, 'round ' + g.gameId + ' (' + g.name + '): Player ' + g.player.map(G.cardCode).join(' ') + ' = ' + g.playerTotal + ', Banker ' + g.banker.map(G.cardCode).join(' ') + ' = ' + g.bankerTotal + ' → ' + g.winnerName + ', pays ' + money(g.payout) + (g.capped ? ', owed by hand ' + money(g.shortfall) : ''));
   });
 
-  /* ---- slots ---- */
   section('Slots: the signed messages');
   signed('slots', K.slots.eip712);
   section('Slots: the three machines (this page’s are the contract’s, number for number)');
@@ -137,7 +126,6 @@ function g2Check(G, M, K, row, section, E) {
     row(ok, 'pull ' + g.gameId + ' (' + g.name + '): ' + money(g.stake) + ', stops ' + g.stops.join(' ') + ' → ' + (g.multX100 / 100) + 'x, pays ' + money(g.payout) + (g.capped ? ', owed by hand ' + money(g.shortfall) : ''));
   });
 
-  /* ---- mines ---- */
   section('Mines: the signed messages');
   signed('mines', K.mines.eip712);
   section('Mines: every multiplier (0.99 × C(25, k) / C(25 − m, k)), as an exact fraction');
@@ -174,7 +162,6 @@ function g2Check(G, M, K, row, section, E) {
     row(ok, 'game ' + g.gameId + ' (' + g.name + '): ' + money(g.stake) + ', mines at ' + g.board.join(' ') + ', turned ' + (g.picks.length ? g.picks.join(' ') : 'nothing') + ' → ' + g.outcomeName + ', pays ' + money(g.payout) + (g.capped ? ', owed by hand ' + money(g.shortfall) : ''));
   });
 
-  /* ---- craps ---- */
   section('Craps: the signed messages');
   signed('craps', K.craps.eip712);
   section('Craps: rounds, every roll of each');

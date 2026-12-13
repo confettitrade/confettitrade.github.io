@@ -1,16 +1,5 @@
-/* ==========================================================================
-   confetti_  —  flip.css
-   The coin flip page (flip.html, flip.js). It lives inside Simple's own shell
-   (.sm-root: the paper, the tokens, the keys of simple.css), so every button
-   here is one of Simple's keys and every word is set in Simple's type. This
-   file only adds what the game needs: the coin, the two sides, the result's
-   room, the outcome boxes, the feed, and the layout on a wide screen. Every
-   rule hangs on an .fl- class. One spacing scale, Simple's: 4 8 12 16 24 32.
-   ========================================================================== */
-
 @media screen {
 
-  /* ---- the shell ------------------------------------------------------------ */
   body.fl-page { margin: 0; overflow: hidden; background-color: var(--page); }
   .sm-root.fl-root { display: flex; }
   .fl-root [hidden] { display: none !important; }
@@ -36,15 +25,12 @@
   .fl-say.is-ok { color: var(--ink); }
   .fl-root .sm-top .sm-who-key #flWhoAddr { font-variant-numeric: tabular-nums; }
 
-  /* ---- the table: title, coin, result, the form -------------------------------- */
   .fl-mode { margin: 0 0 8px !important; text-wrap: balance; }
   .fl-mode b { color: var(--ink); font-weight: 600; }
   .fl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 20px; }
   .fl-head h1 { margin: 0; }
   .fl-pays { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 
-  /* the coin. --d is its width: it takes the height the rest of the screen leaves (everything else here has a set
-     height, summed in the calc), never wider than the phone allows, so the outcome boxes stay above the key */
   .fl-stage {
     --d: clamp(104px, min(44vw, 22vh), 184px); --d: clamp(104px, min(44vw, calc((100dvh - 642px) / 1.16)), 184px); --rise: calc(var(--d) * 0.16);
     position: relative; height: calc(var(--d) + var(--rise) + 20px); margin-top: 2px;
@@ -57,8 +43,6 @@
   .fl-face svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .fl-face.is-h { transform: translateZ(calc(var(--t) * 0.5)); }
   .fl-face.is-t { transform: rotateX(180deg) translateZ(calc(var(--t) * 0.5)); }
-  /* the edge: seven discs between the faces, so the coin has a rim: a lip under it when it lies there (the page's keys
-     have one too), a band when it turns */
   .fl-rim { position: absolute; inset: 0.5px; border-radius: 50%; background: #6f6552; }
   .fl-rim:nth-child(1) { transform: translateZ(calc(var(--t) * -0.43)); } .fl-rim:nth-child(2) { transform: translateZ(calc(var(--t) * -0.29)); background: #8a7f66; }
   .fl-rim:nth-child(3) { transform: translateZ(calc(var(--t) * -0.145)); } .fl-rim:nth-child(4) { transform: translateZ(0); background: #8a7f66; }
@@ -68,10 +52,8 @@
     position: absolute; left: 50%; bottom: 3px; width: calc(var(--d) * 0.78); height: calc(var(--d) * 0.13); margin-left: calc(var(--d) * -0.39);
     border-radius: 50%; background: radial-gradient(closest-side, rgba(42, 37, 32, 0.36), rgba(42, 37, 32, 0.14) 60%, rgba(42, 37, 32, 0)); will-change: transform, opacity;
   }
-  /* without motion the coin does not turn: it waits dimmed, then shows the side that landed */
   .fl-coin { transition: opacity 200ms ease-out; }
   .fl-stage.is-wait .fl-coin { opacity: 0.45; }
-  /* heads: paper with ink. tails: ink with paper. */
   .fl-c-edge { stroke-width: 3; }
   .fl-c-reed { fill: none; stroke-width: 6; stroke-dasharray: 1.5 3.26; }
   .fl-c-ring { stroke-width: 2; }
@@ -88,37 +70,33 @@
   .fl-face.is-t .fl-c-arc { fill: #d4cbba; }
   .fl-face.is-t .fl-c-big { fill: #faf6ed; }
 
-  /* the result: two lines whose room is always there */
   .fl-result { min-height: 60px; margin-top: 2px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
   .fl-res-big { margin: 0; font-family: var(--font-brand); font-weight: 700; font-size: 27px; line-height: 1.15; letter-spacing: -0.015em; min-height: 31px; white-space: nowrap; }
-  .fl-res-sub { margin: 4px 0 0; font-size: 15px; line-height: 1.35; color: var(--ink-muted); min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }      /* one line, always: nothing under it moves */
+  .fl-res-sub { margin: 4px 0 0; font-size: 15px; line-height: 1.35; color: var(--ink-muted); min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fl-result.is-won .fl-res-big { color: var(--sm-pos-t); }
   .fl-result.is-lost .fl-res-big { color: var(--ink); }
   .fl-result.is-air .fl-res-big { color: var(--ink-muted); }
   .fl-result.is-in .fl-res-big { animation: fl-pop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
   @keyframes fl-pop { from { transform: scale(0.86); opacity: 0; } }
 
-  /* the two sides: two keys, the chosen one pressed in */
   .fl-form { margin-top: 10px; }
   .fl-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 14px; }
   .fl-side { display: flex; align-items: center; justify-content: center; gap: 10px; height: 54px; font-size: 18px; font-weight: 600; }
   .fl-side[aria-pressed="true"] { font-weight: 700; }
-  .fl-side[disabled]:not([aria-pressed="true"]), .fl-most[disabled] { opacity: 0.45; }      /* a flip in the air: its own side stays, the rest waits */
+  .fl-side[disabled]:not([aria-pressed="true"]), .fl-most[disabled] { opacity: 0.45; }
   .fl-mini { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-style: normal; font-family: var(--font-brand); font-weight: 700; font-size: 14px; line-height: 1; }
   .fl-mini.is-h { background: #faf6ed; color: #2a2520; box-shadow: inset 0 0 0 1.5px #2a2520, inset 0 0 0 4px #faf6ed, inset 0 0 0 5px #b8ad92; }
   .fl-mini.is-t { background: #2a2520; color: #faf6ed; box-shadow: inset 0 0 0 1.5px #0f0d0b, inset 0 0 0 4px #2a2520, inset 0 0 0 5px #7a7060; }
 
-  /* the amount: Simple's own box and chips; the most a flip may be is a small key that fills it in */
   .fl-form .sm-label.is-amt { align-items: center; min-height: 28px; }
   :is(.sm-root, .sm-sheet) .fl-most { --k-lip: 2px; --k-r: 8px; position: relative; height: 26px; padding: 0 9px; font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; white-space: nowrap; }
-  .fl-most::after { content: ""; position: absolute; inset: -9px -6px; }                 /* the 44 px target around the small key */
+  .fl-most::after { content: ""; position: absolute; inset: -9px -6px; }
   .fl-form .sm-amt { margin: 6px 0 0; }
   #flAmount { font-family: inherit !important; font-size: inherit !important; font-weight: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 0; }
   .fl-form .sm-amt.is-bad { box-shadow: inset 0 0 0 2px var(--neg), inset 0 3px 5px rgba(42, 37, 32, 0.16); }
   .fl-chips { margin: 8px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .fl-chips button { height: 46px; }
 
-  /* what each side of the coin does to the money: the trade card's two boxes */
   .fl-out { margin-top: 12px; }
   .fl-out div { background: var(--raised); border-color: var(--rule-strong); }
   .fl-out b { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -128,7 +106,6 @@
   .fl-wallet { margin: 12px 0 0 !important; text-wrap: balance; }
   .fl-wallet b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 
-  /* ---- recent flips ------------------------------------------------------------- */
   .fl-side-col { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--rule); }
   .fl-feed-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
   .fl-feed-head h2, .fl-how h2 { margin: 0; }
@@ -138,14 +115,13 @@
   .fl-live.is-demo i { background: var(--ink-faint); }
   .fl-feed { margin-top: 8px; min-height: 232px; }
   .fl-row { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
-  /* live, a row opens its transaction: so it is a key, like every clickable thing here (the demo's rows open nothing and stay flat) */
   :is(.sm-root, .sm-sheet) a.fl-row { --k-lip: 2px; --k-r: 10px; min-height: 56px; padding: 5px 8px 5px 10px; margin-bottom: 8px; }
   a.fl-row .fl-row-go { width: 10px; }
   .fl-row .fl-mini { width: 30px; height: 30px; }
   .fl-row-t { flex: 1 1 auto; min-width: 0; }
   .fl-row-t b { display: block; font-size: 15px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fl-row-t i { display: block; font-style: normal; font-size: 13px; line-height: 1.3; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 419px) { .fl-row-land { display: none; } }      /* a narrow row keeps the call; the small coin shows how it landed */
+  @media (max-width: 419px) { .fl-row-land { display: none; } }
   .fl-row-r { flex: none; text-align: right; }
   .fl-row-r b { display: block; font-size: 16px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fl-row-r i { display: block; font-style: normal; font-size: 13px; line-height: 1.3; color: var(--ink-muted); white-space: nowrap; }
@@ -161,11 +137,9 @@
   :is(.sm-root, .sm-sheet) .fl-how-links a { --k-lip: 2px; --k-r: 8px; display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; font-size: 14px; font-weight: 600; position: relative; }
   .fl-how-links a::after { content: ""; position: absolute; inset: -5px -2px; }
 
-  /* ---- the menu sheet (Simple's sheet, Simple's rows; the wallet sheet is gamewallet.js's own) ------- */
   .fl-menu-now { pointer-events: none; }
   dialog.sm-sheet.fl-sheet { max-width: 520px; margin: 0 auto; }
 
-  /* ---- Add money (Simple's own form: its rows, its steps, its address box) ---------- */
   .fl-addkey { margin-left: 2px; font-weight: 600; }
   #flAddAmount { font-size: inherit !important; }
   .fl-addchips { margin-bottom: 14px; }
@@ -176,8 +150,6 @@
   .fl-addsay { margin: 0 0 8px; min-height: 0; }
   .fl-addsay:empty { display: none; }
 
-  /* ---- short and narrow phones: everything a flip needs stays on one screen. The coin gives way first, then the
-     gaps, then the name over the two sides (the keys say it themselves; a screen reader still hears it). ------------ */
   @media (max-height: 700px) and (max-width: 640px) {
     .fl-main { padding-top: 8px; }
     .fl-stage { --d: clamp(84px, min(40vw, 16vh), 176px); --d: clamp(84px, min(40vw, calc((100dvh - 538px) / 1.16)), 176px); }
@@ -193,7 +165,6 @@
     .fl-out div { padding: 6px 12px 7px; font-size: 13px; line-height: 1.3; }
     .fl-out b { font-size: 19px; margin-top: 0; }
     .fl-wallet { margin-top: 10px !important; }
-    /* a short phone has no room over the coin: while it is in the air the line it flies over steps back */
     .fl-mode, .fl-head { transition: opacity 140ms ease-out; }
     .fl-root.is-air .fl-mode, .fl-root.is-air .fl-head { opacity: 0.12; }
     .fl-keys .sm-btn, .fl-keys .sm-btn.is-ghost { height: 52px; }
@@ -202,7 +173,7 @@
   @media (max-height: 600px) and (max-width: 640px) {
     .fl-main { padding-top: 6px; }
     .fl-mode { margin-bottom: 4px !important; }
-    .fl-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* the outcome box says what a win pays */
+    .fl-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .fl-stage { --d: clamp(80px, min(36vw, 15vh), 176px); --d: clamp(80px, min(36vw, calc(100dvh - 486px)), 176px); --rise: 0px; height: calc(var(--d) + 16px); }
     .fl-lift { bottom: 14px; }
     .fl-result { min-height: 46px; }
@@ -229,11 +200,6 @@
   }
 }
 
-/* ==========================================================================
-   Wide screens (641 px and up): the trade page's own shape. The feed is the
-   left column, ruled off like the coin list; the table sits in the middle
-   with its key under it, so the press is where the eye already is.
-   ========================================================================== */
 @media screen and (min-width: 641px) {
   .fl-root { flex-direction: column; }
   .fl-main { padding: 0; display: flex; overflow: hidden; }
@@ -249,7 +215,6 @@
   .fl-result { min-height: 76px; }
   .fl-res-big { font-size: 32px; min-height: 37px; }
   .fl-res-sub { font-size: 16px; }
-  /* the key rides at the foot of the middle column */
   .fl-cta { position: absolute; left: max(400px, calc((100vw - 1600px) / 2 + 400px)); right: max(0px, calc((100vw - 1600px) / 2)); bottom: 0; padding: 12px 32px 22px; box-shadow: 0 -1px 0 var(--rule); }
   .fl-keys, .fl-say { max-width: 460px; }
   .fl-feed { min-height: 0; }

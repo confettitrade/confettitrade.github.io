@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — mines</title>
+  <title>Mines - confetti_</title>
   <meta name="description" content="Twenty-five tiles, some of them mines. Every safe tile raises what you can cash out. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — mines">
+  <meta property="og:title" content="Mines - confetti_">
   <meta property="og:description" content="Twenty-five tiles, some of them mines. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -27,8 +26,6 @@
 </head>
 <body class="cream-page gm-page mn-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the keys by the thumb. mines.js turns the tiles, keeps the
-       next pick and the cash-out in sight, and fills in every number. -->
   <div class="sm-root gm-root mn-root" id="mnRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -50,13 +47,11 @@
           </div>
 
           <div class="mn-play">
-            <!-- always in sight: what the next safe tile makes of the stake, and what a cash-out pays now -->
             <div class="mn-strip" id="mnStrip">
               <div class="mn-fig" id="mnNext"><span id="mnNextL">First pick</span><b id="mnNextV">&nbsp;</b><i id="mnNextS">&nbsp;</i></div>
               <div class="mn-fig is-out" id="mnOut"><span id="mnOutL">Cash out</span><b id="mnOutV">&nbsp;</b><i id="mnOutS">&nbsp;</i></div>
             </div>
 
-            <!-- the board: twenty-five tiles, each a key -->
             <div class="mn-stage gm-stage" id="mnStage">
               <div class="mn-board" id="mnBoard" role="group" aria-label="The board: five rows of five tiles"></div>
               <p class="gm-sr" id="mnLive" role="status" aria-live="polite"></p>
@@ -86,7 +81,6 @@
                 <button type="button" data-n="10" aria-pressed="false">10</button>
               </div>
             </div>
-            <!-- the table's limit, said beside the keys on a big screen, only where it stops this game before the board is cleared (the game cashes out by itself there, in full) -->
             <p class="sm-fine gm-line g4-cap" id="mnCap" hidden></p>
             <p class="sm-fine gm-line" id="mnLine">&nbsp;</p>
             <p class="sm-fine gm-wallet" id="mnWallet">Games play from your wallet's USDC.</p>

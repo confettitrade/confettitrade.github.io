@@ -1,20 +1,10 @@
-/* ==========================================================================
-   confetti_  —  keeper.js
-   The fill keeper's heartbeat, read from chain: the newest Exchange fill
-   (PositionOpened, PositionClosed, or an execution that refunded a request,
-   OpenRequestCancelled) whose transaction a keeper sent (isKeeper(tx.from)).
-   Its age on the chain clock is the keeper's last-fill age; over 5 minutes
-   the keeper counts as offline. Used by trade.js (Status tab) and tabs.js
-   (House tab). Read-only: eth_blockNumber, eth_getLogs, eth_getTransaction,
-   eth_call. No build step; needs ethers v6 objects from the caller.
-   ========================================================================== */
 (function () {
   'use strict';
 
   var OFFLINE_AFTER_S = 300;
-  var FIRST_LOOKBACK_BLOCKS = 3600;   /* about an hour of HyperEVM small blocks (~1 s each) */
+  var FIRST_LOOKBACK_BLOCKS = 3600;
   var CHUNK_BLOCKS = 2000;
-  var MAX_TX_LOOKUPS = 20;            /* senders checked per refresh, newest first */
+  var MAX_TX_LOOKUPS = 20;
   var FILL_EVENTS = ['PositionOpened', 'PositionClosed', 'OpenRequestCancelled'];
 
   function fmtAge(s) {
@@ -25,16 +15,14 @@
     return Math.round(s / 86400) + 'd';
   }
 
-  /* opts: { provider (eth_call / blocks / txs), logProvider (eth_getLogs), exchange (ethers.Contract
-     with isKeeper), iface (ethers.Interface with the fill events) } */
   function create(opts) {
     var topics = FILL_EVENTS.map(function (n) { return opts.iface.getEvent(n).topicHash; });
     var address = String(opts.exchange.target);
     var keeperOf = {};
     var st = {
-      last: null,          /* { block, ts, tx, from } of the newest keeper fill seen */
-      scannedTo: null,     /* newest block whose logs were checked */
-      since: null, sinceTs: null,   /* first block scanned and its timestamp */
+      last: null,
+      scannedTo: null,
+      since: null, sinceTs: null,
       headTs: null, headAt: 0,
       busy: false, ok: false
     };
@@ -58,7 +46,6 @@
       return step(to);
     }
 
-    /* The newest keeper-sent fill among these logs, or null. */
     function newestKeeperFill(logs) {
       logs.sort(function (a, b) { return b.blockNumber - a.blockNumber || b.index - a.index; });
       var seen = {}, txs = [];
@@ -102,7 +89,7 @@
       }).then(function () {
         st.scannedTo = head;
         st.ok = true;
-      }).catch(function () { /* transient RPC trouble: keep the last reading */ }).then(function () {
+      }).catch(function () { }).then(function () {
         st.busy = false;
         return st;
       });
@@ -110,13 +97,11 @@
 
     function chainNow() { return st.headTs + (Date.now() - st.headAt) / 1000; }
 
-    /* Seconds since the last keeper fill on the chain clock, or null when none was seen. */
     function age() {
       if (!st.last || st.headTs == null) return null;
       return chainNow() - st.last.ts;
     }
 
-    /* { text, offline, title } for a kv cell; text is '—' until the first read lands. */
     function view() {
       if (!st.ok) return { text: '—', offline: false, title: '' };
       var a = age();

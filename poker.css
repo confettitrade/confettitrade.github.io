@@ -1,18 +1,3 @@
-/* ==========================================================================
-   confetti_  —  poker.css
-   The poker lobby (poker.html), the hold'em table (poker-table.html) and
-   the full hand history (poker-history.html).
-   The site's paper, ink, type and keys (simple.css tokens and key recipe),
-   written out here so the two pages stand on this one sheet. Every rule
-   hangs on a .pk- class, or on the sheet classes gamewallet.js builds
-   (dialog.sm-sheet: the wallet sheet and every sheet of these pages).
-
-   Two table looks share one layout and one set of markup:
-     .pk-coffee  "Coffee": cream leather rail, letterpress paper cloth (the default)
-     .pk-night   "Night":  the cloth in the site's deep ink, brass hairlines
-   and two decks: two colour (the default) and .pk-deck4 (clubs green, diamonds blue).
-   A look is a handful of variables; any box that carries the class wears it.
-   ========================================================================== */
 @font-face { font-family: "Soehne"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/soehne-400.woff2") format("woff2"); }
 @font-face { font-family: "Soehne"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/soehne-500.woff2") format("woff2"); }
 @font-face { font-family: "Soehne"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/soehne-600.woff2") format("woff2"); }
@@ -27,8 +12,6 @@ body.pk-page, dialog.sm-sheet {
   --brand: "Soehne Breit", Soehne, sans-serif;
   --focus: 0 0 0 2px var(--paper), 0 0 0 4px #8b2020;
 }
-/* A poker page is blank until poker-guard.js (the first script in the head) has seen that it is the top window and
-   marked the root element. Inside another site's frame that never happens. */
 html:not(.pk-ok) body.pk-page { display: none !important; }
 .pk-page *, dialog.sm-sheet * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -40,7 +23,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 :where(.pk-page, dialog.sm-sheet) button { background: none; border: 0; padding: 0; -webkit-appearance: none; appearance: none; margin: 0; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .pk-page :focus-visible, dialog.sm-sheet :focus-visible { outline: none; box-shadow: var(--focus); }
 
-/* ---- the key: the site's own (face, rim, lip, the light from above) ---- */
 .pk-key, dialog.sm-sheet :is(.sm-x, .sm-btn, .sm-menu > :is(a, button)) {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; font: 600 15px/1 var(--ui); color: var(--ink); background: var(--card);
   border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 3px 0 var(--edge), 0 8px 10px -5px rgba(42,37,32,.42), inset 0 1px 0 rgba(255,255,255,.9); white-space: nowrap;
@@ -56,7 +38,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-key .pk-arr { font-weight: 600; }
 .pk-key b { font-variant-numeric: tabular-nums; font-weight: 600; }
 
-/* ---- the top bar ---- */
 .pk-top { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none; }
 .pk-logo { font: 700 20px/1 var(--brand); letter-spacing: -.01em; white-space: nowrap; }
 .pk-top .pk-sp { flex: 1; }
@@ -66,7 +47,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-label { margin: 26px 0 10px; font: 600 12px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
 .pk-plain { color: var(--ink); text-decoration: underline !important; text-underline-offset: 3px; text-decoration-color: var(--line2) !important; border-radius: 2px; }
 
-/* ======================= THE LOBBY ======================= */
 .pk-wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
 .pk-wrap > .pk-top { margin: 0 -16px; }
 .pk-pagehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 26px 0 4px; }
@@ -79,7 +59,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-say:empty { display: none; }
 .pk-stakes .pk-label { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 9px; }
 .pk-stakes section { min-width: 0; }
-/* the stake's main key: sit at the most active table with an open seat */
 .pk-play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px 10px 16px; margin-bottom: 14px; border-radius: 14px; text-align: left; white-space: normal; }
 .pk-play .pk-t b { display: block; font: 700 20px/1.1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pk-play .pk-t i { display: block; margin-top: 5px; font: 400 14px/1.2 var(--ui); color: #cfc5ae; white-space: nowrap; }
@@ -104,9 +83,6 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-note b { display: block; margin-bottom: 2px; font: 600 17px/1.3 var(--ui); color: var(--ink); }
 .pk-foot { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft); }
 
-/* ======================= THE TABLE =======================
-   Fewer things on the table, each drawn. The stage is laid out at one size (390 x 600 on a phone, 1320 x 628 on a wide
-   screen) and fitted to the room there is (--pk-s, set by poker-table.js), so a short phone gets the same table, smaller. */
 body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; }
 .pk-fit { position: relative; flex: 1 1 auto; min-height: 0; }
 .pk-stage { --pk-s: 1; position: absolute; left: 50%; top: 0; width: 390px; height: 600px; margin-left: -195px; transform-origin: 50% 0; transform: translateY(calc(28px * var(--pk-s))) scale(var(--pk-s)); transition: opacity 200ms ease-out, transform 140ms ease-out; }
@@ -116,7 +92,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-tc { translate: -50% 0; } .pk-tb { translate: 0 -100%; } .pk-tm { translate: 0 -50%; }
 .pk-tc.pk-tb { translate: -50% -100%; } .pk-tc.pk-tm { translate: -50% -50%; }
 
-/* the two looks */
 .pk-coffee {
   --on: #2a2520; --on-soft: #6b6152; --win: #1f6b3f; --dim: .45;
   --t-shd: #2a2520; --t-shd-soft: .42; --t-rside: #c3ae82; --t-rside-s: #2a2520; --t-rail: #f1e6cd; --t-rail-s: #2a2520;
@@ -149,8 +124,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-tbl .line1 { stroke: var(--t-line1); } .pk-tbl .line2 { stroke: var(--t-line2); }
 .pk-tbl .crest { stroke: var(--t-crest); } .pk-tbl .cf { fill: var(--t-cf); }
 
-/* the deck: a cream face with a faint edge, a lip and a real shadow; laid by hand, never quite square.
-   The suits' inks are variables, so two colours or four is one class on the page */
 .pk-page, dialog.sm-sheet { --pk-s-s: #2a2520; --pk-s-c: #2a2520; --pk-s-h: #a33d4a; --pk-s-d: #a33d4a; }
 .pk-deck4 { --pk-s-c: #27693f; --pk-s-d: #2c4f86; }
 .pk-deck2 { --pk-s-c: #2a2520; --pk-s-d: #a33d4a; }
@@ -181,7 +154,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-hole .pk-cd { --w: 19px; }
 .pk-hole .pk-cd + .pk-cd { margin-left: -7px; }
 
-/* on the cloth: the pot as a number, a bet as one chip and its amount */
 .pk-chips { display: block; flex: none; filter: drop-shadow(0 3px 2px rgba(8,6,4,.45)); }
 .pk-pot { display: grid; justify-items: center; gap: 5px; white-space: nowrap; color: var(--on); }
 .pk-pot i { font: 600 11px/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--on-soft); }
@@ -189,7 +161,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-pot em { font: 600 12px/1.2 var(--ui); font-variant-numeric: tabular-nums; color: var(--on-soft); }
 .pk-bet { display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 700 15px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--on); }
 .pk-bet.pk-rv { flex-direction: row-reverse; }
-/* a seat that checked this street: a small bubble where its chips would be (the owner, 2026-12-10) */
 .pk-chk { display: flex; white-space: nowrap; }
 .pk-chk span { padding: 4px 10px 5px; border-radius: 999px; font: 700 12px/1 var(--ui); letter-spacing: .04em; color: var(--on); background: color-mix(in srgb, var(--on) 14%, transparent); border: 1px solid color-mix(in srgb, var(--on) 30%, transparent); }
 .pk-win { display: grid; justify-items: center; gap: 4px; white-space: nowrap; }
@@ -202,7 +173,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-fly.f1 { opacity: .5; scale: .78; }
 .pk-fly.f2 { opacity: .8; scale: .9; }
 
-/* a seat: the name and the stack, set on the paper beside its plaque. Only the seat to act gets weight */
 .pk-seat { display: grid; gap: 4px; padding: 6px 9px 8px; border-radius: 10px; overflow: hidden; white-space: nowrap; }
 .pk-seat.pk-ar { justify-items: end; } .pk-seat.pk-ac { justify-items: center; }
 .pk-seat b { font: 500 14px/1 var(--ui); color: var(--soft); max-width: 86px; overflow: hidden; text-overflow: ellipsis; }
@@ -212,9 +182,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-seat.is-out i { font-weight: 500; font-size: 14px; color: var(--faint); }
 .pk-seat.is-turn { background: var(--ink); padding-bottom: 11px; box-shadow: 0 3px 0 #0f0d0b, 0 9px 12px -5px rgba(20,17,14,.6), inset 0 1px 0 rgba(255,255,255,.16); }
 .pk-seat.is-turn b { color: #cfc5ae; } .pk-seat.is-turn i { color: var(--paper); }
-/* a wallet's picture (the owner, 2026-12-10: "pfps too"): made from the address (poker-table.js avatarClass): two colours
-   of the palette at an angle and a soft light of a third, matte, with a thin edge so it sits on the paper and on the dark
-   turn plate alike */
 .pk-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pk-av { --a: #c2593f; --b: #4f6d9a; --c: #d9a441; --g: 135deg; --ax: 30%; --ay: 26%; display: inline-block; flex: none; width: 20px; height: 20px;
   border-radius: 50%; vertical-align: middle; background: radial-gradient(circle at var(--ax) var(--ay), var(--c) 0, transparent 64%), linear-gradient(var(--g), var(--a), var(--b));
@@ -228,8 +195,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-seat.is-fold .pk-av { opacity: .5; filter: saturate(.5); }
 .pk-seat.is-turn .pk-av, .pk-plate.is-turn .pk-av { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 1.5px rgba(244,236,216,.55); }
 .pk-plate b { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-/* the raise panel with its slider is four rows on a phone: it reaches over the Invite and Cash out keys, which have
-   nothing to do while a raise is being sized, so they step aside until it is sent or closed */
 @media (max-width: 899px) { .pk-raising #pkInvite, .pk-raising #pkCash { visibility: hidden; } }
 .pk-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(244,236,216,.2); }
 .pk-bar u { display: block; height: 100%; width: 100%; background: var(--paper); transform-origin: 0 50%; }
@@ -242,7 +207,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-dbtn { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #fdfaf3; border: 1.2px solid #14110e;
   box-shadow: 0 2.5px 0 #14110e, 0 6px 6px -2px rgba(8,6,4,.6), inset 0 0 0 2.4px #fdfaf3, inset 0 0 0 3.1px rgba(42,37,32,.4); transition: left 260ms ease-in-out, top 260ms ease-in-out; }
 .pk-dbtn u { font: 700 9.5px/1 var(--brand); color: #2a2520; text-shadow: 0 .8px 0 #fff; }
-/* you: the one plate. Name, the seconds when it is your turn, your stack; the bar drains along its foot */
 .pk-plate { width: 200px; height: 38px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 13px; overflow: hidden; background: var(--card); border: 1px solid var(--edge); border-radius: 11px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 9px -5px rgba(42,37,32,.45); white-space: nowrap; }
 .pk-plate b { font: 600 14px/1 var(--ui); }
@@ -253,12 +217,10 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-plate.is-notice em { color: #f6d9dd; }
 .pk-plate.is-notice .pk-bar { background: rgba(255,255,255,.25); } .pk-plate.is-notice .pk-bar u { background: #fff; }
 .pk-plate.is-out b { color: var(--soft); font-weight: 500; }
-/* a quiet pill where the table's name stands: the connection */
 .pk-pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 999px; background: var(--card); border: 1px solid var(--line2); font: 500 14px/1 var(--ui); color: var(--soft); white-space: nowrap; vertical-align: middle; }
 .pk-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: pk-blink 1.2s ease-in-out infinite; }
 @keyframes pk-blink { 50% { opacity: .25; } }
 
-/* ---- the action area: by the thumb. Nothing here but the keys ---- */
 .pk-act { position: relative; z-index: 6; flex: none; width: 100%; max-width: 390px; height: 188px; margin: 0 auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
 .pk-act-a { display: flex; flex-direction: column; gap: 10px; }
 .pk-act-b { flex: none; height: 60px; display: grid; gap: 10px; align-items: start; }
@@ -268,10 +230,8 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-k3 { grid-template-columns: 1fr 1.32fr 1fr; }
 .pk-k2 { grid-template-columns: 1fr 1.32fr; }
 .pk-k1 { grid-template-columns: 1fr; }
-/* after a hand: Show cards beside the verify key (both fit at 320 px: the long label may take two lines) */
 .pk-ks { grid-template-columns: auto minmax(0, 1fr); }
 .pk-act-b.pk-ks .pk-key.pk-quiet { font-size: 15px; line-height: 1.15; white-space: normal; text-align: center; padding: 0 14px; }
-/* cards a player showed after the hand: a small plain "shown" under them (not a result) */
 .pk-vol::after { content: "shown"; position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); padding: 2px 6px; border-radius: 6px; background: rgba(12,10,8,.6); color: #efe6d2; font: 500 11px/1.1 var(--ui); letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
 .pk-volh { display: block; text-decoration: none; font: 400 13px/1.3 var(--ui); color: var(--soft); }
 .pk-volh > span { display: flex; align-items: center; gap: 6px; }
@@ -284,7 +244,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-pre button[aria-pressed="true"] u { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.2 9.4l3 3 6.4-7' fill='none' stroke='%23f4ecd8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; border-color: var(--ink); }
 .pk-quietline { flex: none; display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; font: 500 15px/1.3 var(--ui); color: var(--soft); text-align: center; text-wrap: balance; }
 .pk-sizes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-/* the amount box: type your own number (the owner, 2026-12-10); 18px so a phone does not zoom in on it */
 .pk-amt { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .pk-amt-f { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--edge); box-shadow: inset 0 2px 3px rgba(42,37,32,.14); font: 700 18px/1 var(--ui); color: var(--ink); cursor: text; }
 .pk-amt-f span { color: var(--soft); }
@@ -298,12 +257,10 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-slide .pk-tr u { display: block; height: 100%; background: var(--ink); }
 .pk-slide .pk-kn { position: absolute; top: 0; width: 32px; height: 28px; margin-left: -16px; border-radius: 9px; background: var(--card); border: 1px solid var(--edge); box-shadow: 0 3px 0 var(--edge), 0 7px 8px -4px rgba(42,37,32,.45), inset 0 1px 0 rgba(255,255,255,.9); pointer-events: none; }
 .pk-slide .pk-kn::after { content: ""; position: absolute; left: 11px; right: 11px; top: 8px; bottom: 8px; border-left: 1.5px solid var(--edge); border-right: 1.5px solid var(--edge); }
-/* the range the slider really is (so keys, wheel and screen readers work); the drawn track and knob lie under it */
 .pk-slide input { position: absolute; inset: -6px 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
 .pk-slide:focus-within .pk-kn { box-shadow: var(--focus), 0 3px 0 var(--edge); }
 .pk-back2 { position: absolute; right: 16px; top: -34px; }
 
-/* ---- motion: restrained and fast. A card comes from the dealer's side; chips go to the pot, the pot to the winner ---- */
 @keyframes pk-deal { from { translate: var(--fx, 0) var(--fy, -60px); opacity: 0; scale: .6; } 60% { opacity: 1; } }
 
 @keyframes pk-fade { from { opacity: 0; } }
@@ -321,8 +278,6 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
   .pk-cd, .pk-dbtn, .pk-key, .pk-stage { transition: none; }
 }
 
-/* ---- sheets: the site's (a grab handle, a title, a close key; on a wide screen a panel from the right).
-        gamewallet.js builds the dialog; these rules draw it ---- */
 dialog.sm-sheet { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; max-height: 92vh; max-height: 92dvh; padding: 0; border: 0; border-top: 1px solid var(--line2); background: var(--card); color: var(--ink);
   font: 400 16px/1.4 var(--ui); overflow: hidden; transform: translateY(var(--sm-drag, 0px)); box-shadow: 0 -10px 30px -12px rgba(42,37,32,.35); -webkit-tap-highlight-color: transparent; }
 dialog.sm-sheet[open] { display: flex; flex-direction: column; animation: sm-in 220ms ease-out; }
@@ -352,7 +307,6 @@ dialog.sm-sheet .gw-list > :is(a, button) i { margin-left: auto; }
 dialog.sm-sheet .gw-more { margin-top: 14px; }
 dialog.sm-sheet .sm-who { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
 
-/* what the poker sheets hold */
 .pk-sub { margin: 2px 0 0; font-size: 15px; color: var(--soft); }
 .pk-big { display: flex; align-items: baseline; gap: 12px; margin: 18px 0 0; flex-wrap: wrap; }
 .pk-big b { font: 700 50px/1.05 var(--brand); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -383,7 +337,6 @@ dialog.sm-sheet .pk-chipsrow .sm-btn { min-height: 44px; padding: 0; font-size: 
 .pk-cards { display: flex; gap: 4px; padding: 2px 1px 6px; }
 .pk-cards .pk-cd { --w: 34px; box-shadow: 0 0 0 .75px rgba(20,17,14,.62), 0 1.6px 0 .5px #d3c8ad, 0 2.6px 0 .5px rgba(20,17,14,.5), 0 5px 7px -3px rgba(8,6,4,.4); }
 .pk-cards .pk-cd svg.pk-ph { display: block !important; } .pk-cards .pk-cd svg.pk-dk { display: none !important; }
-/* hand history: one row a hand */
 .pk-hist { margin: 8px 0 0; border-top: 1px solid var(--line); }
 .pk-hist > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; min-height: 60px; padding: 6px 0 9px; border-bottom: 1px solid var(--line); }
 .pk-hist b { display: block; font: 600 16px/1.2 var(--ui); font-variant-numeric: tabular-nums; }
@@ -396,7 +349,6 @@ dialog.sm-sheet .pk-hist .sm-btn { width: auto; min-height: 44px; padding: 0 14p
 .pk-stats div { padding: 12px 10px 13px; border: 1px solid var(--line2); border-radius: 12px; background: var(--paper); }
 .pk-stats b { display: block; font: 700 24px/1.1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .pk-stats i { display: block; margin-top: 6px; font: 500 14px/1.2 var(--ui); color: var(--soft); }
-/* the table look and the deck: live thumbnails, one tap selects */
 .pk-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 0; padding-bottom: 5px; }
 dialog.sm-sheet .pk-pick .sm-btn { display: grid; justify-items: center; align-content: start; gap: 10px; min-height: 0; height: auto; padding: 12px 8px 12px; white-space: normal; font-size: 16px; }
 .pk-thumb { position: relative; width: 108px; height: 146px; pointer-events: none; }
@@ -409,7 +361,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 
 .pk-desk { display: none; }
 
-/* a narrow phone: the lobby's rows give up a little air so the longest buy-in line still fits */
 .pk-trow .pk-t, .pk-play .pk-t { min-width: 0; }
 .pk-trow .pk-t i, .pk-play .pk-t i { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 389px) {
@@ -419,14 +370,11 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-dots { gap: 3px; }
   .pk-play .pk-t b { font-size: 19px; }
 }
-/* a short phone: the keys take only the room they need and the table takes the rest; when the raise control opens
-   the table makes room for it (nothing is laid over your cards) */
 @media (max-width: 899px) and (max-height: 759px) {
   .pk-act { height: 92px; }
   .pk-act.is-raise { height: 188px; }
   .pk-top { height: 52px; }
 }
-/* scaled down, what is read keeps its size on the screen (14 px at the least), and what is pressed keeps 44 px */
 .pk-stage .pk-seat b, .pk-stage .pk-seat.is-out i, .pk-stage .pk-plate b, .pk-stage .pk-plate em { font-size: calc(14px / var(--pk-s)); }
 .pk-stage .pk-seat i, .pk-stage .pk-bet { font-size: max(15px, calc(14px / var(--pk-s))); }
 .pk-stage .pk-chk span { font-size: max(12px, calc(11px / var(--pk-s))); }
@@ -436,7 +384,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-stage .pk-seat b { max-width: calc(90px / var(--pk-s)); }
 .pk-stage .pk-av { width: calc(19px / var(--pk-s)); height: calc(19px / var(--pk-s)); }
 
-/* ======================= DESKTOP ======================= */
 @media (min-width: 900px) {
   .pk-phone { display: none; }
   .pk-desk { display: revert; }
@@ -498,7 +445,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-stage .pk-plate b { font-size: 16px; }
   .pk-stage .pk-plate em { font-size: 15px; }
   .pk-stage .pk-plate i { font-size: 19px; }
-  /* the keys stand right under the table (the mockup's place), not at the foot of a tall window */
   .pk-fit { flex: 0 1 648px; }
   .pk-act { max-width: 592px; height: auto; min-height: 88px; padding: 16px 16px 16px; justify-content: flex-start; }
   body.pk-page dialog.sm-sheet { inset: 0 0 0 auto; width: 400px; max-width: 100%; height: auto; max-height: none; margin: 0; border-top: 0; border-left: 1px solid var(--line2); box-shadow: -14px 0 34px -16px rgba(42,37,32,.4); }
@@ -507,14 +453,13 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   @keyframes pk-side-in { from { transform: translateX(100%); } } @keyframes pk-side-out { to { transform: translateX(100%); } }
   .sm-sh-head { min-height: 62px; padding: 14px 20px 0; }
   .sm-sh-head::before { content: none; }
-  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds, as in the mockup) */
+  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }
   .sm-sh-foot { padding: 12px 20px 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.sm-sheet[open], dialog.sm-sheet.is-out, dialog.sm-sheet[open]::backdrop { animation: none !important; }
 }
 
-/* cards still being opened by the dealers: face down, with a quiet ring (no motion when motion is reduced) */
 .pk-mine.is-opening .pk-cd { opacity: .82; }
 .pk-mine.is-opening::after, .pk-opening u { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; opacity: .45; animation: pk-turn 1s linear infinite; }
 .pk-mine.is-opening { position: relative; }
@@ -525,7 +470,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-dealt { margin-top: 8px; }
 .pk-dealers li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 
-/* ---- chat (poker-chat.js): a panel under the top bar, never over the keys by the thumb; every word is text ---- */
 .pk-chatkey { position: relative; width: 44px; min-width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .pk-chat-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #b44855; box-shadow: 0 0 0 2px var(--paper); }
 .pk-chat { position: fixed; z-index: 40; left: 8px; right: 8px; top: 60px; max-height: min(46vh, 380px); display: flex; flex-direction: column; background: var(--card); color: var(--ink);
@@ -558,22 +502,18 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 @media (min-width: 900px) {
   .pk-chat { left: auto; right: 16px; top: 72px; width: 360px; max-height: min(460px, calc(100vh - 220px)); }
 }
-/* ---- confetti names: the name sheet, the address under a name in chat ---- */
 .pk-name-in { display: block; width: 100%; box-sizing: border-box; min-height: 48px; margin: 6px 0 8px; padding: 0 14px; font: 500 18px/1.2 var(--ui); color: var(--ink); background: var(--paper); border: 1.5px solid var(--line2); border-radius: 12px; }
 .pk-name-in:focus-visible { outline: none; box-shadow: var(--focus); }
 .pk-chat-menu { flex-wrap: wrap; }
 .pk-chat-menu .pk-chat-addr { font-weight: 500; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
-/* ---- private games ---- */
 .pk-invite-link { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--paper); font: 500 13px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 .pk-privwords { color: var(--soft); }
 .pk-privcount { margin: 4px 2px 0; }
 
-/* the owner, 2026-12-06: "put the watch button next to the table": the key sits right after the table's name; the seats go to the right edge */
 .pk-trow:has(.pk-s) { grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
 .pk-trow:has(.pk-s) .pk-go { order: 2; }
 .pk-trow:has(.pk-s) .pk-s { order: 3; justify-self: end; }
 
-/* one table at a stake: ONE row, the Play key with the Watch key beside it; several: slim rows under the Play key */
 .pk-one { display: flex; align-items: stretch; gap: 10px; margin-bottom: 14px; }
 .pk-one .pk-play { flex: 1 1 auto; width: auto; min-width: 0; margin-bottom: 0; }
 .pk-watch1 { flex: 0 0 auto; display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 92px; padding: 8px 12px 9px; border-radius: 14px; text-align: center; }
@@ -582,43 +522,34 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-trow:has(.pk-s) { min-height: 52px; }
 @media (min-width: 900px) { .pk-watch1 { min-width: 120px; } .pk-watch1 b { font-size: 18px; } }
 
-/* the Invite key in the table's corner */
 .pk-invitekey { position: absolute; left: 8px; bottom: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; }
 .pk-invitekey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-invitekey { left: 16px; bottom: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
 
-/* the Cash out key: the table's other corner, there while this wallet has a seat */
 .pk-cashkey { position: absolute; right: 8px; bottom: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pk-cashkey[hidden] { display: none; }
 .pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-cashkey { right: 16px; bottom: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
 
-/* the lobby's Withdraw key, beside the wallet line */
 .pk-wd { height: 36px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 10px; font: 600 14px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: middle; }
 .pk-wd[hidden] { display: none; }
 .pk-pagehead .pk-w { margin-left: auto; }
 .pk-alert-why { margin: 10px 0 0; font: 400 12px/1.35 var(--ui); color: var(--faint); overflow-wrap: anywhere; }
 
-/* many rooms: the private-game row is a slim line under its room, and on a phone the Play key drops its arrow so the stake has room */
 .pk-trow.pk-priv { min-height: 46px; padding: 5px 8px 5px 14px; margin-top: -4px; }
 .pk-trow.pk-priv .pk-t b { font: 600 16px/1.1 var(--ui); letter-spacing: 0; }
 .pk-trow.pk-priv .pk-t i { display: none; }
 .pk-trow.pk-priv .pk-go { height: 34px; }
 @media (max-width: 480px) { .pk-one .pk-play .pk-go { display: none; } .pk-one .pk-play .pk-t b { font-size: 18px; } }
 
-/* two columns: a room without the group word above it keeps that word's space, so the two columns' rows line up */
 @media (min-width: 900px) {
   .pk-stakes .pk-label { height: 20px; margin: 18px 0 9px; }
   .pk-stakes section:not(:has(> .pk-label)) { padding-top: 47px; }
   .pk-stakes section[hidden] { display: none; }
 }
 
-/* phone: the two keys sit low in their strip under the table (the stage is fitted 56px shorter) */
 @media (max-width: 899px) { .pk-invitekey, .pk-cashkey { bottom: 4px; height: 38px; font-size: 14px; padding: 0 12px; } }
 
-/* ======================= TOURNAMENTS (open queues) =======================
-   The lobby's block: one card a level (the whole price, the seats taken, the prizes, one key). A card is paper, not a
-   key: the key on it is the site's own. The card of a queue this wallet sits in wears the ink line. */
 .pk-tours { margin-top: 4px; }
 .pk-tours .pk-label { margin: 18px 0 6px; }
 .pk-tours .pk-tnow { margin-top: 16px; }
@@ -647,7 +578,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-tc-prizes { font-size: 14px; }
 }
 
-/* the tournament table: THE STRIP over the table (two lines on a phone, one on a wide screen). Words are soft, figures ink */
 .pk-strip { flex: none; display: grid; gap: 5px; padding: 8px 16px 9px; border-bottom: 1px solid var(--line); background: var(--card); font: 500 13.5px/1.2 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
 .pk-strip > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; white-space: nowrap; min-width: 0; }
 .pk-strip > div:first-child { font-size: 14.5px; }
@@ -655,7 +585,6 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-strip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pk-strip b { color: var(--ink); font-weight: 600; }
 @media (max-width: 359px) { .pk-strip { font-size: 12.5px; padding: 7px 10px 8px; } .pk-strip > div:first-child { font-size: 13.5px; } }
-/* the end of a tournament: the winner's sheet wears the house's paper pieces */
 .pk-endhero { position: relative; display: grid; justify-items: center; align-content: center; gap: 7px; height: 104px; margin: 4px 0 2px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line2); overflow: hidden; }
 .pk-endhero b { position: relative; font: 700 46px/1 var(--brand); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .pk-endhero i { position: relative; font: 500 14px/1 var(--ui); color: var(--soft); }
@@ -680,10 +609,6 @@ dialog.pk-endsheet .pk-rows div b { font-size: 16px; }
   .pk-strip > div:first-child { font-size: 15px; }
 }
 
-/* ======================= HAND HISTORY =======================
-   A hand as a key in a list (the table's Hand history sheet, and the full history page poker-history.html), and a hand
-   told in full (poker-hands.js): the board and who won it, the players, the action street by street. Every hand row
-   is a key; nothing here is a new colour or a new face: paper, ink, the table's cards */
 .pk-hlist { margin: 10px 0 0; }
 .pk-hk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 14px 10px 11px; margin: 0 0 10px; border-radius: 14px; text-align: left; white-space: normal; justify-content: stretch; }
 .pk-hk.pk-hk-nc { grid-template-columns: minmax(0, 1fr) auto; padding-left: 16px; }
@@ -705,7 +630,6 @@ span.pk-hk-r i { font: 400 14px/1 var(--ui); color: var(--soft); font-variant-nu
 .pk-hday { margin: 22px 0 10px; }
 .pk-hday:first-child { margin-top: 14px; }
 
-/* a hand told in full, in a sheet. The sheet's head carries a back key while a hand is open (the table's sheet) */
 .sm-sh-head:has(.pk-hd-back) h2 { flex: 1 1 auto; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-key.pk-hd-back { flex: none; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 18px; }
 .pk-hd { padding: 0 0 8px; }
@@ -758,7 +682,6 @@ p.pk-hd-quiet b { color: var(--ink); font-weight: 600; font-variant-numeric: tab
 dialog.sm-sheet .sm-sh-foot.pk-hd-two { grid-template-columns: 1fr 1fr; }
 dialog.sm-sheet .sm-sh-foot.pk-hd-two .sm-btn { min-height: 52px; padding: 0 8px; font-size: 16px; }
 
-/* ---- the full hand history page (poker-history.html) ---- */
 .pk-hist-page .pk-pagehead { padding-bottom: 2px; }
 .pk-hist-page .pk-lede { max-width: 40em; text-wrap: pretty; }
 .pk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 460px; margin: 18px 0 0; }
@@ -773,7 +696,6 @@ p.pk-who b { color: var(--ink); font-weight: 600; }
 .pk-hist-page .pk-note .pk-key { margin-top: 12px; }
 @media (min-width: 900px) {
   .pk-hist-page main { max-width: 880px; }
-  /* (the board in a column of its own, five cards wide: a flop seen here lines up under the others' flops) */
   .pk-hist-page .pk-hk { grid-template-columns: auto minmax(0, 1fr) 162px 110px; min-height: 72px; padding: 10px 18px 11px 14px; gap: 18px; }
   .pk-hist-page .pk-hk.pk-hk-nc { grid-template-columns: minmax(0, 1fr) 162px 110px; padding-left: 20px; }
   .pk-hist-page .pk-hk-board { display: flex; gap: 3px; }

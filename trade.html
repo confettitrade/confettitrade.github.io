@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.blockfront.network wss://rpc.blockfront.network https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://dln.debridge.finance https://api.relay.link https://mainnet.base.org https://arb1.arbitrum.io https://ethereum-rpc.publicnode.com https://solana-rpc.publicnode.com https://mempool.space https://api.trongrid.io; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — trade</title>
+  <title>Trade - confetti_</title>
   <meta name="description" content="Trade synthetic perpetuals on meme coins at up to 1000x against the Confetti house on HyperEVM. Direct wallet transactions, oracle-priced fills, no funding.">
   <meta name="theme-color" content="#0d1229">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -18,18 +17,13 @@
   <meta property="og:site_name" content="Confetti">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="points.css?v=phone2">
-  <!-- [simple] Confetti Simple: the mode is decided before the first paint; styles for both phone and desktop -->
   <link rel="stylesheet" href="simple.css?v=tradefit2">
   <link rel="stylesheet" href="verify.css?v=verify2">
   <script src="simple-boot.js?v=tradefit2"></script>
   <script src="theme-night.js?v=harden1"></script>
   <style>
-    /* Page-specific rules only. Tokens and components come from paper.css?v=closex1. */
     .trade-main { padding-top: var(--gap); padding-bottom: 32px; }
 
-    /* [front door] Simple's top bar: the Entrance key (simple.js paintTop, .sm-back-key). Under 820 px the bar has no room for the
-       logo, 'Main entrance', the House, the money, the wallet and Menu in one row: the key takes the logo's place and says
-       'Entrance', as simple.css already does under 560 px. */
     @media (max-width: 819px) {
       #smRoot > .sm-top a.sm-back-key { margin-left: -2px; }
       #smRoot > .sm-top a.sm-back-key + .sm-logo { display: none; }
@@ -37,7 +31,6 @@
       #smRoot > .sm-top a.sm-back-key .sm-back-short { display: inline; }
     }
 
-    /* The lowered-leverage box over OPEN (fitLeverage / renderLevFit): what changed, why, and YES */
     .lev-fit { position: relative; padding: 10px 34px 10px 12px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
     .lev-fit[hidden] { display: none; }
     .lev-fit-h { display: block; margin-bottom: 2px; font-size: var(--text-md); }
@@ -48,7 +41,6 @@
     .lev-fit-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-muted); font-size: 18px; line-height: 1; cursor: pointer; }
     .lev-fit-x:hover, .lev-fit-x:focus-visible { color: var(--ink); }
 
-    /* Market bar: coin button (DOGE ▾ up to 1000x), live price, two stats, How to trade */
     .market-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 0 var(--gap); }
     .market-select { position: relative; flex: none; }
     .market-btn {
@@ -91,8 +83,6 @@
     .market-price { font-family: var(--font-mono); font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
     .market-change { font-family: var(--font-mono); font-size: var(--text-sm); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-    /* HOUSE (the owner, 2026-10-23: "put the house LP balance on the confetti front page somewhere noticeable"):
-       the first chip, in the win colour, a link to the House page. */
     .chip-house { text-decoration: none; border-color: var(--pos); }
     .chip-house .chip-label { color: var(--pos); }
     .chip-house .chip-value { color: var(--pos); font-weight: 600; }
@@ -103,9 +93,7 @@
     .tour-btn { flex: none; }
     .tour-short { display: none; }
 
-    /* Chart: header bar (timeframes, indicators, line tool) over the canvas; the box keeps its height */
     .chart-canvas { position: absolute; inset: 0; }
-    /* the reset circle: under the candles, above the time axis; shown once the chart is scrolled, zoomed or its price axis dragged */
     .chart-reset { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 12px 0 9px; border-radius: 13px; border: 1px solid var(--rule-strong); background: var(--raised); color: var(--ink); font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; opacity: 0.9; box-shadow: 0 1px 2px rgba(0,0,0,0.15); white-space: nowrap; }
     .chart-reset i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
     @media (hover: hover) { .chart-reset:hover { opacity: 1; border-color: var(--ink); } }
@@ -136,20 +124,16 @@
     .chart-note { position: absolute; left: 8px; bottom: 30px; z-index: 3; padding: 2px 6px; border: 1px solid var(--rule); background: var(--sunken); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-faint); }
     .chart-note[hidden] { display: none; }
 
-    /* Layout: chart, your positions and the history tabs on the left, the ticket on the right */
     body.trade { --side-panel: 360px; }
     body.trade .trade-layout { grid-template-areas: "chart side" "pos side" "bottom side"; }
     @media (max-width: 1100px) { body.trade { --side-panel: 320px; } }
     @media (min-width: 901px) and (max-width: 1100px) { .side-pair .dir-label { font-size: 16px; } }
-    /* desktop: position cards side by side */
     @media (min-width: 901px) { .pos-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); align-items: start; } }
     .trade-pos { grid-area: pos; min-width: 0; }
     .pos-head { font-size: var(--text-md); }
     .pos-head .count { margin-left: 4px; }
     .lev-input { width: 72px; text-align: right; }
-    /* the big Deposit USDC above Leverage (the owner, 2026-10-25) */
     .tk-deposit { margin: 2px 0 14px; min-height: 48px; font-weight: 700; letter-spacing: 0.02em; }
-    /* the Swap card under the ticket (a plain shell until the designers' pass) */
     .swap-card { margin-top: 14px; padding: 14px 16px 16px; border: 1px solid var(--rule); }
     .swap-card .field { margin-top: 10px; }
     .swap-card .sw-token { flex: 0 0 96px; width: 96px; }
@@ -157,15 +141,12 @@
     .swap-card .sw-terms { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .swap-card .sw-slip { gap: 4px; }
     .swap-card #swGo { margin-top: 10px; }
-    /* First steps borrows the Swap card into a host above the layout on phones for the Get HYPE step (trade.js setupSwapShow) */
     .setup-swap-host { padding: 0 var(--gutter, 16px); }
     .setup-swap-host[hidden] { display: none; }
     .swap-card.is-setup { display: block !important; max-width: 440px; margin: 8px auto; }
     .pos-head .pos-view { gap: 2px; margin-left: auto; margin-right: 8px; }
     .pos-head .pos-view .pick { min-height: 24px; padding: 0 8px; font-size: 12px; }
     .pos-head .pos-view + #closeAllBtn { margin-left: 0; }
-    /* limit orders (the owner, 2026-10-25): the Market | Limit row and the price row, on desktops (from 901 px;
-       a tablet got them unstyled and a narrowed window kept Limit mode with no control to leave it) */
     @media (min-width: 901px) {
       html[data-limits="1"] body.trade #dkOrderType { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
       html[data-limits="1"] body.trade #dkOrderType .pick { min-height: 28px; font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -173,8 +154,6 @@
       html[data-limits="1"] body.trade #dkLimitBox[hidden] { display: none; }
       html[data-limits="1"] body.trade #dkLimitBox .hint { font-size: 12px; color: var(--ink-faint); }
     }
-    /* limit orders on phones and tablets too (the owner, 2026-11-02: "build limit orders into phone"): the same Market |
-       Limit row and price box, sized for a thumb; take profit / stop loss stays in the phone's Position sheet */
     @media (max-width: 900px) {
       body.trade #dkTpSlBox { display: none; }
       html[data-limits="1"] body.trade #dkOrderType { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 2px; }
@@ -185,15 +164,11 @@
       html[data-limits="1"] body.trade #dkLimitBox .dk-tool-k { width: auto; padding: 0 10px; white-space: nowrap; font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
       html[data-limits="1"] body.trade #dkLimitBox .input { min-height: 44px; font-family: var(--font-mono); font-size: 16px; text-align: right; }
     }
-    /* take profit / stop loss (the owner, 2026-10-26): the ticket's two price rows on desktops, the line under each
-       position, its inline editor, and the block in the phone's Position sheet (trade.js tpsl) */
     @media (min-width: 901px) {
       html[data-tpsl="1"] body.trade #dkTpSlBox { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
       html[data-tpsl="1"] body.trade #dkTpSlBox .hint { font-size: 12px; color: var(--ink-faint); }
       html[data-tpsl="1"] body.trade #dkTpSlBox .input.is-bad { border-color: var(--neg); }
     }
-    /* hover P&L (the owner, 2026-10-26): click a position to pick it, then the box follows the crosshair with what
-       that position makes or loses at the price under the cursor (trade.js renderHoverPnl) */
     .chart-hover-pnl { position: absolute; z-index: 4; pointer-events: none; padding: 6px 9px; border: 1px solid var(--rule-strong); background: var(--raised); font-family: var(--font-mono); font-size: 12px; line-height: 1.45; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); font-variant-numeric: tabular-nums; }
     .chart-hover-pnl[hidden] { display: none; }
     .chart-hover-pnl .k { display: block; font-family: var(--font-ui); font-size: 11px; color: var(--ink-faint); }
@@ -207,11 +182,10 @@
     .pos-card.is-picked { outline: 2px solid var(--accent); outline-offset: -1px; cursor: default; }
     @media (min-width: 641px) { #posLines .pos-card:not(.is-pending) { cursor: pointer; } }
     .tpsl-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px 8px; margin: -6px 0 10px; font-size: 12px; color: var(--ink-muted); border-bottom: 1px solid var(--rule); }
-    @media (max-width: 640px) { .tpsl-sub { display: none; } }   /* phones set it in the Position sheet */
+    @media (max-width: 640px) { .tpsl-sub { display: none; } }
     #posLines.dk-table > .tpsl-sub { margin: 0; padding: 4px 12px 6px; }
     .tpsl-sub b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
     .tpsl-sub .tpsl-why { color: var(--ink-faint); }
-    /* the editor: two equal boxes, Save and Cancel level with them, a readout under each box */
     .tpsl-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: end; width: 100%; }
     .tpsl-edit .tpsl-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .tpsl-edit .tpsl-k { font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
@@ -251,18 +225,9 @@
     .lim-line b { font-family: var(--font-mono); font-weight: 500; }
     .fineprint { font-size: var(--text-xs); line-height: 1.5; color: var(--ink-faint); }
     @media (min-width: 901px) {
-      /* the ticket sits under the strip and never moves: sticky at the y it starts at (header, points bar,
-         8, the strip, 8, the owed row and the v2 / v3 banners when they show: 160 at 900 tall); its max-height runs to 16 px over
-         the bottom (724 at 900). On a short screen it tightens and Details opens beside it (trade.js dkFitTicket,
-         cf_FIX), and its button area stays pinned to its bottom, so OPEN is always on screen. --dk-strip-h / --dk-owed-h: paper.css, desk piece A. */
       html body.trade .trade-layout .trade-side { top: calc(var(--header-h) + var(--pts-bar-h, 0px) + 16px + var(--dk-strip-h, 48px) + var(--dk-owed-h, 0px) + var(--dk-banner-h, 0px)); max-height: calc(100vh - var(--header-h) - var(--pts-bar-h, 0px) - 32px - var(--dk-strip-h, 48px) - var(--dk-owed-h, 0px) - var(--dk-banner-h, 0px)); overflow-y: auto; overscroll-behavior: contain; }
       body.trade .ticket-go { position: sticky; bottom: 0; z-index: 3; margin: 0 -12px; padding: 8px 12px; background: var(--panel); }
-      /* one chart height with or without positions (it no longer jumps when the first one opens): the screen
-         less the chrome over it and the room the positions and three history rows take under it
-         (900 tall: 368 px; 1080: 548; 768: the 300 floor) */
       body.trade .trade-layout .chart-box { height: clamp(300px, calc(100vh - 484px - var(--dk-strip-h, 48px) - var(--dk-owed-h, 0px) - var(--dk-banner-h, 0px)), 640px); }
-      /* toasts sit over the chart (top right, under its toolbar), never over the ticket's button or
-         progress card and never over the position cards' CLOSE POSITION at the bottom */
       body.trade .toasts {
         top: calc(var(--header-h) + var(--pts-bar-h, 0px) + 104px + var(--dk-owed-h, 0px) + var(--dk-banner-h, 0px)); bottom: auto;
         right: calc(var(--gutter) + var(--side-panel) + 8px);
@@ -270,13 +235,11 @@
       body.trade .acct-mini { display: none; }
     }
 
-    /* History and Refer tabs */
     .tab-panel[hidden] { display: none; }
     #histLines .pos-line.hist-line { flex-wrap: wrap; white-space: normal; min-width: 0; gap: 4px 12px; }
     .hist-line .hist-what { font-family: var(--font-ui); font-weight: 600; }
     .hist-line .hist-detail { font-size: var(--text-xs); }
 
-    /* Refer panel */
     .refer { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; padding: 4px 12px 12px; }
     .refer .kv-val { overflow-wrap: anywhere; text-align: right; }
     .refer .kv-val a { color: inherit; text-decoration-color: var(--rule); }
@@ -289,14 +252,12 @@
     .refer-vault .kv-key a { font-family: var(--font-mono); color: inherit; text-decoration-color: var(--rule); }
     .refer-vault .kv-val { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; }
 
-    /* Contracts & status: closed under the page, opened from the footer link */
     .status-box { margin-top: var(--gap); }
     .status-box > summary { cursor: pointer; list-style: none; }
     .status-box > summary::-webkit-details-marker { display: none; }
     .status-box > summary::after { content: "▾"; font-family: var(--font-ui); color: var(--ink-faint); }
     .status-box[open] > summary::after { content: "▴"; }
 
-    /* Dialogs */
     .modal { width: min(420px, calc(100vw - 2 * var(--gutter))); padding: 0; border: 1px solid var(--ink); background: var(--raised); color: var(--ink); box-shadow: 8px 8px 0 var(--sunken); }
     .modal::backdrop { background: rgba(42, 37, 32, 0.35); }
     [data-theme="night"] .modal::backdrop { background: rgba(0, 0, 0, 0.55); }
@@ -307,7 +268,6 @@
     .modal .hint.left { text-align: left; }
     .modal .seg-item { min-height: 44px; }
 
-    /* One-click: the session switch under the order button, and the Hyperliquid deposit block */
     .session-row { display: flex; align-items: center; gap: 8px; }
     .session-row[hidden] { display: none; }
     .session-row #sessionState { flex: 1 1 auto; min-width: 0; text-align: right; }
@@ -316,16 +276,12 @@
     .hl-addr { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; padding: 6px 8px; margin-top: 6px; border: 1px solid var(--rule); background: var(--sunken); }
     .hl-dep[hidden], #depFromWallet[hidden] { display: none; }
 
-    /* Header menu button: phones only */
     .nav-toggle { display: none; }
 
-    /* Tap targets: the 44 px floor lives in paper.css for every page; here only the chart's
-       reset circle, whose 26 px pill gets an invisible 44 px hit area */
     @media (pointer: coarse), (max-width: 900px) {
       .chart-reset::after { content: ""; position: absolute; left: -4px; right: -4px; top: -9px; bottom: -9px; }
     }
 
-    /* Phones and tablets: the ticket is a bottom sheet opened from a pinned BUY / LONG + SELL / SHORT bar */
     @media (max-width: 900px) {
       body.trade { padding-bottom: calc(var(--mbar-h) + 56px + env(safe-area-inset-bottom)); }
       body.trade .mbar { display: block; }
@@ -342,36 +298,25 @@
       body.trade .ticket { border-width: 1px 0 0; border-color: var(--ink); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45); padding-bottom: env(safe-area-inset-bottom); }
       body.trade .sheet-head { display: flex; }
       body.trade .sheet-scrim:not([hidden]) { display: block; }
-      /* OPEN POSITION (or its progress card) is pinned to the bottom of the sheet: never below the
-         visible edge, whatever the screen height (-12px matches the .panel-body padding) */
       body.trade .ticket-go {
         position: sticky; bottom: 0; z-index: 3; margin: 0 -12px;
         padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
         background: var(--panel); border-top: 1px solid var(--rule);
       }
-      /* the sheet's account line is one row of numbers; Deposit and Withdraw live on the page
-         (.acct-mini at the top of Your positions) */
       body.trade .acct-strip { padding: 6px 12px; gap: 4px 12px; }
       body.trade .acct-strip .acct-btns { display: none; }
       body.trade .acct-nums { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; gap: 4px 12px; }
-      /* while a request is out the form folds away, so the progress card sits under the direction buttons */
       body.trade .ticket.is-going #amountBox, body.trade .ticket.is-going #levBox,
       body.trade .ticket.is-going #previewBox, body.trade .ticket.is-going #detailsBox { display: none; }
-      /* toasts at the top, under the points bar, never over the bar's buttons or the cards */
       body.trade .toasts { top: calc(var(--pts-bar-h, 0px) + 8px); bottom: auto; left: var(--gutter); right: var(--gutter); width: auto; }
-      /* with the sheet up they keep clear of its close button */
       body.trade.sheet-open .toasts { right: 60px; }
     }
-    /* points.css moves its toasts to the top only at 640 px and below; between that and the
-       sheet layout they sit above the pinned BUY / LONG + SELL / SHORT bar */
     @media (min-width: 641px) and (max-width: 900px) {
       body.trade .pts-toasts { bottom: calc(var(--mbar-h) + 56px + env(safe-area-inset-bottom)); }
-      /* the header still sticks at these widths: the toasts go under it */
       body.trade .toasts { top: calc(var(--pts-bar-h, 0px) + var(--header-h) + 8px); }
     }
     @media (max-width: 400px) {
       body.trade .acct-nums { font-size: var(--text-xs); gap: 4px 10px; }
-      /* the live dot says nothing while prices flow: room for the price and a PAUSED tag */
       .chip-live:not(.is-stale) { display: none; }
     }
     @media (max-width: 340px) {
@@ -382,7 +327,6 @@
     }
 
     @media (max-width: 640px) {
-      /* one 48 px header row: wordmark, Menu, Connect; it scrolls away */
       body.trade .header { position: static; flex-wrap: nowrap; min-height: 48px; }
       body.trade .header.nav-open { flex-wrap: wrap; }
       body.trade .nav-toggle { display: inline-flex; margin-left: auto; }
@@ -394,11 +338,9 @@
     }
 
     @media (max-width: 640px) {
-      /* phones: only the House chip, which joins the market strip (below) */
       .chips { order: 9; flex: 0 0 100%; margin-left: 0; }
       .chips .chip:not(.chip-house) { display: none; }
       .market-bar { flex-wrap: wrap; gap: 8px; row-gap: 6px; }
-      /* every part may shrink, so a long symbol or a PAUSED tag never runs under the ? button */
       .market-select { flex: 0 0 auto; min-width: 0; max-width: 52%; }
       .market-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: var(--text-lg); padding: 0 10px; }
       .market-btn #marketSym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -415,7 +357,6 @@
       .tour-short { display: inline; }
       .chart-tf, #indBtn, #lineBtn, #lineClear { display: none !important; }
       .chart-tf-select { display: inline-flex; }
-      /* the one timeframe picker floats over the chart's top right, left of the price scale */
       .trade-chart { position: relative; }
       .chart-bar { position: absolute; top: 6px; right: calc(var(--scale-w, 72px) + 8px); z-index: 4; border: 0; background: transparent; padding: 0; }
       body.trade .chart-box { height: clamp(240px, 42vh, 360px); }
@@ -425,13 +366,10 @@
     }
 
     @media (max-width: 640px) {
-      /* the type floor: nothing under 12 px */
       .market-tag { font-size: 12px; line-height: 1.2; padding: 0 4px; }
-      /* a PAUSED tag takes the change's place on the strip (the coin list still shows the change) */
       .market-tag:not([hidden]) ~ .market-change { display: none; }
       .chart-reset, .chart-bar .chart-btn, .chart-menu-item { font-size: 12px; }
 
-      /* MARKET STRIP, 56 px: coin | price and change | HOUSE LP: | ?  (the House row joins the strip) */
       .market-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 44px; align-items: center; gap: 6px; min-height: 56px; padding: 6px 0; }
       .market-select { max-width: 28vw; }
       .market-btn { height: 44px; min-height: 44px; padding: 0 8px; gap: 4px; border-color: var(--field-line, var(--ink)); font-weight: 600; font-size: 18px; }
@@ -444,20 +382,16 @@
       .market-change .chg-sign { display: none; }
       .market-change .chg-arrow { font-size: 0.8em; }
       .market-sub { flex-wrap: nowrap; max-width: 100%; overflow: hidden; }
-      /* HOUSE LP: two lines, 44 px, right-aligned, in the win colour; a link to the House page */
       .chips { order: 0; flex: none; margin-left: 0; display: block; }
       .chip-house { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; height: 44px; min-height: 44px; padding: 0 6px; background: transparent; }
       .chip-house .chip-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; line-height: 1; }
       .chip-house .chip-value { font-family: var(--font-mono); font-size: 16px; font-weight: 600; line-height: 1; }
       .chip-house #chipHouseLp { display: none; }
-      /* until the house balance first arrives: a quiet bar, never a bare dash */
       .chip-house:not(.is-loaded) .chip-value.ph-only { width: 48px; height: 12px; background: var(--sunken); color: transparent; overflow: hidden; }
-      /* HELP: a 44 x 44 square with the ? at 18 px */
       .tour-btn { width: 44px; min-width: 44px; height: 44px; margin-left: 0; padding: 0; justify-content: center; font-size: 18px; letter-spacing: 0; }
       .tour-btn::before, .tour-btn::after { content: none; }
       .tour-btn .tour-word, .tour-btn .tour-short { display: none; }
 
-      /* feedback: the price tints for a moment on a tick (text only, no flash behind it) */
       .market-price { transition: color 400ms ease-out; }
       .market-price.tick-up { color: var(--pos); transition: none; }
       .market-price.tick-down { color: var(--neg); transition: none; }
@@ -466,23 +400,14 @@
       .market-price, .market-price.tick-up, .market-price.tick-down { transition: none; color: inherit; }
     }
 
-    /* ----------------------------------------------------------------------
-       Phones (<= 640 px): builds 6, 8 and 10 of the phone spec. Nothing here
-       reaches a wider screen; the new markup is ph-only.
-       ---------------------------------------------------------------------- */
     @media (max-width: 640px) {
-      /* Build 8: the compact header sticks (paper.css); here only what this page set before */
       body.trade .header.ph-head { position: sticky; min-height: 0; }
       body.trade .nav-toggle.ph-menu { margin-left: 0; }
       body.trade .header.nav-open .nav-main { display: none; }
       body.trade .toasts { top: calc(env(safe-area-inset-top) + 56px); }
-      /* Balance, Deposit and Withdraw moved to the Account sheet (the header's balance) */
       body.trade .acct-mini { display: none !important; }
-      /* the market strip sits right under the header: chart (or the rows) at 104 px */
       .trade-main { padding-top: 0; }
 
-      /* Build 6: the ticket sheet. 280 ms ease-out in, 200 ms ease-in out; a drag follows the
-         finger with no transition; the safe-area inset is added once, on .ticket-go */
       html body.trade .trade-side { transition: transform var(--t-sheet-out) var(--ease-in), visibility 0s linear var(--t-sheet-out); }
       html body.trade.sheet-open .trade-side { transition: transform var(--t-sheet-in) var(--ease-out); }
       html body.trade .trade-side.is-dragging { transition: none; }
@@ -490,7 +415,6 @@
       body.trade .sheet-head { min-height: 58px; padding-top: 12px; touch-action: none; cursor: grab; }
       body.trade .sheet-head .sheet-grab { position: absolute; top: 0; left: 0; right: 0; height: 14px; margin: 0; }
 
-      /* Build 10: Your positions as 64 px rows above the chart */
       body.trade #posPanel .pos-head { display: none; }
       .ph-pos-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 0 0 12px; border-bottom: 1px solid var(--rule); font-size: 14px; color: var(--ink-muted); scroll-margin-top: calc(env(safe-area-inset-top) + 56px); }
       .ph-pos-head[hidden] { display: none; }
@@ -530,13 +454,11 @@
       .ph-pnl-n.neg, .ph-pct.neg { color: var(--neg); }
       .ph-row-liq { grid-column: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 14px; line-height: 14px; }
       .ph-row-liq[hidden], .ph-row-note[hidden] { display: none; }
-      /* the row's own word for what a tap does (the position panel, 2026-10-25) */
       .ph-row-go { grid-column: 2; align-self: center; justify-self: end; display: inline-flex; align-items: baseline; gap: 2px; font-size: 13px; font-weight: 600; line-height: 14px; color: var(--close); white-space: nowrap; }
       .ph-row-go[hidden] { display: none; }
       .ph-row-chev { font-style: normal; font-size: 16px; line-height: 1; }
       .ph-row.is-near .ph-row-go { color: var(--neg); }
       .ph-row.is-fresh { animation: fx-fresh 600ms var(--ease-out, ease-out); }
-      /* the Points panel folds to its head on phones; a tap opens it */
       body.trade #pointsPanel:not(.is-open) > :not(:first-child) { display: none; }
       body.trade #pointsPanel > :first-child { cursor: pointer; }
       body.trade #pointsPanel:not(.is-open) > :first-child::after { content: "tap for the rules and the leaderboard"; display: block; margin-top: 4px; font-size: 12px; color: var(--ink-faint); }
@@ -551,18 +473,14 @@
       .ph-row-note.is-warn { color: var(--warn); }
       .ph-row.is-more { display: flex; align-items: center; min-height: 44px; border-left-color: transparent; font-size: 14px; font-weight: 600; color: var(--ink-muted); }
       .ph-row.is-flash { animation: ph-flash 200ms ease-out; }
-      /* the cards stay for what is in flight; a position's card shows when its row is tapped */
       body.trade #posLines { padding: 0; gap: 0; }
       body.trade #posLines > * { margin: 10px 10px 0; }
       body.trade #posLines > :last-child { margin-bottom: 10px; }
       body.trade #posLines > .pos-card[data-id]:not(.ph-open) { display: none; }
-      /* (CF_PNL) an order on its way in, a refund and a revert are rows at the top (phOpenings), not cards here */
       body.trade #posLines > .pos-card.is-filling, body.trade #posLines > .result-card.is-open-end { display: none; }
       body.trade #posLines > .pos-card[data-id].ph-open { scroll-margin-top: calc(env(safe-area-inset-top) + 56px); }
-      /* with positions the chart gives up height, so the rows and the chart share the first screen */
       body.trade .trade-layout.has-pos .chart-box { height: clamp(200px, 32vh, 300px); }
 
-      /* the live P&L strip on the bar replaces the Your positions chip */
       body.trade #posChip { display: none !important; }
       body.trade.ph-pnl-on { padding-bottom: calc(var(--mbar-h) + 100px + env(safe-area-inset-bottom)); }
       .mbar.has-ph-pnl #barStatus { display: none !important; }
@@ -593,9 +511,6 @@
       .ph-row.is-fresh { animation: none; }
       .ph-pnl.is-closing::before { animation: none; width: 100%; opacity: 0.6; }
     }
-    /* Details beside the ticket, over the chart (trade.js dkFitTicket: dk-det-fly, 901 px and up; desktops open in Simple, so
-       a tablet or a phone held sideways): its own X in its corner (2026-11-06, the owner: "what is this dumb shit that never
-       closes"). 32 px drawn, 44 px to the touch; hidden everywhere else. */
     .dk-det-x { display: none; }
     body.trade #ticket.dk-det-fly #detailsBox[open] .dk-det-x {
       position: relative; display: grid; place-items: center; float: right; width: 32px; height: 32px; margin: -4px -6px 6px 12px; padding: 0;
@@ -609,17 +524,14 @@
 </head>
 <body class="trade">
 
-  <!-- [simple] BEGIN: the Simple view. simple.js fills it; simple.css shows it -->
   <div class="sm-root" id="smRoot" hidden>
     <header class="sm-top" id="smTop"><span class="sm-logo">confetti<i>_</i></span></header>
-    <!-- phone: single-column scrolling main -->
     <main class="sm-main" id="smMain">
       <div class="sm-label">Your trading money</div>
       <div class="sm-big">$&mdash;</div>
       <div class="sm-sec"><div class="sm-label">Trade a coin</div><div class="sm-skel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
     </main>
     <div class="sm-cta" id="smCta"></div>
-    <!-- desktop: three-column layout (built by simple.js) -->
     <div class="sm-body" id="smBody">
       <div class="sm-left" id="smLeft">
         <div class="sm-left-head" id="smLeftHead"></div>
@@ -637,7 +549,6 @@
       </div>
     </div>
   </div>
-  <!-- [simple] END -->
 
   <header class="header container-fluid ph-head" id="siteHeader">
     <a class="wordmark" href="index.html">confetti<span class="cursor cursor-block" aria-hidden="true"></span></a>
@@ -658,12 +569,10 @@
     <button class="ph-only ph-acct is-out" id="phAcct" type="button" aria-haspopup="dialog" aria-controls="phAcctSheet"><span class="ph-acct-txt" id="phAcctTxt">Connect</span><span class="ph-acct-caret" aria-hidden="true"></span><i class="ph-acct-owed" aria-hidden="true"></i></button>
   </header>
 
-  <!-- the demo (?demo=1): shown by the page once the pretend account is up -->
   <div class="demo-bar" id="demoBar" hidden><b>Demo</b><span>Pretend money. Nothing is sent, nothing is real.</span><a href="trade.html">Trade for real</a></div>
 
   <main class="container trade-main">
 
-    <!-- Market: the coin button, the live price, two stats, How to trade -->
     <div class="market-bar">
       <div class="market-select">
         <button class="market-btn" id="marketBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="marketMenu">
@@ -691,7 +600,6 @@
         <span class="chip" title="Money in open trades on this coin, house bots left out"><span class="chip-label">Open bets</span><span class="chip-value"><span id="chipLongOi">—</span> long · <span id="chipShortOi">—</span> short</span></span>
         <span class="chip" title="Positions opened on Confetti in the last 24 hours, every coin, house bots included"><span class="chip-label">Traded here 24h</span><span class="chip-value" id="chipConfVol">—</span></span>
       </div>
-      <!-- desktop: the trader's own money on the strip's right (renderAccount writes it with the ticket's strip) -->
       <span class="dk-only dk-acct" id="dkAcct" hidden>
         <span class="dk-acct-k">Balance</span><b class="dk-acct-v" id="dkBal">—</b>
         <button class="dk-acct-go" id="dkPosGo" type="button" title="Your positions are under the chart. Click to go there." aria-label="Your positions are under the chart. Click to go there."><b class="dk-acct-v dk-acct-open" id="dkOpenN" hidden>—</b><span class="dk-acct-k">In trades</span><b class="dk-acct-v" id="dkMargin">—</b>
@@ -710,7 +618,6 @@
 
     <div class="trade-layout" id="tradeLayout">
 
-      <!-- Candlestick chart -->
       <section class="trade-chart" aria-label="Price chart">
         <div class="chart-bar" id="chartBar">
           <div class="chart-tools">
@@ -747,12 +654,10 @@
         </div>
       </section>
 
-      <!-- Your positions: one card each, CLOSE POSITION on every card -->
       <section class="trade-pos panel" id="posPanel" aria-label="Your positions">
         <div class="panel-head pos-head">
           <span class="pos-title">Your positions<span class="count" id="posCount"></span><span class="pnl-beat" id="pnlBeat" hidden aria-hidden="true"></span></span>
           <span class="dk-only dk-pos-sum" id="dkPosSum" hidden>Open <b id="dkPosN">0</b><span id="dkPosMoney" hidden><i>·</i>In trades <b id="dkPosMargin">—</b><i>·</i>P&amp;L <b id="dkPosPnl">—</b></span></span>
-          <!-- the owner, 2026-10-25: "you should just give people the choice": cards or rows, remembered -->
           <span class="dk-only chip-row pos-view" id="posView" role="group" aria-label="Positions view">
             <button class="pick" type="button" data-view="cards" aria-pressed="true">Cards</button>
             <button class="pick" type="button" data-view="rows" aria-pressed="false">Rows</button>
@@ -779,16 +684,13 @@
         </div>
       </section>
 
-      <!-- The ticket: a column on desktop, a bottom sheet on a phone -->
       <aside class="trade-side" id="ticket" aria-label="Order ticket">
         <div class="panel ticket">
           <div class="sheet-head">
             <div class="sheet-grab ph-only" aria-hidden="true"></div>
-            <!-- phones (piece 14): a page inside the sheet (the coin page, More) gets a back button and its title -->
             <button class="ph-only ph-tk-back" id="phPageBack" type="button" hidden><span aria-hidden="true">‹</span> Trade</button>
             <span class="ph-only ph-tk-page-title" id="phPageTitle" hidden>Pick a coin</span>
             <span class="sheet-title" id="sheetTitle">—</span>
-            <!-- phones (piece 14): the coin pill opens the coin page; the live price and change beside it -->
             <button class="ph-only ph-tk-pill" id="phCoinPill" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="phCoinPage"><span class="ph-tk-pill-sym" id="phTkSym">—</span><span class="ph-tk-pill-caret" aria-hidden="true">▾</span></button>
             <span class="ph-only ph-tk-quote"><span class="ph-tk-px" id="phTkPx">—</span><span class="ph-tk-chg" id="phTkChg"></span></span>
             <button class="btn btn-sm btn-ghost btn-plain sheet-x" id="sheetClose" type="button" aria-label="Close the ticket">✕</button>
@@ -808,9 +710,6 @@
           </div>
 
           <form class="panel-body stack order-form" id="orderForm" autocomplete="off" novalidate>
-            <!-- phones (piece 13): the receipt, read first. Rows A-E are renderForm's numbers with the targets
-                 moved: what you risk, the position, the liquidation and the move to it, the 1% outcome, the open
-                 price and timing (row D, which the notices take over), the costs and More. -->
             <div class="ph-only ph-rc" id="phReceipt">
               <div class="ph-rc-a">
                 <div class="ph-rc-cell"><span class="ph-rc-k">You risk</span><b class="ph-rc-risk" id="phRcRisk">—</b></div>
@@ -822,8 +721,6 @@
               <div class="ph-rc-e"><span class="ph-rc-costs" id="phRcCosts">Costs —</span><button class="ph-rc-more" id="phMoreBtn" type="button" aria-haspopup="true" aria-expanded="false">More <span aria-hidden="true">›</span></button></div>
               <span class="sr-only" id="phArmLive" aria-live="assertive"></span>
             </div>
-            <!-- desktop (piece B): room for the trading tools job. Hidden everywhere until that job sets
-                 <html data-tools="1">; then, at 901 px and up only, Market | Limit sits above the side pair. -->
             <div class="dk-tools dk-otype" id="dkOrderType" role="group" aria-label="Order type">
               <button class="pick" type="button" data-otype="market" aria-pressed="true">Market</button>
               <button class="pick" type="button" data-otype="limit" aria-pressed="false">Limit</button>
@@ -860,12 +757,10 @@
                 <button class="pick" type="button" data-amt="25" aria-pressed="false">$25</button>
                 <button class="pick" type="button" data-amt="50" aria-pressed="false">$50</button>
                 <button class="pick" type="button" data-amt="max" aria-pressed="false">Max</button>
-                <!-- phones (piece 14): the typed amount as a chip while one is set, and $… opens the in-sheet keypad -->
                 <button class="pick ph-only pick-typed" type="button" data-amt="typed" aria-pressed="false" hidden>$—</button>
                 <button class="pick ph-only pick-custom pick-amt-custom" type="button" data-amt="custom" aria-pressed="false" aria-label="Type an amount">$…</button>
               </div>
             </div>
-            <!-- desktop (piece B): the trading tools job's Limit price row (hidden until data-tools) -->
             <div class="dk-tools dk-tool-row" id="dkLimitBox" hidden>
               <div class="input-group">
                 <label class="unit unit-pre dk-tool-k" for="dkLimitPx">Limit price</label>
@@ -874,7 +769,6 @@
               <div class="hint" id="dkLimitHint">Opens when the price reaches it. Fires from this page while it is open; the fill lands a few seconds later.</div>
             </div>
 
-            <!-- the owner, 2026-10-25: "right above the leverage section on the right i want a large deposit USDC button" -->
             <button class="btn btn-primary btn-lg btn-block tk-deposit" id="tkDeposit" type="button">Deposit USDC</button>
 
             <div class="field" id="levBox">
@@ -895,7 +789,6 @@
               </div>
               <div class="lev-note" id="levNote">20x: a 4.75% move against you liquidates your $10.</div>
             </div>
-            <!-- desktop (piece B): the trading tools job's Take profit / Stop loss rows (hidden until data-tools) -->
             <div class="dk-only dk-tools dk-tool-row" id="dkTpSlBox" hidden>
               <div class="input-group">
                 <label class="unit unit-pre dk-tool-k" for="dkTpPx">Take profit</label>
@@ -908,9 +801,6 @@
               <div class="hint" id="dkTpSlHint">Optional. Closes the position for you from this page while it is open.</div>
             </div>
 
-            <!-- phones (piece 14): the keypad drawn inside the sheet, for the amount ($…) and a custom leverage
-                 (Custom). It writes into marginInput / levInput and dispatches 'input', so the checks are today's.
-                 'Use keyboard' shows the real input for VoiceOver and anyone who prefers it. -->
             <div class="ph-only ph-kp" id="phKeypad" role="group" aria-label="Keypad" hidden>
               <div class="ph-kp-top">
                 <div class="ph-kp-val" id="phKpVal" aria-live="polite">$ 0</div>
@@ -942,8 +832,6 @@
               <div class="tp-sent" id="opensNear">Opens near the market price in a few seconds</div>
             </div>
 
-            <!-- desktop (piece B): the receipt, read right above the button that risks it. renderForm's numbers
-                 (renderDkReceipt); shown at 901 px and up only (hidden below by the attribute). -->
             <div class="dk-only dk-rc" id="dkReceipt" hidden>
               <div class="dk-rc-a">
                 <div class="dk-rc-cell"><span class="dk-rc-k">You risk</span><b class="dk-rc-risk" id="dkRcRisk">—</b></div>
@@ -964,8 +852,6 @@
               <a class="ticket-demo" id="tryDemo" href="trade.html?demo=1&amp;practice=1" hidden>No wallet yet? Try the demo first: pretend money, nothing is sent.</a>
             </div>
 
-            <!-- phones (piece 13): the top of the More page, over the Details lines: the open price and timing,
-                 the fill note in calm words -->
             <div class="ph-only ph-more-top" id="phMoreTop" hidden>
               <p class="ph-more-line" id="phMoreOpens">Opens near the market price in about 3 s.</p>
               <p class="ph-more-line">Fills at the price a few seconds after you tap. Prices on the chart come from Hyperliquid.</p>
@@ -987,9 +873,6 @@
               <label class="details-chk"><input type="checkbox" id="autoFillChk" data-autofill checked> If a fill is slow, ask my wallet to finish it (recommended)</label>
             </details>
 
-            <!-- phones (piece 13): the rest of the More page under the Details lines: the open price and timing,
-                 the fill note in calm words, the account numbers that left the ticket head, and the big-trade
-                 check's "don't ask" (the same LS.noConfirm the desktop modal writes). -->
             <div class="ph-only ph-more" id="phMore" hidden>
               <div class="ph-more-acct"><span>Balance <b class="js-more-bal">—</b></span><span>In trades <b class="js-more-margin">—</b></span><span>P&amp;L <b class="js-more-pnl">—</b></span></div>
               <div class="ph-more-owed js-more-owed" hidden></div>
@@ -1003,9 +886,6 @@
             </div>
           </form>
 
-          <!-- phones (piece 14): the coin page inside the sheet. The list is anchored to the thumb (Recent at the
-               bottom, All coins above it, in today's order); the 16 px search is pinned under it and never
-               auto-focused. Opened by the sheet's coin pill, or straight from the market strip's coin button. -->
           <div class="ph-only ph-cp" id="phCoinPage" role="listbox" aria-label="Pick a coin" hidden>
             <div class="ph-cp-list" id="phCoinList" tabindex="-1"></div>
             <div class="ph-cp-find">
@@ -1014,8 +894,6 @@
           </div>
         </div>
 
-        <!-- Swap (the owner, 2026-10-25: "i want to offer a swapping service on the site too", "right on the side").
-             A plain working shell: the designers restyle it (LEAD_NOTE: SWAP design); the ids are the contract. -->
         <section class="panel swap-card dk-only" id="swapCard" aria-label="Swap">
           <div class="panel-head"><span>Swap</span><span class="xs faint" id="swNote">HYPE · USDC · FETTI · HyperSwap</span></div>
           <div class="field">
@@ -1045,8 +923,6 @@
           <div class="hint" id="swHint" aria-live="polite"></div>
         </section>
 
-        <!-- Bring ETH (the owner, 2026-11-02): ETH on Arbitrum, Ethereum or Base in, HYPE on HyperEVM out, through deBridge;
-             the Confetti fee is one line in the quote. trade.js initBridge; First steps lends it into #setupSwapHost. -->
         <section class="panel swap-card dk-only" id="bridgeCard" aria-label="Bring ETH">
           <div class="panel-head"><span>Bring ETH</span><span class="xs faint">ETH in · HYPE on HyperEVM out</span></div>
           <div class="field">
@@ -1071,7 +947,6 @@
         </section>
       </aside>
 
-      <!-- History / Refer -->
       <section class="trade-bottom panel" aria-label="History and referrals">
         <div class="tabs" role="tablist">
           <button class="tab" id="tabHistory" type="button" role="tab" aria-selected="true" aria-controls="panelHistory" data-tab="history">History</button>
@@ -1128,7 +1003,6 @@
 
     </div>
 
-    <!-- Contracts & status (was the Status tab) -->
     <details class="panel status-box" id="statusBox">
       <summary class="panel-head">Contracts &amp; status</summary>
       <div class="status-grid">
@@ -1189,7 +1063,6 @@
     </footer>
   </main>
 
-  <!-- Phones: BUY / LONG and SELL / SHORT pinned to the bottom; each opens the ticket sheet -->
   <div class="mbar" id="mobileBar">
     <div class="mbar-float">
       <button class="mbar-status" id="barStatus" type="button" hidden></button>
@@ -1201,8 +1074,6 @@
       <button class="dir-btn dir-short is-solid" type="button" data-open-side="short"><span class="dir-label">SELL / SHORT</span><span class="dir-hint">price goes down</span></button>
     </div>
   </div>
-  <!-- First steps: Phantom's warnings and the way past each (the owner, 2026-11-02: "if using Phantom, ignore these
-       warnings ... and how to get past them"); the page moves this block into the step card -->
   <div class="setup-ph" id="setupPhantom" hidden>
     <details>
       <summary>Using Phantom? Ignore these warnings</summary>
@@ -1220,7 +1091,6 @@
 
   <div class="sheet-scrim" id="sheetScrim" hidden></div>
 
-  <!-- Check before a big trade (100x and up, or Max), and Close all -->
   <dialog class="modal sheet-modal" id="confirmModal" aria-labelledby="confirmTitle">
     <div class="sheet-grab ph-only" aria-hidden="true"></div>
     <form method="dialog" id="confirmForm" autocomplete="off" novalidate>
@@ -1236,7 +1106,6 @@
     </form>
   </dialog>
 
-  <!-- No wallet in this browser (a phone browser): open the page in a wallet app -->
   <dialog class="modal sheet-modal" id="walletAppModal" aria-labelledby="walletAppTitle">
     <div class="sheet-grab ph-only" aria-hidden="true"></div>
     <div class="panel-head"><span id="walletAppTitle">Open in your wallet app</span><button class="btn btn-sm btn-ghost btn-plain" type="button" data-close aria-label="Close">✕</button></div>
@@ -1251,7 +1120,6 @@
     </div>
   </dialog>
 
-  <!-- Your address: copy, explorer, disconnect -->
   <dialog class="modal sheet-modal" id="acctModal" aria-labelledby="acctTitle">
     <div class="sheet-grab ph-only" aria-hidden="true"></div>
     <div class="panel-head"><span id="acctTitle">Your wallet</span><button class="btn btn-sm btn-ghost btn-plain" type="button" data-close aria-label="Close">✕</button></div>
@@ -1263,7 +1131,6 @@
     </div>
   </dialog>
 
-  <!-- Add USDC -->
   <dialog class="modal sheet-modal" id="depositModal" aria-labelledby="depositTitle">
     <div class="sheet-grab ph-only" aria-hidden="true"></div>
     <form method="dialog" id="depositForm" autocomplete="off" novalidate>
@@ -1318,7 +1185,6 @@
           <button class="btn btn-primary" type="button" id="hlSweep" disabled>Add to my balance</button>
         </div>
       </div>
-      <!-- Pay with Apple Pay: MoonPay's widget in a new tab, HYPE to this wallet, then the one-tap swap (shown with a MoonPay key in config) -->
       <div class="panel-body stack" id="depFromCard" hidden>
         <div class="hint">No crypto yet? Pay with Apple Pay or a card. MoonPay sends HYPE to this wallet (<b id="orWallet">—</b>) in a few minutes; then this sheet turns it into USDC in one tap and keeps a little for fees.</div>
         <div class="label">How much</div>
@@ -1335,7 +1201,6 @@
     </form>
   </dialog>
 
-  <!-- One-click: authorize a session key -->
   <dialog class="modal" id="sessionModal" aria-labelledby="sessionTitle">
     <form method="dialog" id="sessionForm" autocomplete="off" novalidate>
       <div class="panel-head"><span id="sessionTitle">Trade without popups</span><button class="btn btn-sm btn-ghost btn-plain" type="button" data-close>✕</button></div>
@@ -1362,7 +1227,6 @@
     </form>
   </dialog>
 
-  <!-- Withdraw to your wallet -->
   <dialog class="modal sheet-modal" id="withdrawModal" aria-labelledby="withdrawTitle">
     <div class="sheet-grab ph-only" aria-hidden="true"></div>
     <form method="dialog" id="withdrawForm" autocomplete="off" novalidate>
@@ -1386,7 +1250,6 @@
     </form>
   </dialog>
 
-  <!-- Phones: the Menu sheet (the header's Menu) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phMenuSheet" aria-labelledby="phMenuTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phMenuTitle">Menu</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>
@@ -1401,7 +1264,6 @@
     </nav>
   </dialog>
 
-  <!-- Phones: the Account sheet (the header's balance) -->
   <dialog class="sheet-modal ph-sheet ph-only" id="phAcctSheet" aria-labelledby="phAcctTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head"><span id="phAcctTitle">Account</span><button class="ph-x" type="button" data-close aria-label="Close">✕</button></div>
@@ -1421,9 +1283,6 @@
     </div>
   </dialog>
 
-  <!-- Phones: the Position sheet. A row's details and the close check in one: the money coming
-       back sits over the Close button; Close all uses the same sheet with the count and the total.
-       While a close is in flight the button pair gives way to the status slot (trade.js). -->
   <dialog class="sheet-modal ph-sheet ph-only ph-pos-sheet" id="phPosSheet" aria-labelledby="phPosTitle">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head">
@@ -1477,10 +1336,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
 
-  <!-- ethers 6.13.2 and lightweight-charts 4.1.3 are served from this site (vendor/): the exact files cdnjs and
-       jsdelivr served before (checked byte for byte against the same sha384 on 2026-12-05), so the script policy no
-       longer has to allow any public code host. Both still carry the sha384 of the exact file (subresource integrity):
-       ethers builds and signs every transaction, so a modified copy must be refused, not run. -->
   <script src="vendor/ethers-6.13.2.umd.min.js" integrity="sha384-gpR0Q6Hx/O+uevlbpbANbS0LWjbejPV1sqD/8w422l/fW8whGY0EPmKw3uG7ACYP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="vendor/lightweight-charts-4.1.3.standalone.production.js" integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="keeper.js?v=house1" defer></script>
@@ -1489,7 +1344,7 @@
   <script src="fetti.js?v=one1" defer></script>
   <script src="verify.js?v=verify2" defer></script>
   <script src="simple.js?v=tradefit2" async></script>
-  <script src="trade.js?v=detx2" defer></script>
+  <script src="trade.js?v=detx3" defer></script>
   <script src="points.js?v=harden1" defer></script>
 </body>
 </html>

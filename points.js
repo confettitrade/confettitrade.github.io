@@ -1,28 +1,14 @@
-/* confetti points: the rules engine (mirrors ops/points/indexer.py) and the live HUD.
- *
- * points.json is the indexer's snapshot (authoritative totals and the engine state of every wallet at
- * block B). This file follows the chain from B itself (same RPCs as config.json), applies
- * points-rules.json to each new event, and so ticks within seconds; the next snapshot replaces it.
- * Transfers (rules v2): the PointsRelay emits PointsTransfer(from, to, amount); the engine applies it in block order
- * (valid only if the sender's balance covers it and neither wallet is a house bot). The Send panel in the header pill
- * calls relay.transfer through the connected wallet; everything else here is read-only (eth_accounts, eth_blockNumber,
- * eth_getLogs, eth_getBlockByNumber).
- */
 (function (root) {
   'use strict';
 
   var DAY = 86400;
   var ZERO = '0x0000000000000000000000000000000000000000';
   var NOSHARE = { refShare: 1, refBonus: 1, refLadder: 1, refFees: 1, referred: 1 };
-  var EPS = 1e-9;           // a balance within this of the amount covers it (the page shows floor(n + 1e-9))
+  var EPS = 1e-9;
   var MAX_REJECTED = 1000;
 
-  /* what a wallet can spend or show: earned - sent + received */
   function balance(w) { return w.t - (w.sn || 0) + (w.rc || 0); }
 
-  /* HOLDERS (mirrors ops/points/indexer.py holder_x / age_x): boosted points are multiplied by a convex curve of the
-     staked FETTI (log-interpolated between rules.holder.curve points) times the time held (+ageWeeklyBps a week, up to
-     ageMaxX; stake-weighted, so a top-up keeps it and an unstake restarts it). No rules.holder: 1. */
   function holderX(r, stake) {
     var h = r.holder;
     if (!h || !(stake > 0)) return 1;
@@ -41,11 +27,6 @@
     return Math.min(h.ageMaxX, 1 + h.ageWeeklyBps / 10000 * age / (7 * DAY));
   }
 
-  /* ================================================================ engine */
-
-  /* (mirrors ops/points/indexer.py ignored_payers) FETTI levels, the plan's section 7: payers whose deposits score
-     nothing, rules.fetti.ignorePayers and the pot (rules.fetti.pot): money back, a credit draw or a prize paid in by
-     depositFor is not the wallet's own money. An {address: 1} map. */
   var ADDR40 = /^0x[0-9a-f]{40}$/;
   function cleanAddr(x) { x = String(x || '').trim().toLowerCase(); return ADDR40.test(x) && !/^0x0{40}$/.test(x) ? x : ''; }
   function ignoredPayers(r) {
@@ -60,13 +41,9 @@
       op: {}, cp: {}, stk: [0, 0], sa: 0, by: '', kids: [], act: 0, ld: 0, code: '', rf: 0, rp: 0, sn: 0, rc: 0 };
   }
 
-  /* house: an array of lowercase addresses or an {address: 1} map; rejected: the snapshot's list (or none) */
   function Engine(rules, wallets, house, rejected, vaults) {
     this.r = rules;
-    /* the snapshot (points.json) is rewritten by an automated job: only a plain object is taken as the wallet list,
-       and everything drawn from it is escaped or forced to a number where it is drawn (renderPanel) */
     this.W = wallets && typeof wallets === 'object' && !Array.isArray(wallets) ? wallets : {};
-    /* code vault -> owner (CodeVaultFactory): a vault is the referrer on chain, its owner gets the points */
     this.vo = vaults || {};
     this.house = {};
     var self = this;
@@ -74,9 +51,9 @@
     else if (house) this.house = house;
     this.rej = rejected || [];
     this.lastWhy = '';
-    this.ign = ignoredPayers(rules);   /* payers whose deposits score nothing (rules.fetti) */
+    this.ign = ignoredPayers(rules);
     var ff = (rules && rules.fetti) || {};
-    this.plain = !!ff.ignorePlainPayers;       /* a deposit marked pk 'plain' (from plainFrom on) scores nothing */
+    this.plain = !!ff.ignorePlainPayers;
     this.plainFrom = Number(ff.plainFrom) || 0;
   }
 
@@ -86,8 +63,6 @@
     return x;
   };
 
-  /* the holder multiplier at time t (house bots: 1); with t0, the age part averaged over [t0, t] */
-  /* the wallet a referral address stands for: a code vault's owner, else the address itself */
   Engine.prototype.owner = function (a) {
     return Object.prototype.hasOwnProperty.call(this.vo, a) ? this.vo[a] : a;
   };
@@ -178,8 +153,6 @@
     return out;
   };
 
-  /* A PointsTransfer from the relay. Valid: a whole amount >= 1, two different non-house wallets, and the sender's
-     balance at this point (staking accrued to this block's time) covers it. Returns '' or the rejection reason. */
   Engine.prototype.transfer = function (ev, out) {
     var a = ev.a, to = ev.to, amt = ev.v, t = ev.t;
     var min = Math.max(1, Math.floor((this.r.transfer && this.r.transfer.min) || 1));
@@ -207,9 +180,7 @@
     var out = [];
     var k = ev.k, a = ev.a, t = ev.t, r = this.r, w, i;
     if (k === 'dep') {
-      /* money back, a credit draw or a prize paid in by depositFor: not the wallet's own money, no points, no streak */
       if (ev.py && Object.prototype.hasOwnProperty.call(this.ign, ev.py)) return out;
-      /* paid in by another plain wallet, or a credit draw (classifyPayers), with nobody named: no points either */
       if (ev.pk && ev.b >= this.plainFrom && (ev.pk === 'draw' || (this.plain && ev.pk === 'plain'))) return out;
       this.touch(a, t, out);
       w = this.w(a);
@@ -223,9 +194,6 @@
     } else if (k === 'open') {
       w = this.w(a);
       w.op[String(ev.id)] = [ev.m, ev.l, ev.x, ev.b];
-      /* v5: pos[8] is the open side's size fee not yet counted (pos[4:8] = [pnl, fee, win paid, loss paid], see
-         settle). Each settled part takes its margin's share of it into the running fee; a liquidation counts what
-         is left */
       if (ev.sf) w.op[String(ev.id)] = w.op[String(ev.id)].concat([0, 0, 0, 0, ev.sf]);
       if (ev.m >= r.minMarginUsdc) {
         this.touch(a, t, out);
@@ -253,9 +221,6 @@
       this.touch(a, t, out);
       if (pos && ev.b - pos[3] >= r.minHoldBlocks) this.settle(a, pos, pos[0], ev, t, out);
     } else if (k === 'pclose') {
-      /* v5 partial close: the closed part scores like a close of its own notional; the stored position keeps only
-         the margin left, so the final close (or the next part) scores the rest's notional. A part closed inside
-         minHoldBlocks scores nothing and is left out of the running totals (as an early full close). */
       w = this.w(a);
       var pp = w.op[String(ev.id)];
       this.touch(a, t, out);
@@ -269,24 +234,22 @@
       delete w.op[String(ev.id)];
       this.touch(a, t, out);
       var lc = r.liquidation;
-      /* v5: what was lost is the collateral forfeited (ev.m, already without margin the liquidation returned) and
-         the part of the open side's size fee that no part's close has counted */
       var gone = ev.m + (lp && lp.length > 8 ? lp[8] : 0);
       this.award(a, 'liquidation', Math.min(lc.flat + gone * lc.perUsdc, lc.max), t, out);
       if (ev.r !== a) this.award(ev.r, 'liquidator', lc.liquidatorFlat, t, out);
     } else if (k === 'code') {
       var vault = Object.prototype.hasOwnProperty.call(this.vo, a);
-      a = this.owner(a);   /* a vault's code is one more code of its owner's: the code points come once */
+      a = this.owner(a);
       w = this.w(a);
       if (!w.code) {
         w.code = ev.c;
         this.award(a, 'code', r.code.flat, t, out);
-      } else if (!vault) {   /* an extra code never replaces the link the owner already shows */
+      } else if (!vault) {
         w.code = ev.c;
       }
     } else if (k === 'refset') {
       w = this.w(a);
-      var by = this.owner(ev.r);   /* through a vault of one's own it is a self-referral: no referrer */
+      var by = this.owner(ev.r);
       if (!w.by && ev.r !== ZERO && by !== a) {
         w.by = by;
         this.w(by).kids.push(a);
@@ -294,7 +257,7 @@
       }
     } else if (k === 'paid') {
       a = this.owner(a);
-      if (a === this.owner(ev.tr) || a === ev.tr) return out;   /* a vault paying its owner's own fees back */
+      if (a === this.owner(ev.tr) || a === ev.tr) return out;
       this.w(a).rf += ev.v;
       this.award(a, 'refFees', ev.v * r.referral.feePerUsdc, t, out, false);
     } else if (k === 'vault') {
@@ -302,11 +265,9 @@
     } else if (k === 'stake') {
       this.accrue(a, t, out);
       var ws = this.w(a), st = ws.stk;
-      /* the age is stake-weighted: a top-up keeps it, a fresh stake starts now */
       ws.sa = st[0] <= 0 ? t : ((ws.sa === undefined ? t : ws.sa) * st[0] + t * ev.v) / (st[0] + ev.v);
       st[0] += ev.v;
     } else if (k === 'lock') {
-      /* FETTI locked in the CreditPot counts as staked FETTI (rules.fetti.pot); w.pl is the pot's part of stk[0] */
       this.accrue(a, t, out);
       var wl = this.w(a), sl = wl.stk;
       wl.sa = sl[0] <= 0 ? t : ((wl.sa === undefined ? t : wl.sa) * sl[0] + t * ev.v) / (sl[0] + ev.v);
@@ -316,13 +277,11 @@
       this.accrue(a, t, out);
       var wu = this.w(a), s = wu.stk, pl = wu.pl || 0;
       if (k === 'unlock') {
-        /* unlocked or burned: never more than this wallet has locked in the pot */
         var dl = Math.min(ev.v, pl);
         if (!(dl > 0)) return out;
         wu.pl = pl - dl;
         s[0] = Math.max(0, s[0] - dl);
       } else {
-        /* an unstake from Staking never takes away what is locked in the pot */
         s[0] = Math.max(pl, s[0] - ev.v);
       }
       wu.sa = s[0] > 0 ? t : 0;
@@ -332,19 +291,6 @@
     return out;
   };
 
-  /* (mirrors ops/points/indexer.py Engine.settle) Close points for `margin` x the position's leverage, and win / loss
-     points on the position's running realised pnl and fee: pos[4:8] = [pnl, fee, win paid, loss paid] once a part was
-     closed (a position closed whole never has them, so a full close scores exactly as before). Each of win / loss
-     pays the rule at the running totals minus what it already paid: closing in parts at one price pays exactly one
-     close at the summed pnl, and the flat (and the max) is paid at most once per position, however it is split.
-     v5 and v6 (a "5:" or "6:" position id: sized()): the fee is the cut plus the size fees: this part's close side (ev.sf) and its share of
-     the open side (pos[8], what is left of it: `margin` out of the margin still open, pos[0]; a full close takes all
-     that is left). With a fee that does not depend on the result the sign of pnl no longer says who won, so the side
-     is the sign of the trader's net (pnl - fee): a close up 0.01 that paid 0.50 of fees is a loss of 0.49. Before v5
-     the fee is a share of the win or of the loss, the net has the sign of pnl, and the old test on pnl stays. */
-  /* (mirrors indexer.py sized()) a position of a generation with the size fee: v5 "5:<id>", v6 "6:<id>" (a take profit
-     or stop loss that fired on chain closes a v6 position with the Exchange's own events, so it settles here like any
-     other close) */
   function sized(pid) { pid = String(pid); return pid.indexOf('5:') === 0 || pid.indexOf('6:') === 0; }
   Engine.prototype.settle = function (a, pos, margin, ev, t, out) {
     var r = this.r;
@@ -374,24 +320,15 @@
     if (left - take > 0) pos.push(left - take);
   };
 
-  /* ---- the chain's logs as events (mirrors ops/points/indexer.py decode_log and fold_fees) ---- */
-
   var TOPICS = {
     '0x8752a472e571a816aea92eec8dae9baf628e840f4929fbcc2d155e6233ff68a7': 'dep',
     '0x7084f5476618d8e60b11ef0d7d3f06914655adb8793e28ff7f018d4c76d505d5': 'wd',
     '0x2682e1f684e3e147d98092851958f214e94786046406bb4487f09758818c4fc7': 'open',
     '0xdf970ab523e009ea6752d30592f57ba858bbcba00e98d99bc3f277ffa32dae76': 'close',
     '0xd2dd1a738a1eebcc2e8a445ee8749ca54296b00bce8cf25d819eca9244e319a0': 'liq',
-    /* v4 Exchange: PositionOpened / Closed gain keeperFill (Closed's confettiMinted became borrowUsdc),
-       PositionLiquidated drops confettiMinted; the words read below keep their offsets */
     '0xe3198cf2a81ef680e264c567b19609c810aeead02f89fce56620453ae4c62b9a': 'open',
     '0xf21c97f1434e8d81efa2f3955bb54d0d18472c1eaf6eb644a1a44f82d7ae9302': 'close',
     '0x04f15ca23238701937eb24acb2db7745e8d9f6d4bf40bfecdee7f25883542f37': 'liq',
-    /* v5 Exchange: every v4 signature unchanged (its ids are told by the address), plus
-       TradeFeeCharged(uint256 indexed positionId, address indexed trader, uint8 indexed kind, uint256 notionalUsdc, uint256 feeUsdc)
-       and PositionPartiallyClosed(uint256 indexed positionId, address indexed owner, uint256 exitPx18, int256 pnlUsdc,
-       uint256 feeUsdc, uint256 payoutUsdc, uint256 queuedUsdc, uint256 borrowUsdc, bool keeperFill, uint16 bps,
-       uint128 closedMarginUsdc, uint128 marginUsdc, uint64 addedMarginUsdc, uint96 maxProfitUsdc) */
     '0x1c6fd6df2f57d9d493258c00a1a84782360880446d3b15beb9d531ed598942fc': 'tfee',
     '0xb579ad7261c55b9eef2c0338c9c1286f1256ce2a96adc397e381cda8465ef4f6': 'pclose',
     '0xd07860d38e071bfab5c5f262789fd0c4e15fe7dad8e287f47ff0e962d71092a4': 'code',
@@ -400,18 +337,9 @@
     '0x9e71bc8eea02a63969f509818f2dafb9254532904319f9dbda79b67bd34a5f3d': 'stake',
     '0x0f5bb82176feb1b5e747e28471aa92156a04d9f3ab9f45f28e2d704232b93f75': 'unstake',
     '0x7854bf0fa996684a07445d1f0eef8519c916412e98160206439c9c82fa566a69': 'xfer',
-    /* CodeVaultFactory.VaultCreated(address indexed owner, address indexed vault, string code) */
     '0x3585389649c4946deb9f3d591291e9a7058addcb51d91b4cad87e5810fd8909b': 'vault'
   };
   var TOPIC_LIST = Object.keys(TOPICS);
-  /* position ids per generation, as ops/points/indexer.py keeps them: v5 "5:<id>" (a v5-only event, or any position
-     event of the v5 Exchange under a version 5 config), v4 "4:<id>", v3 the plain number. v6 (V5P_SPEC 18): every
-     position event of the v6 Exchange under a version 6 config is "6:<id>" (its ids start again at 1, and it emits v5's
-     own events too, so the address decides before the topic), and the v5 Exchange's is still "5:<id>" there (its
-     address, config contracts.v5Exchange). A take profit or stop loss that fires on chain closes the trade with the
-     Exchange's own PositionClosed (with keeperFill true and its TradeFeeCharged, folded as any close's) or, past the
-     liquidation price, its PositionLiquidated: counted as the close or the liquidation it is. The book's own events
-     (TriggersSet, OpenTriggersSet, TriggerFired) are not in TOPICS: they move no money and score nothing. */
   var V4_TOPICS = {
     '0xe3198cf2a81ef680e264c567b19609c810aeead02f89fce56620453ae4c62b9a': 1,
     '0xf21c97f1434e8d81efa2f3955bb54d0d18472c1eaf6eb644a1a44f82d7ae9302': 1,
@@ -426,21 +354,13 @@
   function taddr(t) { return '0x' + t.slice(26).toLowerCase(); }
   function tint(t) { return Number(BigInt(t)); }
   function usd(b) { return Number(b) / 1e6; }
-  /* v5: the v5 Exchange (lowercase) under a version 5 or 6 config, else ''; v6: the v6 Exchange under a version 6
-     config, else '' */
   function pidOf(lg, v5, v6) {
     var id = tint(lg.topics[1]), adr = String(lg.address || '').toLowerCase();
     if (v6 && adr === v6) return '6:' + id;
-    /* a "5:" id is a v5 Exchange's alone: its address under a config that names one, or a v5-only event where no
-       newer Exchange is configured. Under the launch config (v6 set, no v5) no "5:" id is ever made. */
     if ((v5 && adr === v5) || (!v6 && V5_TOPICS[lg.topics[0]])) return '5:' + id;
     return V4_TOPICS[lg.topics[0]] ? '4:' + id : id;
   }
 
-  /* (mirrors indexer.py fetti_rules / decode_pot) the CreditPot of rules.fetti: {a: address or '', topics: {topic0:
-     'lock' | 'unlock' | 'burn'}}. Each event: the wallet is its first indexed address, the FETTI amount (18 decimals)
-     its first data word; a burn of a frozen pledge is an unlock. The indexer checks each topic against its signature
-     at start and refuses a wrong one; the page takes the topics as published. */
   function potOf(r) {
     var f = (r && r.fetti) || {}, a = cleanAddr(f.pot), m = {};
     if (a) ['lock', 'unlock', 'burn'].forEach(function (kind) {
@@ -449,11 +369,6 @@
     });
     return { a: a, topics: m };
   }
-  /* (mirrors indexer.py code_kind / classify_payers) who paid in a deposit another address paid: 'plain' (no contract
-     code, or only an EIP-7702 delegation), 'draw' (a contract that emitted the CreditPot's Drawn for that wallet and
-     amount in that block) or 'c' (a DepositProxy, a Staking claim: the wallet's own money). drawnOf: the published
-     rules.fetti.potDrawn topic ('' when none; the indexer checks it against its signature). getCode(a) and
-     drawnLogs(payer, block) return promises; cache: payer -> 'plain' | 'c'. Resolves to how many were marked. */
   function codeKind(code) {
     var c = String(code || '0x').toLowerCase();
     return c === '0x' || c === '0x0' || c === '' || (c.indexOf('0xef0100') === 0 && c.length === 48) ? 'plain' : 'c';
@@ -494,9 +409,6 @@
       a: taddr(lg.topics[1]), v: Number(word(lg.data, 0)) / 1e18 };
   }
 
-  /* One log as an event, or null. relay: the configured PointsRelay (lowercase; only its transfers count); v5, v6: as
-     pidOf; pot: potOf(rules) (only the configured pot's lock / unlock / burn count). A "tfee" (TradeFeeCharged) is
-     never applied as it is: foldFees moves its amount onto its fill. */
   function decode(lg, relay, v5, v6, pot) {
     var pe = decodePot(lg, pot);
     if (pe) return pe;
@@ -504,15 +416,12 @@
     if (!k) return null;
     var d = lg.data;
     var ev = { k: k, b: parseInt(lg.blockNumber, 16), i: parseInt(lg.logIndex, 16) };
-    /* py: who paid (deposit / depositFor's sender); a payer in rules.fetti's ignore set scores nothing */
     if (k === 'dep') { ev.a = taddr(lg.topics[1]); ev.py = taddr(lg.topics[2]); ev.v = usd(word(d, 0)); }
     else if (k === 'wd') { ev.a = taddr(lg.topics[1]); ev.v = usd(word(d, 0)); }
     else if (k === 'open') { ev.id = pidOf(lg, v5, v6); ev.a = taddr(lg.topics[2]); ev.x = tint(lg.topics[3]); ev.m = usd(word(d, 1)); ev.l = Number(word(d, 2)); }
     else if (k === 'close') { ev.id = pidOf(lg, v5, v6); ev.a = taddr(lg.topics[2]); ev.p = Number(sword(d, 1)) / 1e6; ev.f = usd(word(d, 2)); }
-    /* cm: the closed part's margin (its notional is cm x the position's leverage); m: the margin left open */
     else if (k === 'pclose') { ev.id = pidOf(lg, v5, v6); ev.a = taddr(lg.topics[2]); ev.p = Number(sword(d, 1)) / 1e6; ev.f = usd(word(d, 2)); ev.cm = usd(word(d, 8)); ev.m = usd(word(d, 9)); }
     else if (k === 'liq') { ev.id = pidOf(lg, v5, v6); ev.a = taddr(lg.topics[2]); ev.r = taddr(lg.topics[3]); ev.m = usd(word(d, 1)); }
-    /* kd 0: the open side, 1: the close side */
     else if (k === 'tfee') { ev.id = pidOf(lg, v5, v6); ev.a = taddr(lg.topics[2]); ev.kd = tint(lg.topics[3]); ev.f = usd(word(d, 1)); }
     else if (k === 'code') {
       ev.a = taddr(lg.topics[1]);
@@ -527,17 +436,12 @@
     else if (k === 'refset') { ev.a = taddr(lg.topics[1]); ev.r = taddr(lg.topics[2]); }
     else if (k === 'stake' || k === 'unstake') { ev.a = taddr(lg.topics[1]); ev.v = Number(word(d, 0)) / 1e18; }
     else if (k === 'xfer') {
-      if (!relay || String(lg.address || '').toLowerCase() !== relay) return null;   // only the configured relay counts
+      if (!relay || String(lg.address || '').toLowerCase() !== relay) return null;
       ev.a = taddr(lg.topics[1]); ev.to = taddr(lg.topics[2]); ev.v = Number(word(d, 0)); ev.tx = lg.transactionHash || '';
     }
     return ev;
   }
 
-  /* The v5 size fee onto the fill it belongs to. evs: decoded events in chain order (whole blocks). Each "tfee" is added
-     as "sf" (USDC) to the nearest event before it in the same block with the same position id and the matching side
-     (kind 0: "open"; kind 1: "close" or "pclose"), each fill taking one fee at most, and is left out of the result.
-     The contract emits it right after that event in the same transaction, so this is exact. A "tfee" with no such
-     event before it is dropped. Events without a size fee, and every event of v2, v3 and v4, pass through. */
   function foldFees(evs) {
     var out = [], last = {}, block = null;
     evs.forEach(function (ev) {
@@ -563,15 +467,13 @@
   if (typeof document === 'undefined') return;
   root.ConfettiPointsEngine = api;
 
-  /* ================================================================ HUD */
-
   var ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
   var SNAP_EVERY_MS = 120000;
   var POLL_MS = 2500;
   var BASE_URL = 'https://confetti.trade/?ref=';
 
   var CHAIN_HEX = '0x3e7';
-  var TRANSFER_SELECTOR = '0xfa537391';   // PointsRelay.sendPoints(address,uint256)
+  var TRANSFER_SELECTOR = '0xfa537391';
   var S = {
     relay: '', v5: '', v6: '', pot: { a: '', topics: {} }, house: {}, sendBusy: false, todayShown: undefined,
     cfg: null, rules: null, snap: null, eng: null,
@@ -585,14 +487,10 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(n) { return Math.floor(n + 1e-9).toLocaleString('en-US'); }
-  /* a count from the snapshot, as a whole number that is safe to put into markup */
   function int(n) { n = Math.floor(Number(n)); return isFinite(n) ? n : 0; }
-  /* FETTI amounts: the levels start at 0.05, so small stakes keep their decimals (0.05, 2.5, 1,000) */
   function fmtFetti(n) { return n >= 100 ? fmt(n) : (Math.floor(n * 1e4 + 1e-6) / 1e4).toLocaleString('en-US', { maximumFractionDigits: 4 }); }
   function short(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
   function reduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
-
-  /* ---- rpc ------------------------------------------------------------------------------- */
 
   function rpcUrls() {
     var c = S.cfg || {};
@@ -628,10 +526,6 @@
     return attempt();
   }
 
-  /* ---- log decoding ---------------------------------------------------------------------- */
-
-  /* decode (above, shared with node): S.v5 is the v5 Exchange under a version 5 or 6 config, so its position ids are
-     "5:"; S.v6 the v6 Exchange under a version 6 config, its ids "6:" */
   function decodeLog(lg) { return decode(lg, S.relay, S.v5, S.v6, S.pot); }
 
   function blockTs(n) {
@@ -644,16 +538,12 @@
 
   function fetchLogs(from, to) {
     var c = S.cfg.contracts;
-    /* every generation the config carries is followed, whatever its version: the v3 contracts (v3Exchange /
-       v3Referrals / v3Staking), the v4 ones (v4Exchange / v4Referrals / v4Staking: the launch config, version 6, keeps
-       v4 for its run-off and has NO v5 generation, MIGRATION_ONE; a v4 run-off close earns its points) and the v5 ones
-       where a config names them. A key the config does not carry is dropped by the filter below. */
     var addrs = [];
     [c.exchange, c.referrals, c.staking, c.v5Exchange, c.v5Referrals, c.v5Staking, c.v4Exchange, c.v4Referrals, c.v4Staking, c.v3Exchange, c.v3Referrals, c.v3Staking, c.codeVaultFactory]
       .filter(function (x) { return ADDR_RE.test(String(x || '')) && !/^0x0{40}$/.test(x); })
       .forEach(function (x) { x = x.toLowerCase(); if (addrs.indexOf(x) < 0) addrs.push(x); });
     if (S.relay) addrs.push(S.relay);
-    if (S.pot.a && addrs.indexOf(S.pot.a) < 0) addrs.push(S.pot.a);   /* FETTI locked in the CreditPot counts as staked */
+    if (S.pot.a && addrs.indexOf(S.pot.a) < 0) addrs.push(S.pot.a);
     var topicList = TOPIC_LIST.concat(Object.keys(S.pot.topics).filter(function (x) { return TOPIC_LIST.indexOf(x) < 0; }));
     if (!addrs.length) return Promise.resolve([]);
     var all = [];
@@ -669,8 +559,6 @@
     }
     return step(from);
   }
-
-  /* ---- data ------------------------------------------------------------------------------ */
 
   function getJson(url) {
     return fetch(url, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); });
@@ -705,11 +593,10 @@
         var evs = [];
         logs.forEach(function (lg) { var e = decodeLog(lg); if (e) evs.push(e); });
         evs.sort(function (x, y) { return x.b - y.b || x.i - y.i; });
-        evs = foldFees(evs);   /* v5: each size fee onto its fill, as the indexer stores them */
+        evs = foldFees(evs);
         var blocks = [];
         evs.forEach(function (e) { if (blocks.indexOf(e.b) < 0) blocks.push(e.b); });
         return Promise.all(blocks.map(blockTs)).then(function () {
-          /* who paid in each deposit another address paid (indexer.py classify): before it is applied */
           var f = S.rules.fetti || {}, drawn = drawnOf(S.rules);
           if (!(Object.keys(ignoredPayers(S.rules)).length || f.ignorePlainPayers || drawn)) return evs;
           var lo = Math.max(Number(f.ignoreFrom) || Number(S.cfg.deployBlock) || 0, Number(f.plainFrom) || 0);
@@ -732,8 +619,6 @@
       });
     }).catch(function (e) { S.err = String(e && e.message || e); });
   }
-
-  /* ---- awards: toast + pill delta ------------------------------------------------------- */
 
   function onAwards(awards, ev) {
     if (!S.view) return;
@@ -773,7 +658,7 @@
   };
 
   function onTransfer(ev, why) {
-    if (!S.view || ev.a !== S.view) return;   // the receiver's toast is the 'Received' award
+    if (!S.view || ev.a !== S.view) return;
     if (why) toast('Transfer rejected', WHY[why] || why);
     else toast('-' + fmt(ev.v) + ' points', 'sent to ' + short(ev.to));
     renderSend();
@@ -793,15 +678,12 @@
     }, 9000);
   }
 
-  /* ---- derived numbers ------------------------------------------------------------------- */
-
   function pendingStake(w) {
     if (!w || !(w.stk[0] > 0)) return 0;
     var now = chainNow(), dt = now - w.stk[1];
     return dt > 0 ? w.stk[0] / 1000 * S.rules.staking.perThousandConfettiPerDay * dt / DAY * liveMult(w, now, w.stk[1]) : 0;
   }
 
-  /* a snapshot wallet's holder multiplier now (house bots carry house: 1) */
   function liveMult(w, t, t0) {
     if (!w || w.house || !(w.stk[0] > 0) || !S.rules.holder) return 1;
     var ax = ageX(S.rules, t - (w.sa || 0));
@@ -811,7 +693,6 @@
 
   function totalFor(w) { return w ? balance(w) + pendingStake(w) : 0; }
 
-  /* earned since 00:00 UTC (the day the daily caps run on), from the hourly buckets plus staking accrued since */
   function todayOf(w) {
     if (!w) return 0;
     var now = chainNow(), day0 = Math.floor(now / DAY) * DAY, h0 = day0 / 3600, s = 0;
@@ -865,19 +746,16 @@
     return t;
   }
 
-  /* ---- wallet ---------------------------------------------------------------------------- */
-
   function listen() {
     try {
       window.addEventListener('eip6963:announceProvider', function (ev) {
         if (ev && ev.detail && ev.detail.provider) { S.providers.push(ev.detail.provider); (S.details = S.details || []).push(ev.detail); }
       });
       window.dispatchEvent(new Event('eip6963:requestProvider'));
-    } catch (e) { /* ignore */ }
+    } catch (e) { }
   }
 
   function injected() {
-    /* the wallet picked on the trade or tab pages (localStorage confetti.wallet = its EIP-6963 rdns) wins */
     var pref = ''; try { pref = localStorage.getItem('confetti.wallet') || ''; } catch (e) { pref = ''; }
     if (pref && S.details) {
       var hit = S.details.filter(function (d) { return d.info && d.info.rdns === pref; })[0];
@@ -916,7 +794,7 @@
     if (!eth || typeof eth.request !== 'function') return;
     eth.request({ method: 'eth_accounts', params: [] }).then(function (acc) {
       setMe(acc && acc[0] ? acc[0] : '');
-    }).catch(function () { /* stay as is */ });
+    }).catch(function () { });
   }
 
   function watchWallet() {
@@ -927,11 +805,8 @@
     }
   }
 
-  /* ---- pill ------------------------------------------------------------------------------ */
-
   function mountPill() {
-    if ($('ptsPill')) return;   // boot retries after a failed load: never a second bar
-    /* The points bar: full width, green, bold, the first thing on every page. Never floats over content. */
+    if ($('ptsPill')) return;
     var bar = document.createElement('a');
     bar.className = 'pts-pill pts-bar';
     bar.id = 'ptsPill';
@@ -949,7 +824,7 @@
     send.id = 'ptsSendBtn';
     send.className = 'pts-bar-send';
     send.textContent = '[ Send ]';
-    send.hidden = true;                         // shown once a relay address is configured
+    send.hidden = true;
     send.setAttribute('aria-haspopup', 'dialog');
     send.setAttribute('aria-expanded', 'false');
     bar.appendChild(send);
@@ -961,8 +836,6 @@
     mountHeaderPill(bar.href);
   }
 
-  /* Phones (<= 640 px): a page whose compact header carries the points pill (#phPts) hides the bar
-     there (points.css, under html.has-ph-pts); the pill opens the points panel as the bar does. */
   function mountHeaderPill(href) {
     var pill = $('phPts');
     if (!pill) return;
@@ -972,7 +845,6 @@
       var p = $('pointsPanel');
       if (p) { e.preventDefault(); p.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }
     });
-    /* Send, when a relay is set, lives in the Account sheet on a phone */
     var ps = document.querySelector('.js-ph-send');
     if (ps) ps.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
@@ -982,7 +854,6 @@
     });
   }
 
-  /* "12,340"; from 100,000 "634K", from a million "1.2M": the pill fits a 360 px header */
   function fmtPill(n) {
     n = Math.floor(n + 1e-9);
     if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M';
@@ -990,7 +861,6 @@
     return fmt(n);
   }
 
-  /* New points: "+150" beside the number for 2 s, then it fades (160 ms) */
   function pillDelta(sum) {
     var el = $('phPtsDelta');
     if (!el || sum < 1) return;
@@ -1002,8 +872,6 @@
       S.pillTimer = setTimeout(function () { el.textContent = ''; }, reduced() ? 0 : 180);
     }, 2000);
   }
-
-  /* ---- send: relay.transfer through the connected wallet ----------------------------------------- */
 
   function relayOf() {
     var r = (S.rules && S.rules.relay) || (S.cfg && S.cfg.pointsRelay) || '';
@@ -1071,7 +939,7 @@
     var p = $('ptsSend'), bar = $('ptsPill');
     if (!p || !bar) return;
     var hp = $('phPts');
-    if (hp && hp.offsetParent && !bar.offsetParent) { p.style.top = ''; return; }   // phones: under the header (points.css)
+    if (hp && hp.offsetParent && !bar.offsetParent) { p.style.top = ''; return; }
     p.style.top = Math.round(bar.getBoundingClientRect().bottom + 6) + 'px';
   }
 
@@ -1102,7 +970,6 @@
     o.innerHTML = html;
   }
 
-  /* what the sender can spend, and their rejected transfers (so a refused one is explained, not silent) */
   function renderSend() {
     var n = $('ptsSendNote');
     if (!n || !S.eng) return;
@@ -1126,7 +993,7 @@
       var msg = String((err && err.message) || '');
       if (!(code === 4902 || code === -32603 || /4902|unrecognized|not added|unknown chain/i.test(msg))) throw err;
       return eth.request({ method: 'wallet_addEthereumChain', params: [{
-        chainId: CHAIN_HEX, chainName: c.chainName || 'HyperEVM', rpcUrls: ['https://rpc.hyperliquid.xyz/evm'], /* the official RPC in the wallet prompt */
+        chainId: CHAIN_HEX, chainName: c.chainName || 'HyperEVM', rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
         nativeCurrency: c.nativeCurrency || { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
         blockExplorerUrls: c.explorerUrl ? [c.explorerUrl] : [] }] });
     }).then(function () { return eth.request({ method: 'eth_chainId', params: [] }); }).then(function (hex) {
@@ -1134,8 +1001,6 @@
     });
   }
 
-  /* On the trade page this goes through trade.js's own wallet (window.ConfettiWallet: the same connect, chain switch and
-     provider as the header Connect button); on the other pages it talks to the injected wallet directly. */
   function walletFlow() {
     var W = window.ConfettiWallet;
     if (W) {
@@ -1187,7 +1052,7 @@
       var data = transferData(to, amount);
       return w.request({ method: 'eth_call', params: [{ from: w.from, to: S.relay, data: data }, 'latest'] }).then(null, function (e) {
         if (isRevert(e)) throw new Error("That didn't go through: the transfer was refused.");
-        return null;   // a wallet that cannot eth_call: let the send itself decide
+        return null;
       }).then(function () {
         return w.request({ method: 'eth_sendTransaction', params: [{ from: w.from, to: S.relay, data: data }] });
       });
@@ -1203,8 +1068,6 @@
       renderSend();
     });
   }
-
-  /* ---- panel ----------------------------------------------------------------------------- */
 
   var SRC_ORDER = ['refShare', 'refBonus', 'refLadder', 'refFees', 'referred', 'open', 'close', 'win', 'loss', 'liquidation', 'liquidator',
     'deposit', 'staking', 'daily', 'streak', 'market', 'volume', 'code'];
@@ -1276,7 +1139,7 @@
     var ta = document.createElement('textarea');
     ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    try { document.execCommand('copy'); } catch (e) { }
     document.body.removeChild(ta);
   }
 
@@ -1288,7 +1151,6 @@
     var snap = S.snap;
     $('ptsMeta').textContent = 'rules v' + S.rules.version + ' · snapshot block ' + fmt(S.snapBlock) + (S.live ? ' · live' : '');
 
-    // column A: breakdown
     var a = $('ptsColA'), html = '';
     if (!S.view) {
       html = '<h3>Your points</h3><div class="pts-empty">Connect a wallet and every action here earns points. Deposits, opens, closes, wins, losses, staking, each day you show up, and referrals most of all.</div>' +
@@ -1323,7 +1185,6 @@
     }
     a.innerHTML = html;
 
-    // column B: referrals + rules
     var bcol = $('ptsColB'), rh = '<h3>Referrals <i>pay the most</i></h3>';
     var rf = S.rules.referral;
     if (!S.view) {
@@ -1347,10 +1208,8 @@
     rh += '<h3 class="pts-h-rules">Rules</h3><ul class="pts-rules">' + rulesList() + '</ul>';
     bcol.innerHTML = rh;
 
-    // column C: leaderboard
     var rows = board(), top = rows.slice(0, 50);
-    // the header adds up what the board lists (house wallets are left off the board, so they are left out of the total too)
-    var listed = rows.reduce(function (s, r) { return s + Math.floor(r.t + 1e-9); }, 0);   // the same whole points each row shows
+    var listed = rows.reduce(function (s, r) { return s + Math.floor(r.t + 1e-9); }, 0);
     var lh = '<h3>Leaderboard <i>' + fmt(rows.length) + ' wallet' + (rows.length === 1 ? '' : 's') + ' · ' + fmt(listed) + ' points</i></h3><ol class="pts-board">';
     top.forEach(function (r, idx) {
       var you = S.view && r.a === S.view;
@@ -1365,8 +1224,6 @@
     S.panelRank = rk;
   }
 
-  /* ---- ticking --------------------------------------------------------------------------- */
-
   function setNum(el, v) { if (el) el.textContent = fmt(v); }
 
   function tick() {
@@ -1374,7 +1231,6 @@
     var w = myW();
     var target = totalFor(w);
     S.target = target;
-    // ease the shown number toward the target
     if (reduced() || Math.abs(target - S.shown) < 0.5) S.shown = target;
     else S.shown += (target - S.shown) * 0.22;
     var val = $('ptsPillVal');
@@ -1437,13 +1293,11 @@
     if (S.dirty) { S.dirty = false; if (S.panelOn) renderPanel(); }
   }
 
-  /* ---- boot ------------------------------------------------------------------------------ */
-
   function forcedAddress() {
     try {
       var a = new URLSearchParams(location.search).get('addr');
       if (a && ADDR_RE.test(a.trim())) return a.trim().toLowerCase();
-    } catch (e) { /* ignore */ }
+    } catch (e) { }
     return '';
   }
 
@@ -1458,8 +1312,6 @@
       S.chunk = Math.min(1000, S.cfg.logChunkBlocks || 1000);
       S.relay = relayOf();
       S.pot = potOf(S.rules);
-      /* the v5 Exchange under a version 5 config (indexer.py v5_exchange): its position ids are "5:<id>"; under a version
-         6 config the v6 Exchange's are "6:<id>" and the v5 one is contracts.v5Exchange */
       var gen = Number(S.cfg.version), cc = S.cfg.contracts || {}, low = function (a) { return ADDR_RE.test(String(a || '')) ? String(a).toLowerCase() : ''; };
       S.v5 = gen === 5 ? low(cc.exchange) : gen >= 6 ? low(cc.v5Exchange) : '';
       S.v6 = gen >= 6 ? low(cc.exchange) : '';
@@ -1471,7 +1323,7 @@
       applyView();
       followOnce();
       setInterval(followOnce, POLL_MS);
-      setInterval(function () { loadSnapshot(false).then(function () { return null; }).catch(function () { /* keep the current one */ }); }, SNAP_EVERY_MS);
+      setInterval(function () { loadSnapshot(false).then(function () { return null; }).catch(function () { }); }, SNAP_EVERY_MS);
       setInterval(function () { pollAccount(); watchWallet(); }, 3000);
       setInterval(tick, 250);
       setInterval(function () { S.dirty = true; }, 15000);
@@ -1488,7 +1340,6 @@
   root.confettiPoints = {
     setAddress: function (a) { S.forced = a && ADDR_RE.test(a) ? a.toLowerCase() : ''; applyView(); },
     state: function () { return S; },
-    /* test hook: apply a synthetic event to the live engine and announce it */
     inject: function (ev) { var out = S.eng.apply(ev); onAwards(out, ev); S.dirty = true; return out; }
   };
 

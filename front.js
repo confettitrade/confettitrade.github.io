@@ -1,30 +1,12 @@
-/* confetti_ — front.js
-   The front page (index.html) and the casino floor (casino.html): who is here, what their wallet holds, and the menu.
-   The doors and the game keys are plain links in the page; this script draws none of them.
-
-   What it does, and nothing else:
-   - signs a visitor in. Today that is "connect a wallet", done by gamewallet.js (the game pages' own connector: it finds
-     the wallets, shows the sheet, connects, moves the wallet to HyperEVM, and remembers the wallet picked the site's own
-     way, confetti.wallet). All of it sits behind SIGN_IN below, the one piece to replace when account sign-in arrives;
-   - a wallet connected before (here, on the trading screen or on a game page) is found quietly on load, so the page
-     opens signed in;
-   - reads that wallet's USDC on HyperEVM from the chain (config.json rpcUrl, contracts.usdc; balanceOf, as the game
-     pages read it) and shows it. Until the chain has answered the number is a dash, never a guess;
-   - the Menu sheet (gamewallet.js's sheet, Simple's .sm-menu rows): the site's pages.
-   It never sends a transaction, and it holds no numbers of its own.
-
-   Links that used to open the trading screen at the site's root still do: confetti.trade/#BTC and /?demo=1 go on to
-   trade.html. confetti.trade/?ref=CODE is kept the way every page keeps it (confetti.ref) for the trading screen. */
 (function () {
   'use strict';
 
   var PAGE = '';
   var OFFICIAL_RPC = 'https://rpc.hyperliquid.xyz/evm';
-  var GW = window.ConfettiGameWallet || null;       /* gamewallet.js */
+  var GW = window.ConfettiGameWallet || null;
   var S = { cfg: null, who: null, bal: null, balFor: '', balErr: false, busy: '', seq: 0 };
   var el = {};
 
-  /* ---- small things ---- */
   function $(id) { return document.getElementById(id); }
   function add(n, kids) {
     (Array.isArray(kids) ? kids : [kids]).forEach(function (k) { if (k == null || k === false) return; n.appendChild(typeof k === 'object' ? k : document.createTextNode(String(k))); });
@@ -36,13 +18,11 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function isAddr(a) { return /^0x[0-9a-fA-F]{40}$/.test(String(a || '')); }
   function short(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
-  /* six-decimal USDC as dollars and cents, cut (never rounded up) */
   function usd(units) {
     var cents = units / 10000n, whole = (cents / 100n).toString(), c = (cents % 100n).toString();
     return '$' + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + (c.length < 2 ? '0' + c : c);
   }
 
-  /* ---- links to the site's root that meant the trading screen ---- */
   function oldLinks() {
     var q = null;
     try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
@@ -51,25 +31,13 @@
     try { location.replace('trade.html' + location.search + location.hash); } catch (e) { return false; }
     return true;
   }
-  /* ?ref=CODE on any page: kept for the trade page, which passes the referrer on the first fill (as landing.js keeps it) */
   function captureRef() {
     try {
       var code = new URLSearchParams(location.search).get('ref');
       if (code && /^[a-z0-9_]{3,16}$/.test(code.trim().toLowerCase())) localStorage.setItem('confetti.ref', code.trim().toLowerCase());
-    } catch (e) { /* storage blocked */ }
+    } catch (e) { }
   }
 
-  /* ==========================================================================================================
-     SIGN_IN: the one piece to replace when account sign-in (passkey / email) arrives.
-     Today: a wallet, through gamewallet.js. The rest of this file knows only these four calls and the shape
-     { account: '0x…', name: 'MetaMask', say: '' } (say: plain words when something needs telling).
-       SIGN_IN.provider()          the wallet itself, for Add money (addmoney.js asks it for HyperEVM and the HYPE swap)
-       SIGN_IN.ready(cfg)          once, with config.json
-       SIGN_IN.restore()        -> Promise<who | null>   quietly, nothing opens
-       SIGN_IN.signIn(o)        -> Promise<who | null>   a press; o.always: offer the choice again; o.onStep(words)
-       SIGN_IN.signOut()           forget who is here (this page only, as on the game pages)
-       SIGN_IN.onChange(fn)        fn(who | null) when the wallet itself changes account or is locked
-     ========================================================================================================== */
   var SIGN_IN = (function () {
     var eth = null, changed = null, subscribed = [];
     function watch(p) {
@@ -104,7 +72,6 @@
     };
   })();
 
-  /* ---- the wallet's USDC, from the chain ---- */
   function rpcUrls() {
     var u = S.cfg && /^https:\/\//.test(String(S.cfg.rpcUrl || '')) ? String(S.cfg.rpcUrl) : '';
     return u && u !== OFFICIAL_RPC ? [u, OFFICIAL_RPC] : [OFFICIAL_RPC];
@@ -114,7 +81,6 @@
     var opt = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: to, data: data }, 'latest'] }) };
     if (ctrl) opt.signal = ctrl.signal;
     return fetch(url, opt).then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); }).then(function (j) {
-      /* a balance is one 32-byte word; anything else (an error, an empty answer) is no answer */
       if (!j || j.error || !/^0x[0-9a-fA-F]{64}$/.test(String(j.result || ''))) throw new Error('rpc answer');
       return BigInt(j.result);
     }).finally(function () { if (timer) clearTimeout(timer); });
@@ -122,19 +88,18 @@
   function readBalance() {
     var who = S.who, usdc = S.cfg && S.cfg.contracts ? S.cfg.contracts.usdc : '';
     if (!who) return Promise.resolve();
-    if (!isAddr(usdc)) { S.balErr = true; paint(); return Promise.resolve(); }      /* config.json did not load: no number */
-    var a = who.account, data = '0x70a08231' + '000000000000000000000000' + a.slice(2).toLowerCase();       /* balanceOf(address) */
+    if (!isAddr(usdc)) { S.balErr = true; paint(); return Promise.resolve(); }
+    var a = who.account, data = '0x70a08231' + '000000000000000000000000' + a.slice(2).toLowerCase();
     var urls = rpcUrls();
     return call(urls[0], usdc, data).catch(function (e) { if (urls[1]) return call(urls[1], usdc, data); throw e; }).then(function (v) {
       if (!S.who || S.who.account !== a) return;
       S.bal = v; S.balFor = a; S.balErr = false; paint();
     }, function () {
       if (!S.who || S.who.account !== a) return;
-      S.balErr = true; paint();            /* the number already read stays; with none, the dash stays */
+      S.balErr = true; paint();
     });
   }
 
-  /* ---- who is here ---- */
   function setWho(who) {
     if (who && S.who && who.account.toLowerCase() === S.who.account.toLowerCase()) { S.who.name = who.name; addUse(); paint(); return; }
     S.who = who; S.bal = null; S.balFor = ''; S.balErr = false;
@@ -143,7 +108,6 @@
     if (who) readBalance();
   }
   function say(text) { txt(el.say, text || ''); txt(el.sayIn, text || ''); }
-  /* resolves with who signed in, or null (closed, refused: the words are on the page) */
   function signIn(always, note) {
     if (S.busy) return Promise.resolve(null);
     say('');
@@ -160,8 +124,6 @@
   }
   function signOut() { SIGN_IN.signOut(); say(''); setWho(null); }
 
-  /* ---- Add money: the coin list opens right here (addmoney.js), each coin with an address made for this wallet.
-     Without addmoney.js or ethers the key goes on to the coin flip page's own sheet, as it did before. ---- */
   var ADD_NOTE = 'Your add-money address is made for your wallet, so sign in first.';
   function addApi() { return window.ConfettiAdd && window.ConfettiAdd.ok() ? window.ConfettiAdd : null; }
   function addWith() { return S.who ? { account: S.who.account, eth: SIGN_IN.provider(), cfg: S.cfg, onDone: addDone } : null; }
@@ -172,7 +134,6 @@
     if (A && o && A.open(o)) return;
     location.href = 'flip.html?add=1';
   }
-  /* the wallet chooser goes back one step in the history as it closes: the add sheet opens once that has happened */
   function afterSheets(fn) {
     var st = null;
     try { st = history.state; } catch (e) { st = null; }
@@ -181,7 +142,6 @@
     t = setTimeout(go, 700);
     window.addEventListener('popstate', go);
   }
-  /* a visitor's Add money: sign in first (the address is made for the wallet), then the coin list */
   function addPress() {
     if (S.busy) return;
     if (S.who) { openAdd(); return; }
@@ -189,7 +149,6 @@
     if (S.busy) say('Sign in first: the address is made for your wallet.');
   }
 
-  /* ---- paint ---- */
   function paint() {
     var who = S.who, known = !!who && S.bal != null && S.balFor === who.account;
     var bal = known ? usd(S.bal) : '$—';
@@ -212,7 +171,6 @@
     if (el.w) el.w.hidden = !who;
   }
 
-  /* ---- the menu ---- */
   var MENU = null;
   var PAGES = [['Perps', 'coins, up or down', 'trade.html'], ['Poker', 'cash tables', 'poker.html'], ['Casino', 'the ten games', 'casino.html'], ['Sportsbook', 'NFL, NBA, NHL and more', 'sports.html'], ['Portfolio', 'your trades', 'portfolio.html'],
     ['$FETTI', '', 'confetti.html'], ['Leaderboard', 'top traders', 'leaderboard.html'], ['Docs', '', 'docs.html']];
@@ -238,8 +196,6 @@
     add(sh.body, list);
     sh.open();
   }
-  /* the Poker door: "Opening soon" and no link until config.json says poker is open (poker.open true and a level with a
-     server and a contract); then the same card becomes a key that leads to the lobby */
   function pokerOn() {
     var p = S.cfg && S.cfg.poker;
     return !!p && p.open === true && Array.isArray(p.levels) && p.levels.some(function (l) { return l && /^https?:\/\//.test(String(l.server || '')) && isAddr(l.contract) && !/^0x0{40}$/.test(l.contract); });
@@ -255,20 +211,17 @@
     d.parentNode.replaceChild(a, d);
   }
 
-  /* the sportsbook is on the site once config.json names its contract (as the trading screen decides it) */
   function sportsOn() {
     var a = S.cfg && S.cfg.contracts ? String(S.cfg.contracts.sportsbook || '') : '';
     return !S.cfg || (isAddr(a) && !/^0x0{40}$/.test(a));
   }
 
-  /* ---- start ---- */
   function start(cfg) {
     S.cfg = cfg;
     if (el.sports) el.sports.hidden = !sportsOn();
     pokerDoor();
     SIGN_IN.ready(cfg);
     SIGN_IN.onChange(function (who) { say(''); setWho(who); });
-    /* a wallet connected before: asked quietly once the wallets have had a moment to say they are here */
     setTimeout(function () {
       SIGN_IN.restore().then(function (who) { if (who && !S.who) setWho(who); else paint(); }, function () { paint(); });
     }, 250);
@@ -287,10 +240,8 @@
     if (el.menu) el.menu.addEventListener('click', openMenu);
     if (el.signIn) el.signIn.addEventListener('click', function () { signIn(false); });
     if (el.addOut) el.addOut.addEventListener('click', addPress);
-    /* the wallet's Add money: the sheet here once the page has its config; until then (or without addmoney.js) the link stands */
     if (el.add) el.add.addEventListener('click', function (ev) { if (!addApi() || !S.cfg || !S.who) return; ev.preventDefault(); openAdd(); });
     if (el.copy) el.copy.addEventListener('click', function () { if (S.who && GW) GW.copyText(S.who.account, el.copy); });
-    /* a browser that may hold a connected wallet: the opening waits a blink for it instead of showing "Sign in" and jumping */
     if (PAGE === 'front' && SIGN_IN.ok() && (lsGet('confetti.wallet') || window.ethereum)) {
       el.root.setAttribute('data-state', 'wait');
       setTimeout(function () { if (el.root.getAttribute('data-state') === 'wait') paint(); }, 1500);

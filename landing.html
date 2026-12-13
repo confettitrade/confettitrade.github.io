@@ -2,11 +2,10 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://api.hyperliquid.xyz; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — up to 1000x meme coin perpetuals on HyperEVM</title>
+  <title>Up to 1000x meme coin perpetuals on HyperEVM - confetti_</title>
   <meta name="description" content="Confetti: synthetic perpetuals on meme coins with up to 1000x leverage, fully onchain on Hyperliquid's HyperEVM.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -31,10 +30,8 @@
     </span>
   </header>
 
-  <!-- Falling paper scraps, behind everything. Filled by landing.js. -->
   <div class="confetti-layer" id="confetti" aria-hidden="true"></div>
 
-  <!-- Ticker tape: live mid prices from Hyperliquid, refreshed every 5 s. -->
   <div class="ticker" id="ticker" role="region" aria-label="Live meme coin mid prices from Hyperliquid">
     <div class="ticker-track" id="tickerTrack"></div>
     <span class="ticker-status" id="tickerStatus" hidden>prices paused · retrying</span>
@@ -53,7 +50,6 @@
               <li>fully onchain on hyperliquid</li>
             </ul>
 
-            <!-- Desktop (>= 901 px): one line of facts read from config.json by landing.js; hidden until it has them. -->
             <p class="hero-live" id="heroLive" hidden></p>
 
             <div class="hero-actions">
@@ -62,8 +58,6 @@
             </div>
           </div>
 
-          <!-- Tilted preview of the trade page. Decorative: hidden from assistive tech,
-               controls are kept out of the tab order. -->
           <div class="hero-preview" aria-hidden="true">
             <div class="preview-tilt">
               <div class="preview pv">
@@ -161,9 +155,6 @@
             </div>
           </div>
 
-          <!-- Desktop (>= 901 px): the same preview drawn as today's trade page. Decorative and static
-               (sample numbers) except the chart and its price, which are the live DOGE candles.
-               Shown by paper.css's desk piece D block only; phones and tablets keep the preview above. -->
           <div class="hero-preview dk-pv-wrap" aria-hidden="true" hidden>
             <div class="preview-tilt">
               <div class="preview dk-pv">
@@ -221,7 +212,6 @@
         </div>
       </section>
 
-      <!-- Points banner: one green, bold line under the hero. -->
       <div class="pts-banner">
         <div class="container">
           <p><a href="trade.html#pointsPanel">Points are live. Every trade and deposit earns.</a></p>

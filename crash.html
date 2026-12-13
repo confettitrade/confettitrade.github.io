@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- frame guard: this site is never shown inside another site's frame (clickjacking) -->
   <style id="fg">html{display:none!important}</style><script src="fg.js?v=harden1"></script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'unsafe-eval' chrome-extension: moz-extension:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' https://rpc.hyperliquid.xyz https://hyperliquid.drpc.org https://rpc.purroofgroup.com https://play.confetti.trade wss://play.confetti.trade; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>confetti_ — crash</title>
+  <title>Crash - confetti_</title>
   <meta name="description" content="One round for everyone, one number climbing from 1.00x. Cash out before it crashes. USDC on HyperEVM, straight from your wallet.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
@@ -16,7 +15,7 @@
   <link rel="manifest" href="site.webmanifest?v=icon2">
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
-  <meta property="og:title" content="confetti_ — crash">
+  <meta property="og:title" content="Crash - confetti_">
   <meta property="og:description" content="Cash out before it crashes. USDC on HyperEVM.">
   <link rel="stylesheet" href="paper.css?v=closex1">
   <link rel="stylesheet" href="simple.css?v=fit1">
@@ -25,8 +24,6 @@
 </head>
 <body class="cream-page cr-page">
 
-  <!-- The Simple shell: the top bar, the page that scrolls, the one key by the thumb. crash.js fills in every number
-       and draws the round on the one canvas. -->
   <div class="sm-root cr-root" id="crRoot">
     <header class="sm-top has-menu">
       <a class="sm-chip sm-back-key" href="casino.html" aria-label="Back to the casino"><span><i class="sm-back-arr" aria-hidden="true">←</i><b class="sm-back-long">Back to casino</b><b class="sm-back-short">Casino</b></span></a>
@@ -47,13 +44,11 @@
             <span class="cr-count" id="crCount" aria-live="off">&nbsp;</span>
           </div>
 
-          <!-- the last rounds, newest first: each tag opens that round's check -->
           <div class="cr-striprow">
             <div class="cr-strip" id="crStrip" role="group" aria-label="The last rounds, newest first"></div>
             <button type="button" class="cr-fair" id="crFair">Fair?</button>
           </div>
 
-          <!-- the round: the number, the line and the paper piece, all drawn on this one canvas every frame -->
           <div class="cr-stage" id="crStage">
             <canvas id="crCanvas" aria-hidden="true"></canvas>
             <p class="cr-sr" id="crLive" role="status" aria-live="polite"></p>
