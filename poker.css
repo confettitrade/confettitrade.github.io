@@ -77,8 +77,32 @@ body.pk-page { margin: 0; background: var(--paper); color: var(--ink); font: 400
 .pk-lede { margin: 8px 0 2px; font-size: 16px; line-height: 1.45; color: var(--soft); max-width: 36em; }
 .pk-say { margin: 10px 0 0; font-size: 15px; line-height: 1.4; color: var(--soft); min-height: 21px; }
 .pk-say:empty { display: none; }
+.pk-stakes .pk-label { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 9px; }
+.pk-stakes section { min-width: 0; }
+/* the stake's main key: sit at the most active table with an open seat */
+.pk-play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px 10px 16px; margin-bottom: 14px; border-radius: 14px; text-align: left; white-space: normal; }
+.pk-play .pk-t b { display: block; font: 700 20px/1.1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pk-play .pk-t i { display: block; margin-top: 5px; font: 400 14px/1.2 var(--ui); color: #cfc5ae; white-space: nowrap; }
+.pk-play .pk-go { font: 600 22px/1 var(--ui); color: #cfc5ae; padding-right: 2px; }
+.pk-play[disabled] { opacity: 1; background: transparent; color: var(--soft); border: 1px dashed var(--line2); transform: none; }
+.pk-play[disabled] .pk-t i, .pk-play[disabled] .pk-go { color: var(--soft); }
+.pk-trow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 8px 10px 9px 14px; margin-bottom: 10px; border-radius: 14px; justify-content: stretch; text-align: left; }
+.pk-trow .pk-t b { display: flex; align-items: baseline; gap: 9px; font: 700 19px/1.05 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-trow .pk-t b em { font: 500 14px/1 var(--ui); letter-spacing: 0; color: var(--soft); }
+.pk-trow .pk-t i { display: block; margin-top: 5px; font: 400 14px/1.2 var(--ui); color: var(--soft); white-space: nowrap; }
+.pk-trow .pk-s { display: grid; justify-items: center; gap: 6px; }
+.pk-trow .pk-s i { font: 500 14px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-dots { display: flex; gap: 4px; }
+.pk-dots u { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); background: transparent; }
+.pk-dots u.on { background: var(--ink); }
+.pk-trow .pk-go { display: inline-flex; align-items: center; justify-content: center; width: 58px; height: 40px; border-radius: 9px; font: 600 16px/1 var(--ui); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); }
+.pk-trow.pk-full { background: transparent; border: 1px dashed var(--line2); box-shadow: none; }
+.pk-trow.pk-full .pk-go { background: transparent; color: var(--soft); border: 0; font-weight: 500; font-size: 14px; }
+.pk-trow.pk-full .pk-t b, .pk-trow.pk-full .pk-dots { opacity: .62; }
+.pk-trow.pk-mine .pk-go { background: var(--ink); color: var(--paper); width: auto; padding: 0 12px; }
 .pk-note { margin: 0 0 10px; padding: 14px 16px; border: 1px dashed var(--line2); border-radius: 14px; font-size: 15px; line-height: 1.4; color: var(--soft); }
 .pk-note b { display: block; margin-bottom: 2px; font: 600 17px/1.3 var(--ui); color: var(--ink); }
+.pk-foot { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft); }
 
 /* ======================= THE TABLE =======================
    Fewer things on the table, each drawn. The stage is laid out at one size (390 x 600 on a phone, 1320 x 628 on a wide
@@ -165,7 +189,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-pot em { font: 600 12px/1.2 var(--ui); font-variant-numeric: tabular-nums; color: var(--on-soft); }
 .pk-bet { display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 700 15px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--on); }
 .pk-bet.pk-rv { flex-direction: row-reverse; }
-/* a seat that checked this street: a small bubble where its chips would be */
+/* a seat that checked this street: a small bubble where its chips would be (the owner, 2026-12-10) */
 .pk-chk { display: flex; white-space: nowrap; }
 .pk-chk span { padding: 4px 10px 5px; border-radius: 999px; font: 700 12px/1 var(--ui); letter-spacing: .04em; color: var(--on); background: color-mix(in srgb, var(--on) 14%, transparent); border: 1px solid color-mix(in srgb, var(--on) 30%, transparent); }
 .pk-win { display: grid; justify-items: center; gap: 4px; white-space: nowrap; }
@@ -188,7 +212,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-seat.is-out i { font-weight: 500; font-size: 14px; color: var(--faint); }
 .pk-seat.is-turn { background: var(--ink); padding-bottom: 11px; box-shadow: 0 3px 0 #0f0d0b, 0 9px 12px -5px rgba(20,17,14,.6), inset 0 1px 0 rgba(255,255,255,.16); }
 .pk-seat.is-turn b { color: #cfc5ae; } .pk-seat.is-turn i { color: var(--paper); }
-/* a wallet's picture: made from the address (poker-table.js avatarClass): two colours
+/* a wallet's picture (the owner, 2026-12-10: "pfps too"): made from the address (poker-table.js avatarClass): two colours
    of the palette at an angle and a soft light of a third, matte, with a thin edge so it sits on the paper and on the dark
    turn plate alike */
 .pk-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -259,7 +283,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-pre button[aria-pressed="true"] u { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.2 9.4l3 3 6.4-7' fill='none' stroke='%23f4ecd8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; border-color: var(--ink); }
 .pk-quietline { flex: none; display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; font: 500 15px/1.3 var(--ui); color: var(--soft); text-align: center; text-wrap: balance; }
 .pk-sizes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-/* the amount box: type your own number; 18px so a phone does not zoom in on it */
+/* the amount box: type your own number (the owner, 2026-12-10); 18px so a phone does not zoom in on it */
 .pk-amt { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .pk-amt-f { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--edge); box-shadow: inset 0 2px 3px rgba(42,37,32,.14); font: 700 18px/1 var(--ui); color: var(--ink); cursor: text; }
 .pk-amt-f span { color: var(--soft); }
@@ -384,6 +408,16 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 
 .pk-desk { display: none; }
 
+/* a narrow phone: the lobby's rows give up a little air so the longest buy-in line still fits */
+.pk-trow .pk-t, .pk-play .pk-t { min-width: 0; }
+.pk-trow .pk-t i, .pk-play .pk-t i { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 389px) {
+  .pk-trow { gap: 9px; padding: 8px 8px 9px 12px; }
+  .pk-trow .pk-t b { font-size: 17px; gap: 7px; }
+  .pk-trow .pk-go { width: 52px; }
+  .pk-dots { gap: 3px; }
+  .pk-play .pk-t b { font-size: 19px; }
+}
 /* a short phone: the keys take only the room they need and the table takes the rest; when the raise control opens
    the table makes room for it (nothing is laid over your cards) */
 @media (max-width: 899px) and (max-height: 759px) {
@@ -411,6 +445,15 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-pagehead { padding-top: 34px; }
   .pk-pagehead h1 { font-size: 56px; }
   .pk-lede { font-size: 17px; margin-top: 10px; }
+  .pk-stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 10px; align-items: start; }
+  .pk-play { min-height: 76px; padding: 11px 18px 13px 20px; }
+  .pk-play .pk-t b { font-size: 24px; }
+  .pk-play .pk-t i { font-size: 15px; }
+  .pk-trow { min-height: 76px; padding: 10px 12px 12px 18px; gap: 22px; }
+  .pk-trow .pk-t b { font-size: 22px; }
+  .pk-trow .pk-t i { font-size: 15px; }
+  .pk-trow .pk-go { width: 76px; }
+  .pk-dots u { width: 10px; height: 10px; }
 
   .pk-tbl-page .pk-top .pk-logo { display: block; }
   .pk-top .pk-tname { font-size: 16px; }
@@ -454,7 +497,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-stage .pk-plate b { font-size: 16px; }
   .pk-stage .pk-plate em { font-size: 15px; }
   .pk-stage .pk-plate i { font-size: 19px; }
-  /* the keys stand right under the table, not at the foot of a tall window */
+  /* the keys stand right under the table (the mockup's place), not at the foot of a tall window */
   .pk-fit { flex: 0 1 648px; }
   .pk-act { max-width: 592px; height: auto; min-height: 88px; padding: 16px 16px 16px; justify-content: flex-start; }
   body.pk-page dialog.sm-sheet { inset: 0 0 0 auto; width: 400px; max-width: 100%; height: auto; max-height: none; margin: 0; border-top: 0; border-left: 1px solid var(--line2); box-shadow: -14px 0 34px -16px rgba(42,37,32,.4); }
@@ -463,7 +506,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   @keyframes pk-side-in { from { transform: translateX(100%); } } @keyframes pk-side-out { to { transform: translateX(100%); } }
   .sm-sh-head { min-height: 62px; padding: 14px 20px 0; }
   .sm-sh-head::before { content: none; }
-  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds) */
+  .sm-sh-body { flex: 0 1 auto; padding: 0 20px 6px; }      /* (the panel's keys follow what it holds, as in the mockup) */
   .sm-sh-foot { padding: 12px 20px 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -478,6 +521,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-opening { color: var(--paper, #fff); }
 @keyframes pk-turn { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .pk-mine.is-opening::after, .pk-opening u { animation: none; } }
+.pk-dealt { margin-top: 8px; }
 .pk-dealers li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 
 /* ---- chat (poker-chat.js): a panel under the top bar, never over the keys by the thumb; every word is text ---- */
@@ -521,7 +565,21 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 /* ---- private games ---- */
 .pk-invite-link { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--paper); font: 500 13px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 .pk-privwords { color: var(--soft); }
+.pk-privcount { margin: 4px 2px 0; }
 
+/* the owner, 2026-12-06: "put the watch button next to the table": the key sits right after the table's name; the seats go to the right edge */
+.pk-trow:has(.pk-s) { grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
+.pk-trow:has(.pk-s) .pk-go { order: 2; }
+.pk-trow:has(.pk-s) .pk-s { order: 3; justify-self: end; }
+
+/* one table at a stake: ONE row, the Play key with the Watch key beside it; several: slim rows under the Play key */
+.pk-one { display: flex; align-items: stretch; gap: 10px; margin-bottom: 14px; }
+.pk-one .pk-play { flex: 1 1 auto; width: auto; min-width: 0; margin-bottom: 0; }
+.pk-watch1 { flex: 0 0 auto; display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 92px; padding: 8px 12px 9px; border-radius: 14px; text-align: center; }
+.pk-watch1 b { font: 600 16px/1 var(--ui); }
+.pk-watch1 i { font: 500 13px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-trow:has(.pk-s) { min-height: 52px; }
+@media (min-width: 900px) { .pk-watch1 { min-width: 120px; } .pk-watch1 b { font-size: 18px; } }
 
 /* the Invite key in the table's corner */
 .pk-invitekey { position: absolute; left: 8px; bottom: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; }
@@ -534,12 +592,59 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 .pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-cashkey { right: 16px; bottom: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
 
+/* the lobby's Withdraw key, beside the wallet line */
+.pk-wd { height: 36px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 10px; font: 600 14px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.pk-wd[hidden] { display: none; }
+.pk-pagehead .pk-w { margin-left: auto; }
 .pk-alert-why { margin: 10px 0 0; font: 400 12px/1.35 var(--ui); color: var(--faint); overflow-wrap: anywhere; }
 
+/* many rooms: the private-game row is a slim line under its room, and on a phone the Play key drops its arrow so the stake has room */
+.pk-trow.pk-priv { min-height: 46px; padding: 5px 8px 5px 14px; margin-top: -4px; }
+.pk-trow.pk-priv .pk-t b { font: 600 16px/1.1 var(--ui); letter-spacing: 0; }
+.pk-trow.pk-priv .pk-t i { display: none; }
+.pk-trow.pk-priv .pk-go { height: 34px; }
+@media (max-width: 480px) { .pk-one .pk-play .pk-go { display: none; } .pk-one .pk-play .pk-t b { font-size: 18px; } }
+
+/* two columns: a room without the group word above it keeps that word's space, so the two columns' rows line up */
+@media (min-width: 900px) {
+  .pk-stakes .pk-label { height: 20px; margin: 18px 0 9px; }
+  .pk-stakes section:not(:has(> .pk-label)) { padding-top: 47px; }
+  .pk-stakes section[hidden] { display: none; }
+}
 
 /* phone: the two keys sit low in their strip under the table (the stage is fitted 56px shorter) */
 @media (max-width: 899px) { .pk-invitekey, .pk-cashkey { bottom: 4px; height: 38px; font-size: 14px; padding: 0 12px; } }
 
+/* ======================= TOURNAMENTS (open queues) =======================
+   The lobby's block: one card a level (the whole price, the seats taken, the prizes, one key). A card is paper, not a
+   key: the key on it is the site's own. The card of a queue this wallet sits in wears the ink line. */
+.pk-tours { margin-top: 4px; }
+.pk-tours .pk-label { margin: 18px 0 6px; }
+.pk-tours .pk-tnow { margin-top: 16px; }
+.pk-tsub { margin: 0 0 11px; font-size: 15px; line-height: 1.4; color: var(--soft); max-width: 36em; }
+.pk-tgrid { display: grid; gap: 10px; }
+.pk-tgrid .pk-play, .pk-tgrid .pk-trow { margin-bottom: 0; }
+.pk-tcard { display: grid; gap: 10px; align-content: space-between; min-width: 0; padding: 13px 14px 14px 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 9px -7px rgba(42,37,32,.4); }
+.pk-tcard.is-mine { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), 0 6px 9px -7px rgba(42,37,32,.4); }
+.pk-tc-a { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pk-tc-price { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.pk-tc-price b { font: 700 26px/1 var(--brand); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pk-tc-price i { font: 500 14px/1 var(--ui); color: var(--soft); }
+.pk-tc-seats { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.pk-tc-seats i { font: 500 14px/1 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-tc-b { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+.pk-tc-prizes { margin: 0; font: 500 15px/1.3 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
+.pk-tc-prizes b { color: var(--ink); font-weight: 600; }
+.pk-tc-in { margin: 0; font: 600 16px/1.25 var(--ui); }
+.pk-tc-shut { font: 500 15px/1 var(--ui); color: var(--soft); }
+.pk-tcard .pk-key { min-height: 46px; padding: 0 18px; border-radius: 12px; font-size: 16px; }
+.pk-tcard.is-mine .pk-key { flex: 1 1 auto; }
+@media (max-width: 389px) {
+  .pk-tcard { padding: 12px 12px 13px 13px; }
+  .pk-tc-price b { font-size: 23px; }
+  .pk-tcard .pk-key { padding: 0 14px; }
+  .pk-tc-prizes { font-size: 14px; }
+}
 
 /* the tournament table: THE STRIP over the table (two lines on a phone, one on a wide screen). Words are soft, figures ink */
 .pk-strip { flex: none; display: grid; gap: 5px; padding: 8px 16px 9px; border-bottom: 1px solid var(--line); background: var(--card); font: 500 13.5px/1.2 var(--ui); color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -560,6 +665,15 @@ dialog.pk-endsheet .pk-rows { margin-top: 12px; }
 dialog.pk-endsheet .pk-rows div b { font-size: 16px; }
 .pk-rows .pk-raw { font-weight: 500; font-size: 14px; letter-spacing: .01em; }
 @media (min-width: 900px) {
+  .pk-tours { margin-top: 10px; }
+  .pk-tgrid { grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+  .pk-tcard { padding: 16px 18px 17px 20px; gap: 12px; }
+  .pk-tc-price b { font-size: 30px; }
+  .pk-tc-price i, .pk-tc-seats i { font-size: 15px; }
+  .pk-tc-prizes { font-size: 16px; }
+  .pk-tc-in { font-size: 17px; }
+  .pk-tcard .pk-key { min-height: 48px; padding: 0 22px; font-size: 17px; }
+  .pk-tcard.is-mine .pk-key { flex: 0 0 auto; }
   .pk-strip { grid-auto-flow: column; justify-content: center; gap: 0 34px; padding: 11px 32px 12px; font-size: 15px; }
   .pk-strip > div { gap: 34px; justify-content: flex-start; }
   .pk-strip > div:first-child { font-size: 15px; }
@@ -670,183 +784,3 @@ p.pk-who b { color: var(--ink); font-weight: 600; }
   .pk-hist-page .pk-hk-r em { font-size: 17px; }
   .pk-hist-page .pk-hk-r i { font-size: 15px; }
 }
-
-/* ======================= THE LOBBY: A SEAT CARD OVER THE BOOK =======================
-   the desk is the site's paper without its dots. on it lies a bristol seat card with a kraft stub; under it the book,
-   one stock an area, edge to edge: kraft tickets, newsprint, bristol, kraft again for the last. all text hangs on one edge
-   (--m in from the screen) and a second edge stands 124px further in. four sizes of type: the name on the card (64),
-   the heads and what has players (28), the text (17), the small print (13). red marks what is yours: a choice, a chair. */
-body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; --perf: #6e5a33; --news: #dedbd1; --red: #a33d4a; --m: 20px; background-image: none; }
-.pk-lobby-page .pk-wrap { padding-left: var(--m); padding-right: var(--m); }
-.pk-lobby-page .pk-wrap > .pk-top { margin: 0 calc(0px - var(--m)); }
-.pk-lobby-page .pk-pagehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 18px 0 0; }
-.pk-lobby-page .pk-pagehead h1 { grid-area: 1 / 1; margin-left: -.04em; line-height: 44px; }
-.pk-lobby-page #pkSignIn { grid-area: 1 / 2; }
-.pk-lobby-page .pk-pagehead .pk-w { grid-area: 2 / 1; align-items: center; min-height: 48px; font: 400 17px/1.2 var(--ui); }
-.pk-lobby-page .pk-pagehead .pk-w b { font-weight: 600; }
-.pk-wd { grid-area: 2 / 2; font-variant-numeric: tabular-nums; }
-.pk-lobby-page .pk-lede { margin: 6px 0; max-width: 30em; font-size: 17px; line-height: 24px; }
-.pk-lobby-page .pk-say { margin: 0 0 6px; font-size: 17px; line-height: 24px; }
-:where(.pk-lobby-page main) :where(p, h2, h3, dl, dd) { margin: 0; }
-:where(.pk-lobby-page main) i { color: var(--soft); }
-
-/* the card: it lies 12px over the text edge on both sides, and its words keep the edge */
-.pk-card { margin: 10px -12px 0; background: var(--bristol); font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
-.pk-ask { padding: 0 12px; border-bottom: 1px solid var(--line); }
-.pk-buy { padding-top: 9px; border-bottom: 3px solid var(--ink); }
-.pk-buy > p { font-size: 13px; line-height: 16px; color: var(--soft); }
-.pk-opts { display: flex; justify-content: flex-start; gap: 12px; min-height: 48px; margin: 0 -6px; }
-.pk-buy .pk-opts { justify-content: space-between; gap: 0; min-height: 44px; }
-.pk-opt { position: relative; min-width: 44px; padding: 0 6px 7px; font-weight: 600; color: var(--soft); }
-.pk-opt[aria-pressed="true"] { color: var(--ink); }
-.pk-opt:active { background: var(--sunken); }
-/* the index: a red point standing on the rule under the chosen word */
-.pk-opt[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: 0; margin-left: -7px; border: solid transparent; border-width: 0 7px 8px; border-bottom-color: var(--red); }
-.pk-zone { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-content: start; min-height: 212px; padding: 16px 12px 10px; }
-.pk-name { grid-column: 1 / -1; justify-self: start; margin: 0 0 10px -.05em; font: 700 64px/.9 var(--brand); letter-spacing: -.02em; white-space: nowrap; }
-.pk-name.pk-fig { margin-left: -.02em; letter-spacing: -.03em; }
-.pk-za b { font-weight: 600; }
-.pk-zb { justify-self: end; margin: -6px -8px 0 0; }
-.pk-artb { display: block; }
-.pk-art { display: block; width: 180px; height: 124px; }
-.pk-zone.is-wide .pk-zb { grid-column: 1 / -1; justify-self: start; display: flex; gap: 14px; margin: -8px 0 0 -8px; }
-.is-wide .pk-artb { flex: 0 1 160px; min-width: 0; text-align: center; }
-.is-wide .pk-art { width: 100%; height: auto; }
-.pk-artb i { display: block; margin-top: -2px; font-size: 13px; line-height: 18px; color: var(--ink); }
-.pk-zc { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--soft); }
-/* the table: the rail, its seam and piping, the cloth, the chairs, two cards a hand */
-.pk-art :is(.rs, .rl, .cl) { stroke: var(--ink); stroke-width: 1.4; }
-.pk-art .rs { fill: #c3ae82; }
-.pk-art .rl { fill: #f1e6cd; }
-.pk-art .cl { fill: #e3d5b4; stroke-width: 1.1; }
-.pk-art .st { fill: none; stroke: #8f6a22; stroke-width: 1; stroke-dasharray: 3.4 2.6; stroke-linecap: round; }
-.pk-art .pp, .pk-art .ln { fill: none; stroke: var(--ink); stroke-width: .9; }
-.pk-art .ln { stroke-opacity: .42; }
-.pk-art pattern circle { fill: rgba(42,37,32,.2); }
-.pk-art .cr { font: 700 7.5px/1 var(--brand); fill: rgba(42,37,32,.6); }
-.pk-art .pq { fill: var(--ink); }
-.pk-art .ch { --c: var(--bristol); --e: var(--ink); --w: 1.7px; }
-.pk-art .ch.on { --c: #b5aa90; --e: var(--soft); --w: 1px; }
-.pk-art .ch.me { --c: var(--red); }
-.pk-art .ch rect { fill: var(--c); stroke: var(--e); stroke-width: var(--w); }
-.pk-art .ch path { fill: none; stroke: var(--e); stroke-width: calc(3px + 2 * var(--w)); stroke-linecap: round; }
-.pk-art .ch .in { stroke: var(--c); stroke-width: 3px; }
-.pk-art .cd { fill: var(--red); stroke: #fdfaf3; stroke-width: 1.2; }
-/* the stub: the one way in on a screen; it presses like a key */
-.pk-stub { --soft: #43371f; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; align-items: last baseline; column-gap: 12px; min-height: 59px; padding: 12px; background: var(--kraft); border-top: 2px dotted var(--perf); border-bottom: 3px solid var(--kraft-d);
-  transition: transform 80ms ease-out; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-.pk-stub::before, .pk-stub::after { content: ""; position: absolute; top: -8px; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); }
-.pk-stub::before { left: -7px; }
-.pk-stub::after { right: -7px; }
-.pk-stub[href]:active { transform: translateY(2px); margin-bottom: 2px; border-bottom-width: 1px; }
-.pk-do { margin-left: -.03em; font: 700 28px/30px var(--brand); letter-spacing: -.015em; white-space: nowrap; }
-.pk-cost { font-weight: 600; text-align: right; }
-.pk-arrow { font: 500 28px/30px var(--ui); }
-.pk-leave { margin-top: 16px; }
-.pk-else { min-height: 48px; margin-top: 16px; font-size: 17px; line-height: 24px; color: var(--soft); }
-.is-blank :is(.pk-zone, .pk-opts, .pk-buy > p) { visibility: hidden; }
-
-/* the book: each area is a stock from edge to edge, its head hanging on a rule */
-.pk-book { margin: 22px calc(0px - var(--m)) 0; font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
-.pk-tours, .pk-area { --hair: rgba(42,37,32,.2); padding: 22px var(--m) 28px; background: var(--news); }
-.pk-tours { --soft: #43371f; background: var(--kraft); }
-.pk-a-low { --hair: var(--line); background: var(--bristol); }
-.pk-a-high { --soft: #43371f; background: var(--kraft); }
-.pk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0 12px; border-top: 3px solid; }
-h2.pk-head { display: block; }
-.pk-head h2, h2.pk-head { margin-left: -.03em; font: 700 28px/32px var(--brand); letter-spacing: -.015em; }
-.pk-head i, .pk-facts, .pk-one i, .pk-g2 i, .pk-tc-s i, .pk-tc-f, .pk-mute i, .pk-colophon { font-size: 13px; line-height: 20px; }
-.pk-head i { text-align: right; }
-.pk-facts { max-width: 34em; margin: -6px 0 14px; color: var(--soft); }
-.pk-go { font-weight: 600; white-space: nowrap; }
-.pk-go::after { content: ""; position: absolute; inset: 0; }
-.pk-go.pk-own::after { content: none; }
-.pk-go.pk-own, .pk-colophon a { display: inline-block; margin: -12px 0; padding: 12px 0; }
-.pk-go:active::after { background: rgba(42,37,32,.08); }
-.pk-go:focus-visible { box-shadow: none; }
-.pk-go:focus-visible::after { box-shadow: inset 0 0 0 2px #8b2020; }
-/* tickets: one strip, a perforation between two, the price on the stub */
-.pk-tix { margin: 0 calc(0px - var(--m)); border-bottom: 1px dashed var(--perf); }
-.pk-tk { position: relative; display: grid; grid-template-columns: calc(var(--m) + 116px) minmax(0, 1fr); min-height: 68px; border-top: 1px dashed var(--perf); }
-.pk-tc-price { display: flex; align-items: center; padding-left: var(--m); border-right: 2px dotted var(--perf); }
-.pk-tc-price b { font-weight: 600; }
-.pk-tk.is-live .pk-tc-price b { margin-left: -.03em; font: 700 28px/1 var(--brand); letter-spacing: -.03em; }
-.pk-tc-b { align-self: center; min-width: 0; padding: 9px var(--m) 9px 8px; }
-.pk-tk:not(.is-live) { min-height: 56px; }
-.pk-tk:not(.is-live) .pk-tc-b { padding-top: 6px; padding-bottom: 6px; }
-.pk-tc-prizes b, .pk-tc-in { font-weight: 600; }
-.pk-tc-prizes { color: var(--soft); }
-.pk-tc-prizes b { color: var(--ink); }
-.pk-tc-s { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10px; }
-.pk-tc-s > :last-child:not(:first-child) { margin-left: auto; }
-.pk-tc-f { color: var(--soft); }
-.pk-thost { padding: 18px var(--m) 7px; border-top: 1px dashed var(--perf); font: 600 17px/24px var(--ui); }
-.pk-tix > .pk-mute { border-top: 1px dashed var(--perf); }
-/* cash games: a game with players is set large with its tables under it, an empty one is a line */
-.pk-leaf { margin: 0 calc(0px - var(--m)); border-bottom: 1px solid var(--hair); }
-.pk-ln { position: relative; padding: 0 var(--m); border-top: 1px solid var(--hair); }
-.pk-game { padding-top: 10px; padding-bottom: 9px; }
-.pk-g1, .pk-g2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.pk-g1 b { margin-left: -.02em; font: 700 28px/36px var(--brand); letter-spacing: -.03em; }
-.pk-g1 .pk-state { font-size: 17px; font-weight: 600; color: inherit; white-space: nowrap; }
-.pk-one { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: baseline; align-content: center; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
-.pk-one b { padding-right: 10px; font-weight: 600; white-space: nowrap; }
-.pk-one .pk-go { padding-left: 10px; }
-.pk-tab .pk-go { font-weight: 400; }
-.pk-priv { padding-top: 11px; }
-.pk-priv > p:first-child { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-items: baseline; }
-.pk-priv b { font-weight: 600; }
-.pk-priv i { font-size: 13px; line-height: 20px; }
-.pk-page .pk-pvl { display: inline-block; margin-right: 18px; padding: 10px 0 14px; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.pk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.pk-mute { display: flex; align-items: center; min-height: 48px; }
-.pk-lost { --hair: transparent; background: var(--news); }
-.pk-mark { position: absolute; left: calc(var(--m) - 14px); top: 22px; border: solid transparent; border-width: 6px 0 6px 8px; border-left-color: var(--red); }
-.pk-one .pk-mark { top: 50%; margin-top: -6px; }
-.pk-rules { padding: 26px var(--m) 0; font-size: 17px; line-height: 24px; }
-.pk-rules div { display: grid; grid-template-columns: 124px minmax(0, 1fr); max-width: 44em; padding: 10px 0; border-top: 1px solid var(--line); }
-.pk-rules dt { font-weight: 600; }
-.pk-colophon { max-width: 44em; margin: 30px var(--m) 0; color: var(--soft); }
-.pk-colophon span { display: block; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.is-blank .pk-stakes { background: var(--news); }
-.is-blank .pk-facts { min-height: 40px; }
-.is-blank :is(.pk-rules, .pk-colophon, .pk-head i) { visibility: hidden; }
-@media (max-width: 389px) { .pk-lobby-page .pk-top { gap: 8px; padding: 0 8px; } .pk-lobby-page .pk-logo { font-size: 17px; } .pk-art { width: 160px; height: 110px; } }
-@media (min-width: 700px) and (max-width: 1099px) { .pk-lobby-page main { max-width: 640px; margin: 0 auto; } }
-@media (min-width: 1100px) {
-  /* twelve columns: the card on four and in sight while the book scrolls, one left empty, the book on seven */
-  body.pk-lobby-page { --m: 24px; }
-  .pk-lobby-page .pk-wrap { max-width: 1228px; }
-  .pk-lobby-page main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; padding-top: 22px; }
-  .pk-stand { grid-column: 1 / span 4; position: sticky; top: 12px; }
-  .pk-book { grid-column: 6 / span 7; margin: 0; }
-  .pk-head h2, h2.pk-head { font-size: 32px; line-height: 36px; }
-  .pk-name { font-size: 76px; }
-  .pk-art { width: 206px; height: 142px; }
-  .is-wide .pk-artb { flex-basis: 176px; }
-  .pk-lobby-page .pk-pagehead h1 { line-height: 60px; }
-  .is-blank .pk-facts { min-height: 20px; }
-  .pk-facts { max-width: none; }
-}
-@media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-opt:hover { color: var(--ink); } }
-@media (prefers-reduced-motion: reduce) { .pk-stub { transition: none; } }
-
-/* the host sheet of the next release, as it is there */
-dialog.sm-sheet .pk-hostsheet .pk-label { margin: 16px 0 8px; }
-dialog.sm-sheet .pk-hostsheet .pk-chipsrow { margin: 0; padding-bottom: 2px; }
-.pk-chipsrow.pk-c2 { grid-template-columns: repeat(2, 1fr); }
-.pk-chipsrow.pk-c3 { grid-template-columns: repeat(3, 1fr); }
-dialog.sm-sheet .pk-hostsheet .pk-chipsrow .sm-btn { min-height: 48px; font-size: 16px; line-height: 1.15; white-space: normal; padding: 0 6px; }
-.pk-hostwhen { display: block; width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); font: 500 16px/1 var(--ui); font-variant-numeric: tabular-nums; }
-.pk-hostwhen:focus-visible { outline: none; box-shadow: var(--focus); }
-dialog.sm-sheet .pk-hostsheet .pk-rows { margin-top: 16px; }
-dialog.sm-sheet .pk-hostsheet .pk-rows div { align-items: baseline; }
-dialog.sm-sheet .pk-hostsheet .pk-rows div b b { font-weight: 600; }
-.pk-hostnote { margin-top: 12px; font-size: 14.5px; line-height: 1.45; }
-dialog.sm-sheet .sm-btn.is-off { opacity: .55; box-shadow: none; transform: translateY(3px); cursor: default; }
-@media (max-width: 359px) {
-  dialog.sm-sheet .pk-hostsheet .pk-chipsrow .sm-btn { font-size: 15px; padding: 0 4px; }
-}
-.pk-hostearn { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line2); font: 500 15px/1.35 var(--ui); color: var(--soft); }
-.pk-hostearn b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.pk-hostearn[hidden] { display: none; }
