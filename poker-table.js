@@ -965,6 +965,7 @@
     var dp = bSeat >= 0 ? [PLACE.dealer('ph', placeOf(bSeat)), PLACE.dealer('dk', placeOf(bSeat))] : [[231, 97], [722, 124]];
     if (bSeat >= 0) item(list, 'dbtn', 'pk-dbtn', dp[0], dp[1], ['c', 'm'], { html: '<u>D</u>', tag: 'span', label: 'Dealer button' });
 
+    var hintAt = null;                         /* the one empty seat that says how to sit down */
     for (var seat = 0; seat < 6 && snap; seat++) {
       var sn = snap.seats[seat], p = placeOf(seat), i = inHand[seat], isMe = seat === me, hv = p === 1 ? ['c', 't'] : SIDE[p];
       var lp = PLACE.label('ph', p), ld = PLACE.label('dk', p);
@@ -975,6 +976,7 @@
         var canSit = me < 0 && !sn.reserved;
         var o = item(list, 'seat' + p, 'pk-plus' + (sn && sn.reserved ? ' is-held' : '') + (S.pick === seat || (p === 1 && SHEETS.sitOpen && S.pick < 0) ? ' is-picked' : ''), p === 1 ? [195, 520] : lp, p === 1 ? [660, 536] : ld, p === 1 ? ['c', 'm'] : hv,
           { html: PLUS, tag: canSit ? 'button' : 'span', label: canSit ? (T() ? 'Take a seat' : 'Sit here') : '' });
+        if (canSit && (!hintAt || p === 1)) hintAt = o;
         if (canSit) (function (n) { o.on = T() ? function () { openEnter(tq() ? tq().level : S.enterLevel); } : function () { S.pick = n; openSit(); }; })(seat);
         continue;
       }
@@ -1012,6 +1014,7 @@
         else if (!end && checked(i)) item(list, 'chk' + p, 'pk-chk', PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       }
     }
+    if (hintAt) hintAt.cls += ' pk-hint';
 
     /* the middle: the pot as a number, the board */
     if (v && st) {

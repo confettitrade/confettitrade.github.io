@@ -238,6 +238,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-plus { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1.5px dashed var(--edge); color: var(--soft); background: transparent; }
 .pk-plus.is-picked { border: 2px solid var(--ink); color: var(--ink); background: var(--card); box-shadow: 0 0 0 4px rgba(42,37,32,.14); }
 .pk-plus.is-held { border-style: dotted; opacity: .6; }
+.pk-plus.pk-hint::after { content: "(click here to sit down)"; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; white-space: nowrap; font: 500 13px/1 var(--ui); color: var(--soft); pointer-events: none; }
 .pk-dbtn { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #fdfaf3; border: 1.2px solid #14110e;
   box-shadow: 0 2.5px 0 #14110e, 0 6px 6px -2px rgba(8,6,4,.6), inset 0 0 0 2.4px #fdfaf3, inset 0 0 0 3.1px rgba(42,37,32,.4); transition: left 260ms ease-in-out, top 260ms ease-in-out; }
 .pk-dbtn u { font: 700 9.5px/1 var(--brand); color: #2a2520; text-shadow: 0 .8px 0 #fff; }
