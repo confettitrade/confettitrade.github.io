@@ -673,7 +673,7 @@ p.pk-who b { color: var(--ink); font-weight: 600; }
 
 /* ======================= THE LOBBY: A SEAT CARD OVER THE BOOK =======================
    the desk is the site's paper without its dots. on it lies a bristol seat card with a kraft stub; under it the book,
-   one stock an area, edge to edge: kraft tickets, newsprint, bristol, the ink of a board. all text hangs on one edge
+   one stock an area, edge to edge: kraft tickets, newsprint, bristol, kraft again for the last. all text hangs on one edge
    (--m in from the screen) and a second edge stands 124px further in. four sizes of type: the name on the card (64),
    the heads and what has players (28), the text (17), the small print (13). red marks what is yours: a choice, a chair. */
 body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; --perf: #6e5a33; --news: #dedbd1; --red: #a33d4a; --m: 20px; background-image: none; }
@@ -751,7 +751,7 @@ body.pk-lobby-page { --bristol: #fffefa; --kraft: #cdb083; --kraft-d: #94753f; -
 .pk-tours, .pk-area { --hair: rgba(42,37,32,.2); padding: 22px var(--m) 28px; background: var(--news); }
 .pk-tours { --soft: #43371f; background: var(--kraft); }
 .pk-a-low { --hair: var(--line); background: var(--bristol); }
-.pk-a-high { --soft: #b9ad92; --hair: rgba(244,236,216,.26); --red: #d7646f; background: var(--ink); color: var(--paper); }
+.pk-a-high { --soft: #43371f; background: var(--kraft); }
 .pk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0 12px; border-top: 3px solid; }
 h2.pk-head { display: block; }
 .pk-head h2, h2.pk-head { margin-left: -.03em; font: 700 28px/32px var(--brand); letter-spacing: -.015em; }
@@ -763,10 +763,8 @@ h2.pk-head { display: block; }
 .pk-go.pk-own::after { content: none; }
 .pk-go.pk-own, .pk-colophon a { display: inline-block; margin: -12px 0; padding: 12px 0; }
 .pk-go:active::after { background: rgba(42,37,32,.08); }
-.pk-a-high .pk-go:active::after { background: rgba(244,236,216,.14); }
 .pk-go:focus-visible { box-shadow: none; }
 .pk-go:focus-visible::after { box-shadow: inset 0 0 0 2px #8b2020; }
-.pk-a-high .pk-go:focus-visible::after { box-shadow: inset 0 0 0 2px var(--paper); }
 /* tickets: one strip, a perforation between two, the price on the stub */
 .pk-tix { margin: 0 calc(0px - var(--m)); border-bottom: 1px dashed var(--perf); }
 .pk-tk { position: relative; display: grid; grid-template-columns: calc(var(--m) + 116px) minmax(0, 1fr); min-height: 68px; border-top: 1px dashed var(--perf); }
@@ -830,7 +828,7 @@ h2.pk-head { display: block; }
   .is-blank .pk-facts { min-height: 20px; }
   .pk-facts { max-width: none; }
 }
-@media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-a-high .pk-go:hover::after { background: rgba(244,236,216,.08); } .pk-opt:hover { color: var(--ink); } }
+@media (hover: hover) { .pk-go:hover::after { background: rgba(42,37,32,.04); } .pk-opt:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pk-stub { transition: none; } }
 
 /* the host sheet of the next release, as it is there */
