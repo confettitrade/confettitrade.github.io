@@ -837,7 +837,7 @@
         var o = item(list, 'seat' + p, 'pk-plus' + (sn && sn.reserved ? ' is-held' : '') + (S.pick === seat || (p === 1 && SHEETS.sitOpen && S.pick < 0) ? ' is-picked' : ''), p === 1 ? [195, 520] : lp, p === 1 ? [660, 536] : ld, p === 1 ? ['c', 'm'] : hv,
           { html: PLUS, tag: canSit ? 'button' : 'span', label: canSit ? (T() ? 'Take a seat' : 'Sit here') : '' });
         if (canSit && (!hintAt || p === 1)) hintAt = o;
-        if (canSit) (function (n) { o.on = T() ? function () { openEnter(tq() ? tq().level : S.enterLevel); } : function () { S.pick = n; openSit(); }; })(seat);
+        if (canSit) (function (n) { o.on = T() ? function () { openEnter(tq() ? tq().level : S.enterLevel); } : function () { S.pick = n; openSit(true); }; })(seat);
         continue;
       }
       var name = nameOf(sn.player), dealt = i !== undefined && st, folded = dealt && !live(i), turn = dealt && !end && ck && ck.seat === seat;
@@ -1183,7 +1183,7 @@
     }
     else if (me < 0 && S.snap && S.snap.seats.every(function (s) { return !s.free; })) {
       sig = 'full';
-      kids = [line('This table is full'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Find me a seat', function () { S.play = true; S.pick = -1; openSit(); }))];
+      kids = [line('This table is full'), h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Find me a seat', function () { S.play = true; S.pick = -1; openSit(true); }))];
     }
     if (!waiting) S.waitSince = 0;
     if (!waitingAny) S.waitHands = null;
@@ -1329,7 +1329,7 @@
     return { box: box, get: function () { return val; }, set: set, marks: marks };
   }
 
-  function openSit() {
+  function openSit(auto) {
     if (!S.conf || S.conn !== 'on' || sitting() || S.flow) return;
     var sh = sheetOf('sit', 'Sit down'), min = big(S.conf.minBuyIn), max = big(S.conf.maxBuyIn), busy = false;
     SHEETS.sitOpen = true; sh.onClose = function () { SHEETS.sitOpen = false; if (!busy) { S.pick = -1; } render(); };
@@ -1421,6 +1421,10 @@
     });
     paint(); if (S.acct && S.bal == null) readBalance();
     sh.open(); render();
+    if (auto === true && S.acct && S.bal != null && S.bal >= min && WALLET.who() && WALLET.who().account === S.acct && !S.privNew && !(S.priv && S.priv.table === S.table)) {
+      if (S.bal < pick.get()) pick.set((S.bal / 10000n) * 10000n);
+      go.click();
+    }
   }
 
   function copyInvite() {
