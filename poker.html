@@ -6,7 +6,7 @@
   <script src="poker-guard.js?v=poker2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Poker - confetti_</title>
-  <meta name="description" content="Hold’em cash tables on confetti_. Players against players, six seats, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
+  <meta name="description" content="Hold’em tournaments and cash tables on confetti_. Player against player, USDC on HyperEVM from your own wallet. Every hand is settled on chain.">
   <meta name="theme-color" content="#f4ecd8">
   <link rel="icon" href="favicon.ico?v=icon2" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=icon2">
@@ -16,8 +16,8 @@
   <meta name="application-name" content="Confetti">
   <meta property="og:site_name" content="Confetti">
   <meta property="og:title" content="Poker - confetti_">
-  <meta property="og:description" content="Hold’em cash tables. Players against players, six seats.">
-  <link rel="stylesheet" href="poker.css?v=poker30">
+  <meta property="og:description" content="Hold’em tournaments and cash tables. Player against player.">
+  <link rel="stylesheet" href="poker.css?v=poker31">
 </head>
 <body class="pk-page pk-lobby-page">
   <i id="cash"></i><i id="tournaments"></i>
@@ -32,27 +32,42 @@
     </header>
 
     <main>
-      <div class="pk-pagehead">
-        <h1>Poker</h1>
-        <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
-        <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
+      <div class="pk-stand">
+        <div class="pk-pagehead">
+          <h1>Poker</h1>
+          <span class="pk-w" id="pkW" hidden>Your wallet <b id="pkBal" aria-live="polite">$—</b></span>
+          <button class="pk-key" id="pkSignIn" type="button" hidden>Sign in</button>
+        </div>
+        <p class="pk-lede" id="pkLede">You play hold&rsquo;em against other players from your wallet, so there&rsquo;s no deposit.</p>
+        <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
+        <nav class="pk-choose" id="pkChoose" aria-label="Tournaments or cash tables">
+          <a class="pk-way" href="#tournaments"><b>Tournaments</b><span>One price for every player. It starts when the last seat is taken.</span><u aria-hidden="true">→</u></a>
+          <a class="pk-way" href="#cash"><b>Cash tables</b><span>Sit down with your buy-in and get up when you like.</span><u aria-hidden="true">→</u></a>
+        </nav>
+        <section class="pk-card" id="pkCard" aria-label="Your seat"></section>
+        <p class="pk-else" id="pkElse"></p>
+        <p class="pk-other"><a class="pk-plain" id="pkOther" href="#tournaments"></a></p>
       </div>
-      <p class="pk-lede" id="pkLede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">verify it</a> after it is played.</p>
-      <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
-      <nav class="pk-choose" id="pkChoose" aria-label="Tournaments or cash tables">
-        <a class="pk-way" href="#tournaments"><b>Tournaments</b><span>One price for every player. It starts when the last seat is taken.</span><u aria-hidden="true">→</u></a>
-        <a class="pk-way" href="#cash"><b>Cash tables</b><span>Sit down with your buy-in and get up when you like.</span><u aria-hidden="true">→</u></a>
-      </nav>
-      <p class="pk-switch pk-switch-c"><a class="pk-plain" href="#tournaments">See the tournaments</a></p>
-      <p class="pk-switch pk-switch-t"><a class="pk-plain" href="#cash">See the cash tables</a></p>
-      <div class="pk-tours" id="pkTours" hidden></div>
-      <div class="pk-stakes" id="pkStakes"></div>
+
+      <div class="pk-book" id="pkBook">
+        <div class="pk-tours" id="pkTours"></div>
+        <div class="pk-stakes" id="pkStakes"></div>
+        <section class="pk-rules" id="pkRules" aria-labelledby="pkRulesH">
+          <h2 class="pk-head" id="pkRulesH">House rules</h2>
+          <dl>
+            <div><dt>Buy-in</dt><dd>What you bring to a table. It leaves your wallet when you sit down and comes back when you get up.</dd></div>
+            <div><dt>Blinds</dt><dd>The two figures of a game, the forced bets of every hand.</dd></div>
+            <div><dt>Tournament</dt><dd>One price for every player, and it starts when its last seat is taken.</dd></div>
+          </dl>
+        </section>
+        <p class="pk-colophon">Every hand is settled on chain and you can <a class="pk-plain" id="pkHow" href="#check">verify one</a> after it&rsquo;s played. <span id="pkDealt"></span></p>
+      </div>
     </main>
   </div>
 
   <script src="gamewallet.js?v=flip7" defer></script>
   <script src="confetti-names.js?v=names1" defer></script>
   <script src="poker-chat.js?v=chat2" defer></script>
-  <script src="poker.js?v=poker17" defer></script>
+  <script src="poker.js?v=poker20" defer></script>
 </body>
 </html>
