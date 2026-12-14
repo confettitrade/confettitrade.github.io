@@ -562,9 +562,26 @@
     if (box._lim !== lim) { box.style.maxHeight = lim; box._lim = lim; }
   }
 
+  var VOICE = null;
+  function voiceSync() {
+    if (!VOICE && window.ConfettiVoice && el.fit) VOICE = window.ConfettiVoice.table({ host: el.fit, name: nameOf, sheet: function (title) { return sheetOf('voice', title); },
+      send: function (m) { return S.player ? S.player.request(m) : Promise.reject(new Error('not connected')); } });
+    if (!VOICE) return;
+    var p = S.player, c = p && p.config, plates = {}, me = mySeat();
+    for (var n = 0; n < 6 && S.snap; n++) { var sn = seatOf(n); if (sn && sn.player) plates[String(sn.player).toLowerCase()] = n === me ? NODES.plate : NODES['seat' + placeOf(n)]; }
+    VOICE.sync({ voice: !!(c && c.voice === true && S.poker && S.poker.voice !== false), seated: !!(sitting() && mySnap()), live: !!(p && p.loggedIn && S.conn === 'on'), table: S.table, me: S.acct,
+      dealt: !!(S.hand && S.hand.me >= 0 && !S.end), inHand: !(c && c.voiceInHand === false), plates: plates });
+  }
+  function voiceMsg(m) {
+    if (m.t === 'voice_state' && S.player && S.player.config) S.player.config.voice = !!m.on;
+    if (VOICE) VOICE.receive(m);
+    if (m.t === 'voice_state') voiceSync();
+  }
+
   function onRaw(m) {
     if (m.t === 'chat' || m.t === 'chat_state') { onChat(m); return; }
     if (T() && onRawT(m)) return;
+    if (typeof m.t === 'string' && m.t.indexOf('voice_') === 0) { voiceMsg(m); return; }
     if (m.t !== 'queued' && m.table !== undefined && Number(m.table) !== S.table) return;
     if (m.t === 'turn') { S.turn = { seat: m.seat, index: Number(m.index), handId: Number(m.handId), actUntil: m.actUntil, until: m.until, bankMs: m.bankMs }; S.notice = null; render(); }
     else if (m.t === 'queued') { if (S.onQueued) S.onQueued(); }
@@ -939,6 +956,7 @@
     paintChrome();
     paintAct();
     chatFit();
+    voiceSync();
   }
   function ownNode(html) { var t = document.createElement('span'); t.innerHTML = html; return t.firstChild; }
   function fitLabel(at, hv, name, words) {
@@ -1463,6 +1481,7 @@
     else if (S.table && !T()) add(list, btn(null, ['Invite a friend', h('i', null, 'copy a link to this table')], function () { sh.close(); copyInvite(); }));
     if (S.acct && NAMES) add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.acct) || 'not set')], go(function () { PK.openName(NAMES, S.acct, function () { render(); }); })));
     if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
+    if (VOICE && VOICE.shown) add(list, btn(null, ['Voice chat', h('i', null, VOICE.label())], go(function () { VOICE.open(); })));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
     if (seated && !T()) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
     if (!T() && S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
