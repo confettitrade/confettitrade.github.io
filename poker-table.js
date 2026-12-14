@@ -348,7 +348,7 @@
     if (account) { o.address = account; o.signTyped = signTyped; if (kept && /^0x[0-9a-f]{64}$/.test(kept.sessionKey || '')) { o.sessionKey = kept.sessionKey; o.state = kept.state; } }
     else o.ownKey = P.newKey();
     var p = new P.Player(o), inner = p.onMessage;
-    p.onMessage = function (m) { if (m && m.t === 'dealin_request') watchDealIn(p, m); return inner.call(p, m).then(function () { if (S.player === p) onRaw(m); }); };
+    p.onMessage = function (m) { if (m && m.t === 'dealin_request') { S.dealinAt = Date.now(); S.dealinFor = Number(m.handId); watchDealIn(p, m); } return inner.call(p, m).then(function () { if (S.player === p) onRaw(m); }); };
     var mine = function (fn) { return function (a) { if (S.player !== p) return; try { fn(a); } catch (e) { console.error('poker page: ' + (e && e.stack || e)); } }; };
     p.on('table', mine(onTable)).on('hand_start', mine(onHandStart)).on('cards', mine(function () { render(); })).on('action', mine(onAction))
       .on('announced', mine(function (a) { S.notice = { seat: mySeat(), index: a.message.index, until: Number(a.message.until) }; checkNotice(p, a.message); render(); }))
@@ -677,6 +677,48 @@
   function autocashHere() { return !!(!T() && S.poker && S.poker.autocash !== false && S.conf && S.conf.autocash === true && S.player && S.player.holdLeave); }
   function holdLeave(p, table) {
     return p.holdLeave(table).then(function () { S.autoOn = true; render(); }, function () { S.autoOn = false; render(); });
+  }
+  function needSign(me, ms) { return !!(me >= 0 && ms && !S.leaving && !ms.leaving && S.autoOn === false && autocashHere() && !(big(ms.stack) < bb())); }
+  function signAsk(sitId) {
+    if (S.signAsked !== sitId && !document.querySelector('dialog.sm-sheet[open]')) {
+      S.signAsked = sitId;
+      setTimeout(function () {
+        if (!needSign(mySeat(), mySnap()) || S.autoBusy) return;
+        var sh = sheetOf('sign', 'Sign to keep playing');
+        add(sh.body, h('p', 'pk-sub', 'Your seat has no auto cash-out signed, so the table is not dealing you in. Sign it and you are dealt in again from the next hand, in the same seat.'));
+        add(sh.body, h('p', 'pk-sub', 'If you leave or lose your connection, it pays your chips back to your own wallet, and to no one else. It is a signature, with no gas.'));
+        add(sh.foot, [btn('sm-btn is-ghost', 'Not now', function () { sh.close(); }), btn('sm-btn is-primary', 'Sign to play', function () { sh.close(); signToPlay(); })]);
+        sh.open();
+      }, 0);
+    }
+    if (S.autoOutFor === sitId) return;
+    S.autoOutFor = sitId;
+    var at = Date.now() + 30000;
+    (function later() {
+      setTimeout(function () {
+        var ms2 = mySnap();
+        if (S.autoOutFor !== sitId || !needSign(mySeat(), ms2) || ms2.sitId !== sitId || ms2.out) return;
+        if (Date.now() < at || (S.hand && S.hand.me >= 0 && !S.end) || (Date.now() - (S.dealinAt || 0) < 20000 && !(S.hand && Number(S.hand.view.handId) >= S.dealinFor))) return later();
+        S.autoSatOut = sitId;
+        if (S.player && S.player.sitOut) S.player.sitOut(S.table).catch(function () {});
+      }, 2000);
+    })();
+  }
+  function signToPlay() {
+    if (S.autoBusy || !S.player) return;
+    S.autoBusy = true; paintAct();
+    var p2 = S.player, t2 = S.table;
+    holdLeave(p2, t2).then(function () {
+      S.autoBusy = false;
+      if (S.player !== p2) return;
+      if (S.autoOn) {
+        S.autoOutFor = 0;
+        var m2 = mySnap();
+        if (S.autoSatOut || (m2 && m2.out)) { S.autoSatOut = 0; imBack(); }
+        if (SHEETS.sign && SHEETS.sign.isOpen) SHEETS.sign.close();
+      }
+      render();
+    });
   }
   window.addEventListener('pagehide', function () { if (S.player && S.player.bye && sitting()) S.player.bye(S.table); });
   function onShown(s) {
@@ -1120,6 +1162,12 @@
           : 'Waiting for ' + nameOf(wsn.player) + ': ' + mmss(wck.left) + (wck.phase === 'notice' ? ' of the last call left.' : ' of extra time left.')));
       }
     }
+    else if (!T() && !inMine && needSign(me, ms)) {
+      signAsk(ms.sitId);
+      sig = 'autooff' + (S.autoBusy ? 'b' : '');
+      var ak2 = key('pk-dark' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Sign to play', signToPlay); ak2.disabled = !!S.autoBusy;
+      kids = [line('You are not dealt in until you sign auto cash-out. If you leave or lose your connection, it pays your chips back to your own wallet. One signature, no gas. You keep your seat.'), h('div', 'pk-act-b pk-k1', ak2)];
+    }
     else if (S.canShow && !inMine && S.player && S.player.canShowCards && S.player.canShowCards(S.table) && !(me >= 0 && ms && ms.out && !S.leaving)) {
       var canCheck = !!(end && end.settled && S.hist.length && S.hist[0].handId === end.handId);
       sig = 'show' + S.canShow.handId + (S.showBusy ? 'b' : '') + (canCheck ? 'c' : '');
@@ -1132,16 +1180,6 @@
       kids = [h('div', 'pk-act-b pk-k1', key('pk-quiet', 'Verify this hand\u2019s fairness', function () { openCheck(S.hist[0]); }))];
     }
     else if (T()) { var ta = tourneyAct(me, ms); sig = ta.sig; kids = ta.kids; }
-    else if (me >= 0 && ms && !S.leaving && S.autoOn === false && autocashHere() && !inMine && !end && !(big(ms.stack) < bb())) {
-      if (S.autoSatOut !== ms.sitId && S.player && S.player.sitOut) { S.autoSatOut = ms.sitId; S.player.sitOut(S.table).catch(function () {}); }
-      sig = 'autooff' + (S.autoBusy ? 'b' : '');
-      var ak2 = key('pk-dark' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Sign to play', function () {
-        S.autoBusy = true; paintAct();
-        var p2 = S.player, t2 = S.table;
-        holdLeave(p2, t2).then(function () { S.autoBusy = false; if (S.autoOn && S.autoSatOut && p2 && p2.sitIn) { S.autoSatOut = 0; p2.sitIn(t2).catch(function () {}); } render(); });
-      });
-      kids = [line('To be dealt in, sign auto cash-out. If you leave or lose your connection, it pays your chips back to your own wallet. It is a signature, with no gas.'), h('div', 'pk-act-b pk-k1', ak2)];
-    }
     else if (me >= 0 && ms && !S.leaving) {
       S.mineSeen = ms.sitId; S.mineStack = ms.stack;
       var broke = big(ms.stack) < bb() && !inMine;
