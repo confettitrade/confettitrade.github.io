@@ -180,7 +180,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-seat.is-fold .pk-av { opacity: .5; filter: saturate(.5); }
 .pk-seat.is-turn .pk-av, .pk-plate.is-turn .pk-av { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 1.5px rgba(244,236,216,.55); }
 .pk-plate b { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-@media (max-width: 899px) { .pk-raising #pkInvite, .pk-raising #pkCash { visibility: hidden; } }
+@media (max-width: 899px) { .pk-raising #pkInvite, .pk-raising #pkCash, .pk-raising #pkAdd { visibility: hidden; } }
 .pk-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(244,236,216,.2); }
 .pk-bar u { display: block; height: 100%; width: 100%; background: var(--paper); transform-origin: 0 50%; }
 .pk-bar.is-bank u { background: repeating-linear-gradient(90deg, var(--paper) 0 5px, transparent 5px 8px); }
@@ -482,6 +482,9 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 
 .pk-cashkey { position: absolute; right: 8px; bottom: 8px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pk-cashkey[hidden] { display: none; }
+.pk-cashkey.pk-addkey { bottom: 54px; }
+@media (min-width: 900px) { .pk-cashkey.pk-addkey { bottom: 66px; } }
+@media (max-width: 899px) { .pk-cashkey.pk-addkey.pk-addkey { bottom: 46px; } }
 .pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-cashkey { right: 16px; bottom: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
 

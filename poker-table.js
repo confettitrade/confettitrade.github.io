@@ -1512,6 +1512,14 @@
     k.hidden = !on;
     if (on && S.cashAsk) { S.cashAsk = false; setTimeout(openLeave, 350); }
     if (on) { var w = 'Cash out ' + usd(liveStack()); if (k.textContent !== w) k.textContent = w; }
+    var a = document.getElementById('pkAdd');
+    if (!a) {
+      a = h('button', 'pk-key pk-cashkey pk-addkey', '+ Add money'); a.id = 'pkAdd'; a.type = 'button';
+      a.addEventListener('click', function () { openTopUp(); });
+      el.fit.appendChild(a);
+    }
+    a.hidden = !on;
+    if (on) { var aw = S.topupPending ? '+ ' + usd(S.topupPending) + ' next hand' : '+ Add money'; if (a.textContent !== aw) a.textContent = aw; }
   }
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
