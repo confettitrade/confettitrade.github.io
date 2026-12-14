@@ -550,6 +550,20 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 
 @media (max-width: 899px) { .pk-invitekey, .pk-cashkey { bottom: 4px; height: 38px; font-size: 14px; padding: 0 12px; } }
 
+#cash, #tournaments { position: absolute; top: 0; }
+.pk-choose { display: grid; gap: 14px; margin-top: 16px; }
+.pk-way { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 20px 18px 22px 20px; color: var(--ink); background: var(--card); border: 1px solid var(--edge); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 4px 0 var(--edge), 0 10px 14px -6px rgba(42,37,32,.35); touch-action: manipulation; }
+.pk-way b { font: 700 32px/36px var(--brand); letter-spacing: -.015em; }
+.pk-way span { grid-column: 1; font-size: 16px; line-height: 22px; color: var(--soft); }
+.pk-way u { grid-column: 2; grid-row: 1 / span 2; text-decoration: none; font: 500 30px/1 var(--ui); }
+.pk-way:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 0 var(--edge), 0 4px 8px -4px rgba(42,37,32,.35); }
+.pk-way:focus-visible { outline: 2px solid #8b2020; outline-offset: 3px; }
+.pk-switch { margin: 14px 0 0; font-size: 16px; }
+@media (min-width: 900px) { .pk-choose { grid-template-columns: 1fr 1fr; gap: 20px; max-width: 880px; } .pk-way { padding: 28px 24px 30px 26px; } .pk-way b { font-size: 40px; line-height: 44px; } }
+:is(#cash, #tournaments):target ~ .pk-wrap .pk-choose { display: none; }
+#cash:target ~ .pk-wrap :is(#pkTours, .pk-switch-t) { display: none; }
+#tournaments:target ~ .pk-wrap :is(#pkStakes, .pk-switch-c) { display: none; }
+body.pk-lobby-page:not(:has(:is(#cash, #tournaments):target)) :is(#pkTours, #pkStakes, .pk-switch) { display: none; }
 .pk-tours { margin-top: 4px; }
 .pk-tours .pk-label { margin: 18px 0 6px; }
 .pk-tours .pk-tnow { margin-top: 16px; }

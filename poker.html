@@ -17,9 +17,10 @@
   <meta property="og:site_name" content="Confetti">
   <meta property="og:title" content="Poker - confetti_">
   <meta property="og:description" content="Hold’em cash tables. Players against players, six seats.">
-  <link rel="stylesheet" href="poker.css?v=poker29">
+  <link rel="stylesheet" href="poker.css?v=poker30">
 </head>
 <body class="pk-page pk-lobby-page">
+  <i id="cash"></i><i id="tournaments"></i>
 
   <div class="pk-wrap" id="pkLobby">
     <header class="pk-top">
@@ -38,6 +39,12 @@
       </div>
       <p class="pk-lede" id="pkLede">Hold&rsquo;em cash tables. Players against players, six seats. Every hand is settled on chain, and you can <a class="pk-plain" id="pkHow" href="#check">verify it</a> after it is played.</p>
       <p class="pk-say" id="pkSay" role="status" aria-live="polite"></p>
+      <nav class="pk-choose" id="pkChoose" aria-label="Tournaments or cash tables">
+        <a class="pk-way" href="#tournaments"><b>Tournaments</b><span>One price for every player. It starts when the last seat is taken.</span><u aria-hidden="true">→</u></a>
+        <a class="pk-way" href="#cash"><b>Cash tables</b><span>Sit down with your buy-in and get up when you like.</span><u aria-hidden="true">→</u></a>
+      </nav>
+      <p class="pk-switch pk-switch-c"><a class="pk-plain" href="#tournaments">See the tournaments</a></p>
+      <p class="pk-switch pk-switch-t"><a class="pk-plain" href="#cash">See the cash tables</a></p>
       <div class="pk-tours" id="pkTours" hidden></div>
       <div class="pk-stakes" id="pkStakes"></div>
     </main>
