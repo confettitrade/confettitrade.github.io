@@ -1133,9 +1133,14 @@
     }
     else if (T()) { var ta = tourneyAct(me, ms); sig = ta.sig; kids = ta.kids; }
     else if (me >= 0 && ms && !S.leaving && S.autoOn === false && autocashHere() && !inMine && !end && !(big(ms.stack) < bb())) {
+      if (S.autoSatOut !== ms.sitId && S.player && S.player.sitOut) { S.autoSatOut = ms.sitId; S.player.sitOut(S.table).catch(function () {}); }
       sig = 'autooff' + (S.autoBusy ? 'b' : '');
-      var ak2 = key('pk-quiet' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Turn on auto cash-out', function () { S.autoBusy = true; paintAct(); holdLeave(S.player, S.table).then(function () { S.autoBusy = false; render(); }); });
-      kids = [line('Auto cash-out is off for this seat.'), h('div', 'pk-act-b pk-k1', ak2)];
+      var ak2 = key('pk-dark' + (S.autoBusy ? ' is-busy' : ''), S.autoBusy ? 'Confirm in your wallet…' : 'Sign to play', function () {
+        S.autoBusy = true; paintAct();
+        var p2 = S.player, t2 = S.table;
+        holdLeave(p2, t2).then(function () { S.autoBusy = false; if (S.autoOn && S.autoSatOut && p2 && p2.sitIn) { S.autoSatOut = 0; p2.sitIn(t2).catch(function () {}); } render(); });
+      });
+      kids = [line('To be dealt in, sign auto cash-out. If you leave or lose your connection, it pays your chips back to your own wallet. It is a signature, with no gas.'), h('div', 'pk-act-b pk-k1', ak2)];
     }
     else if (me >= 0 && ms && !S.leaving) {
       S.mineSeen = ms.sitId; S.mineStack = ms.stack;
