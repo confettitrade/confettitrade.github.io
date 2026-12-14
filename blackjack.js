@@ -300,6 +300,7 @@
     if (m.t === 'refused') {
       if (!g) return;
       if (!g.gameId && (!m.nonce || m.nonce === g.nonce)) { GAME = null; if (!GS.S.demo) GS.readSoon(); GS.say(refusedWords(m.why), false, 9000); paintAll(); paintMid(); paintTags(false); return; }
+      if (/^(usdc approval too low|session budget used up|no session key|session expired)$/.test(String(m.why || '')) && !GS.S.demo) setTimeout(function () { GS.readSoon(); GS.openSetup('Set up again to keep playing. Nothing was taken.'); }, 400);
       if (m.gameId === g.gameId && (g.pend || g.wait)) { g.kinds.pop(); g.pend = ''; g.wait = ''; g.pendSplit = false; g.pendDouble = false; g.turn = g.lastTurn; sync(); GS.say(refusedWords(m.why), false, 8000); paintAll(); }
       return;
     }
@@ -364,6 +365,13 @@
     return { u: Math.max(0, Math.min(w, t)), by: w < 4 && w <= t ? 'wallet' : t < 4 ? 'table' : '' };
   }
   var COVERS = ['', 'the hand, not a double or a split', 'a double or a split, not both', 'a split and one double'];
+  function setupLeft(a) {
+    var S = GS.S;
+    if (S.demo || !S.account || S.bal == null || !(a > 0)) return null;
+    var left = S.allowance / 1e6;
+    if (S.sess) left = Math.min(left, S.sess.left6 / 1e6);
+    return left + 1e-9 < 4 * a && S.bal + 1e-9 >= 2 * a ? Math.max(0, left) : null;
+  }
   function problem() { return GS.problem(P.usd, 0); }
   function limitProblem(amount) {
     var L = limits(1);
@@ -600,7 +608,14 @@
     var gt = GS.gate();
     if (gt) { if (gt.act) GS.press(gt.act); paintAll(); return; }
     if (problem()) { paintAll(); return; }
-    if (k.act === 'deal' && (!g || g.over)) deal();
+    if (k.act === 'deal' && (!g || g.over)) {
+      var left = setupLeft(P.usd);
+      if (left != null && P.topAsked !== P.usd) {
+        P.topAsked = P.usd;
+        GS.openSetup('This device may stake ' + usd(left) + ' more: enough for this hand, not a split or a double. Raise the limit here, or close this and press Deal to play the hand as it is.'); paintAll(); return;
+      }
+      deal();
+    }
   }
   function shareWin() {
     var L = P.last;

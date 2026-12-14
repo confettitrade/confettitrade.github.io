@@ -291,9 +291,9 @@
     var SET = { sh: null, budget: 5000, busy: '', err: '', R: null };
     function step(box) { var s = { n: h('div', 'sm-st'), m: h('span', 'sm-m', '✓'), b: h('b'), i: h('i') }; add(s.n, [s.m, h('span', null, [s.b, s.i])]); box.appendChild(s.n); return s; }
     function setStep(s, state, b, i) { s.n.className = 'sm-st is-' + state; txt(s.b, b); txt(s.i, i); }
-    function openSetup() {
+    function openSetup(note) {
       var sh = SET.sh || (SET.sh = sheet('Setup')), r = SET.R = {}, w = S.walletName || 'your wallet', box = h('div', 'sm-steps is-tight');
-      SET.busy = ''; SET.err = '';
+      SET.busy = ''; SET.err = ''; SET.note = typeof note === 'string' ? note : '';
       txt(sh.title, 'Set up to play ' + o.name); sh.body.textContent = ''; sh.foot.textContent = '';
       add(sh.body, h('p', 'sm-fine', ['Once, in ' + w + ': two confirmations. After that every ' + o.unit + ' and every ' + o.choice + ' is yours with ', h('b', null, 'no wallet window'), '. Your USDC stays in your wallet until a ' + o.unit + ' is placed.' + (o.heldWords ? ' ' + o.heldWords : '')]));
       add(sh.body, h('div', 'sm-label gs-budget', 'The most this device may stake in all'));
@@ -324,7 +324,7 @@
       txt(r.fine, 'End it any time: Menu, Stop playing on this device.' + (S.hype != null && S.hype < 300000000000000 ? ' The two confirmations need a little HYPE for the network (about 0.001); your wallet has next to none. Playing itself needs none.' : ' Playing itself needs no HYPE: the game server pays for every game.'));
       var label = busy === 'wallet' ? 'Confirm in ' + (S.walletName || 'your wallet') + '…' : busy === 'allow' ? 'Allowing USDC…' : busy === 'session' ? 'Setting up…' : a ? 'Let this device play' : 'Allow ' + b + ' of USDC';
       txt(r.go, label); r.go.classList.toggle('is-busy', !!busy);
-      txt(r.say, SET.err); r.say.classList.toggle('is-bad', !!SET.err);
+      txt(r.say, SET.err || SET.note || ''); r.say.classList.toggle('is-bad', !!SET.err);
     }
     function setupGo() {
       if (SET.busy) return;
