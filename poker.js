@@ -730,6 +730,17 @@
     var on = tabs.filter(function (t) { return t.seated > 0 || mine.indexOf(t.table) >= 0; });
     var state = lev.closing ? 'Closing' : n ? n + ' playing' : free ? '' : 'Full', buy = mine.length ? (l.seats[0] ? usd(l.seats[0].stack) + ' on the table' : '') : 'Buy-in ' + bring(lob);
     var way = mine.length ? go('Back to your seat', href + '&t=' + mine[0]) : free && !lev.closing ? go('Sit', href + '&play=1', 'Sit down at ' + st + ', buy-in ' + bring(lob)) : null;
+    if (!mine.length && free && !lev.closing) {
+      var best = tabs.filter(function (t) { return t.free > 0; })[0], of = best ? seatsOf(l, best) : 6, sat = best ? Number(best.seated) || 0 : 0;
+      var key = link('pk-sitkey' + (n ? ' is-sit' : ''), [h('b', null, n ? 'Join them' : 'Sit down'), h('span', 'pk-arrow', '→'), n ? h('span', 'pk-glass', 'Click here to sit down') : null], href + '&play=1');
+      key.setAttribute('aria-label', 'Sit down at ' + st + ', buy-in ' + bring(lob));
+      box.className += ' pk-seatrow';
+      box.addEventListener('click', function (ev) { if (!ev.target.closest('a')) location.href = key.href; });
+      add(box, [h('div', 'pk-sr-t', [h('b', 'pk-sr-st', st), h('i', null, 'Buy-in ' + bring(lob)), h('i', 'pk-sr-n' + (n ? ' is-on' : ''), n ? n + ' playing now' : 'Empty table, be the first')]),
+        art(sat, of, { hand: best && best.inHand }), key]);
+      on.forEach(function (t) { var nm = tableName(lev, t.table); add(box, link('pk-watch', 'Watch ' + nm + ' (' + t.seated + ' of ' + seatsOf(l, t) + ')', href + '&t=' + t.table)); });
+      return box;
+    }
     if (l.live || mine.length) add(box, h('div', 'pk-ln pk-game', [mark ? h('u', 'pk-mark') : null, h('p', 'pk-g1', [h('b', null, st), h('i', 'pk-state', state)]), h('p', 'pk-g2', [h('i', null, buy), way])]));
     else add(box, h('div', 'pk-ln pk-one', [mark ? h('u', 'pk-mark') : null, h('b', null, st), h('i', null, (state ? state + ', ' : '') + buy), way]));
     on.forEach(function (t) {
@@ -807,6 +818,7 @@
       el.tix.style.minHeight = el.stakes.style.minHeight = '';
     }
     paintSide();
+    el.root.classList.toggle('is-list', sideNow() === 'cash' && !mineNow());
     v = paintCard();
     txt(el.note, v.note || elsewhere(v));
     paintTours(); paintCash();
