@@ -608,8 +608,10 @@
     el.stub.textContent = '';
     if (v.go) {
       el.stub.href = v.href; el.stub.setAttribute('aria-label', v.aria); el.stub.removeAttribute('aria-disabled');
-      add(el.stub, [h('b', 'pk-do', v.go), h('span', 'pk-cost', v.cost), h('span', 'pk-arrow', '→')]);
-    } else { el.stub.removeAttribute('href'); el.stub.removeAttribute('aria-label'); el.stub.setAttribute('aria-disabled', 'true'); }
+      var sit = v.go === 'Sit down' || v.go === 'Take a seat';
+      el.stub.classList.toggle('is-sit', sit);
+      add(el.stub, [h('b', 'pk-do', v.go), h('span', 'pk-cost', v.cost), h('span', 'pk-arrow', '→'), sit ? h('span', 'pk-glass', 'Click here to sit down') : null]);
+    } else { el.stub.classList.remove('is-sit'); el.stub.removeAttribute('href'); el.stub.removeAttribute('aria-label'); el.stub.setAttribute('aria-disabled', 'true'); }
     el.leave.hidden = !v.leave;
     if (v.leave) { txt(el.leave, v.leave[0]); el.leave.href = v.leave[1]; }
     return v;

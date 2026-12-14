@@ -676,6 +676,17 @@ body.pk-lobby-page { --ui: "Soehne Fig", Soehne, Inter, system-ui, -apple-system
 .pk-do { margin-left: -.03em; font: 700 28px/30px var(--brand); letter-spacing: -.015em; white-space: nowrap; }
 .pk-cost { font-weight: 600; text-align: right; }
 .pk-arrow { font: 500 28px/30px var(--ui); }
+.pk-stub[href] { --soft: #d9cfb8; margin: 4px 12px 14px; min-height: 60px; padding: 13px 16px 14px 18px; color: var(--paper); background: var(--ink); border: 1px solid #0f0d0b; border-radius: 12px; box-shadow: 0 4px 0 #0f0d0b, 0 9px 14px -5px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.2); }
+.pk-stub[href]::before, .pk-stub[href]::after { content: none; }
+.pk-stub[href]:active { transform: translateY(3px); margin-bottom: 14px; border-bottom-width: 1px; box-shadow: 0 1px 0 #0f0d0b, 0 4px 8px -4px rgba(20,17,14,.62), inset 0 1px 0 rgba(255,255,255,.2); }
+.pk-stub[href]:focus-visible { box-shadow: 0 4px 0 #0f0d0b, 0 0 0 3px var(--paper), 0 0 0 5px #8b2020; }
+.pk-stub[href] .pk-cost { color: var(--paper); }
+.pk-stub[href].is-sit { overflow: hidden; row-gap: 3px; background: linear-gradient(180deg, #4a4138 0%, #332d27 46%, #26211c 54%, #2a2520 100%); }
+.pk-stub[href].is-sit::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -45%; right: auto; width: 34%; height: auto; border-radius: 0; background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.34), rgba(255,255,255,0)); transform: skewX(-18deg); animation: pk-sheen 2.8s ease-in-out infinite; pointer-events: none; }
+.pk-glass { grid-column: 1 / -1; font: 600 13px/16px var(--ui); letter-spacing: .01em; color: #fff6dc; animation: pk-glow 1.5s ease-in-out infinite alternate; }
+@keyframes pk-sheen { 0% { left: -45%; } 55%, 100% { left: 125%; } }
+@keyframes pk-glow { from { opacity: .7; text-shadow: 0 0 4px rgba(255,232,160,.35); } to { opacity: 1; text-shadow: 0 0 9px rgba(255,232,160,.95), 0 0 18px rgba(255,210,110,.55); } }
+@media (prefers-reduced-motion: reduce) { .pk-stub[href].is-sit::after, .pk-glass { animation: none; } .pk-stub[href].is-sit::after { display: none; } }
 .pk-leave { margin-top: 16px; }
 #cash, #tournaments { position: absolute; top: 0; }
 .pk-choose { display: grid; gap: 14px; margin-top: 16px; }
