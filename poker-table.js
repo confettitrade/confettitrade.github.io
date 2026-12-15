@@ -8,6 +8,8 @@
   var WALLET = PK.WALLET, STORE = PK.STORE, R = P.rules;
   var f1 = function (n) { return (+n).toFixed(1); };
   var reduced = function () { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  var ODDS = window.ConfettiPokerOdds || null;
+  var showHand = function () { return !!ODDS && PK.lsGet('confetti.poker.showhand') !== 'off'; };
 
   var SUIT = {
     s: 'M50 5C42 20 30 30 18 40 6 50 4 64 12 74 20 83 34 82 44 73 43 83 39 90 31 95L69 95C61 90 57 83 56 73 66 82 80 83 88 74 96 64 94 50 82 40 70 30 58 20 50 5Z',
@@ -292,6 +294,28 @@
     }
     return [best, five];
   }
+  function oddsNow(hand, v, st) {
+    var board = hand.book.board(), me = hand.me, idx = [], hands = [];
+    var known = function (q) { var x = hand.book.hole(q); return x.length === 2 && x.indexOf(undefined) < 0 ? x.slice() : null; };
+    v.seats.forEach(function (_, q) { if ((st.folded & (1 << q)) === 0) { idx.push(q); hands.push(known(q)); } });
+    var myHole = me >= 0 ? known(me) : null, at = idx.indexOf(me);
+    var out = { mine: null, of: idx.length - (at >= 0 ? 1 : 0), shown: {}, words: '', more: '' };
+    if (myHole) {
+      if (!board.length) { out.words = ODDS.startWords(myHole); out.more = ODDS.strength(myHole).words; }
+      else { out.words = handWords(ODDS.bestScore(P.handrank, myHole.concat(board))); out.more = ODDS.draws(P.handrank, myHole, board).words; }
+    }
+    var others = hands.some(function (x, k) { return x && idx[k] !== me; });
+    if (idx.length < 2 || !((at >= 0 && myHole) || others)) return myHole ? out : null;
+    var key = v.handId + '|' + idx.join('.') + '|' + hands.map(function (x) { return x ? x.join('.') : '-'; }).join('/') + '|' + board.join('.');
+    var res = ODDS.want(P.handrank, key, hands, board, function () { render(); });
+    if (res) {
+      out.exact = res.exact; out.hidden = hands.filter(function (x, k) { return !x && idx[k] !== me; }).length;
+      if (at >= 0 && myHole) out.mine = res.share[at];
+      hands.forEach(function (x, k) { if (x && idx[k] !== me) out.shown[idx[k]] = res.share[k]; });
+    }
+    return out;
+  }
+  var pct = function (x) { return Math.round(x * 100) + '%'; };
   window.ConfettiPokerDeck = {
     cardNode: cardNode, handWords: handWords, bestFive: bestFive,
     verify: function (rec, level, poker) { if (!S.player) { S.level = level; S.poker = poker; S.rpc = S.rpc || chainReader(poker); } openCheck(rec); }
@@ -880,6 +904,8 @@
     var live = function (i) { return (st.folded & (1 << i)) === 0; }, allIn = function (i) { return (st.allIn & (1 << i)) !== 0; };
     var checked = function (i) { return (st.acted & (1 << i)) !== 0 && st.roundBet[i] === 0n && live(i) && !allIn(i); };
     var myIdx = hand ? hand.me : -1;
+    var odds = showHand() && v && st && !end ? oddsNow(hand, v, st) : null;
+    S.oddsLine = null;
 
     var bSeat = v ? v.seats[v.button].seat : snap && snap.lastButton !== undefined && seatOf(snap.lastButton) && !seatOf(snap.lastButton).free ? snap.lastButton : -1;
     var dp = bSeat >= 0 ? [PLACE.dealer('ph', placeOf(bSeat)), PLACE.dealer('dk', placeOf(bSeat))] : [[231, 97], [722, 124]];
@@ -919,6 +945,11 @@
         if (shown && !folded) {
           var five = end && end.fives[i] || null, wonIt = end && end.winners.indexOf(i) >= 0;
           item(list, 'shown' + p, 'pk-shown' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'], { cards: hand.book.hole(i).map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M', cls: five && wonIt && five.indexOf(c) < 0 ? 'pk-dim' : '' }; }) });
+          if (odds && odds.shown[i] != null) {
+            var sp = PLACE.shown('ph', p), sd = PLACE.shown('dk', p), eqw = pct(odds.shown[i]);
+            item(list, 'eq' + p, 'pk-eq', [sp[0], sp[1] + (INNER[p] ? 14 : 18)], [sd[0], sd[1] + 30], ['c', 't'], { html: '<span>' + eqw + '</span>', tag: 'span',
+              label: name + '’s chance to win from the cards shown: ' + eqw + (odds.exact ? '' : ' (an estimate)') });
+          }
         } else if (vol) {
           drawVol(list, p, vol);
         } else if (!folded) {
@@ -983,6 +1014,16 @@
         item(list, 'mine', 'pk-mine' + (foldedMe ? ' is-folded' : '') + (S.shows && S.shows[me] && S.shows[me].mine ? ' pk-vol' : ''), [195, 424], [660, 404], ['c', 't'], { from: fromDealer(dp, [195, 470], [660, 470]), delay: ((me - bSeat + 5) % 6) * 60,
           cards: [{ c: hole[0], t: -4.5, ph: 'L', dk: 'L', cls: up(hole[0]).trim() }, { c: hole[1], t: 4, ph: 'L', dk: 'L', cls: 'pk-second' + up(hole[1]) }] });
       }
+      if (have && odds && odds.words) {
+        var oMine = odds.mine != null && !foldedMe && odds.of > 0 ? odds.mine : null, oCall = 0n, oPot = 0n;
+        if (!foldedMe && !allIn(mi)) {
+          var oTop = st.roundBet.reduce(function (x, y) { return y > x ? y : x; }, 0n);
+          oCall = oTop - st.roundBet[mi]; if (oCall > st.stack[mi]) oCall = st.stack[mi];
+          oPot = sumOf(st.committed);
+        }
+        var oNeed = oCall > 0n ? ODDS.needPct(oCall, oPot) : 0;
+        S.oddsLine = { words: odds.words, more: foldedMe ? '' : odds.more, mine: oMine, of: odds.of, hidden: odds.hidden, exact: odds.exact, need: oNeed, folded: foldedMe };
+      }
       if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + moneyTrim(st.roundBet[mi]) + '</span>', enter: true });
       else if (dealtMe && !end && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       var myStack = dealtMe ? (end ? end.stacks[mi] : st.stack[mi]) : ms ? big(ms.stack) : null;
@@ -991,7 +1032,7 @@
       if (myTurn) { pcls += ck.phase === 'notice' ? ' is-turn is-notice' : ' is-turn'; bar = clockBar('me' + ck.key + ck.phase, ck.phase === 'bank' ? ' is-bank' : '', ck.total, ck.left); }
       var outNow = ms && (ms.out || (T() && ms.away)) && !dealtMe && !myTurn;
       if (outNow) pcls += ' is-out';
-      item(list, 'plate', pcls, [195, 536], [660, 574], ['c', 't'], { html: '<b>' + avatarHtml(ms && ms.player) + (outNow ? (T() ? 'Away' : 'Sitting out') : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
+      item(list, 'plate', pcls, [195, 548], [660, 574], ['c', 't'], { html: '<b>' + avatarHtml(ms && ms.player) + (outNow ? (T() ? 'Away' : 'Sitting out') : 'You') + '</b><em id="pkClk">' + (myTurn ? mmss(ck.left) : '') + '</em><i>' + stackWords + '</i>' + bar });
     }
     sync(list);
     paintStrip();
@@ -1251,8 +1292,29 @@
     var wasRaising = !!(el.fit && el.fit.classList.contains('pk-raising'));
     a.classList.toggle('is-raise', raising); if (el.fit) el.fit.classList.toggle('pk-raising', raising);
     if (T() && el.fit && wasRaising !== raising) fit();
-    if (a._sig === sig && sig) return;
-    a._sig = sig; a.textContent = ''; add(a, kids);
+    var oddsOn = showHand() && me >= 0 && !!ms;
+    a.classList.toggle('has-odds', oddsOn && !raising);
+    if (el.fit && oddsOn !== !!S.oddsRoom) { S.oddsRoom = oddsOn; fit(); }
+    if (a._sig !== sig || !sig) { a._sig = sig; a.textContent = ''; add(a, kids); }
+    paintOdds(a, oddsOn && !raising ? S.oddsLine : null);
+  }
+  function paintOdds(a, o) {
+    var n = el.odds;
+    if (!n) { n = el.odds = h('div', 'pk-odds'); n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'off'); }
+    if (n.parentNode !== a || a.firstChild !== n) a.insertBefore(n, a.firstChild);
+    var sig = o ? [o.words, o.more, o.mine == null ? '' : pct(o.mine), o.of, o.hidden, o.exact, Math.round(o.need), o.folded].join('|') : '';
+    n.hidden = !o;
+    if (n._sig === sig) return;
+    n._sig = sig; n.textContent = ''; n.removeAttribute('aria-label');
+    if (!o) return;
+    var say = 'Your chance to win against ' + (o.hidden ? (o.hidden === 1 ? '1 player\u2019s' : o.hidden + ' players\u2019') + ' unknown cards' + (o.hidden < o.of ? ' and the cards shown' : '') : 'the cards shown') + (o.exact ? '' : ' (an estimate)');
+    var b = o.mine != null ? h('b', null, pct(o.mine)) : null, good = o.mine != null && o.mine * 100 >= o.need;
+    if (b) b.title = say;
+    var l2 = o.need ? 'To call: need ' + Math.round(o.need) + '%' + (o.mine != null ? ' \u00b7 you have ' + pct(o.mine) + ' \u00b7 ' + (good ? 'good price' : 'poor price') : '') : '';
+    n.classList.toggle('is-folded', !!o.folded);
+    add(n, [h('span', null, [o.words, o.more ? ' \u00b7 ' : null, o.more ? h('i', null, o.more.charAt(0).toLowerCase() + o.more.slice(1)) : null, b ? ' \u00b7 ' : null, b]),
+      l2 ? h('em', o.mine == null ? null : good ? 'is-good' : 'is-poor', l2) : null]);
+    n.setAttribute('aria-label', 'Your hand: ' + o.words + (o.more ? ', ' + o.more : '') + (b ? '. ' + say + ': ' + pct(o.mine) : '') + (l2 ? '. ' + l2 : ''));
   }
   function relink() {
     var p = S.player;
@@ -1332,7 +1394,7 @@
 
   function fit() {
     var w = el.fit.clientWidth, hh = el.fit.clientHeight, big2 = wide();
-    if (!big2 && (!T() || el.fit.classList.contains('pk-raising'))) hh -= 56;
+    if (!big2 && (!T() || el.fit.classList.contains('pk-raising'))) hh -= 60;
     var s = big2 ? Math.min(1, w / 1320, hh / 648) : Math.min(1, w / 390, (hh + 6) / 606);
     el.stage.style.setProperty('--pk-s', Math.max(0.5, s).toFixed(4));
     if (S.wasWide !== big2) { S.wasWide = big2; }
@@ -1494,12 +1556,17 @@
     var done = function () { notice('Link copied', 'Your friend opens this table with it and can watch. Seats are given by the table: when they press Play they sit at a table of this stake with a free seat, often this one but not always.'); };
     try { navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link', url); }); } catch (e) { window.prompt('Copy this link', url); }
   }
+  function keyRow() {
+    var r = document.getElementById('pkKeys');
+    if (!r) { r = h('div', 'pk-keyrow'); r.id = 'pkKeys'; el.fit.appendChild(r); }
+    return r;
+  }
   function inviteKey() {
     if (!el.fit || document.getElementById('pkInvite')) return;
-    var k = h('button', 'pk-key pk-invitekey', 'Invite a friend'); k.id = 'pkInvite'; k.type = 'button';
+    var k = h('button', 'pk-key pk-invitekey', ['Invite', h('span', 'pk-wideonly', 'a friend')]); k.id = 'pkInvite'; k.type = 'button';
     k.setAttribute('aria-label', 'Invite a friend to this table');
     k.addEventListener('click', function () { if (S.priv && S.priv.table === S.table) openInvite(); else copyInvite(); });
-    el.fit.appendChild(k);
+    keyRow().appendChild(k);
   }
   function cashKey() {
     if (!el.fit) return;
@@ -1507,7 +1574,7 @@
     if (!k) {
       k = h('button', 'pk-key pk-cashkey', 'Cash out'); k.id = 'pkCash'; k.type = 'button';
       k.addEventListener('click', function () { openLeave(); });
-      el.fit.appendChild(k);
+      keyRow().appendChild(k);
     }
     k.hidden = !on;
     if (on && S.cashAsk) { S.cashAsk = false; setTimeout(openLeave, 350); }
@@ -1516,7 +1583,7 @@
     if (!a) {
       a = h('button', 'pk-key pk-cashkey pk-addkey', '+ Add money'); a.id = 'pkAdd'; a.type = 'button';
       a.addEventListener('click', function () { openTopUp(); });
-      el.fit.appendChild(a);
+      keyRow().appendChild(a);
     }
     a.hidden = !on;
     if (on) { var aw = S.topupPending ? '+ ' + usd(S.topupPending) + ' next hand' : '+ Add money'; if (a.textContent !== aw) a.textContent = aw; }
@@ -1534,6 +1601,13 @@
     if (chatServer() && CHAT) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     if (VOICE && VOICE.shown) add(list, btn(null, ['Voice chat', h('i', null, VOICE.label())], go(function () { VOICE.open(); })));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
+    if (ODDS) {
+      var hs = btn('pk-switchrow', ['Show my hand and odds', h('span', 'pk-switch', h('u'))], function () {
+        var on = !showHand(); PK.lsSet('confetti.poker.showhand', on ? null : 'off'); hs.setAttribute('aria-checked', on ? 'true' : 'false'); render();
+      });
+      hs.setAttribute('role', 'switch'); hs.setAttribute('aria-checked', showHand() ? 'true' : 'false');
+      add(list, hs);
+    }
     if (seated && !T()) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
     if (!T() && S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
     if (T() && S.acct && tq() && tq().state === 'queue' && S.snap.seats.some(function (s) { return !s.free && s.player === S.acct; })) { add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeaveQueue))); }
