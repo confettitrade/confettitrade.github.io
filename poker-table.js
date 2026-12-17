@@ -286,6 +286,29 @@
       default: return cap(VAL[r[0]]) + ' high';
     }
   }
+  function shownName(hole, board) {
+    if (!ODDS || !hole || hole.length !== 2 || hole.indexOf(undefined) >= 0) return '';
+    if (!board || board.length < 3) return ODDS.startWords(hole);
+    var d = P.handrank.describe(ODDS.bestScore(P.handrank, hole.concat(board))), r = d.ranks;
+    switch (d.category) {
+      case 8: return d.royal ? 'Royal flush' : 'Straight flush';
+      case 7: return 'Four ' + pl(r[0]);
+      case 6: return 'Full house';
+      case 5: return 'Flush';
+      case 4: return 'Straight';
+      case 3: return 'Three ' + pl(r[0]);
+      case 2: return 'Two pair';
+      case 1: return 'Pair of ' + pl(r[0]);
+      default: return cap(VAL[r[0]]) + ' high';
+    }
+  }
+  function shownLabel(list, p, name, words, pc, won, exact) {
+    if (!words) return;
+    var sp = PLACE.shown('ph', p), sd = PLACE.shown('dk', p);
+    item(list, 'eq' + p, 'pk-eq' + (won ? ' is-won' : ''), [sp[0], sp[1] + (INNER[p] ? 14 : 18)], [sd[0], sd[1] + 30], ['c', 't'], {
+      html: '<span>' + words + (pc ? ' · ' + pc : '') + '</span>', tag: 'span',
+      label: name + ': ' + words + (won ? ', the winning hand' : '') + (pc ? '. Chance to win from the cards shown: ' + pc + (exact ? '' : ' (an estimate)') : '') });
+  }
   function bestFive(seven) {
     var best = -1, five = null;
     for (var a = 0; a < 7; a++) for (var b = a + 1; b < 7; b++) {
@@ -748,9 +771,9 @@
   function onShown(s) {
     if (s.table !== S.table) return;
     S.shows = S.shows || {};
-    S.shows[s.seat] = { handId: s.handId, cards: s.cards.slice(), mine: !!s.mine };
-    if (s.mine) S.canShow = null;
     var rec = S.hist.filter(function (x) { return x.handId === s.handId && x.table === s.table; })[0] || (S.rec && S.rec.handId === s.handId ? S.rec : null);
+    S.shows[s.seat] = { handId: s.handId, cards: s.cards.slice(), mine: !!s.mine, board: rec && rec.board ? rec.board.slice() : null };
+    if (s.mine) S.canShow = null;
     if (rec) {
       var who = s.mine ? 'You' : nameOf(((rec.seats || []).filter(function (x) { return x.seat === s.seat; })[0] || {}).player || seatName(s.seat));
       rec.vol = (rec.vol || []).filter(function (x) { return x.seat !== s.seat; }).concat([{ seat: s.seat, who: who, cards: s.cards.slice(), mine: !!s.mine }]);
@@ -945,11 +968,7 @@
         if (shown && !folded) {
           var five = end && end.fives[i] || null, wonIt = end && end.winners.indexOf(i) >= 0;
           item(list, 'shown' + p, 'pk-shown' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'], { cards: hand.book.hole(i).map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M', cls: five && wonIt && five.indexOf(c) < 0 ? 'pk-dim' : '' }; }) });
-          if (odds && odds.shown[i] != null) {
-            var sp = PLACE.shown('ph', p), sd = PLACE.shown('dk', p), eqw = pct(odds.shown[i]);
-            item(list, 'eq' + p, 'pk-eq', [sp[0], sp[1] + (INNER[p] ? 14 : 18)], [sd[0], sd[1] + 30], ['c', 't'], { html: '<span>' + eqw + '</span>', tag: 'span',
-              label: name + '’s chance to win from the cards shown: ' + eqw + (odds.exact ? '' : ' (an estimate)') });
-          }
+          shownLabel(list, p, name, shownName(hand.book.hole(i), hand.book.board()), odds && odds.shown[i] != null ? pct(odds.shown[i]) : '', !!wonIt, !!(odds && odds.exact));
         } else if (vol) {
           drawVol(list, p, vol);
         } else if (!folded) {
@@ -1071,6 +1090,7 @@
   function drawVol(list, p, vol) {
     item(list, 'shown' + p, 'pk-shown pk-vol' + (INNER[p] ? ' pk-side' : ''), PLACE.shown('ph', p), PLACE.shown('dk', p), ['c', 'm'],
       { label: 'Cards shown by the player after the hand', cards: vol.cards.map(function (c, q) { return { c: c, t: q ? 2.5 : -3, ph: 'S', dk: 'M' }; }) });
+    if (vol.board) shownLabel(list, p, 'Shown after the hand', shownName(vol.cards, vol.board), '', false, true);
   }
   function sidePots(st) {
     if (!st.allIn) return '';

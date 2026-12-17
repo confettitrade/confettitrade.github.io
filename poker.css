@@ -165,6 +165,7 @@ body.pk-tbl-page { position: fixed; inset: 0; overflow: hidden; display: flex; f
 .pk-odds em.is-good { color: var(--pos-t); } .pk-odds em.is-poor { color: var(--neg-t); }
 .pk-odds.is-folded { color: var(--soft); }
 .pk-eq { padding: 3px 7px 4px; border-radius: 999px; font: 700 12px/1 var(--ui); font-variant-numeric: tabular-nums; color: #fff; background: rgba(28,25,22,.86); white-space: nowrap; pointer-events: none; }
+.pk-eq.is-won { color: #a6dfc1; }
 .pk-fly.f1 { opacity: .5; scale: .78; }
 .pk-fly.f2 { opacity: .8; scale: .9; }
 
