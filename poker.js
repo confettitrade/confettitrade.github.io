@@ -29,7 +29,8 @@
   function usdTrim(units) { var s = usd(units); return s.slice(-3) === '.00' ? s.slice(0, -3) : s; }
   function stakes(sb, bb) { return usdTrim(sb) + ' / ' + usdTrim(bb); }
   function levelWord(bb) { bb = big(bb); return bb <= 1000000n ? 'Micro' : bb <= 2000000n ? 'Low' : bb <= 10000000n ? 'Mid' : 'High'; }
-  function tableName(level, n) { return 'Table ' + Number(n); }
+  var TABLE_BANK = ['n001', 'n005', 'n025', 'n05', 'n1', 'n25', 'n100', 'micro'];
+  function tableName(level, n) { n = Number(n); var b = TABLE_BANK.indexOf(level && level.id) + 1; return 'Table ' + (b > 0 ? b * (n < 10 ? 10 : 100) + n : n); }
   function ordinal(n) { n = Number(n) || 0; var t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'); }
   function prizeWords(prizes) { return (prizes || []).map(function (p, i) { return big(p) > 0n ? ordinal(i + 1) + ' ' + usdTrim(p) : ''; }).filter(Boolean).join(' · '); }
   function prizeNodes(prizes) {
@@ -333,6 +334,15 @@
     paintWallet();
     if (who) { readBalance(); readSeats(); }
     paint();
+  }
+  function switchWallet() {
+    var was = S.who && S.who.account;
+    txt(el.say, '');
+    WALLET.connect({ always: true }).then(function (who) {
+      if (!who) return;
+      if (who.say) txt(el.say, who.say);
+      else if (was && who.account === was) txt(el.say, 'Still on the same account. To play from another one, switch accounts in ' + who.name + ' and this page will follow.');
+    }, function (e) { txt(el.say, e && e.plain ? e.message : 'The wallet didn’t switch. Try again.'); });
   }
   function signIn() {
     if (S.busy) return;
@@ -951,7 +961,7 @@
     PAGES.forEach(function (p) { add(list, link(null, [p[0], h('i', null, p[1] || '›')], p[2])); });
     if (CHAT && CHAT.server) add(list, btn(null, ['Chat', h('i', null, window.ConfettiChat.isOff() ? 'off · turn on' : 'on · turn off')], function () { CHAT.panel.setOff(!window.ConfettiChat.isOff()); sh.close(); }));
     if (S.who && NAMES) { if (NAMES.peek(S.who.account) === '') NAMES.want([S.who.account]); add(list, btn(null, ['Your name', h('i', null, NAMES.peek(S.who.account) || 'not set')], later(function () { openName(NAMES, S.who.account); }))); }
-    if (S.who) { add(list, h('hr')); add(list, btn(null, ['Switch wallet', h('i', null, '›')], later(function () { WALLET.connect({ always: true }).catch(function () {}); }))); }
+    if (S.who) { add(list, h('hr')); add(list, btn(null, ['Switch wallet', h('i', null, '›')], later(switchWallet))); }
     add(sh.body, list);
     sh.open();
   }
