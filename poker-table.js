@@ -301,7 +301,7 @@
     var myHole = me >= 0 ? known(me) : null, at = idx.indexOf(me);
     var out = { mine: null, of: idx.length - (at >= 0 ? 1 : 0), shown: {}, words: '', more: '' };
     if (myHole) {
-      if (!board.length) { out.words = ODDS.startWords(myHole); out.more = ODDS.strength(myHole).words; }
+      if (!board.length) { out.words = ODDS.startWords(myHole); out.more = ''; }
       else { out.words = handWords(ODDS.bestScore(P.handrank, myHole.concat(board))); out.more = ODDS.draws(P.handrank, myHole, board).words; }
     }
     var others = hands.some(function (x, k) { return x && idx[k] !== me; });
@@ -1022,7 +1022,7 @@
           oPot = sumOf(st.committed);
         }
         var oNeed = oCall > 0n ? ODDS.needPct(oCall, oPot) : 0;
-        S.oddsLine = { words: odds.words, more: foldedMe ? '' : odds.more, mine: oMine, of: odds.of, hidden: odds.hidden, exact: odds.exact, need: oNeed, folded: foldedMe };
+        S.oddsLine = { words: odds.words, more: foldedMe ? '' : odds.more, mine: oMine, of: odds.of, hidden: odds.hidden, exact: odds.exact, need: oNeed, folded: foldedMe, allin: !foldedMe && allIn(mi) };
       }
       if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + moneyTrim(st.roundBet[mi]) + '</span>', enter: true });
       else if (dealtMe && !end && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
@@ -1302,19 +1302,18 @@
     var n = el.odds;
     if (!n) { n = el.odds = h('div', 'pk-odds'); n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'off'); }
     if (n.parentNode !== a || a.firstChild !== n) a.insertBefore(n, a.firstChild);
-    var sig = o ? [o.words, o.more, o.mine == null ? '' : pct(o.mine), o.of, o.hidden, o.exact, Math.round(o.need), o.folded].join('|') : '';
+    var more = o && o.more ? o.more.replace(/\s*\(\d+ outs?\)/g, '') : '';
+    var sig = o ? [o.words, more, o.allin && o.mine != null ? pct(o.mine) : '', o.of, o.hidden, o.exact, o.folded].join('|') : '';
     n.hidden = !o;
     if (n._sig === sig) return;
     n._sig = sig; n.textContent = ''; n.removeAttribute('aria-label');
     if (!o) return;
     var say = 'Your chance to win against ' + (o.hidden ? (o.hidden === 1 ? '1 player\u2019s' : o.hidden + ' players\u2019') + ' unknown cards' + (o.hidden < o.of ? ' and the cards shown' : '') : 'the cards shown') + (o.exact ? '' : ' (an estimate)');
-    var b = o.mine != null ? h('b', null, pct(o.mine)) : null, good = o.mine != null && o.mine * 100 >= o.need;
+    var b = o.allin && o.mine != null ? h('b', null, pct(o.mine)) : null;
     if (b) b.title = say;
-    var l2 = o.need ? 'To call: need ' + Math.round(o.need) + '%' + (o.mine != null ? ' \u00b7 you have ' + pct(o.mine) + ' \u00b7 ' + (good ? 'good price' : 'poor price') : '') : '';
     n.classList.toggle('is-folded', !!o.folded);
-    add(n, [h('span', null, [o.words, o.more ? ' \u00b7 ' : null, o.more ? h('i', null, o.more.charAt(0).toLowerCase() + o.more.slice(1)) : null, b ? ' \u00b7 ' : null, b]),
-      l2 ? h('em', o.mine == null ? null : good ? 'is-good' : 'is-poor', l2) : null]);
-    n.setAttribute('aria-label', 'Your hand: ' + o.words + (o.more ? ', ' + o.more : '') + (b ? '. ' + say + ': ' + pct(o.mine) : '') + (l2 ? '. ' + l2 : ''));
+    add(n, [h('span', null, [o.words, more ? ' \u00b7 ' : null, more ? h('i', null, more.charAt(0).toLowerCase() + more.slice(1)) : null, b ? ' \u00b7 ' : null, b])]);
+    n.setAttribute('aria-label', 'Your hand: ' + o.words + (more ? ', ' + more : '') + (b ? '. ' + say + ': ' + pct(o.mine) : ''));
   }
   function relink() {
     var p = S.player;
@@ -1602,7 +1601,7 @@
     if (VOICE && VOICE.shown) add(list, btn(null, ['Voice chat', h('i', null, VOICE.label())], go(function () { VOICE.open(); })));
     add(list, btn(null, ['Table look', h('i', null, (PK.look() === 'night' ? 'Night' : 'Coffee') + ' · ' + (PK.deck() === 'four' ? 'four colour' : 'two colour'))], go(openLook)));
     if (ODDS) {
-      var hs = btn('pk-switchrow', ['Show my hand and odds', h('span', 'pk-switch', h('u'))], function () {
+      var hs = btn('pk-switchrow', ['Show my hand', h('span', 'pk-switch', h('u'))], function () {
         var on = !showHand(); PK.lsSet('confetti.poker.showhand', on ? null : 'off'); hs.setAttribute('aria-checked', on ? 'true' : 'false'); render();
       });
       hs.setAttribute('role', 'switch'); hs.setAttribute('aria-checked', showHand() ? 'true' : 'false');
