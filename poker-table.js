@@ -196,7 +196,7 @@
     },
     shown: function (g, n) {
       if (g === 'ph' && n !== 1) return { 2: [90, 358], 3: [104, 156], 4: [195, 138], 5: [286, 156], 6: [300, 358] }[n];
-      if (g === 'dk' && n === 4) return [618, 168];
+      if (g === 'dk' && n === 4) return [480, 178];
       return n === 1 ? (g === 'ph' ? [195, 440] : [660, 430]) : pin(g, n, R_[g] - GEO[g].rail - (g === 'ph' ? 44 : 78));
     },
     dealer: function (g, n) {
@@ -216,7 +216,7 @@
     conf: null,
     snap: null,
     hand: null, turn: null, notice: null, pending: null, end: null, endAt: 0,
-    pre: '', raise: null, pick: -1, sitBusy: '', backBusy: false, bustSeen: 0, leaving: false,
+    pre: '', raise: null, pick: -1, sitBusy: '', backBusy: false, bustSeen: 0, leaving: false, stoodUp: 0, standBusy: false,
     bal: null, hist: [], rec: null, alert: null, fromBlock: 0, lastPoll: 0,
     chainOff: null, chainAt: 0,
     own: null, ownAt: 0,
@@ -738,7 +738,7 @@
       if (S.autoOn) {
         S.autoOutFor = 0;
         var m2 = mySnap();
-        if (S.autoSatOut || (m2 && m2.out)) { S.autoSatOut = 0; imBack(); }
+        if (S.autoSatOut || (m2 && m2.out && S.stoodUp !== m2.sitId)) { S.autoSatOut = 0; imBack(); }
         if (SHEETS.sign && SHEETS.sign.isOpen) SHEETS.sign.close();
       }
       render();
@@ -956,8 +956,8 @@
           var hp = PLACE.hole('ph', p), hd = PLACE.hole('dk', p), rot = p === 1 ? 0 : 90 - (INNER[p] || ANG.ph[p]), rotd = p === 1 || p === 4 ? 0 : 90 - ANG.dk[p];
           item(list, 'hole' + p, 'pk-hole', hp, hd, ['c', 'm'], { vars: '--r:' + rot + 'deg;--R:' + rotd + 'deg;', cards: [{ c: -1, t: -7, ph: 'S', dk: 'S' }, { c: -1, t: 6, ph: 'S', dk: 'S' }], from: fromDealer(dp, hp, hd), rot: [rot, rotd], delay: ((seat - bSeat + 5) % 6) * 60 });
         }
-        if (!end && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + moneyTrim(st.roundBet[i]) + '</span>', enter: true });
-        else if (!end && checked(i)) item(list, 'chk' + p, 'pk-chk', PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: '<span>Check</span>', enter: true });
+        if (!end && !st.over && st.roundBet[i] > 0n) item(list, 'bet' + p, 'pk-bet' + (p >= 5 ? ' pk-rv' : ''), PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: chips(chipsFor(st.roundBet[i])) + '<span>' + moneyTrim(st.roundBet[i]) + '</span>', enter: true });
+        else if (!end && !st.over && checked(i)) item(list, 'chk' + p, 'pk-chk', PLACE.bet('ph', p, false), PLACE.bet('dk', p, false), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       }
     }
     if (hintAt) hintAt.cls += ' pk-hint';
@@ -1022,10 +1022,10 @@
           oPot = sumOf(st.committed);
         }
         var oNeed = oCall > 0n ? ODDS.needPct(oCall, oPot) : 0;
-        S.oddsLine = { words: odds.words, more: foldedMe ? '' : odds.more, mine: oMine, of: odds.of, hidden: odds.hidden, exact: odds.exact, need: oNeed, folded: foldedMe, allin: !foldedMe && allIn(mi) };
+        S.oddsLine = { words: odds.words, more: foldedMe ? '' : odds.more, mine: oMine, of: odds.of, hidden: odds.hidden, exact: odds.exact, need: oNeed, folded: foldedMe, allin: !foldedMe && (allIn(mi) || Object.keys(odds.shown).length > 0) };
       }
-      if (dealtMe && !end && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + moneyTrim(st.roundBet[mi]) + '</span>', enter: true });
-      else if (dealtMe && !end && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
+      if (dealtMe && !end && !st.over && st.roundBet[mi] > 0n) item(list, 'bet1', 'pk-bet', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: chips(chipsFor(st.roundBet[mi])) + '<span>' + moneyTrim(st.roundBet[mi]) + '</span>', enter: true });
+      else if (dealtMe && !end && !st.over && checked(mi)) item(list, 'chk1', 'pk-chk', PLACE.bet('ph', 1, true), PLACE.bet('dk', 1, true), ['c', 'm'], { html: '<span>Check</span>', enter: true });
       var myStack = dealtMe ? (end ? end.stacks[mi] : st.stack[mi]) : ms ? big(ms.stack) : null;
       var pcls = 'pk-plate', bar = '', stackWords = myStack == null ? '' : dealtMe && !end && allIn(mi) ? 'All in' : money(myStack);
       if (T() && !dealtMe && tq() && tq().state === 'queue') stackWords = n3(tq().startStack);
@@ -1243,6 +1243,7 @@
         var outWords = S.backErr || (mw === 'chain' ? 'You sat out the last hand: this page could not reach the chain in time to sign you in. Press I’m back to play the next one.'
           : mw === 'link' ? 'You sat out the last hand: this page lost the record it signs your hands with. Cash out and come back to play on.'
           : mw === 'slow' ? 'You sat out the last hand: this page did not sign you in within 15 seconds. A locked phone or a page in the background can’t. Press I’m back to play the next one.'
+          : S.stoodUp === ms.sitId ? 'You stood up. Your seat and your ' + usd(big(ms.stack)) + ' stay here. The table deals you in again when you press I’m back.'
           : 'You are sitting out. The table deals you in again when you press I’m back.');
         var cbk = mw === 'link' ? key('pk-quiet', 'Cash out and come back', function () { openLeave(true); }) : null;
         kids = [line(outWords), cbk ? h('div', 'pk-act-b pk-k2', [cbk, bk]) : showToo ? h('div', 'pk-act-b pk-k2', [sk2, bk]) : h('div', 'pk-act-b pk-k1', bk)];
@@ -1295,6 +1296,7 @@
     var oddsOn = showHand() && me >= 0 && !!ms;
     a.classList.toggle('has-odds', oddsOn && !raising);
     if (el.fit && oddsOn !== !!S.oddsRoom) { S.oddsRoom = oddsOn; fit(); }
+    if (inMine && !st.over && ms && ms.out && S.stoodUp && S.stoodUp === ms.sitId && !raising) { kids = [line('You stand up when this hand is over.')].concat(kids); sig += '|stand'; }
     if (a._sig !== sig || !sig) { a._sig = sig; a.textContent = ''; add(a, kids); }
     paintOdds(a, oddsOn && !raising ? S.oddsLine : null);
   }
@@ -1330,12 +1332,22 @@
     if (S.player) S.player.sittings.delete(S.table);
     onUnseated({ table: S.table });
   }
+  function standUp() {
+    var us = mySnap(), p = S.player, t = S.table;
+    if (!p || !p.sitOut || !us || S.standBusy || S.backBusy) return;
+    if (us.out) { imBack(); return; }
+    S.standBusy = true; S.stoodUp = us.sitId; render();
+    p.sitOut(t).then(function () { S.standBusy = false; render(); }, function (e) {
+      S.standBusy = false; S.stoodUp = 0; render();
+      if (!(e && e.quiet) && !WALLET.rejected(e)) notice('Stand up', plainError(e));
+    });
+  }
   function imBack() {
     if (S.backBusy || !S.player) return;
     S.backBusy = true; S.backErr = ''; paintAct();
     var p = S.player, t = S.table, until = Date.now() + 15 * 60000;
     (function again() {
-      p.sitIn(t).then(function () { S.backBusy = false; S.backIn = 0; S.backUntil = 0; render(); }, function (e) {
+      p.sitIn(t).then(function () { S.backBusy = false; S.backIn = 0; S.backUntil = 0; S.stoodUp = 0; render(); }, function (e) {
         if (S.player === p && e && e.code === 'too_soon' && Date.now() < until) {
           var wait = Math.max(300, Number(e.retryMs) || 1000);
           S.backIn = wait; S.backUntil = Date.now() + wait; paintAct();
@@ -1586,6 +1598,22 @@
     }
     a.hidden = !on;
     if (on) { var aw = S.topupPending ? '+ ' + usd(S.topupPending) + ' next hand' : '+ Add money'; if (a.textContent !== aw) a.textContent = aw; }
+    var u = document.getElementById('pkStand'), us = mySnap(), hv = S.hand && S.hand.view, dealtNow = !!(S.hand && S.hand.me >= 0 && !S.end && !(hv && hv.state && hv.state.over));
+    if (!u) {
+      u = h('button', 'pk-key pk-standkey', 'Stand up'); u.id = 'pkStand'; u.type = 'button';
+      u.addEventListener('click', standUp);
+      keyRow().appendChild(u);
+    }
+    var stood = !!(us && S.stoodUp && S.stoodUp === us.sitId);
+    var uOn = !T() && mySeat() >= 0 && !!us && !S.leaving && !us.leaving && big(us.stack) >= bb() && (!us.out || (stood && dealtNow));
+    u.hidden = !uOn;
+    if (uOn) {
+      var pressed = !!us.out, uw = S.standBusy ? 'One moment…' : 'Stand up';
+      if (u.textContent !== uw) u.textContent = uw;
+      u.disabled = !!S.standBusy;
+      u.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      u.setAttribute('aria-label', pressed ? 'Standing up when this hand is over. Press to stay in' : 'Stand up: keep your seat and chips and sit out the next hands');
+    }
   }
   function openMenu() {
     var sh = sheetOf('menu', 'Menu'), list = h('nav', 'sm-menu'), ms = mySnap(), seated = mySeat() >= 0 && ms;
@@ -1607,7 +1635,7 @@
       hs.setAttribute('role', 'switch'); hs.setAttribute('aria-checked', showHand() ? 'true' : 'false');
       add(list, hs);
     }
-    if (seated && !T()) { add(list, h('hr')); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
+    if (seated && !T()) { add(list, h('hr')); if (!ms.out && big(ms.stack) >= bb()) add(list, btn(null, ['Stand up', h('i', null, 'keep your seat and chips, skip hands')], go(standUp))); add(list, btn(null, ['Cash out', h('i', null, usd(liveStack()) + ' back to your wallet')], go(openLeave))); }
     if (!T() && S.acct && ((seated && S.conn !== 'on') || (!seated && (S.orphan || S.own)))) { if (!seated) add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeave))); }
     if (T() && S.acct && tq() && tq().state === 'queue' && S.snap.seats.some(function (s) { return !s.free && s.player === S.acct; })) { add(list, h('hr')); add(list, btn(null, ['Leave with your wallet', h('i', null, 'if the table does not answer')], go(openWalletLeaveQueue))); }
     add(sh.body, list);

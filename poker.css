@@ -506,6 +506,9 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
 @media (max-width: 899px) { .pk-cashkey.pk-addkey.pk-addkey { bottom: 46px; } }
 .pk-cashkey:focus-visible { outline: none; box-shadow: var(--focus); }
 @media (min-width: 900px) { .pk-cashkey { right: 16px; bottom: 14px; height: 44px; font-size: 16px; padding: 0 16px; } }
+.pk-standkey { position: absolute; left: 8px; bottom: 54px; z-index: 3; height: 40px; min-width: 44px; padding: 0 13px; border-radius: 11px; font: 600 15px/1 var(--ui); white-space: nowrap; }
+.pk-standkey[hidden] { display: none; }
+@media (min-width: 900px) { .pk-standkey { left: 16px; bottom: 66px; height: 44px; font-size: 16px; padding: 0 16px; } }
 
 .pk-alert-why { margin: 10px 0 0; font: 400 12px/1.35 var(--ui); color: var(--faint); overflow-wrap: anywhere; }
 
@@ -520,6 +523,7 @@ dialog.sm-sheet .pk-label:first-child { margin-top: 6px; }
   .pk-keyrow > .pk-invitekey { order: 1; }
   .pk-keyrow > .pk-addkey { order: 2; margin: 0 auto; }
   .pk-keyrow > .pk-cashkey:not(.pk-addkey) { order: 3; margin-left: auto; }
+  .pk-keyrow > .pk-standkey { position: absolute; left: 0; bottom: calc(100% + 6px); }
   .pk-wideonly { display: none; }
 }
 

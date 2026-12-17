@@ -2,7 +2,7 @@
   'use strict';
   if (window.ConfettiPokerFramed) return;
   var K_MUTE = 'confetti.voice.mute', K_BLOCK = 'confetti.voice.block', K_SOUND = 'confetti.voice.sound', K_HINT = 'confetti.voice.hint';
-  var TAP_MS = 250;
+  var TAP_MS = 450;
   var POLL_MS = 150;
   var GATHER_MS = 3000;
   var QUIET_MS = 600;
@@ -60,6 +60,7 @@
     var ice = { servers: [], relayOnly: true, timer: 0, renewed: 0 };
     var epoch = 0;
     var sound = store.get(K_SOUND, true) !== false, needTap = false, wantHint = false, hintText = '', hintT = 0, staleT = 0, pollT = 0;
+    var back = null;
     var view = { name: 'main' }, sh = null, say = '', sayBad = false, dots = {}, marked = [], painted = '', pool = [], box = null;
 
     var keyEl = h('button', 'pk-mic'), face = h('span', 'pk-mic-k'), word = h('span', 'pk-mic-w'), hint = h('p', 'pk-mic-hint');
@@ -111,7 +112,7 @@
       if (mic.state !== 'ok') return;
       mic.wasOn = latched; latched = false; held = false; mic.state = 'paused'; applyMic(); paint(); redraw();
     }
-    function askMic() {
+    function askMic(quiet) {
       var t = mic.track;
       if (t && t.readyState === 'live' && !t.muted) { mic.state = 'ok'; return Promise.resolve(true); }
       if (mic.asking) return mic.asking;
@@ -127,7 +128,7 @@
         mic.track = nt; mic.state = 'ok';
         nt.addEventListener('ended', function () { if (mic.track === nt) { mic.track = null; pauseMic(); } });
         nt.addEventListener('mute', function () { setTimeout(function () { if (mic.track === nt && nt.muted) pauseMic(); }, 1500); });
-        nt.addEventListener('unmute', function () { if (mic.track === nt && mic.state === 'paused') { mic.state = 'ok'; applyMic(); paint(); redraw(); } });
+        nt.addEventListener('unmute', function () { if (mic.track === nt && mic.state === 'paused') { mic.state = 'ok'; if (mic.wasOn) latched = true; mic.wasOn = false; applyMic(); paint(); redraw(); } });
         each(function (p) { carry(p); });
         applyMic(); paint(); redraw();
         return true;
@@ -135,7 +136,7 @@
         mic.asking = null;
         if (ep !== epoch) return false;
         var n = e && e.name;
-        mic.state = n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError' ? 'nomic' : 'refused';
+        mic.state = quiet ? 'none' : n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError' ? 'nomic' : 'refused';
         latched = false; held = false; paint(); redraw();
         return false;
       });
@@ -425,6 +426,8 @@
         if (!pollT) pollT = setInterval(poll, POLL_MS);
         if (!talk) { dropMic(); mic.state = 'none'; }
         else if (byTap) { askMic(); if (!store.get(K_HINT, false)) wantHint = true; }
+        else if (back && back.mic) { var want = back.on; askMic(true).then(function (ok) { if (ok && want && ep === epoch && joined) { latched = true; applyMic(); paint(); redraw(); } }); }
+        back = null;
         applyMic(); paint(); changed();
       }, function (e) {
         if (ep !== epoch) return;
@@ -439,6 +442,7 @@
       clearTimeout(ice.timer); clearTimeout(staleT); clearInterval(pollT); pollT = 0;
       queue.splice(0).forEach(function (it) { it.rej(Object.assign(new Error('left voice'), { code: 'left' })); });
       closeAll(); dropMic(); mic.state = 'none'; mic.wasOn = false;
+      if (tell) back = null;
       if (was && tell) send({ t: 'voice_leave', table: t }).catch(noop);
       hideHint(); paint(); changed();
     }
@@ -621,7 +625,7 @@
         else if (joined && cur.live && !was.live) { clearTimeout(staleT); join(false); }
         else if (joined && !cur.live && was.live) {
           clearTimeout(staleT);
-          staleT = setTimeout(function () { if (joined && !cur.live) { stop(false); again = true; } }, 10000);
+          staleT = setTimeout(function () { if (joined && !cur.live) { var was2 = { mic: mic.state === 'ok' || mic.state === 'paused', on: latched || mic.wasOn }; stop(false); again = true; back = was2; } }, 10000);
         }
         if (was.dealt !== cur.dealt) applyMic();
         paint(); fitKey(); paintPlates();
