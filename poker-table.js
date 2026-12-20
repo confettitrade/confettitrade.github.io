@@ -573,7 +573,7 @@
       me: function () { return S.acct && S.player && S.player.loggedIn ? S.acct : ''; },
       canWrite: function (room) {
         if (!S.acct || !S.player || !S.player.loggedIn) return 'Connect your wallet to write. Anyone can read.';
-        if (room === 'table' && S.hand && S.hand.me >= 0 && !S.end) return 'You are in this hand: table chat opens again when it is over. Everyone is open.';
+        if (room === 'table' && S.hand && S.hand.me >= 0 && !S.end && !(S.player.config && S.player.config.chatInHand === true)) return 'You are in this hand: table chat opens again when it is over. Everyone is open.';
         return '';
       },
       send: function (room, text) { return S.player.request({ t: 'chat', room: room === 'all' ? 'all' : 'table:' + S.table, text: text }).then(null, function (e) { throw Object.assign(e || {}, { plain: chatWords(e) }); }); },
