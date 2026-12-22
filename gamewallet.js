@@ -299,7 +299,54 @@
       return chainOf(w.provider).catch(function () { return null; }).then(function (id) { return { eth: w.provider, account: accounts[0], name: w.name, chainId: id, chainOk: id === C.chainId, say: '' }; });
     }, function () { return null; });
   }
-  function signer(eth, account) { var E = window.ethers; return new E.JsonRpcSigner(new E.BrowserProvider(eth), E.getAddress(account)); }
+  var OWN = { eth_requestAccounts: 1, eth_accounts: 1, eth_chainId: 1, net_version: 1, eth_coinbase: 1, eth_sendTransaction: 1, eth_sendRawTransaction: 1, eth_signTransaction: 1,
+    eth_sign: 1, personal_sign: 1, eth_signTypedData: 1, eth_signTypedData_v3: 1, eth_signTypedData_v4: 1 };
+  var LINES = null, askId = 0;
+  function lines() {
+    if (!LINES) {
+      LINES = fetch('config.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (cfg) {
+        var out = [], put = function (u) { if (typeof u === 'string' && /^https:\/\//.test(u) && out.indexOf(u) < 0) out.push(u); };
+        if (cfg && Number(cfg.chainId || C.chainId) === C.chainId) put(cfg.rpcUrl);
+        put(OFFICIAL_RPC);
+        return out;
+      });
+    }
+    return LINES;
+  }
+  function askLine(url, method, params) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : 0;
+    return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++askId, method: method, params: params || [] }), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('line answered ' + r.status); return r.json(); })
+      .then(function (j) {
+        clearTimeout(timer);
+        if (!j || typeof j !== 'object') throw new Error('line gave no answer');
+        if (j.error) {
+          var e = new Error(String(j.error.message || 'the node refused')); e.code = j.error.code; e.data = j.error.data;
+          e.answer = j.error.code === 3 || /revert/i.test(e.message);
+          throw e;
+        }
+        return j.result;
+      }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function nodeFirst(eth) {
+    return {
+      request: function (a) {
+        var method = String((a && a.method) || '');
+        if (OWN[method] || method.indexOf('wallet_') === 0) return eth.request(a);
+        return lines().then(function (ls) {
+          var i = 0;
+          function next() {
+            if (i >= ls.length) return eth.request(a);
+            return askLine(ls[i++], method, a.params).catch(function (e) { if (e && e.answer) throw e; return next(); });
+          }
+          return next();
+        });
+      },
+      on: function () { if (eth.on) eth.on.apply(eth, arguments); return this; },
+      removeListener: function () { if (eth.removeListener) eth.removeListener.apply(eth, arguments); return this; }
+    };
+  }
+  function signer(eth, account) { var E = window.ethers; return new E.JsonRpcSigner(new E.BrowserProvider(nodeFirst(eth)), E.getAddress(account)); }
 
   window.ConfettiGameWallet = {
     init: function (cfg) {
