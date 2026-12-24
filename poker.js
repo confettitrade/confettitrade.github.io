@@ -353,7 +353,9 @@
     }, function (e) { S.busy = ''; paintWallet(); txt(el.say, e && e.plain ? e.message : 'The wallet didn’t connect. Try again.'); });
   }
 
-  function openTables(l) { return ((l.lobby && l.lobby.tables) || []).filter(function (t) { return !t.closed; }); }
+  function deadTable(t) { return !!t.closedNew && !(Number(t.seated) > 0); }
+  function openTables(l) { return ((l.lobby && l.lobby.tables) || []).filter(function (t) { return !t.closed && !deadTable(t); }); }
+  function deadRoom(l) { return !!l.lobby && !(l.mine || []).length && ((l.lobby.tables) || []).length > 0 && !openTables(l).length; }
   function tablesOf(l) {
     var o = l.tord || [], at = function (t) { var i = o.indexOf(t.table); return i < 0 ? 1e3 + t.table : i; };
     return openTables(l).sort(function (a, b) { return at(a) - at(b); });
@@ -775,6 +777,7 @@
       var w;
       if (l.level.closing && !(l.mine || []).length) return;
       if (l.bb == null) { lost++; return; }
+      if (deadRoom(l)) return;
       w = l.level.name || levelWord(l.bb);
       (areas[w] = areas[w] || []).push(l); if (order.indexOf(w) < 0) order.push(w);
       openTables(l).forEach(function (t) { var d = dealtBy(t.dealers, S.poker); if (d) sets.push(d); });
@@ -788,6 +791,7 @@
       }));
     });
     if (lost) lines.push(line('lost', lost, function () { return h('div', 'pk-lost', mute(lost > 1 ? lost + ' cash rooms aren’t answering. Trying again.' : 'A cash room isn’t answering. Trying again.')); }));
+    if (!order.length && !lost) lines.push(line('none', 0, function () { return h('div', 'pk-lost', mute('No cash tables are open right now.')); }));
     sync(box, lines);
     order.forEach(function (w, i) {
       var a = areas[w].sort(function (x, y) { return x.ord - y.ord; }), node = box.children[i], got = a.filter(function (l) { return l.lobby && !l.level.closing; });
