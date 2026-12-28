@@ -540,56 +540,70 @@
     "open": true,
     "rpcUrl": "https://rpc.blockfront.network/rpc",
     "rpcBackups": ["https://rpc.hyperliquid.xyz/evm", "https://rpc.purroofgroup.com", "https://hyperliquid.drpc.org"],
-    "houseDealers": ["0x4015aE9856805B3f4D273F223a69e525A8fa47E0", "0x97D4cf0985Cd42476987dD16c08AfdfA1D4E74c7"],
+    "houseDealers": ["0x90bbe12Afb4B6856056288B31AE3BD634d28B1e0", "0x97051A7f0c1b49b672D3D544Af38fBf6949955f2"],
     "names": "https://play.confetti.trade/poker",
     "levels": [
       {
         "id": "n001",
         "name": "",
         "server": "https://play.confetti.trade/p001",
-        "contract": "0x9edbf6482221b644f54f8e360ded27a53c9a59b3",
+        "contract": "0xa2063305a0ca41d667d200c1da41937074be535b",
+
+        "was": "0x9edbf6482221b644f54f8e360ded27a53c9a59b3",
         "operator": "0x63383151da1876107e69747a0b5215e8b51dbd39"
       },
       {
         "id": "n005",
         "name": "",
         "server": "https://play.confetti.trade/p005",
-        "contract": "0xa37d31f2034cc70365f39db962d5f440897357e6",
+        "contract": "0xdeaecc62378fb2eb5da3e200f0249cdbbf0fed9f",
+
+        "was": "0xa37d31f2034cc70365f39db962d5f440897357e6",
         "operator": "0x5011cf6990d9a0e4bce6f10a5ae983eb18ee6a0c"
       },
       {
         "id": "n025",
         "name": "",
         "server": "https://play.confetti.trade/p025",
-        "contract": "0x7faeb83546236df08d93a0aec89e28972ac9d968",
+        "contract": "0x1c88ea35c1e68f045c7a28f2c2318ef7071f37a5",
+
+        "was": "0x7faeb83546236df08d93a0aec89e28972ac9d968",
         "operator": "0x3aa61f99f7f8590efb0c94b75d0548bebc766167"
       },
       {
         "id": "n05",
         "name": "",
         "server": "https://play.confetti.trade/p05t",
-        "contract": "0xc8ddb9616dd0ad4db4612966fb51ae4ca7351007",
+        "contract": "0x552e7f5bb536237f8c3cce06cf37535d8ec917b6",
+
+        "was": "0xc8ddb9616dd0ad4db4612966fb51ae4ca7351007",
         "operator": "0xd785591fdc232c3b44858d766be51de96155f178"
       },
       {
         "id": "n1",
         "name": "",
         "server": "https://play.confetti.trade/pr1",
-        "contract": "0x993ce31aab213c2f79f90fa39410849f6008a15e",
+        "contract": "0xb415e4f8e58d5eff401ea74207ec34d69e5a015b",
+
+        "was": "0x993ce31aab213c2f79f90fa39410849f6008a15e",
         "operator": "0xd02da4a209b06a89e6a7f05b88de78e152d3c799"
       },
       {
         "id": "n25",
         "name": "",
         "server": "https://play.confetti.trade/pr25",
-        "contract": "0xe8e473feb8b47f9e62f3b710c04b8866eef6ce04",
+        "contract": "0xf24f138b32bea0d85276e28f8701a444a6f79e8e",
+
+        "was": "0xe8e473feb8b47f9e62f3b710c04b8866eef6ce04",
         "operator": "0x3477460b918105ff5951920c0ad338844e900da0"
       },
       {
         "id": "n100",
         "name": "",
         "server": "https://play.confetti.trade/pr100",
-        "contract": "0xeb3963b66deea06b4fddd39bbaf6a23714028c5c",
+        "contract": "0x04f7232cc5883324212cf4bf023b843e32052fe4",
+
+        "was": "0xeb3963b66deea06b4fddd39bbaf6a23714028c5c",
         "operator": "0x9c96a49d793e16b4d800a6e1a158b860529fbdc1"
       },
       {

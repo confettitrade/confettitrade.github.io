@@ -55,7 +55,8 @@
       if (!u || !isAddr(l.contract) || /^0x0{40}$/.test(l.contract)) return;
       var http = String(l.server).replace(/\/+$/, '');
       out.levels.push({ i: out.levels.length, id: String(l.id || out.levels.length + 1), name: l.name ? String(l.name) : '', http: http, ws: http.replace(/^http/, 'ws'), contract: String(l.contract).toLowerCase(),
-        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: l.closing === true });
+        operator: isAddr(l.operator) ? String(l.operator).toLowerCase() : '', closing: l.closing === true,
+        was: isAddr(l.was) && String(l.was).toLowerCase() !== String(l.contract).toLowerCase() ? String(l.was).toLowerCase() : '' });
     });
     (Array.isArray(p.tournaments) ? p.tournaments : []).forEach(function (l) {
       var u = l && origin(l.server);
@@ -71,10 +72,17 @@
     out.names = origin(p.names) ? String(p.names).replace(/\/+$/, '') : out.levels.length ? out.levels[0].http : out.tourneys.length ? out.tourneys[0].http : '';
     return out;
   }
+  function moved(poker) {
+    var moving = poker.levels.filter(function (l) { return !!l.was; });
+    if (!moving.length) return Promise.resolve(poker);
+    return Promise.all(moving.map(function (l) {
+      return getJson(l.http + '/config', 3000).then(function (c) { if (c && String(c.contract).toLowerCase() === l.was) { l.contract = l.was; l.old = true; } }, function () { });
+    })).then(function () { return poker; });
+  }
   function loadConfig() {
     return fetch('config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); }).then(function (cfg) {
       if (GW) GW.init(cfg);
-      return { cfg: cfg, poker: readPoker(cfg) };
+      return moved(readPoker(cfg)).then(function (poker) { return { cfg: cfg, poker: poker }; });
     }, function () { return { cfg: null, poker: readPoker(null) }; });
   }
   function getJson(url, ms) {

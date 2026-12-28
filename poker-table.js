@@ -257,7 +257,7 @@
     return b > 0n ? b : chipUnit();
   }
   function stakeLimit() { return S.stakeOut && S.stakeOut.limit ? big(S.stakeOut.limit) : S.conf && S.conf.tableBond ? big(S.conf.tableBond) / 2n : 0n; }
-  function noBond() { return !!(S.conf && S.conf.tableBond != null && big(S.conf.tableBond) === 0n); }
+  function noBond() { return !!(S.conf && S.conf.tableBond != null && big(S.conf.tableBond) < 10000n); }
   function stakeOut(ms) { return !!ms && (ms.stakeOut === true || !!(S.stakeOut && S.snap && Number(S.snap.handId) === S.stakeOut.handId)); }
   function baseSeat() { var m = mySeat(); return m >= 0 ? m : (S.pick >= 0 ? S.pick : S.base || 0); }
   function placeOf(seat) { return ((seat - baseSeat() + 6) % 6) + 1; }
